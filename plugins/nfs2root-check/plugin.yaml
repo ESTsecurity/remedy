@@ -81,11 +81,13 @@
 #   확인 필요(6)다. Debian 의 binNMU(`+b1`)처럼 판과 빌드 문자열이 어긋나는 커널도 고친 판으로 돌아도 6 이다
 # - dpkg · rpm · apk 밖의 배포판(Arch 등)
 #
-# 거짓 0 이 나는 길은 아래 셋이다(판대로 서거나 문이 닫힌 것으로 읽힌다 — RELEASE.md 0.3.0 *못 보는 것*).
+# 거짓 0 이 나는 길은 아래 넷이다(판대로 서거나 문이 닫힌 것으로 읽힌다 — RELEASE.md 0.3.0 *못 보는 것*).
 # - 손수 다시 지은 커널 — rpm 의 같은 이름 · 판 · 개정(NVR) · Debian 꼴 deb 의 같은 이름 · 판 · `build` · Alpine 의 같은 release ·
 #   `build` 로 지으면 이음과 분류가 그 판대로 선다
 # - 설치를 마치지 못한 dpkg 상태(`half-configured` · `unpacked` · `half-installed`)의 NFS 서버 패키지 — 엔진(1.28.0)의 수집기가
 #   깔린 것으로 세지 않아 문이 닫힌 것으로 읽힌다(서버 파일은 디스크에 있다)
+# - dpkg 가 끊겨 NFS 서버 패키지의 설치가 저널(`/var/lib/dpkg/updates/`)에만 적힌 기계 — `dpkg -l` 은 `ii` 인데 엔진(1.28.0)의
+#   수집기는 `/var/lib/dpkg/status` 만 읽어 문이 닫힌 것으로 읽힌다
 # - NFS 서버 패키지 없이 도는 nfsd — 문이 닫힌 것으로 본다(1차 카드)
 schema_version: 1
 id: nfs2root-check

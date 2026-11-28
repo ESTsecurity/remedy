@@ -58,13 +58,13 @@
 #   가   scan 실물 42 — 문이 닫힘 D6 · R2 0 · 대상 없음 N1 0(화면에 '점검 대상이 이 기계에 없습니다') · 문이 열린 0.2.0 칸
 #        D1 ~ D11(D6 밖) · U1 ~ U7 · F1 ~ F5 · R1 · R3 ~ R8 · A1 · A2 모두 6 · 자리 채우기 TD2 2 · TD1 6 · TU1 6 · TU2 6 ·
 #        TU3 2 · TU4 2 · TU5 6 · TU6 6
-#   나   주입 66 — 판정 표의 행마다(1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D8 · D10 · D11 · U3 · U4 · U7a · F2 ·
+#   나   주입 67 — 판정 표의 행마다(1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D8 · D10 · D11 · U3 · U4 · U7a · F2 ·
 #        F3a · F5a · R3 · R8a / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 · R8b / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 ·
-#        B7 / 6 D4 · D9a · U1 · U5 · U6 · U7b · F4 · R1 · R5 · R6 · R7 · R9 · L2 · L4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 /
+#        B7 · B7e / 6 D4 · D9a · U1 · U5 · U6 · U7b · F4 · R1 · R5 · R6 · R7 · R9 · L2 · L4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 /
 #        10 A5 · A6 · A7 · A8 · D7 · K1 · K2 · K5 · L5)
 #        D6b · L3c 는 문이 닫힌 기계에서 넷째 · 셋째 확인 필요 줄이 서지 않는지, B5 · B6 은 빌드 대조의 끝 글자(` (` · `-`)가
-#        앞자리가 같은 판을 맞다고 보지 않는지, B7 은 판으로만 이은 dpkg 커널도 넷째 줄을 받는지, A7 · A8 은 apk 커널 없이
-#        Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
+#        앞자리가 같은 판을 맞다고 보지 않는지, B7 · B7e 는 판으로만 이은 dpkg 커널(B7e 는 epoch 가 붙은 판)도 넷째 줄을 받는지,
+#        A7 · A8 은 apk 커널 없이 Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
 #   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구(Debian 가-TD2 · 상류 F2 · HWE U4 · RHEL 8.10 R3 ·
 #        Alpine A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은 완화 문장까지 · 이은 칸에는 잇지 못함 까닭이
 #        없다) · S3 대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
@@ -133,7 +133,7 @@ skip() {
     done
 }
 # 칸 수까지 본다 — 경우를 짓다 멈추면 남은 경우가 조용히 사라지고 "실패 0" 이 남는다.
-EXPECTED=117 # P 5 · 가 42 · 나 66 · S 3 · V 1
+EXPECTED=118 # P 5 · 가 42 · 나 67 · S 3 · V 1
 verdict() {
     local pass fail
     pass=$(awk -F"$TAB" '$2 == 1' "$OUT/checks.tsv" | wc -l)
@@ -623,10 +623,14 @@ na_case B5 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.118-10 6.12.118+deb13-amd64
     "5b — 이은 패키지가 고친 판 6.12.118-1 · build 는 6.12.118-10(앞자리가 같은 다른 판)"
 na_case B6 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-3.13.0-170-generic 3.13.0-170.22 linux-signed" \
     "$K_UB313" "nfs_server pre316 !run_ub_sig_ok" "5b — 이은 패키지가 3.13.0-170.22 · signature 는 3.13.0-170.220(앞자리가 같은 다른 판)"
-# 이름이 아니라 판으로만 이은 dpkg 커널 — release 가 패키지의 판 문자열과 같다(아는 배포판에는 없는 꼴). 빌드 대조는 dpkg 로
-# 이은 커널 패키지 전부를 본다 — 견줄 이름이 없어 빌드와 상관없이 6 이다.
+# 이름이 아니라 판으로만 이은 dpkg 커널 — release 가 패키지의 판 문자열과 같다(아는 배포판에는 없는 꼴). 빌드 대조 줄은
+# 이름(`linux-image-<release>`)이나 판으로 이은 dpkg 패키지를 받는다 — 판으로만 이으면 견줄 이름이 없어 빌드와 상관없이 6 이다.
+# B7e 는 판에 epoch 가 붙어 `:<release_noarch>` 로 끝나는 꼴이다(판 잇기의 둘째 갈래).
 na_case B7 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.116-1 6.12.118-1)" "nfs_server run_linked debian_fixed run_dpkg_ver !run_named" \
     "5b — linux-image-6.12.118+deb13-amd64 를 판 6.12.118-1 로만 이음(release 6.12.118-1) · 고친 판 · build 는 옛 판 6.12.116-1"
+na_case B7e debian13-nfs 6 "sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64 1:6.12.118-1" "$(k_deb 6.12.116-1 6.12.118-1)" \
+    "nfs_server run_linked debian_fixed run_dpkg_ver !run_named" \
+    "5b — linux-image-6.12.118+deb13-amd64 를 epoch 가 붙은 판 1:6.12.118-1 로만 이음(release 6.12.118-1) · 고친 판 · build 는 옛 판 6.12.116-1"
 
 echo "── 나. 주입 — 6 공지 없는 갈래 ──"
 na_case D4 debian12-nfs 6 "$DEB12_61" "$(k_deb 6.1.192-2 6.1.0-56-amd64)" "nfs_server debian_unknown" "bookworm 6.1.192-2 로 돎"
