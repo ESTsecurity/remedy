@@ -2,48 +2,80 @@
 # 룰: nfs2root-check — 묶어 낸 출시(ci/batch.sh)가 바뀐 룰의 필수 점검 ① 로 이 하네스를 찾는다(--bin · --plugins · --out)
 # 이미지: debian:13 debian:12 ubuntu:24.04 fedora:44 almalinux:9 alpine:3.22
 # rc 묶음: nfs2root
-# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) | NFS2ROOT 점검의 판정 — 깔린 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래
+# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 — 지금 도는 커널과 이은 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래
 # NFS2ROOT 점검 룰(nfs2root-check)을 배포판 컨테이너에서 잰다(2026-11-26 · 0.1.0 — 이 룰의 첫 하네스 · 0.2.0 에서 stretch ·
-# Ubuntu 24.04 HWE · RHEL 8.10 칸을 더했다).
+# Ubuntu 24.04 HWE · RHEL 8.10 칸을 더했다 · 0.3.0 에서 지금 도는 커널로 판정하는 룰을 두 길로 잰다).
 #
-# 호스트(WSL)에서, 저장소 루트:
+# 호스트(WSL · 러너)에서, 저장소 루트:
 #
 #   bash testbed/harness/linux/nfs2root-verify.sh --bin <remedy> --plugins <nfs2root-check 가 든 폴더> \
 #        [--out <결과 폴더>]
 #
-# `--bin` 은 **musl 정적** remedy 다(Alpine 에서도 돈다 — 개발 빌드는 `musl-dev-build.sh`). `--plugins` 는
-# `nfs2root-check/` 를 담은 폴더다(저장소의 `plugins/` 나 내려받아 푼 꾸러미의 `plugins/`). 처음 한 번은 배포판 저장소에
-# 닿아야 한다 — NFS 서버 패키지를 깐 이미지를 지어 두고, 다음부터는 그 이미지를 쓴다.
+# `--bin` 은 **musl 정적** remedy 다(Alpine 에서도 돌고, 주입 길의 evaluate 는 호스트에서 돈다 — 개발 빌드는
+# `musl-dev-build.sh`). `--plugins` 는 `nfs2root-check/` 를 담은 폴더다(저장소의 `plugins/` 나 내려받아 푼 꾸러미의
+# `plugins/`). 호스트에 python3 이 있어야 한다(주입 길). 처음 한 번은 배포판 저장소에 닿아야 한다 — NFS 서버 패키지를 깐
+# 이미지를 지어 두고, 다음부터는 그 이미지를 쓴다.
 #
 # # 무해한가
 #
 # **실검체는 없다.** 커널 모듈 · nfsd 는 싣지도 띄우지도 않는다. 이미지는 배포판 저장소의 NFS 서버 패키지
 # (nfs-kernel-server · nfs-utils)를 그대로 깐 것이고, Debian 13 하나는 저장소의 커널(linux-image-amd64)도 실제로 깐다.
 # 그 밖의 커널은 패키지 기록의 **자리 채우기**다 — dpkg 는 `/var/lib/dpkg/status` 에 문단을 더하고, apk 는
-# `/lib/apk/db/installed` 에 P: · V: 칸을 더하며, rpm 은 rpmbuild 로 지은 파일 없는 빈 패키지(이름 · 판 · 개정 · 공급사만)를
-# 넣는다 — RHEL 칸은 AlmaLinux 9 이미지에 공급사를 'Red Hat, Inc.' 로 적은 빈 패키지다.
-# 룰은 그 기록만 읽는다. 경우마다 네트워크 없는 일회용 컨테이너에서 remedy 가 읽기만 한다.
+# `/lib/apk/db/installed` 에 P: · V: 칸을 더하며, rpm 은 rpmbuild 로 지은 파일 없는 빈 패키지(이름 · 판 · 개정 · 공급사 ·
+# epoch 만)를 넣는다 — RHEL 칸은 AlmaLinux 9 이미지에 공급사를 'Red Hat, Inc.' 로 적은 빈 패키지다. 룰은 그 기록만 읽는다.
+# 경우마다 네트워크 없는 일회용 컨테이너에서 remedy 가 읽기만 하고, 주입 길은 그 결과 파일의 `kernel` 배열만 호스트에서
+# 갈아 끼운다.
+#
+# # 두 길 (0.3.0 — 룰이 지금 도는 커널 `kernel` 과 이은 패키지로 판정한다)
+#
+# docker 로는 지금 도는 커널을 꾸미지 못한다 — 컨테이너는 호스트(WSL · 러너)의 커널을 함께 쓴다. 그래서 둘로 나눠 잰다.
+#
+# - **(가) scan 실물 길 `가-*`** — 컨테이너 안에서 `remedy scan`. 호스트 커널은 컨테이너의 패키지 기록과 이어지지 않으므로
+#   문이 열린 칸은 모두 6(잇지 못함)이다 — 0.2.0 의 0 칸 · 2 칸이 컨테이너에서 0 · 2 를 내지 않는지 본다. 자리 채우기 칸
+#   `가-T*` 는 dpkg 에 `linux-image-<호스트 release>` 기록을 넣어 실제 수집에서 '이어짐' 을 세운다 — 호스트의 build 에
+#   `Debian <판>` 이 없고 signature 가 그 판이 아니므로, 이은 판이 영향 판이면 2(판정식이 먼저) · 고친 판 · 3.16 아래 ·
+#   공지 없는 판이면 6 이다.
+# - **(나) evaluate 주입 길** — 컨테이너에서 `remedy collect` → 호스트에서 `python3 -I -X utf8` 로 결과 파일의 `kernel` 배열만
+#   갈아 끼움 → 호스트에서 `remedy evaluate`. 룰 머리 주석의 판정 표 행마다 칸을 둔다. 칸 id 는 0.2.0 그대로이고, 두 판이 함께
+#   깔린 칸은 a(영향 판으로 돎) · b(고친 판으로 돎)로 나눴다.
+# - **V1 — 두 길의 대조** — 자리 채우기 칸(`가-TD*` · `가-TU*`)의 같은 컨테이너에서 collect 도 받아 호스트 커널 그대로를 주입한
+#   evaluate 가 scan 과 종료 코드 · 감지 id 가 같아야 한다 — 주입 길이 손으로 지은 `kernel` 기록으로 실제 수집과 같은 판정을
+#   내는가. Debian 칸(TD)은 호스트 build 를 견주는 빌드 대조를, Ubuntu 칸(TU)은 signature 대조를 탄다.
+#
+# **전제** — 어긋나면 종료 98 로 멈춘다(러너 이미지가 바뀌어 칸이 조용히 뜻을 잃지 않게).
+#   P-a  자리 채우기 칸 밖의 (가) 칸에는 호스트 커널과 이어지는 기록(룰의 run_linked 와 같은 셋 — dpkg 이름 여섯 꼴 · dpkg ·
+#        apk · rpm 의 판이 release_noarch 이거나 `:release_noarch` 로 끝남)이 없고, 자리 채우기 칸에는 있다
+#   P-b  호스트 build 에 ` Debian ` · `-Alpine` 이 없다
+#   P-c  호스트 release 가 숫자로 시작한다(판을 가르는 줄의 이름 `^linux-image-[0-9]`)
+#   P-d  호스트 signature 에 자리 채우기 Ubuntu 칸의 `Ubuntu <판>-` 이 없다
+# dpkg 는 패키지 이름을 소문자로 읽는다 — WSL 의 release(`…-WSL2`)로 지은 자리 채우기 이름을 `dpkg-query` 는 찾지 못한다.
+# 이 하네스는 그 기록을 dpkg 도구로 읽지 않는다(수집기도 P-a 도 파일의 원문을 대소문자 그대로 견준다 — 리눅스의 equals 는
+# 대소문자를 가린다). 러너(ubuntu-24.04)의 release 는 `<판>-<ABI>-azure` 꼴의 소문자다.
 #
 # # 무엇을 재나 (판정 표는 룰 머리 주석)
 #
-#   P  전제 1 — Debian 13 에 실제로 깐 커널이 설치 상태이고 Debian 의 고친 판(6.12.117-1) 이상이다(dpkg 자신이 견준다)
-#   D  Debian 11 — 13 실물 0 · 13 취약 판 2 · 13 두 판 6 · 12 의 6.1 6 · 12 의 6.12 고친 판 0 · NFS 서버 없음 0 ·
-#      커널 패키지 없음 6 · bullseye 꼴 5.10 2 · 고친 판과 proxmox-kernel 함께 6 · buster 꼴 4.19 2 · stretch 꼴 4.9 2
-#   U  Ubuntu 7 — 24.04 의 6.8.0-151.151 6 · 3.13(영향 밖) 0 · 24.04 HWE 6.17 의 꼬리 없는 6.17.0-42.42+1 2 ·
-#      HWE 6.14 의 6.14.0-37.37~24.04.1 2 · 지원 중인 HWE 7.0 6 · 같은 상류 판인 25.10 꼴 6.17.0-41.41 6 ·
-#      HWE 6.17 과 HWE 7.0 함께 6
-#   F  Fedora 5 — 고친 판 7.3.4 0 · 지원 끝 7.2.15 2 · 7.3.1 과 7.3.4 함께 6 · rawhide 병합 창 7.4.0-0.rc0 6 ·
-#      kernel-16k-core 7.2.15 와 kernel-core 7.3.4 함께 6
-#   R  RHEL 계열 8 — AlmaLinux 5.14.0-741.27.1.el9_9 6 · 같은 커널에 NFS 서버 없음 0 · RHEL 8.10 의 RHSA-2026:103817
-#      앞 판 553.189.1 2 · 고친 판 553.190.1 0 · 같은 판에 공급사 AlmaLinux 6 · RHEL 8.10 kernel-rt-core 6 · RHEL 9 6 ·
-#      RHEL 8.10 의 앞 판과 고친 판 함께 6
-#   A  Alpine 2 — linux-lts 6.12.119 0 · 6.12.116 2
-#   N  대상 없음 1 — 패키지 DB 자리가 하나도 없는 기계 0 · 화면에 '점검 대상이 이 기계에 없습니다'
-#   S  화면 · 결과 3 — 2 칸의 감지 줄 아래 CVE 문구 · 6 칸의 확인 필요 까닭 셋(결과 파일) ·
-#      대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
+#   P    전제 5 — P1(Debian 13 에 실제로 깐 커널이 설치 상태이고 Debian 의 고친 판 6.12.117-1 이상 — dpkg 자신이 견준다) · P-a ~ P-d
+#   가   scan 실물 42 — 문이 닫힘 D6 · R2 0 · 대상 없음 N1 0(화면에 '점검 대상이 이 기계에 없습니다') · 문이 열린 0.2.0 칸
+#        D1 ~ D11(D6 밖) · U1 ~ U7 · F1 ~ F5 · R1 · R3 ~ R8 · A1 · A2 모두 6 · 자리 채우기 TD2 2 · TD1 6 · TU1 6 · TU2 6 ·
+#        TU3 2 · TU4 2 · TU5 6 · TU6 6
+#   나   주입 67 — 판정 표의 행마다(1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D8 · D10 · D11 · U3 · U4 · U7a · F2 ·
+#        F3a · F5a · R3 · R8a / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 · R8b / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 ·
+#        B7 · B7e / 6 D4 · D9a · U1 · U5 · U6 · U7b · F4 · R1 · R5 · R6 · R7 · R9 · L2 · L4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 /
+#        10 A5 · A6 · A7 · A8 · D7 · K1 · K2 · K5 · L5)
+#        D6b · L3c 는 문이 닫힌 기계에서 넷째 · 셋째 확인 필요 줄이 서지 않는지, B5 · B6 은 빌드 대조의 끝 글자(` (` · `-`)가
+#        앞자리가 같은 판을 맞다고 보지 않는지, B7 · B7e 는 판으로만 이은 dpkg 커널(B7e 는 epoch 가 붙은 판)도 넷째 줄을 받는지,
+#        A7 · A8 은 apk 커널 없이 Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
+#   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구(Debian 가-TD2 · 상류 F2 · HWE U4 · RHEL 8.10 R3 ·
+#        Alpine A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은 완화 문장까지 · 이은 칸에는 잇지 못함 까닭이
+#        없다) · S3 대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
+#   V1   두 길의 대조 1(자리 채우기 8칸)
 #
-# 칸마다 종료 코드와 함께 결과 파일(`--out-dir` 의 *.json)에 든 감지 id 를 본다. 경우의 준비(기록 더하기 · rpm 짓기)가
-# 실패하면 그 칸은 종료 98 로 실패다 — 준비 실패를 통과로 세지 않는다.
+# 칸마다 종료 코드와 함께 결과 파일(scan 은 `--out-dir` 의 scan.json · 주입은 evaluate 의 s.json)에 든 감지 id 를 본다 —
+# `!id` 는 없어야 할 id 다. 경우의 준비(기록 더하기 · rpm 짓기 · collect · 주입)가 실패하면 그 칸은 종료 98 로 실패다 —
+# 준비 실패를 통과로 세지 않는다.
+#
+# 엔진이 1.28.0 아래면(이 룰의 min_core · `kernel` subject 가 1.28.0 부터 — 그 아래 엔진은 이 룰을 읽지 못한다) 칸마다
+# `건너뜀 — 엔진 <판> < 1.28.0` 을 적고 판정하지 않는다(엔진 하네스 verify-linux.sh 의 K 절과 같은 꼴).
 set -u
 
 BIN=""
@@ -62,20 +94,85 @@ done
 
 [ -n "$BIN" ] && [ -x "$BIN" ] || { echo "--bin <remedy 실행 파일 · musl 정적> 이 필요하다" >&2; exit 2; }
 [ -f "$PLUGINS/$RULE/plugin.yaml" ] || { echo "--plugins 에 $RULE 이 없다: $PLUGINS" >&2; exit 2; }
-command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
-for base in debian:13 debian:12 ubuntu:24.04 fedora:44 almalinux:9 alpine:3.22; do
-    docker image inspect "$base" >/dev/null 2>&1 || { echo "$base 이미지가 없다 — docker pull $base" >&2; exit 2; }
-done
+
+# 이 룰의 칸을 판정하는가 — `kernel` subject 는 엔진 1.28.0 부터다.
+KERNEL_SINCE=1.28.0
+ENGINE="$("$BIN" --version 2>&1 \
+    | sed -nE 's/.* ([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.]+)? \(remedy\).*/\1/p' | head -1)"
+[ -n "$ENGINE" ] || { echo "엔진 버전을 읽지 못했다(--version) — 칸을 판정할지 정할 수 없다" >&2; exit 2; }
+if [ "$(printf '%s\n%s\n' "$KERNEL_SINCE" "$ENGINE" | sort -V | head -1)" = "$KERNEL_SINCE" ]; then
+    JUDGE=1; JUDGE_WHY="판정 — 엔진 $ENGINE ≥ $KERNEL_SINCE"
+else
+    JUDGE=0; JUDGE_WHY="건너뜀 — 엔진 $ENGINE < $KERNEL_SINCE"
+fi
+if [ "$JUDGE" = 1 ]; then
+    command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
+    command -v python3 >/dev/null || { echo "python3 이 없다 — 주입 길이 호스트에서 결과 파일을 고친다" >&2; exit 2; }
+    for base in debian:13 debian:12 ubuntu:24.04 fedora:44 almalinux:9 alpine:3.22; do
+        docker image inspect "$base" >/dev/null 2>&1 || { echo "$base 이미지가 없다 — docker pull $base" >&2; exit 2; }
+    done
+fi
 [ -n "$OUT" ] || OUT="$(pwd)/testbed/harness/results/nfs2root-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 : >"$OUT/checks.tsv"
+: >"$OUT/cases.tsv"
+echo "엔진 $ENGINE · 칸 $JUDGE_WHY"
 
 check() { # 이름 · 1|0 · 메모
     if [ "$2" = 1 ]; then printf '  OK   %-44s %s\n' "$1" "$3"
     else printf '  실패 %-44s %s\n' "$1" "$3"; fi
     printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$OUT/checks.tsv"
 }
+SKIPPED=0
+skip() {
+    local n
+    for n in "$@"; do
+        SKIPPED=$((SKIPPED + 1))
+        printf '  건너뜀 %-42s %s\n' "$n" "엔진 $ENGINE < $KERNEL_SINCE"
+    done
+}
+# 칸 수까지 본다 — 경우를 짓다 멈추면 남은 경우가 조용히 사라지고 "실패 0" 이 남는다.
+EXPECTED=118 # P 5 · 가 42 · 나 67 · S 3 · V 1
+verdict() {
+    local pass fail
+    pass=$(awk -F"$TAB" '$2 == 1' "$OUT/checks.tsv" | wc -l)
+    fail=$(awk -F"$TAB" '$2 != 1' "$OUT/checks.tsv" | wc -l)
+    echo
+    echo "통과 $pass · 실패 $fail  (전체 $((pass + fail)) / 기대 $EXPECTED)$(
+        [ "$SKIPPED" -gt 0 ] && echo " · 건너뜀 $SKIPPED — 엔진 $ENGINE < $KERNEL_SINCE")" | tee "$OUT/verdict.txt"
+    [ "$fail" = 0 ] && [ "$((pass + fail + SKIPPED))" = "$EXPECTED" ]
+}
+# 전제가 어긋났다 — 칸이 뜻을 잃었으므로 더 재지 않고 멈춘다.
+stop98() {
+    echo "전제 $1 이 어긋나 멈춘다(종료 98) — 칸의 기대값이 이 호스트에서 뜻을 잃는다" | tee -a "$OUT/verdict.txt"
+    exit 98
+}
+
+# release_noarch 를 엔진과 따로 셈한다(verify-linux.sh 의 K1 과 같은 규칙) — 끝의 `+<변형>`(비지 않은 영숫자 · `_` · `-`)을
+# 떼고, 남은 것이 닫힌 목록의 `.<아키텍처>` 로 끝나고 그 앞이 비지 않았으면 그 앞을, 아니면 원문 그대로.
+noarch_of() {
+    local r="$1" b="$1" v a
+    case "$r" in
+        *+*) v="${r##*+}"
+             case "$v" in ''|*[!A-Za-z0-9_-]*) ;; *) b="${r%+*}" ;; esac ;;
+    esac
+    for a in x86_64 aarch64 ppc64le s390x i686 armv7hl riscv64; do
+        case "$b" in ?*."$a") printf '%s' "${b%."$a"}"; return ;; esac
+    done
+    printf '%s' "$r"
+}
+
+# 주입할 커널 — `release|build|release_noarch|signature`(`[]` 는 빈 배열 · `denied` 는 빈 배열에 거부 한 건 — 수집기가
+# osrelease 를 읽지 못했을 때의 꼴로, `/proc` 이 없는 chroot 가 이 꼴이다). build 는 배포판의 `uname -v`
+# 꼴이다 — Debian 은 `Debian <패키지 판> (` · Alpine 은 `-Alpine`. signature 는 Ubuntu 의 `/proc/version_signature` 꼴이다.
+k_deb() { printf '%s|#1 SMP PREEMPT_DYNAMIC Debian %s (2026-11-20)|%s|' "$2" "$1" "$2"; } # 패키지 판 · ABI
+k_ub() { # ABI · 패키지 판 · 상류 판
+    printf '%s|#50-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov 20 2026|%s|Ubuntu %s-generic %s' "$1" "$1" "$2" "$3"
+}
+k_rpm() { printf '%s|#1 SMP PREEMPT_DYNAMIC Fri Nov 20 2026|%s|' "$1" "$(noarch_of "$1")"; } # release
+k_apk() { printf '%s|#1-Alpine SMP PREEMPT_DYNAMIC 2026-11-20 10:00:00|%s|' "$1" "$1"; }   # release
+k_raw() { printf '%s|%s|%s|' "$1" "$2" "$1"; } # release · build — 직접 지은 커널 · WSL · SUSE · Proxmox
 
 # ── 이미지 — 배포판의 NFS 서버 패키지를 깐다(망이 필요한 것은 여기뿐) ───────────────────────────────
 IMG=remedy-harness/nfs2root
@@ -90,63 +187,92 @@ prepare() { # 꼬리표 · 바탕 이미지 · 설치 명령
     docker rm -f "$name" >/dev/null 2>&1
     return $rc
 }
-APT='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends'
-echo "── 이미지 ──"
-prepare debian13-nfs debian:13 "$APT nfs-kernel-server >/dev/null && dpkg-query -W nfs-kernel-server" \
-    || { echo "debian13-nfs 이미지를 짓지 못했다 — $OUT/prepare-debian13-nfs.log" >&2; exit 9; }
-# 커널은 실제로 깐다(D1) — 컨테이너에서 initramfs 훅이 실패하면 dpkg 가 설치 상태로 두지 않으므로 전제 P1 이 잡는다.
-prepare debian13-kernel "$IMG:debian13-nfs" "$APT linux-image-amd64 >/dev/null && dpkg-query -W 'linux-image-*'" \
-    || { echo "debian13-kernel 이미지를 짓지 못했다 — $OUT/prepare-debian13-kernel.log" >&2; exit 9; }
-prepare debian12-nfs debian:12 "$APT nfs-kernel-server >/dev/null && dpkg-query -W nfs-kernel-server" \
-    || { echo "debian12-nfs 이미지를 짓지 못했다 — $OUT/prepare-debian12-nfs.log" >&2; exit 9; }
-prepare ubuntu2404-nfs ubuntu:24.04 "$APT nfs-kernel-server >/dev/null && dpkg-query -W nfs-kernel-server" \
-    || { echo "ubuntu2404-nfs 이미지를 짓지 못했다 — $OUT/prepare-ubuntu2404-nfs.log" >&2; exit 9; }
-prepare fedora44-nfs fedora:44 'dnf -y -q install nfs-utils rpm-build >/dev/null && rpm -q nfs-utils rpm-build' \
-    || { echo "fedora44-nfs 이미지를 짓지 못했다 — $OUT/prepare-fedora44-nfs.log" >&2; exit 9; }
-prepare alma9-nfs almalinux:9 'dnf -y -q install nfs-utils rpm-build >/dev/null && rpm -q nfs-utils rpm-build' \
-    || { echo "alma9-nfs 이미지를 짓지 못했다 — $OUT/prepare-alma9-nfs.log" >&2; exit 9; }
-prepare alpine322-nfs alpine:3.22 'apk add --no-cache -q nfs-utils && apk info -e nfs-utils' \
-    || { echo "alpine322-nfs 이미지를 짓지 못했다 — $OUT/prepare-alpine322-nfs.log" >&2; exit 9; }
+KREL="" KVER="" KSIG="" KNOARCH="" kv="" kn=""
+if [ "$JUDGE" = 1 ]; then
+    APT='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends'
+    echo "── 이미지 ──"
+    prepare debian13-nfs debian:13 "$APT nfs-kernel-server >/dev/null && dpkg-query -W nfs-kernel-server" \
+        || { echo "debian13-nfs 이미지를 짓지 못했다 — $OUT/prepare-debian13-nfs.log" >&2; exit 9; }
+    # 커널은 실제로 깐다(D1) — 컨테이너에서 initramfs 훅이 실패하면 dpkg 가 설치 상태로 두지 않으므로 전제 P1 이 잡는다.
+    prepare debian13-kernel "$IMG:debian13-nfs" "$APT linux-image-amd64 >/dev/null && dpkg-query -W 'linux-image-*'" \
+        || { echo "debian13-kernel 이미지를 짓지 못했다 — $OUT/prepare-debian13-kernel.log" >&2; exit 9; }
+    prepare debian12-nfs debian:12 "$APT nfs-kernel-server >/dev/null && dpkg-query -W nfs-kernel-server" \
+        || { echo "debian12-nfs 이미지를 짓지 못했다 — $OUT/prepare-debian12-nfs.log" >&2; exit 9; }
+    prepare ubuntu2404-nfs ubuntu:24.04 "$APT nfs-kernel-server >/dev/null && dpkg-query -W nfs-kernel-server" \
+        || { echo "ubuntu2404-nfs 이미지를 짓지 못했다 — $OUT/prepare-ubuntu2404-nfs.log" >&2; exit 9; }
+    prepare fedora44-nfs fedora:44 'dnf -y -q install nfs-utils rpm-build >/dev/null && rpm -q nfs-utils rpm-build' \
+        || { echo "fedora44-nfs 이미지를 짓지 못했다 — $OUT/prepare-fedora44-nfs.log" >&2; exit 9; }
+    prepare alma9-nfs almalinux:9 'dnf -y -q install nfs-utils rpm-build >/dev/null && rpm -q nfs-utils rpm-build' \
+        || { echo "alma9-nfs 이미지를 짓지 못했다 — $OUT/prepare-alma9-nfs.log" >&2; exit 9; }
+    prepare alpine322-nfs alpine:3.22 'apk add --no-cache -q nfs-utils && apk info -e nfs-utils' \
+        || { echo "alpine322-nfs 이미지를 짓지 못했다 — $OUT/prepare-alpine322-nfs.log" >&2; exit 9; }
 
-# 깐 커널이 설치 상태이고 Debian 의 고친 판 이상인가 — dpkg 자신이 견준다. 아니면 D1 이 '고친 기계' 가 아니다.
-p=$(docker run --rm --network none "$IMG:debian13-kernel" sh -c \
-    "dpkg-query -W -f='\${db:Status-Abbrev}|\${Package}|\${Version}\n' 'linux-image-[0-9]*'" 2>/dev/null)
-printf '%s\n' "$p" >"$OUT/installed-debian13-kernel.txt"
-kv=$(printf '%s\n' "$p" | awk -F'|' '$1 ~ /^ii/ { print $3 }' | head -1)
-a=0
-[ -n "$kv" ] && docker run --rm --network none "$IMG:debian13-kernel" dpkg --compare-versions "$kv" ge 6.12.117-1 && a=1
-check "P1 Debian 13 의 깐 커널이 고친 판 이상" "$a" "$(printf '%s' "$p" | tr '\n' ' ')≥ 6.12.117-1"
+    echo "── P. 전제 ──"
+    # 깐 커널이 설치 상태이고 Debian 의 고친 판 이상인가 — dpkg 자신이 견준다. 아니면 주입 길의 D1 · D3b 가 '고친 기계' 가
+    # 아니다(그 칸의 지금 도는 커널은 이 패키지의 이름 · 판으로 짓는다).
+    p=$(docker run --rm --network none "$IMG:debian13-kernel" sh -c \
+        "dpkg-query -W -f='\${db:Status-Abbrev}|\${Package}|\${Version}\n' 'linux-image-[0-9]*'" 2>/dev/null)
+    printf '%s\n' "$p" >"$OUT/installed-debian13-kernel.txt"
+    kv=$(printf '%s\n' "$p" | awk -F'|' '$1 ~ /^ii/ { print $3 }' | head -1)
+    kn=$(printf '%s\n' "$p" | awk -F'|' '$1 ~ /^ii/ { print $2 }' | head -1)
+    a=0
+    [ -n "$kv" ] && docker run --rm --network none "$IMG:debian13-kernel" dpkg --compare-versions "$kv" ge 6.12.117-1 && a=1
+    check "P1 Debian 13 의 깐 커널이 고친 판 이상" "$a" "$(printf '%s' "$p" | tr '\n' ' ')≥ 6.12.117-1"
 
-# ── 경우 — 네트워크 없는 일회용 컨테이너 · 패키지 기록만 바꾼다 ─────────────────────────────────────
-W=$(mktemp -d /tmp/remedy-nfs2root-verify.XXXXXX)
-cleanup() { # 컨테이너가 root 로 쓴 결과는 컨테이너로 지운다
-    docker run --rm -v "$W:/w" alpine:3.22 rm -rf /w/b /w/res >/dev/null 2>&1
-    rm -rf "$W"
-}
-trap cleanup EXIT
-mkdir -p "$W/b/plugins" "$W/res"
-cp "$BIN" "$W/b/remedy"
-cp -r "$PLUGINS/$RULE" "$W/b/plugins/"
+    # 호스트 커널 — 컨테이너는 이것을 함께 쓴다. 엔진이 읽는 자리(`/proc/sys/kernel` 의 osrelease · version 과
+    # `/proc/version_signature`)를 컨테이너 안에서 읽는다.
+    hk=$(docker run --rm --pull=never --network none alpine:3.22 sh -c \
+        'cat /proc/sys/kernel/osrelease; cat /proc/sys/kernel/version; cat /proc/version_signature 2>/dev/null || echo' 2>/dev/null)
+    KREL=$(printf '%s\n' "$hk" | sed -n 1p)
+    KVER=$(printf '%s\n' "$hk" | sed -n 2p)
+    KSIG=$(printf '%s\n' "$hk" | sed -n 3p)
+    KNOARCH=$(noarch_of "$KREL")
+    printf 'release\t%s\nbuild\t%s\nsignature\t%s\nrelease_noarch\t%s\n' "$KREL" "$KVER" "$KSIG" "$KNOARCH" >"$OUT/host-kernel.tsv"
+    a=1; case "$KVER" in *" Debian "*|*-Alpine*|"") a=0 ;; esac
+    check "P-b 호스트 build 에 Debian · Alpine 표지가 없다" "$a" "build $KVER"
+    [ "$a" = 1 ] || stop98 P-b
+    a=0; case "$KREL" in [0-9]*) a=1 ;; esac
+    check "P-c 호스트 release 가 숫자로 시작한다" "$a" "release $KREL · release_noarch $KNOARCH"
+    [ "$a" = 1 ] || stop98 P-c
+    # 자리 채우기 Ubuntu 칸(가-TU*)의 판 — 아래 칸과 같은 값이다.
+    TU_VERSIONS="6.8.0-151.151 3.13.0-170.220 6.17.0-42.42+1 6.14.0-37.37~24.04.1 7.0.0-44.44~24.04.1 6.17.0-41.41"
+    a=1; hit=""
+    for v in $TU_VERSIONS; do case "$KSIG" in *"Ubuntu $v-"*) a=0; hit="$hit $v" ;; esac; done
+    check "P-d 호스트 signature 에 자리 채우기 판이 없다" "$a" "signature ${KSIG:-(없음)}${hit:+ · 든 판:$hit}"
+    [ "$a" = 1 ] || stop98 P-d
 
-# dpkg 의 커널 기록 한 문단 — `sh /b/deb-add.sh <패키지> <판> [소스]`(앞에 빈 줄을 두어 앞 문단과 끊는다).
-cat >"$W/b/deb-add.sh" <<'DEB'
+    # ── 경우 — 네트워크 없는 일회용 컨테이너 · 패키지 기록만 바꾼다 ─────────────────────────────────
+    W=$(mktemp -d /tmp/remedy-nfs2root-verify.XXXXXX)
+    cleanup() { # 컨테이너가 root 로 쓴 결과는 컨테이너로 지운다
+        docker run --rm -v "$W:/w" alpine:3.22 rm -rf /w/b /w/res >/dev/null 2>&1
+        rm -rf "$W"
+    }
+    trap cleanup EXIT
+    mkdir -p "$W/b/plugins" "$W/res"
+    cp "$BIN" "$W/b/remedy"
+    cp -r "$PLUGINS/$RULE" "$W/b/plugins/"
+
+    # dpkg 의 커널 기록 한 문단 — `sh /b/deb-add.sh <패키지> <판> [소스]`(앞에 빈 줄을 두어 앞 문단과 끊는다).
+    cat >"$W/b/deb-add.sh" <<'DEB'
 printf '\nPackage: %s\nStatus: install ok installed\nPriority: optional\nSection: kernel\nInstalled-Size: 1\nMaintainer: placeholder\nArchitecture: amd64\nSource: %s\nVersion: %s\nDescription: placeholder\n' \
     "$1" "${3:-linux-signed-amd64}" "$2" >>/var/lib/dpkg/status
-grep -qx "Package: $1" /var/lib/dpkg/status && echo "dpkg 기록: $1 $2"
+grep -qxF "Package: $1" /var/lib/dpkg/status && echo "dpkg 기록: $1 $2"
 DEB
-# apk 의 커널 기록 한 칸 — `sh /b/apk-add.sh <패키지> <판>`.
-cat >"$W/b/apk-add.sh" <<'APK'
+    # apk 의 커널 기록 한 칸 — `sh /b/apk-add.sh <패키지> <판>`.
+    cat >"$W/b/apk-add.sh" <<'APK'
 printf '\nP:%s\nV:%s\nA:x86_64\nS:1\nI:1\nT:placeholder\nL:GPL-2.0-only\no:%s\n' "$1" "$2" "$1" >>/lib/apk/db/installed
 grep -qx "P:$1" /lib/apk/db/installed && echo "apk 기록: $1 $2"
 APK
-# rpm 의 빈 커널 패키지(파일 없음 · 이름 · 판 · 개정 · 공급사만) — `sh /b/rpm-add.sh <패키지> <판> <개정> [공급사]`(공급사를
-# 주지 않으면 그 칸을 적지 않는다 — Fedora · AlmaLinux 칸). `rpm -i` 라 같은 이름의 다른 판과 함께 깔린다(커널처럼).
-cat >"$W/b/rpm-add.sh" <<'RPM'
+    # rpm 의 빈 커널 패키지(파일 없음) — `sh /b/rpm-add.sh <패키지> <판> <개정> [공급사] [epoch]`(공급사 · epoch 를 주지 않으면
+    # 그 칸을 적지 않는다 — Fedora · AlmaLinux 칸). `rpm -i` 라 같은 이름의 다른 판과 함께 깔린다(커널처럼 — 낮은 판부터 깐다.
+    # 높은 판이 깔린 뒤의 낮은 판은 rpm 이 거부한다).
+    cat >"$W/b/rpm-add.sh" <<'RPM'
 set -e
 mkdir -p /tmp/rb/SPECS
 spec="/tmp/rb/SPECS/$1-$2-$3.spec"
 {
   echo "Name: $1"
+  [ -z "${5:-}" ] || echo "Epoch: $5"
   echo "Version: $2"
   echo "Release: $3"
   echo "Summary: placeholder"
@@ -159,141 +285,476 @@ spec="/tmp/rb/SPECS/$1-$2-$3.spec"
 } >"$spec"
 rpmbuild -bb --define "_topdir /tmp/rb" "$spec" >/dev/null 2>&1
 rpm -i --nodeps --noscripts "/tmp/rb/RPMS/noarch/$1-$2-$3.noarch.rpm"
-rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE} vendor=%{VENDOR}\n' "$1-$2-$3"
+rpm -q --qf '%{NAME}-%{EPOCH}:%{VERSION}-%{RELEASE} vendor=%{VENDOR}\n' "$1-$2-$3"
 RPM
+    # 호스트 커널과 이어지는 기록이 있나(전제 P-a) — 룰의 run_linked 와 같은 셋: dpkg 이름 여섯 꼴 · 판(dpkg 의 Version · apk 의
+    # V: · rpm 의 `판-개정`)이 release_noarch 와 같거나 `:release_noarch` 로 끝남(rpm 은 epoch 를 빼고 묻는다 — 붙어도
+    # `판-개정` 이 같다). 있으면 그 줄을 적고 1. `sh /b/linked.sh <release> <release_noarch>`
+    cat >"$W/b/linked.sh" <<'LNK'
+r=$1 n=$2 hit=0
+if [ -f /var/lib/dpkg/status ]; then
+    for p in "linux-image-$r" "linux-image-$r-unsigned" "linux-image-unsigned-$r" \
+             "proxmox-kernel-$r" "proxmox-kernel-$r-signed" "pve-kernel-$r"; do
+        grep -qxF "Package: $p" /var/lib/dpkg/status && { echo "dpkg $p"; hit=1; }
+    done
+fi
+for db in /var/lib/dpkg/status:Version: /lib/apk/db/installed:V:; do
+    f=${db%%:*} k=${db#*:}
+    [ -f "$f" ] || continue
+    awk -v k="$k" -v n="$n" -v f="$f" '
+        { v = "" }
+        k == "Version:" && $1 == k { v = $2 }
+        k == "V:" && index($0, k) == 1 { v = substr($0, 3) }
+        v != "" && (v == n || substr(v, length(v) - length(n)) == ":" n) { print f " 판 " v; m = 1 }
+        END { exit !m }' "$f" && hit=1
+done
+if command -v rpm >/dev/null 2>&1; then
+    rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' 2>/dev/null \
+        | awk -v n="$n" '$2 == n { print "rpm " $0; f = 1 } END { exit !f }' && hit=1
+fi
+exit $hit
+LNK
+    # 컨테이너 한 번 — `sh /b/box.sh <scan | collect | both> <P-a 를 볼까: 1 | -> <룰> <release> <release_noarch>`.
+    # 준비 셸은 /o/setup.sh 다. 결과(종료 코드 rc · crc, 화면, scan 의 결과 폴더, collect.json)는 /o 에 남긴다.
+    cat >"$W/b/box.sh" <<'BOX'
+mode=$1 pa=$2 rule=$3
+if ! sh /o/setup.sh >/o/setup.log 2>&1; then
+    echo 98 >/o/rc; echo 98 >/o/crc; chmod -R a+rX /o; exit 0
+fi
+if [ "$pa" != - ]; then sh /b/linked.sh "$4" "$5" >/o/linked.txt 2>&1; echo $? >/o/linked.rc; fi
+if [ "$mode" != collect ]; then
+    REMEDY_LANG=ko LANG=C.UTF-8 /b/remedy scan --plugin "$rule" --out-dir /o/out >/o/screen.txt 2>&1
+    echo $? >/o/rc
+fi
+if [ "$mode" != scan ]; then
+    REMEDY_LANG=ko LANG=C.UTF-8 /b/remedy collect --plugin "$rule" --out /o/collect.json >/o/collect.log 2>&1
+    echo $? >/o/crc
+fi
+chmod -R a+rX /o
+BOX
+    # 결과 파일의 `kernel` 배열만 갈아 끼운다 — `inject.py <collect.json> <내놓을 파일> <커널>`. collect 가 kernel 을 한 건
+    # 담지 않았으면(엔진 · 수집이 어긋남) 준비 실패다.
+    cat >"$W/b/inject.py" <<'PY'
+import json
+import sys
 
-# 결과 파일에 든 낱말 — 감지 id 와 확인 필요 까닭은 결과 폴더의 scan.json 에서 찾는다(화면이 아니라). id 는 증거의
-# `"rule": "<id>"` 로 본다 — `verdict_rules` 는 판정식의 id 를 늘 다 적고, artifacts.json 은 깔린 패키지를 다 적는다.
-json_has() { # 경우 · 글
-    grep -qF -- "$2" "$OUT/cases/$1/scan.json" 2>/dev/null
+src, dst, spec = sys.argv[1:4]
+with open(src, encoding="utf-8") as f:
+    d = json.load(f)
+if len(d.get("kernel") or []) != 1:
+    sys.exit("collect 의 kernel 이 한 건이 아니다: %r" % (d.get("kernel"),))
+if spec == "[]":
+    d["kernel"] = []
+elif spec == "denied":
+    d["kernel"] = []
+    d["scope"]["denied_dirs"] = d["scope"].get("denied_dirs", 0) + 1
+    d["scope"]["denied_paths"] = d["scope"].get("denied_paths", []) + ["/proc/sys/kernel/osrelease"]
+else:
+    r, b, n, s = spec.split("|")
+    d["kernel"] = [{"release": r, "build": b, "release_noarch": n, "signature": s}]
+with open(dst, "w", encoding="utf-8") as f:
+    json.dump(d, f, ensure_ascii=False, indent=2)
+print("kernel:", json.dumps(d["kernel"], ensure_ascii=False), "· 거부", d["scope"].get("denied_dirs"))
+PY
+fi
+
+# 결과 파일에 든 낱말 — 감지 id 와 확인 필요 까닭은 결과 파일(scan.json · s.json)에서 찾는다(화면이 아니라). id 는 증거의
+# `"rule": "<id>"` 로 본다 — `verdict_rules` 는 판정식의 id 를 늘 다 적고, collect 의 결과 파일은 깔린 패키지를 다 적는다.
+has_rule() { grep -qF -- "\"rule\": \"$2\"" "$1" 2>/dev/null; }
+rule_ids() { grep -o '"rule": "[^"]*"' "$1" 2>/dev/null | sort -u | sed 's/"rule": //; s/"//g' | tr '\n' ' '; }
+json_has() { # 경우 · 글 — (가) 칸은 scan.json · (나) 칸은 s.json
+    grep -qF -- "$2" "$OUT/cases/$1/scan.json" "$OUT/cases/$1/s.json" 2>/dev/null
 }
 
-: >"$OUT/cases.tsv"
-run_case() { # 이름 · 이미지 꼬리표 또는 바탕 이미지 · 기대 종료 코드 · 준비 셸 · 결과 파일에 있어야 할 id(빈칸으로) · 메모 · [화면에 있어야 할 글]
-    local name=$1 image=$2 want=$3 setup=$4 ids=$5 note=$6 scr=${7:-} d="$W/res/$1" rc id miss="" smiss=""
+# 컨테이너 한 번을 돌려 그 결과를 $OUT/cases/<칸> 으로 옮긴다.
+box() { # 칸 · 이미지 꼬리표 또는 바탕 이미지 · 준비 셸 · 할 일(scan | collect | both) · P-a 를 볼까(1 | -)
+    local name=$1 image=$2 d="$W/res/$1"
     case "$image" in */*|*:*) ;; *) image="$IMG:$image" ;; esac
-    mkdir -p "$d"
-    docker run --rm --pull=never --network none -v "$W/b:/b:ro" -v "$d:/o" "$image" sh -c \
-        "{ $setup ; } >/o/setup.log 2>&1 || { echo 98 >/o/rc; chmod -R a+rX /o; exit 0; }
-         REMEDY_LANG=ko LANG=C.UTF-8 /b/remedy scan --plugin /b/plugins/$RULE/plugin.yaml \
-             --out-dir /o/out >/o/screen.txt 2>&1; echo \$? >/o/rc; chmod -R a+rX /o" </dev/null >/dev/null 2>&1
-    rc=$(cat "$d/rc" 2>/dev/null || echo 99)
-    mkdir -p "$OUT/cases/$name"
-    cp "$d/screen.txt" "$d/rc" "$d/setup.log" "$OUT/cases/$name/" 2>/dev/null
+    mkdir -p "$d" "$OUT/cases/$name"
+    printf '%s\n' "$3" >"$d/setup.sh"
+    docker run --rm --pull=never --network none -v "$W/b:/b:ro" -v "$d:/o" "$image" \
+        sh /b/box.sh "$4" "$5" "/b/plugins/$RULE/plugin.yaml" "$KREL" "$KNOARCH" </dev/null >/dev/null 2>&1
+    for f in setup.sh setup.log rc crc screen.txt collect.log linked.txt linked.rc; do
+        [ -f "$d/$f" ] && cp "$d/$f" "$OUT/cases/$name/"
+    done
     find "$d/out" -name '*.json' -exec cp {} "$OUT/cases/$name/" \; 2>/dev/null
-    for id in $ids; do json_has "$name" "\"rule\": \"$id\"" || miss="$miss $id"; done
-    [ -n "$scr" ] && ! grep -qF -- "$scr" "$OUT/cases/$name/screen.txt" 2>/dev/null && smiss=1
-    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$want" "$rc" "${miss# }" "$note" >>"$OUT/cases.tsv"
-    check "$name" "$([ "$rc" = "$want" ] && [ -z "$miss" ] && [ -z "$smiss" ] && echo 1 || echo 0)" \
-        "기대 $want · 종료 $rc${miss:+ · 결과 파일에 없는 id:$miss}${smiss:+ · 화면에 없는 글: $scr} · $note"
 }
 
-DEB13_VULN='sh /b/deb-add.sh linux-image-6.12.116+deb13-amd64 6.12.116-1'
-echo "── D. Debian ──"
-run_case D1 debian13-kernel 0 ":" "nfs_server kernel debian_fixed" "Debian 13 실물 — 저장소의 nfs-kernel-server + linux-image-amd64"
-run_case D2 debian13-nfs 2 "$DEB13_VULN" "nfs_server kernel debian_vulnerable" "Debian 13 · 커널 기록 6.12.116-1(자리 채우기)"
-run_case D3 debian13-kernel 6 "$DEB13_VULN" "debian_vulnerable debian_fixed" "Debian 13 · 6.12.116-1(자리 채우기)과 깐 고친 판이 함께"
-run_case D4 debian12-nfs 6 "sh /b/deb-add.sh linux-image-6.1.0-56-amd64 6.1.192-2" "nfs_server debian_unknown" \
-    "Debian 12 · 6.1.192-2 — Debian 의 고친 판 없음"
-run_case D5 debian12-nfs 0 "sh /b/deb-add.sh linux-image-6.12.117+deb12-amd64 6.12.117-1~deb12u1 linux-signed-amd64" \
-    "nfs_server debian_fixed" "Debian 12 · linux-6.12 의 고친 판 6.12.117-1~deb12u1 만"
-run_case D6 debian:13 0 "$DEB13_VULN" "kernel debian_vulnerable" "Debian 13 · 취약 판 커널 기록 · nfs-kernel-server 없음"
-run_case D7 debian13-nfs 6 ":" "nfs_server" "nfs-kernel-server 만 · 커널 패키지 없음(바탕 컨테이너)"
-run_case D8 debian12-nfs 2 "sh /b/deb-add.sh linux-image-5.10.0-40-amd64 5.10.262-1" "nfs_server debian_vulnerable" \
-    "bullseye 꼴 5.10.262-1 — Freexian ELTS 추적기 (unfixed) end-of-life"
-run_case D9 debian13-nfs 6 "sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64 6.12.118-1 && sh /b/deb-add.sh proxmox-kernel-6.14.8-2-pve-signed 6.14.8-2 proxmox-kernel-signed-6.14" \
-    "nfs_server debian_fixed proxmox_kernel" "Debian 13 · 고친 판 6.12.118-1 과 proxmox-kernel-6.14.8-2-pve-signed 6.14.8-2(자리 채우기)"
-run_case D10 debian12-nfs 2 "sh /b/deb-add.sh linux-image-4.19.0-27-amd64 4.19.316-1" "nfs_server debian_vulnerable" \
-    "buster 꼴 4.19.316-1 — Freexian ELTS 추적기 (unfixed) end-of-life"
-run_case D11 debian12-nfs 2 "sh /b/deb-add.sh linux-image-4.9.0-19-amd64 4.9.320-3" "nfs_server debian_vulnerable" \
-    "stretch 꼴 4.9.320-3 — Freexian ELTS 추적기 (unfixed) end-of-life"
+# collect 결과의 `kernel` 을 갈아 끼우고 호스트에서 evaluate — 종료 코드는 <결과 폴더>/rc(준비 실패는 98).
+inject() { # collect.json · 결과 폴더 · 커널
+    local o=$2
+    mkdir -p "$o"
+    rm -f "$o/s.json"
+    if ! python3 -I -X utf8 "$W/b/inject.py" "$1" "$o/a.json" "$3" >"$o/inject.log" 2>&1; then
+        echo 98 >"$o/rc"; return
+    fi
+    REMEDY_LANG=ko LANG=C.UTF-8 "$W/b/remedy" evaluate --artifacts "$o/a.json" --plugin "$W/b/plugins/$RULE/plugin.yaml" \
+        --out "$o/s.json" >"$o/screen.txt" 2>&1 </dev/null
+    echo $? >"$o/rc"
+}
 
-echo "── U. Ubuntu ──"
-run_case U1 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-6.8.0-151-generic 6.8.0-151.151 linux-signed" \
-    "nfs_server dpkg_backport" "Ubuntu 24.04 · 6.8.0-151.151 — 백포트 · 고친 패키지 공지 없음"
-run_case U2 ubuntu2404-nfs 0 "sh /b/deb-add.sh linux-image-3.13.0-170-generic 3.13.0-170.220 linux-signed" \
-    "nfs_server kernel" "Ubuntu 14.04 꼴 3.13.0-170.220 — 3.16 아래(영향 밖)"
+# 칸의 판정 — 종료 코드 · id(`!id` 는 없어야) · 화면 글.
+judge() { # 칸 · 기대 · 결과 json · id · 메모 · 화면 글(빈칸이면 보지 않음)
+    local name=$1 want=$2 d="$OUT/cases/$1" rc id miss="" smiss=""
+    rc=$(cat "$d/rc" 2>/dev/null || echo 99)
+    for id in $4; do
+        case "$id" in
+            !*) has_rule "$3" "${id#!}" && miss="$miss $id" ;;
+            *) has_rule "$3" "$id" || miss="$miss $id" ;;
+        esac
+    done
+    [ -n "$6" ] && ! grep -qF -- "$6" "$d/screen.txt" 2>/dev/null && smiss=1
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$want" "$rc" "${miss# }" "$5" >>"$OUT/cases.tsv"
+    check "$name" "$([ "$rc" = "$want" ] && [ -z "$miss" ] && [ -z "$smiss" ] && echo 1 || echo 0)" \
+        "기대 $want · 종료 $rc${miss:+ · 결과 파일과 어긋난 id:$miss}${smiss:+ · 화면에 없는 글: $6} · $5"
+}
+
+# (가) scan 실물 칸 — 자리 채우기 칸(T*)은 이음이 있어야 하고(P-a 의 대조), V1 을 위해 collect 도 받는다.
+ga_case() { # 칸 · 이미지 · 기대 · 준비 셸 · id · 메모 · [화면에 있어야 할 글]
+    local name="가-$1" mode=scan
+    [ "$JUDGE" = 1 ] || { skip "$name"; return; }
+    case "$1" in T*) mode=both ;; esac
+    box "$name" "$2" "$4" "$mode" 1
+    judge "$name" "$3" "$OUT/cases/$name/scan.json" "$5" "$6" "${7:-}"
+}
+
+# (나) 주입 칸 — 컨테이너에서 collect 하고 호스트에서 kernel 을 갈아 끼워 evaluate.
+na_case() { # 칸 · 이미지 · 기대 · 준비 셸 · 커널 · id · 메모 · [화면에 있어야 할 글]
+    local name=$1
+    [ "$JUDGE" = 1 ] || { skip "$name"; return; }
+    box "$name" "$2" "$4" collect -
+    if [ "$(cat "$OUT/cases/$name/crc" 2>/dev/null)" = 0 ]; then
+        inject "$W/res/$name/collect.json" "$OUT/cases/$name" "$5"
+    else
+        echo 98 >"$OUT/cases/$name/rc"
+    fi
+    judge "$name" "$3" "$OUT/cases/$name/s.json" "$6" "$7" "${8:-}"
+}
+
+# ── 경우의 기록(0.2.0 의 칸 그대로) ──────────────────────────────────────────────────────────────
+DEB13_VULN='sh /b/deb-add.sh linux-image-6.12.116+deb13-amd64 6.12.116-1'
+DEB13_FIX='sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64 6.12.118-1'
+DEB12_61='sh /b/deb-add.sh linux-image-6.1.0-56-amd64 6.1.192-2'
+DEB12_612='sh /b/deb-add.sh linux-image-6.12.117+deb12-amd64 6.12.117-1~deb12u1 linux-signed-amd64'
+DEB_510='sh /b/deb-add.sh linux-image-5.10.0-40-amd64 5.10.262-1'
+DEB_419='sh /b/deb-add.sh linux-image-4.19.0-27-amd64 4.19.316-1'
+DEB_49='sh /b/deb-add.sh linux-image-4.9.0-19-amd64 4.9.320-3'
+PMX="$DEB13_FIX && sh /b/deb-add.sh proxmox-kernel-6.14.8-2-pve-signed 6.14.8-2 proxmox-kernel-signed-6.14"
+UB68='sh /b/deb-add.sh linux-image-6.8.0-151-generic 6.8.0-151.151 linux-signed'
+UB313='sh /b/deb-add.sh linux-image-3.13.0-170-generic 3.13.0-170.220 linux-signed'
 # 24.04 HWE — 6.14 · 6.17 은 Ubuntu 가 'Ignored (end of life)' 로 적었다(2) · 지원 중인 7.0 은 6.
 HWE617='sh /b/deb-add.sh linux-image-6.17.0-42-generic 6.17.0-42.42+1 linux-signed-hwe-6.17'
+HWE614='sh /b/deb-add.sh linux-image-6.14.0-37-generic 6.14.0-37.37~24.04.1 linux-signed-hwe-6.14'
 HWE70='sh /b/deb-add.sh linux-image-7.0.0-44-generic 7.0.0-44.44~24.04.1 linux-signed-hwe-7.0'
-run_case U3 ubuntu2404-nfs 2 "$HWE617" "nfs_server ubuntu_hwe_eol" \
-    "Ubuntu 24.04 HWE 6.17 · 6.17.0-42.42+1 — 꼬리 없는 바이너리 판 · 지원 끝"
-run_case U4 ubuntu2404-nfs 2 "sh /b/deb-add.sh linux-image-6.14.0-37-generic 6.14.0-37.37~24.04.1 linux-signed-hwe-6.14" \
-    "nfs_server ubuntu_hwe_eol" "Ubuntu 24.04 HWE 6.14 · 6.14.0-37.37~24.04.1 — 지원 끝"
-run_case U5 ubuntu2404-nfs 6 "$HWE70" "nfs_server dpkg_backport" \
-    "Ubuntu 24.04 HWE 7.0 · 7.0.0-44.44~24.04.1 — 지원 중 · 고친 패키지 공지 없음"
-run_case U6 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-6.17.0-41-generic 6.17.0-41.41 linux-signed" \
-    "nfs_server dpkg_backport" "25.10 꼴 6.17.0-41.41 — 같은 상류 판 · 24.04 HWE 의 판 문자열이 아님"
-run_case U7 ubuntu2404-nfs 6 "$HWE617 && $HWE70" "ubuntu_hwe_eol dpkg_backport" \
-    "HWE 6.17 의 6.17.0-42.42+1 과 HWE 7.0 의 7.0.0-44.44~24.04.1 이 함께"
-
-echo "── F. Fedora ──"
-run_case F1 fedora44-nfs 0 "sh /b/rpm-add.sh kernel-core 7.3.4 300.fc45" "nfs_server upstream_fixed" "kernel-core 7.3.4-300.fc45 — 상류 고친 판 7.3.2 이상"
-run_case F2 fedora44-nfs 2 "sh /b/rpm-add.sh kernel-core 7.2.15 200.fc43" "nfs_server upstream_vulnerable" "kernel-core 7.2.15-200.fc43 — 7.2 는 고친 판 없이 지원 끝"
-run_case F3 fedora44-nfs 6 "sh /b/rpm-add.sh kernel-core 7.3.1 300.fc45 && sh /b/rpm-add.sh kernel-core 7.3.4 300.fc45" \
-    "upstream_vulnerable upstream_fixed" "7.3.1-300.fc45 와 7.3.4-300.fc45 가 함께"
-run_case F4 fedora44-nfs 6 "sh /b/rpm-add.sh kernel-core 7.4.0 0.rc0.20261020git1a2b3c4.1.fc46" "nfs_server fedora_rc0" \
-    "rawhide 병합 창 kernel-core 7.4.0-0.rc0.20261020git1a2b3c4.1.fc46 — 고침(7.4-rc1)이 들었는지 모름"
-run_case F5 fedora44-nfs 6 "sh /b/rpm-add.sh kernel-16k-core 7.2.15 200.fc43 && sh /b/rpm-add.sh kernel-core 7.3.4 300.fc45" \
-    "upstream_vulnerable upstream_fixed" "kernel-16k-core 7.2.15-200.fc43 와 kernel-core 7.3.4-300.fc45 가 함께"
-
-echo "── R. RHEL 계열 ──"
+UB617='sh /b/deb-add.sh linux-image-6.17.0-41-generic 6.17.0-41.41 linux-signed'
+F_FIX='sh /b/rpm-add.sh kernel-core 7.3.4 300.fc45'
+F_OLD='sh /b/rpm-add.sh kernel-core 7.3.1 300.fc45'
+F_EOL='sh /b/rpm-add.sh kernel-core 7.2.15 200.fc43'
+F_RC0='sh /b/rpm-add.sh kernel-core 7.4.0 0.rc0.20261020git1a2b3c4.1.fc46'
+F_16K='sh /b/rpm-add.sh kernel-16k-core 7.2.15 200.fc43'
 ALMA_K='sh /b/rpm-add.sh kernel-core 5.14.0 741.27.1.el9_9'
-run_case R1 alma9-nfs 6 "$ALMA_K" "nfs_server rpm_backport" "AlmaLinux 9 · kernel-core 5.14.0-741.27.1.el9_9 — 고친 패키지 공지 없음"
-run_case R2 alma9-nfs 0 "$ALMA_K && rpm -e --nodeps --noscripts nfs-utils" "rpm_backport" "같은 커널 · nfs-utils 없음"
+ALMA_NONFS="$ALMA_K && rpm -e --nodeps --noscripts nfs-utils"
 # Red Hat 칸 — AlmaLinux 9 이미지(nfs-utils)에 공급사를 'Red Hat, Inc.' 로 적은 빈 커널 패키지(룰은 패키지 기록만 읽는다).
 RH8_OLD="sh /b/rpm-add.sh kernel-core 4.18.0 553.189.1.el8_10 'Red Hat, Inc.'"
 RH8_FIX="sh /b/rpm-add.sh kernel-core 4.18.0 553.190.1.el8_10 'Red Hat, Inc.'"
-run_case R3 alma9-nfs 2 "$RH8_OLD" "nfs_server rhel8_vulnerable" \
-    "RHEL 8.10 · kernel-core 4.18.0-553.189.1.el8_10 · Red Hat — RHSA-2026:103817 의 고친 판보다 낮음"
-run_case R4 alma9-nfs 0 "$RH8_FIX" "nfs_server rhel8_fixed" \
-    "RHEL 8.10 · kernel-core 4.18.0-553.190.1.el8_10 · Red Hat — RHSA-2026:103817 의 고친 판"
-run_case R5 alma9-nfs 6 "sh /b/rpm-add.sh kernel-core 4.18.0 553.190.1.el8_10 AlmaLinux" "nfs_server rpm_backport" \
-    "R4 와 같은 판 · 공급사 AlmaLinux — 그 배포판의 고친 패키지 공지 전"
-run_case R6 alma9-nfs 6 "sh /b/rpm-add.sh kernel-rt-core 4.18.0 553.84.1.rt7.425.el8_10 'Red Hat, Inc.'" "nfs_server rhel_other" \
-    "RHEL 8.10 · kernel-rt-core 4.18.0-553.84.1.rt7.425.el8_10 · Red Hat — RHSA-2026:103817 에 들지 않음"
-run_case R7 alma9-nfs 6 "sh /b/rpm-add.sh kernel-core 5.14.0 741.27.1.el9_9 'Red Hat, Inc.'" "nfs_server rhel_other" \
-    "RHEL 9 · kernel-core 5.14.0-741.27.1.el9_9 · Red Hat — 고친 패키지 공지 없음"
-run_case R8 alma9-nfs 6 "$RH8_OLD && $RH8_FIX" "rhel8_vulnerable rhel8_fixed" \
-    "RHEL 8.10 · 553.189.1 과 553.190.1 이 함께 · Red Hat"
-
-echo "── A. Alpine ──"
-run_case A1 alpine322-nfs 0 "sh /b/apk-add.sh linux-lts 6.12.119-r0" "nfs_server upstream_fixed" "linux-lts 6.12.119-r0 — 상류 고친 판 6.12.117 이상"
-run_case A2 alpine322-nfs 2 "sh /b/apk-add.sh linux-lts 6.12.116-r0" "nfs_server upstream_vulnerable" "linux-lts 6.12.116-r0"
-
-echo "── N. 대상 없음 ──"
+RH8_ALMA='sh /b/rpm-add.sh kernel-core 4.18.0 553.190.1.el8_10 AlmaLinux'
+RH8_RT="sh /b/rpm-add.sh kernel-rt-core 4.18.0 553.84.1.rt7.425.el8_10 'Red Hat, Inc.'"
+RH9="sh /b/rpm-add.sh kernel-core 5.14.0 741.27.1.el9_9 'Red Hat, Inc.'"
+APK_FIX='sh /b/apk-add.sh linux-lts 6.12.119-r0'
+APK_OLD='sh /b/apk-add.sh linux-lts 6.12.116-r0'
 NONE_MSG='점검 대상이 이 기계에 없습니다'
-run_case N1 alpine:3.22 0 "rm -rf /lib/apk/db && ! ls -d /var/lib/dpkg /var/lib/rpm /usr/lib/sysimage/rpm /lib/apk/db 2>/dev/null" "" \
-    "패키지 DB 자리(dpkg · rpm 둘 · apk)가 하나도 없음 — 바탕 alpine 에서 /lib/apk/db 를 지움" "$NONE_MSG"
+
+# ── (가) scan 실물 길 ────────────────────────────────────────────────────────────────────────
+echo "── 가. scan 실물 — 문이 닫힘 · 대상 없음 ──"
+ga_case D6 debian:13 0 "$DEB13_VULN" "run !nfs_server !run_linked" "Debian 13 · 취약 판 커널 기록 · nfs-kernel-server 없음"
+ga_case R2 alma9-nfs 0 "$ALMA_NONFS" "run !nfs_server !run_linked" "AlmaLinux 9 커널 · nfs-utils 없음"
+ga_case N1 alpine:3.22 0 "rm -rf /lib/apk/db && ! ls -d /var/lib/dpkg /var/lib/rpm /usr/lib/sysimage/rpm /lib/apk/db 2>/dev/null" \
+    "!nfs_server" "패키지 DB 자리(dpkg · rpm 둘 · apk)가 하나도 없음 — 바탕 alpine 에서 /lib/apk/db 를 지움" "$NONE_MSG"
+
+echo "── 가. scan 실물 — 문이 열림 · 호스트 커널과 잇지 못함(모두 6) ──"
+NOLINK="run nfs_server !run_linked"
+ga_case D1 debian13-kernel 6 ":" "$NOLINK !debian_fixed" "Debian 13 실물 — 저장소의 nfs-kernel-server + linux-image-amd64"
+ga_case D2 debian13-nfs 6 "$DEB13_VULN" "$NOLINK !debian_vulnerable" "Debian 13 · 커널 기록 6.12.116-1"
+ga_case D3 debian13-kernel 6 "$DEB13_VULN" "$NOLINK" "Debian 13 · 6.12.116-1 과 깐 고친 판이 함께"
+ga_case D4 debian12-nfs 6 "$DEB12_61" "$NOLINK !debian_unknown" "Debian 12 · 6.1.192-2"
+ga_case D5 debian12-nfs 6 "$DEB12_612" "$NOLINK !debian_fixed" "Debian 12 · linux-6.12 의 고친 판 6.12.117-1~deb12u1"
+ga_case D7 debian13-nfs 6 ":" "$NOLINK" "nfs-kernel-server 만 · 커널 패키지 없음(바탕 컨테이너)"
+ga_case D8 debian12-nfs 6 "$DEB_510" "$NOLINK" "bullseye 꼴 5.10.262-1"
+ga_case D9 debian13-nfs 6 "$PMX" "$NOLINK !proxmox_kernel" "Debian 13 · 고친 판 6.12.118-1 과 proxmox-kernel-6.14.8-2-pve-signed"
+ga_case D10 debian12-nfs 6 "$DEB_419" "$NOLINK" "buster 꼴 4.19.316-1"
+ga_case D11 debian12-nfs 6 "$DEB_49" "$NOLINK" "stretch 꼴 4.9.320-3"
+ga_case U1 ubuntu2404-nfs 6 "$UB68" "$NOLINK !dpkg_backport" "Ubuntu 24.04 · 6.8.0-151.151"
+ga_case U2 ubuntu2404-nfs 6 "$UB313" "$NOLINK !pre316" "Ubuntu 14.04 꼴 3.13.0-170.220"
+ga_case U3 ubuntu2404-nfs 6 "$HWE617" "$NOLINK !ubuntu_hwe_eol" "Ubuntu 24.04 HWE 6.17 · 6.17.0-42.42+1"
+ga_case U4 ubuntu2404-nfs 6 "$HWE614" "$NOLINK !ubuntu_hwe_eol" "Ubuntu 24.04 HWE 6.14 · 6.14.0-37.37~24.04.1"
+ga_case U5 ubuntu2404-nfs 6 "$HWE70" "$NOLINK" "Ubuntu 24.04 HWE 7.0 · 7.0.0-44.44~24.04.1"
+ga_case U6 ubuntu2404-nfs 6 "$UB617" "$NOLINK" "25.10 꼴 6.17.0-41.41"
+ga_case U7 ubuntu2404-nfs 6 "$HWE617 && $HWE70" "$NOLINK" "HWE 6.17 과 HWE 7.0 이 함께"
+ga_case F1 fedora44-nfs 6 "$F_FIX" "$NOLINK !upstream_fixed" "kernel-core 7.3.4-300.fc45"
+ga_case F2 fedora44-nfs 6 "$F_EOL" "$NOLINK !upstream_vulnerable" "kernel-core 7.2.15-200.fc43"
+ga_case F3 fedora44-nfs 6 "$F_OLD && $F_FIX" "$NOLINK" "7.3.1-300.fc45 와 7.3.4-300.fc45 가 함께"
+ga_case F4 fedora44-nfs 6 "$F_RC0" "$NOLINK" "rawhide 병합 창 7.4.0-0.rc0"
+ga_case F5 fedora44-nfs 6 "$F_16K && $F_FIX" "$NOLINK" "kernel-16k-core 7.2.15 와 kernel-core 7.3.4 가 함께"
+ga_case R1 alma9-nfs 6 "$ALMA_K" "$NOLINK !rpm_backport" "AlmaLinux 9 · kernel-core 5.14.0-741.27.1.el9_9"
+ga_case R3 alma9-nfs 6 "$RH8_OLD" "$NOLINK !rhel8_vulnerable" "RHEL 8.10 · 553.189.1 · Red Hat"
+ga_case R4 alma9-nfs 6 "$RH8_FIX" "$NOLINK !rhel8_fixed" "RHEL 8.10 · 553.190.1 · Red Hat"
+ga_case R5 alma9-nfs 6 "$RH8_ALMA" "$NOLINK" "RHEL 8.10 의 판 · 공급사 AlmaLinux"
+ga_case R6 alma9-nfs 6 "$RH8_RT" "$NOLINK" "RHEL 8.10 · kernel-rt-core · Red Hat"
+ga_case R7 alma9-nfs 6 "$RH9" "$NOLINK" "RHEL 9 · Red Hat"
+ga_case R8 alma9-nfs 6 "$RH8_OLD && $RH8_FIX" "$NOLINK" "RHEL 8.10 · 553.189.1 과 553.190.1 이 함께"
+ga_case A1 alpine322-nfs 6 "$APK_FIX" "$NOLINK apk_kernel !run_apk_fixed" "linux-lts 6.12.119-r0 · 호스트 build 에 -Alpine 없음"
+ga_case A2 alpine322-nfs 6 "$APK_OLD" "$NOLINK apk_kernel !run_apk_vulnerable" "linux-lts 6.12.116-r0 · 호스트 build 에 -Alpine 없음"
+
+echo "── 가. scan 실물 — 자리 채우기: dpkg 에 linux-image-<호스트 release> ──"
+# 이은 판이 영향 판이면 판정식이 먼저라 2, 고친 판 · 3.16 아래면 호스트의 build · signature 가 그 판이 아니라 6(넷째 확인
+# 필요 줄), 공지 없는 갈래면 6(첫째 줄).
+TP="linux-image-$KREL"
+ga_case TD2 debian13-nfs 2 "sh /b/deb-add.sh $TP 6.12.116-1" "nfs_server run_linked run_named debian_vulnerable !run_deb_build_ok" \
+    "Debian 꼴 영향 판 6.12.116-1 · 호스트 build 에 Debian 없음"
+ga_case TD1 debian13-nfs 6 "sh /b/deb-add.sh $TP 6.12.118-1" "nfs_server run_named debian_fixed !run_deb_build_ok" \
+    "Debian 꼴 고친 판 6.12.118-1 · 호스트 build 에 Debian 없음"
+ga_case TU1 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 6.8.0-151.151 linux-signed" "nfs_server run_named dpkg_backport !run_ub_sig_ok" \
+    "Ubuntu 꼴 6.8.0-151.151 — 공지 없음"
+ga_case TU2 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 3.13.0-170.220 linux-signed" "nfs_server run_named pre316 !run_ub_sig_ok" \
+    "Ubuntu 꼴 3.13.0-170.220 — 3.16 아래지만 호스트 signature 가 그 판이 아님"
+ga_case TU3 ubuntu2404-nfs 2 "sh /b/deb-add.sh $TP 6.17.0-42.42+1 linux-signed-hwe-6.17" "nfs_server run_named ubuntu_hwe_eol !run_ub_sig_ok" \
+    "Ubuntu 꼴 HWE 6.17 · 6.17.0-42.42+1 — 지원 끝"
+ga_case TU4 ubuntu2404-nfs 2 "sh /b/deb-add.sh $TP 6.14.0-37.37~24.04.1 linux-signed-hwe-6.14" "nfs_server run_named ubuntu_hwe_eol !run_ub_sig_ok" \
+    "Ubuntu 꼴 HWE 6.14 · 6.14.0-37.37~24.04.1 — 지원 끝"
+ga_case TU5 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 7.0.0-44.44~24.04.1 linux-signed-hwe-7.0" "nfs_server run_named dpkg_backport !ubuntu_hwe_eol" \
+    "Ubuntu 꼴 HWE 7.0 · 7.0.0-44.44~24.04.1 — 지원 중 · 공지 없음"
+ga_case TU6 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 6.17.0-41.41 linux-signed" "nfs_server run_named dpkg_backport !ubuntu_hwe_eol" \
+    "Ubuntu 꼴 6.17.0-41.41 — 25.10 꼴 · 공지 없음"
+
+# 전제 P-a — 자리 채우기 칸 밖에는 이음이 없고(우연한 이음을 막는다), 자리 채우기 칸에는 있다(대조 — 그 칸이 이음을 잰다).
+if [ "$JUDGE" = 1 ]; then
+    pa_bad=""; pa_out=0; pa_in=0
+    for d in "$OUT"/cases/가-*; do
+        n=$(basename "$d")
+        [ "$(cat "$d/rc" 2>/dev/null)" = 98 ] && continue # 준비 실패는 그 칸의 실패다
+        lr=$(cat "$d/linked.rc" 2>/dev/null || echo 없음)
+        case "$n" in
+            가-T*) pa_in=$((pa_in + 1)); [ "$lr" = 1 ] || pa_bad="$pa_bad $n(이음 없음 · $lr)" ;;
+            *) pa_out=$((pa_out + 1))
+               [ "$lr" = 0 ] || pa_bad="$pa_bad $n($(tr '\n' ' ' <"$d/linked.txt" 2>/dev/null)· $lr)" ;;
+        esac
+    done
+    check "P-a 자리 채우기 칸 밖에는 호스트 커널과 이음이 없다" "$([ -z "$pa_bad" ] && [ "$pa_out" -gt 0 ] && [ "$pa_in" -gt 0 ] && echo 1 || echo 0)" \
+        "이음이 없어야 할 칸 ${pa_out} · 대조(자리 채우기 — 이음이 있어야 할 칸) ${pa_in} · 호스트 linux-image-$KREL · 판 $KNOARCH${pa_bad:+ · 어긋남:$pa_bad}"
+    [ -z "$pa_bad" ] || { verdict; stop98 P-a; }
+else
+    skip "P-a 자리 채우기 칸 밖에는 호스트 커널과 이음이 없다"
+fi
+
+# ── (나) evaluate 주입 길 — 판정 표의 행마다 ───────────────────────────────────────────────────
+# Debian 13 에 실제로 깐 커널(P1)로 도는 칸(D1 · D3b) — 이름 linux-image-<ABI> · build 에 그 패키지 판.
+K_D13_REAL=$(k_deb "$kv" "${kn#linux-image-}")
+K_D13_VULN=$(k_deb 6.12.116-1 6.12.116+deb13-amd64)
+K_D13_FIX=$(k_deb 6.12.118-1 6.12.118+deb13-amd64)
+K_HWE617=$(k_ub 6.17.0-42-generic 6.17.0-42.42+1 6.17.9)
+K_HWE70=$(k_ub 7.0.0-44-generic 7.0.0-44.44~24.04.1 7.0.5)
+K_UB313=$(k_ub 3.13.0-170-generic 3.13.0-170.220 3.13.11-ckt39)
+K_RH8_OLD=$(k_rpm 4.18.0-553.189.1.el8_10.x86_64)
+K_RH8_FIX=$(k_rpm 4.18.0-553.190.1.el8_10.x86_64)
+K_F_FIX=$(k_rpm 7.3.4-300.fc45.x86_64)
+K_ALMA=$(k_rpm 5.14.0-741.27.1.el9_9.x86_64)
+PLAIN_BUILD='#1 SMP PREEMPT_DYNAMIC Fri Nov 20 2026'
+
+echo "── 나. 주입 — 1 문이 닫힘 · 2 kernel 기록을 읽지 못함 ──"
+na_case D6 debian:13 0 "$DEB13_VULN" "$K_D13_VULN" "run_linked debian_vulnerable !nfs_server" "문 닫힘 · 이은 영향 판으로 돎"
+na_case R2 alma9-nfs 0 "$ALMA_NONFS" "$K_ALMA" "run_linked rpm_backport !nfs_server" "문 닫힘 · 이은 AlmaLinux 커널로 돎"
+# 문이 닫힌 기계에서는 넷째(이은 판으로 돌지 않음) · 셋째(가르지 못함) 확인 필요 줄도 서지 않는다.
+na_case D6b debian:13 0 "$DEB13_VULN" "$(k_raw 6.12.116+deb13-amd64 "$PLAIN_BUILD")" "run_named !nfs_server !run_deb_build_ok" \
+    "문 닫힘 · 같은 이름으로 이었는데 build 가 Debian 빌드가 아님"
+na_case L3c ubuntu:24.04 0 "sh /b/deb-add.sh linux-image-unsigned-6.8.0-49-generic 6.8.0-49.49 linux" \
+    "$(k_ub 6.8.0-49-generic 6.8.0-49.49 6.8.12)" "run_linked !nfs_server !run_named" "문 닫힘 · 서명하지 않은 linux-image-unsigned-* 로 돎"
+na_case K3 debian13-nfs 6 "$DEB13_FIX" denied "nfs_server !run" "kernel 을 읽지 못함 — 빈 배열 + 거부(/proc 없는 chroot 꼴)"
+na_case K4 debian:13 6 "$DEB13_FIX" denied "!nfs_server !run" "kernel 을 읽지 못함 · 문 닫힘 — 거부라 문이 닫혀도 6"
+
+echo "── 나. 주입 — 3 이은 영향 판(고친 판이 함께 깔려도 2) ──"
+na_case D2 debian13-nfs 2 "$DEB13_VULN" "$K_D13_VULN" "nfs_server run_linked debian_vulnerable run_deb_build_ok" "Debian 13 영향 판 6.12.116-1 로 돎"
+na_case D3a debian13-kernel 2 "$DEB13_VULN" "$K_D13_VULN" "nfs_server debian_vulnerable !debian_fixed" "영향 판과 깐 고친 판이 함께 · 영향 판으로 돎"
+na_case D8 debian12-nfs 2 "$DEB_510" "$(k_deb 5.10.262-1 5.10.0-40-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" "bullseye 꼴 5.10.262-1 로 돎"
+na_case D10 debian12-nfs 2 "$DEB_419" "$(k_deb 4.19.316-1 4.19.0-27-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" "buster 꼴 4.19.316-1 로 돎"
+na_case D11 debian12-nfs 2 "$DEB_49" "$(k_deb 4.9.320-3 4.9.0-19-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" "stretch 꼴 4.9.320-3 으로 돎"
+na_case U3 ubuntu2404-nfs 2 "$HWE617" "$(k_ub 6.17.0-42-generic 6.17.0-42.42 6.17.9)" "nfs_server ubuntu_hwe_eol !run_ub_sig_ok" \
+    "HWE 6.17 · signature 6.17.0-42.42(패키지는 +1) — 빌드 대조가 서지 않아도 판정식이 먼저"
+na_case U4 ubuntu2404-nfs 2 "$HWE614" "$(k_ub 6.14.0-37-generic 6.14.0-37.37~24.04.1 6.14.11)" "nfs_server ubuntu_hwe_eol run_ub_sig_ok" \
+    "HWE 6.14 · 6.14.0-37.37~24.04.1 로 돎"
+na_case U7a ubuntu2404-nfs 2 "$HWE617 && $HWE70" "$K_HWE617" "nfs_server ubuntu_hwe_eol run_ub_sig_ok !dpkg_backport" \
+    "HWE 6.17 과 7.0 이 함께 · 6.17 로 돎"
+na_case F2 fedora44-nfs 2 "$F_EOL && sh /b/rpm-add.sh kernel-modules 7.2.15 200.fc43" "$(k_rpm 7.2.15-200.fc43.x86_64)" \
+    "nfs_server run_linked upstream_vulnerable" "Fedora 7.2.15(kernel-core · kernel-modules)로 돎"
+na_case F3a fedora44-nfs 2 "$F_OLD && $F_FIX" "$(k_rpm 7.3.1-300.fc45.x86_64)" "nfs_server upstream_vulnerable !upstream_fixed" \
+    "7.3.1 과 7.3.4 가 함께 · 7.3.1 로 돎"
+na_case F5a fedora44-nfs 2 "$F_16K && $F_FIX" "$(k_rpm 7.2.15-200.fc43.aarch64+16k)" "nfs_server upstream_vulnerable !upstream_fixed" \
+    "kernel-16k-core 7.2.15 와 kernel-core 7.3.4 가 함께 · 16k 로 돎(release 꼬리 .aarch64+16k)"
+na_case R3 alma9-nfs 2 "$RH8_OLD" "$K_RH8_OLD" "nfs_server run_linked rhel8_vulnerable" "RHEL 8.10 · 553.189.1 로 돎"
+na_case R8a alma9-nfs 2 "$RH8_OLD && $RH8_FIX" "$K_RH8_OLD" "nfs_server rhel8_vulnerable !rhel8_fixed" "553.189.1 과 553.190.1 이 함께 · 189.1 로 돎"
+
+echo "── 나. 주입 — 4 이은 고친 판 · 3.16 아래(옛 영향 판이 함께 깔려도 0) ──"
+na_case D1 debian13-kernel 0 ":" "$K_D13_REAL" "nfs_server debian_fixed run_deb_build_ok" "Debian 13 실물 — 깐 고친 판(${kn:-?} ${kv:-?})으로 돎"
+na_case D3b debian13-kernel 0 "$DEB13_VULN" "$K_D13_REAL" "nfs_server debian_fixed !debian_vulnerable" "영향 판과 깐 고친 판이 함께 · 고친 판으로 돎"
+na_case D5 debian12-nfs 0 "$DEB12_612" "$(k_deb 6.12.117-1~deb12u1 6.12.117+deb12-amd64)" "nfs_server debian_fixed run_deb_build_ok" \
+    "bookworm 의 linux-6.12 고친 판 6.12.117-1~deb12u1 로 돎"
+na_case D9b debian13-nfs 0 "$PMX" "$K_D13_FIX" "nfs_server debian_fixed !proxmox_kernel" "Debian 고친 판 6.12.118-1 로 돎 · Proxmox 커널이 함께"
+na_case U2 ubuntu2404-nfs 0 "$UB313" "$K_UB313" "nfs_server pre316 run_ub_sig_ok" "Ubuntu 14.04 꼴 3.13.0-170.220 로 돎 — 3.16 아래"
+na_case F1 fedora44-nfs 0 "$F_FIX && sh /b/rpm-add.sh kernel-modules 7.3.4 300.fc45" "$K_F_FIX" "nfs_server run_linked upstream_fixed" \
+    "Fedora 7.3.4(kernel-core · kernel-modules)로 돎"
+na_case F3b fedora44-nfs 0 "$F_OLD && $F_FIX" "$K_F_FIX" "nfs_server upstream_fixed !upstream_vulnerable" "7.3.1 과 7.3.4 가 함께 · 7.3.4 로 돎"
+na_case F5b fedora44-nfs 0 "$F_16K && $F_FIX" "$K_F_FIX" "nfs_server upstream_fixed !upstream_vulnerable" \
+    "kernel-16k-core 7.2.15 와 kernel-core 7.3.4 가 함께 · 7.3.4 로 돎"
+na_case F6 fedora44-nfs 0 "sh /b/rpm-add.sh kernel-core 3.14.4 200.fc20 && $F_EOL" "$(k_rpm 3.14.4-200.fc20.x86_64)" \
+    "nfs_server run_linked pre316 !upstream_vulnerable" "Fedora 3.14.4-200.fc20 으로 돎 — 3.16 아래 · 영향 판 7.2.15 가 함께"
+na_case R4 alma9-nfs 0 "$RH8_FIX" "$K_RH8_FIX" "nfs_server run_linked rhel8_fixed" "RHEL 8.10 · RHSA-2026:103817 의 고친 판 553.190.1 로 돎"
+na_case R8b alma9-nfs 0 "$RH8_OLD && $RH8_FIX" "$K_RH8_FIX" "nfs_server rhel8_fixed !rhel8_vulnerable" "553.189.1 과 553.190.1 이 함께 · 190.1 로 돎"
+
+echo "── 나. 주입 — 5 dpkg 로 이었는데 빌드가 그 판이 아님 ──"
+na_case B2 debian13-nfs 2 "$DEB13_VULN" "$(k_deb 6.12.110-1 6.12.116+deb13-amd64)" "nfs_server debian_vulnerable !run_deb_build_ok" \
+    "5a — 이은 패키지가 영향 판 6.12.116-1 · build 는 6.12.110-1 — 판정식이 먼저라 2"
+na_case B1 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.116-1 6.12.118+deb13-amd64)" "nfs_server debian_fixed !run_deb_build_ok" \
+    "5b — 이은 패키지가 고친 판 6.12.118-1 · build 는 옛 판 6.12.116-1(다시 시작하지 않음)"
+na_case B4 debian13-nfs 6 "$DEB13_FIX" "$(k_raw 6.12.118+deb13-amd64 "$PLAIN_BUILD")" "nfs_server debian_fixed !run_deb_build_ok" \
+    "5b — 이은 패키지가 고친 판 · build 가 Debian 빌드가 아님"
+na_case B3 ubuntu2404-nfs 6 "$UB313" "$(k_ub 3.13.0-170-generic 3.13.0-170.219 3.13.11-ckt39)" "nfs_server pre316 !run_ub_sig_ok" \
+    "5b — 이은 패키지가 3.13.0-170.220 · signature 는 3.13.0-170.219"
+# 빌드 대조의 끝 글자 — 패키지 판이 도는 빌드의 판의 앞자리일 때(…-1 과 …-10 · 170.22 와 170.220) 맞다고 보지 않는다.
+na_case B5 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.118-10 6.12.118+deb13-amd64)" "nfs_server debian_fixed !run_deb_build_ok" \
+    "5b — 이은 패키지가 고친 판 6.12.118-1 · build 는 6.12.118-10(앞자리가 같은 다른 판)"
+na_case B6 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-3.13.0-170-generic 3.13.0-170.22 linux-signed" \
+    "$K_UB313" "nfs_server pre316 !run_ub_sig_ok" "5b — 이은 패키지가 3.13.0-170.22 · signature 는 3.13.0-170.220(앞자리가 같은 다른 판)"
+# 이름이 아니라 판으로만 이은 dpkg 커널 — release 가 패키지의 판 문자열과 같다(아는 배포판에는 없는 꼴). 빌드 대조 줄은
+# 이름(`linux-image-<release>`)이나 판으로 이은 dpkg 패키지를 받는다 — 판으로만 이으면 견줄 이름이 없어 빌드와 상관없이 6 이다.
+# B7e 는 판에 epoch 가 붙어 `:<release_noarch>` 로 끝나는 꼴이다(판 잇기의 둘째 갈래).
+na_case B7 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.116-1 6.12.118-1)" "nfs_server run_linked debian_fixed run_dpkg_ver !run_named" \
+    "5b — linux-image-6.12.118+deb13-amd64 를 판 6.12.118-1 로만 이음(release 6.12.118-1) · 고친 판 · build 는 옛 판 6.12.116-1"
+na_case B7e debian13-nfs 6 "sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64 1:6.12.118-1" "$(k_deb 6.12.116-1 6.12.118-1)" \
+    "nfs_server run_linked debian_fixed run_dpkg_ver !run_named" \
+    "5b — linux-image-6.12.118+deb13-amd64 를 epoch 가 붙은 판 1:6.12.118-1 로만 이음(release 6.12.118-1) · 고친 판 · build 는 옛 판 6.12.116-1"
+
+echo "── 나. 주입 — 6 공지 없는 갈래 ──"
+na_case D4 debian12-nfs 6 "$DEB12_61" "$(k_deb 6.1.192-2 6.1.0-56-amd64)" "nfs_server debian_unknown" "bookworm 6.1.192-2 로 돎"
+na_case D9a debian13-nfs 6 "$PMX" "$(k_raw 6.14.8-2-pve '#1 SMP PREEMPT_DYNAMIC PMX 6.14.8-2 (2026-11-20)')" \
+    "nfs_server run_linked proxmox_kernel !debian_fixed" "Proxmox 커널 6.14.8-2-pve 로 돎 · Debian 고친 판이 함께"
+na_case U1 ubuntu2404-nfs 6 "$UB68" "$(k_ub 6.8.0-151-generic 6.8.0-151.151 6.8.12)" "nfs_server dpkg_backport run_ub_sig_ok" "Ubuntu 24.04 · 6.8.0-151.151 로 돎"
+na_case U5 ubuntu2404-nfs 6 "$HWE70" "$K_HWE70" "nfs_server dpkg_backport" "HWE 7.0 · 7.0.0-44.44~24.04.1 로 돎"
+na_case U6 ubuntu2404-nfs 6 "$UB617" "$(k_ub 6.17.0-41-generic 6.17.0-41.41 6.17.8)" "nfs_server dpkg_backport !ubuntu_hwe_eol" "25.10 꼴 6.17.0-41.41 로 돎"
+na_case U7b ubuntu2404-nfs 6 "$HWE617 && $HWE70" "$K_HWE70" "nfs_server dpkg_backport !ubuntu_hwe_eol" "HWE 6.17 과 7.0 이 함께 · 7.0 으로 돎"
+na_case F4 fedora44-nfs 6 "$F_RC0" "$(k_rpm 7.4.0-0.rc0.20261020git1a2b3c4.1.fc46.x86_64)" "nfs_server fedora_rc0" "rawhide 병합 창 7.4.0-0.rc0 으로 돎"
+na_case R1 alma9-nfs 6 "$ALMA_K" "$K_ALMA" "nfs_server rpm_backport" "AlmaLinux 9 · 5.14.0-741.27.1.el9_9 로 돎"
+na_case R5 alma9-nfs 6 "$RH8_ALMA" "$K_RH8_FIX" "nfs_server rpm_backport !rhel8_fixed" "RHEL 8.10 의 고친 판 문자열 · 공급사 AlmaLinux 로 돎"
+na_case R6 alma9-nfs 6 "$RH8_RT" "$(k_rpm 4.18.0-553.84.1.rt7.425.el8_10.x86_64)" "nfs_server rhel_other" "RHEL 8.10 kernel-rt-core 로 돎"
+na_case R7 alma9-nfs 6 "$RH9" "$K_ALMA" "nfs_server rhel_other" "RHEL 9 · Red Hat 커널로 돎"
+na_case R9 alma9-nfs 6 "sh /b/rpm-add.sh kernel-rt-core 5.14.0 503.23.1.el9_5 'Red Hat, Inc.'" "$(k_rpm 5.14.0-503.23.1.el9_5.x86_64+rt)" \
+    "nfs_server run_linked rhel_other" "RHEL 9 kernel-rt-core · release 꼬리 .x86_64+rt"
+na_case L2 alma9-nfs 6 "sh /b/rpm-add.sh kernel 6.1.190 237.442.amzn2023 'Amazon Linux' 1" "$(k_rpm 6.1.190-237.442.amzn2023.x86_64)" \
+    "nfs_server run_linked rpm_backport" "Amazon Linux 2023 · epoch 1 이 붙은 rpm 판(1:6.1.190-237.442.amzn2023)으로 이음"
+na_case L4 alma9-nfs 6 "sh /b/rpm-add.sh kernel 3.10.0 1160.el7 'Red Hat, Inc.'" "$(k_rpm 3.10.0-1160.el7.x86_64)" \
+    "nfs_server rhel_other pre316" "RHEL 7 · 3.10 — Red Hat 은 3.16 아래도 영향으로 적었다(공지 없음 줄이 함께 선다)"
+
+echo "── 나. 주입 — 7 이었지만 가르지 못함 ──"
+na_case L3a ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-unsigned-6.8.0-49-generic 6.8.0-49.49 linux" \
+    "$(k_ub 6.8.0-49-generic 6.8.0-49.49 6.8.12)" "nfs_server run_linked !run_named !dpkg_backport" "Ubuntu 의 서명하지 않은 linux-image-unsigned-* 로 돎"
+na_case L3b debian13-nfs 6 "sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64-unsigned 6.12.118-1 linux" "$K_D13_FIX" \
+    "nfs_server run_linked !run_named !debian_fixed" "Debian 의 서명하지 않은 linux-image-*-unsigned 로 돎"
+
+echo "── 나. 주입 — 8 · 9 Alpine(지금 도는 커널의 release) ──"
+na_case A2 alpine322-nfs 2 "$APK_OLD" "$(k_apk 6.12.116-0-lts)" "nfs_server apk_kernel run_apk_vulnerable" "linux-lts 6.12.116-r0 · 6.12.116-0-lts 로 돎"
+na_case A3 alpine322-nfs 2 "$APK_FIX" "$(k_apk 6.12.116-0-lts)" "nfs_server apk_kernel run_apk_vulnerable !run_apk_fixed" \
+    "linux-lts 를 6.12.119-r0 으로 제자리 올림 · 옛 6.12.116-0-lts 로 돎"
+na_case A1 alpine322-nfs 0 "$APK_FIX" "$(k_apk 6.12.119-0-lts)" "nfs_server apk_kernel run_apk_fixed" "linux-lts 6.12.119-r0 · 6.12.119-0-lts 로 돎"
+na_case A4 alpine322-nfs 0 "$APK_OLD" "$(k_apk 6.12.119-0-lts)" "nfs_server apk_kernel run_apk_fixed !run_apk_vulnerable" \
+    "깔린 linux-lts 는 6.12.116-r0 · 고친 6.12.119-0-lts 로 돎"
+
+echo "── 나. 주입 — 10 잇지 못함 ──"
+na_case A5 alpine322-nfs 6 "$APK_FIX" "$K_D13_FIX" "nfs_server apk_kernel !run_apk_fixed !run_linked" "Alpine 이미지 컨테이너 · Debian 호스트 커널"
+na_case A6 alpine322-nfs 6 "sh /b/apk-add.sh linux-lts 3.14.70-r0" "$(k_apk 3.14.70-0-lts)" \
+    "nfs_server apk_kernel !run_apk_vulnerable !run_apk_fixed" "Alpine 3.14.70-0-lts — 3.16 아래는 release 정규식에서 뺐다"
+# 반대 방향 — apk 커널이 없는 기계(Debian 이미지)가 Alpine 꼴 커널로 돈다(Alpine 호스트 위의 컨테이너). Alpine 의 판정은 apk
+# 커널이 깔린 기계에서만 쓴다.
+na_case A7 debian13-nfs 6 ":" "$(k_apk 6.12.116-0-lts)" "nfs_server run_apk_vulnerable !apk_kernel !run_linked" \
+    "Debian 이미지 · 커널 패키지 없음 · Alpine 꼴 영향 판 6.12.116-0-lts 로 돎"
+na_case A8 debian13-nfs 6 ":" "$(k_apk 6.12.119-0-lts)" "nfs_server run_apk_fixed !apk_kernel !run_linked" \
+    "Debian 이미지 · 커널 패키지 없음 · Alpine 꼴 고친 판 6.12.119-0-lts 로 돎"
+na_case D7 debian13-nfs 6 ":" "$K_D13_FIX" "nfs_server run !run_linked" "nfs-kernel-server 만 · 커널 패키지 없음(컨테이너)"
+na_case K5 debian13-nfs 6 "$DEB13_FIX" "[]" "nfs_server !run !run_linked" "kernel 배열이 빈 목록(거부 없음)"
+na_case K1 debian13-nfs 6 "$DEB13_FIX" "$(k_raw 6.12.200-custom "$PLAIN_BUILD")" "nfs_server run !run_linked !debian_fixed" \
+    "직접 지은 커널 6.12.200-custom 으로 돎 · 아는 고친 커널이 함께"
+na_case K2 debian13-nfs 6 "$DEB13_FIX" "$(k_raw 5.15.167.4-microsoft-standard-WSL2 '#1 SMP Tue Nov 5 00:21:55 UTC 2024')" \
+    "nfs_server run !run_linked" "WSL 커널 release · 아는 고친 커널이 함께"
+# SUSE 의 NFS 서버 패키지는 rpm 의 nfs-kernel-server 다 — 이미지의 nfs-utils 를 지우고 그것으로 바꾼다.
+SUSE_V="'SUSE LLC <https://www.suse.com/>'"
+na_case L5 alma9-nfs 6 "rpm -e --nodeps --noscripts nfs-utils && sh /b/rpm-add.sh nfs-kernel-server 2.6.4 150700.1.1 $SUSE_V && sh /b/rpm-add.sh kernel-default 6.4.0 150700.53.78.1 $SUSE_V" \
+    "$(k_raw 6.4.0-150700.53.78-default "$PLAIN_BUILD (3d1a2b3)")" "nfs_server run !run_linked" \
+    "SUSE — nfs-kernel-server(rpm) · release 6.4.0-150700.53.78-default 와 rpm 판 6.4.0-150700.53.78.1 의 꼴이 다르다"
 
 echo "── S. 화면 · 결과 ──"
-# 찾은 줄 **바로 아래 줄**이 그 문구다(코어 1.13.0 의 `label`).
-screen_under() { # 경우 · 찾은 줄에 든 글 · 바로 아래 줄에 든 글
-    awk -v a="$2" -v b="$3" 'hit && index($0, b) { ok = 1 } { hit = index($0, a) > 0 } END { exit !ok }' \
-        "$OUT/cases/$1/screen.txt" 2>/dev/null && echo 1 || echo 0
-}
-s1d=$(screen_under D2 'linux-image-6.12.116+deb13-amd64' 'CVE-2026-99362 의 영향 판이고 Debian 의 고친 판(6.12.117-1 · 7.3.3-1)보다 낮')
-s1a=$(screen_under A2 'linux-lts' 'CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
-check "S1 2 칸의 감지 줄 아래 CVE · 고친 판 문구" "$([ "$s1d$s1a" = 11 ] && echo 1 || echo 0)" "D2 $s1d · A2 $s1a"
-s2r=0; s2d=0; s2k=0
-json_has D3 '고친 커널과 고치지 않은 커널이 함께 깔려 있습니다' && json_has D3 '다시 시작하십시오' \
-    && json_has F3 '고친 커널과 고치지 않은 커널이 함께 깔려 있습니다' && json_has F3 '다시 시작하십시오' && s2r=1
-json_has D4 '이 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않았습니다' && json_has U1 '배포판의 보안 공지' \
-    && json_has R1 '배포판의 보안 공지' && s2d=1
-json_has D7 '커널 패키지를 찾지 못했습니다' && s2k=1
-check "S2 6 칸의 확인 필요 까닭 셋(결과 파일)" "$([ "$s2r$s2d$s2k" = 111 ] && echo 1 || echo 0)" \
-    "다시 시작 D3 · F3 $s2r · 배포판 공지 D4 · U1 · R1 $s2d · 커널 패키지 없음 D7 $s2k"
-# 대상이 있는 0 칸에는 '대상 없음' 안내가 나오지 않는다(화면이 있어야 잰다 — 없으면 실패).
-s3=1; s3n=""
-for c in D1 D5 U2 F1 A1; do
-    if [ ! -s "$OUT/cases/$c/screen.txt" ] || grep -qF -- "$NONE_MSG" "$OUT/cases/$c/screen.txt"; then s3=0; s3n="$s3n $c"; fi
-done
-check "S3 대상이 있는 0 칸에 '대상 없음' 안내 없음" "$s3" "D1 · D5 · U2 · F1 · A1${s3n:+ — 어긋남:$s3n}"
+if [ "$JUDGE" = 1 ]; then
+    # 찾은 줄 **바로 아래 줄**이 그 문구다(코어 1.13.0 의 `label`).
+    screen_under() { # 경우 · 찾은 줄에 든 글 · 바로 아래 줄에 든 글
+        awk -v a="$2" -v b="$3" 'hit && index($0, b) { ok = 1 } { hit = index($0, a) > 0 } END { exit !ok }' \
+            "$OUT/cases/$1/screen.txt" 2>/dev/null && echo 1 || echo 0
+    }
+    # 영향 판 줄은 판정식이 서는 줄이라 그 커널로 돈다 — 문구 머리가 '지금 도는' 이다(고친 판 · 공지 없음 줄은 빌드가 다를 때
+    # 틀린 말이 되어 그대로 둔다).
+    s1d=$(screen_under 가-TD2 "$TP" '지금 도는 Debian 커널 — CVE-2026-99362 의 영향 판이고 Debian 의 고친 판(6.12.117-1 · 7.3.3-1)보다 낮')
+    s1f=$(screen_under F2 'kernel-core' '지금 도는 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
+    s1u=$(screen_under U4 'linux-image-6.14.0-37-generic' '지금 도는 Ubuntu 24.04 HWE 커널(6.14 · 6.17) — 지원이 끝나 CVE-2026-99362 를 고치지 않습니다')
+    s1r=$(screen_under R3 'kernel-core' '지금 도는 RHEL 8.10 커널 — CVE-2026-99362 의 영향 판이고 RHSA-2026:103817 의 고친 판(4.18.0-553.190.1.el8_10)보다 낮습니다')
+    s1a=$(screen_under A2 '6.12.116-0-lts' '지금 도는 Alpine 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
+    check "S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구" "$([ "$s1d$s1f$s1u$s1r$s1a" = 11111 ] && echo 1 || echo 0)" \
+        "Debian 가-TD2 $s1d · 상류 F2 $s1f · HWE U4 $s1u · RHEL 8.10 R3 $s1r · Alpine A2 $s1a"
+    W1='지금 도는 커널은 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않은 갈래입니다'
+    W2='이 룰이 지금 도는 커널(uname -r)을 깔린 커널 패키지와 잇지 못했습니다'
+    W3='지금 도는 커널의 패키지가 이 룰이 가르지 못하는 커널 패키지입니다'
+    W4='지금 도는 커널이 같은 이름으로 깔린 커널 패키지의 버전으로 지어진 것이 아닙니다'
+    # 잇지 못함 줄만 서는 칸(SUSE · WSL · 직접 지은 커널)에도 완화 할 일이 화면에 남는다 — 공지 없음 줄(W1)이 서지 않는 칸이다.
+    W2T='그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오'
+    s2=""
+    for c in D4 U1 R1; do json_has "$c" "$W1" || s2="$s2 공지없음:$c"; done
+    for c in D7 K2 L5 가-D2 가-A1; do
+        { json_has "$c" "$W2" && json_has "$c" "$W2T" && ! json_has "$c" "$W1"; } || s2="$s2 잇지못함:$c"
+    done
+    # 이은 칸에는 잇지 못함 까닭이 붙지 않는다(이음 셋에서 이름이 빠지면 이은 기계에 틀린 지시가 붙는다).
+    for c in D4 D9a U1 R1 L3a L3b B1 B3 B4; do json_has "$c" "$W2" && s2="$s2 잇지못함이붙음:$c"; done
+    for c in L3a L3b; do json_has "$c" "$W3" || s2="$s2 가르지못함:$c"; done
+    for c in B1 B3 B4 가-TD1 가-TU2; do json_has "$c" "$W4" || s2="$s2 빌드:$c"; done
+    check "S2 확인 필요 까닭 넷(결과 파일)" "$([ -z "$s2" ] && echo 1 || echo 0)" \
+        "공지 없음 D4 · U1 · R1 / 잇지 못함 D7 · K2 · L5 · 가-D2 · 가-A1(완화 문장까지) / 잇지 못함이 없음 D4 · D9a · U1 · R1 · L3a · L3b · B1 · B3 · B4 / 가르지 못함 L3a · L3b / 이은 판으로 돌지 않음 B1 · B3 · B4 · 가-TD1 · 가-TU2${s2:+ — 어긋난 곳:$s2}"
+    # 대상이 있는 0 칸에는 '대상 없음' 안내가 나오지 않는다(화면이 있어야 잰다 — 없으면 실패).
+    s3=1; s3n=""
+    for c in 가-D6 가-R2 D1 D5 U2 F1 A1; do
+        if [ ! -s "$OUT/cases/$c/screen.txt" ] || grep -qF -- "$NONE_MSG" "$OUT/cases/$c/screen.txt"; then s3=0; s3n="$s3n $c"; fi
+    done
+    check "S3 대상이 있는 0 칸에 '대상 없음' 안내 없음" "$s3" "가-D6 · 가-R2 · D1 · D5 · U2 · F1 · A1${s3n:+ — 어긋남:$s3n}"
 
-# 칸 수까지 본다 — 경우를 짓다 멈추면 남은 경우가 조용히 사라지고 "실패 0" 이 남는다.
-EXPECTED=38 # P 1 · D 11 · U 7 · F 5 · R 8 · A 2 · N 1 · S 3
-pass=$(awk -F"$TAB" '$2 == 1' "$OUT/checks.tsv" | wc -l)
-fail=$(awk -F"$TAB" '$2 != 1' "$OUT/checks.tsv" | wc -l)
-echo
-echo "통과 $pass · 실패 $fail  (전체 $((pass + fail)) / 기대 $EXPECTED)" | tee "$OUT/verdict.txt"
-[ "$fail" = 0 ] && [ "$((pass + fail))" = "$EXPECTED" ]
+    # V1 — 자리 채우기 칸을 두 길로: 같은 컨테이너의 collect 에 호스트 커널(위 P 의 값 그대로)을 주입한 evaluate 가 scan 과
+    # 종료 코드 · 감지 id 가 같아야 한다. TD 는 호스트 build 를, TU 는 호스트 signature 를 견주는 대조를 탄다.
+    v1_bad=""; v1_n=0
+    for c in TD1 TD2 TU1 TU2 TU3 TU4 TU5 TU6; do
+        n="가-$c"; d="$OUT/cases/$n"
+        if [ "$(cat "$d/crc" 2>/dev/null)" = 0 ]; then
+            inject "$W/res/$n/collect.json" "$d/v1" "$KREL|$KVER|$KNOARCH|$KSIG"
+        else
+            mkdir -p "$d/v1"; echo 98 >"$d/v1/rc"
+        fi
+        ra=$(cat "$d/rc" 2>/dev/null || echo 99); rb=$(cat "$d/v1/rc" 2>/dev/null || echo 99)
+        ia=$(rule_ids "$d/scan.json"); ib=$(rule_ids "$d/v1/s.json")
+        v1_n=$((v1_n + 1))
+        if [ "$ra" != "$rb" ] || [ "$ia" != "$ib" ] || [ -z "$ia" ] || [ "$ra" = 98 ] || [ "$ra" = 99 ]; then
+            v1_bad="$v1_bad $c(scan $ra [$ia] · 주입 $rb [$ib])"
+        fi
+        printf '%s\tscan %s\t주입 %s\t%s\n' "$c" "$ra" "$rb" "$ia" >>"$OUT/v1.tsv"
+    done
+    check "V1 자리 채우기 칸 — 주입 길이 scan 과 같다" "$([ -z "$v1_bad" ] && [ "$v1_n" = 8 ] && echo 1 || echo 0)" \
+        "가-TD1 · 가-TD2 · 가-TU1 ~ 가-TU6 ${v1_n}칸 · 종료 코드 · 감지 id 가 같음 · 호스트 build ${KVER} · signature ${KSIG:-(없음)}${v1_bad:+ — 어긋남:$v1_bad}"
+else
+    skip "S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구" "S2 확인 필요 까닭 넷(결과 파일)" \
+        "S3 대상이 있는 0 칸에 '대상 없음' 안내 없음" "V1 자리 채우기 칸 — 주입 길이 scan 과 같다"
+fi
+
+# 전제 칸 P1 · P-b ~ P-d 도 엔진 판에 따라 건너뛴다(P-a 는 위에서).
+[ "$JUDGE" = 1 ] || skip "P1 Debian 13 의 깐 커널이 고친 판 이상" "P-b 호스트 build 에 Debian · Alpine 표지가 없다" \
+    "P-c 호스트 release 가 숫자로 시작한다" "P-d 호스트 signature 에 자리 채우기 판이 없다"
+
+verdict
