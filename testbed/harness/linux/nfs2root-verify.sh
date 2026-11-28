@@ -58,14 +58,16 @@
 #   가   scan 실물 42 — 문이 닫힘 D6 · R2 0 · 대상 없음 N1 0(화면에 '점검 대상이 이 기계에 없습니다') · 문이 열린 0.2.0 칸
 #        D1 ~ D11(D6 밖) · U1 ~ U7 · F1 ~ F5 · R1 · R3 ~ R8 · A1 · A2 모두 6 · 자리 채우기 TD2 2 · TD1 6 · TU1 6 · TU2 6 ·
 #        TU3 2 · TU4 2 · TU5 6 · TU6 6
-#   나   주입 65 — 판정 표의 행마다(1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D8 · D10 · D11 · U3 · U4 · U7a · F2 ·
-#        F3a · F5a · R3 · R8a / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 · R8b / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 /
-#        6 D4 · D9a · U1 · U5 · U6 · U7b · F4 · R1 · R5 · R6 · R7 · R9 · L2 · L4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 /
+#   나   주입 66 — 판정 표의 행마다(1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D8 · D10 · D11 · U3 · U4 · U7a · F2 ·
+#        F3a · F5a · R3 · R8a / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 · R8b / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 ·
+#        B7 / 6 D4 · D9a · U1 · U5 · U6 · U7b · F4 · R1 · R5 · R6 · R7 · R9 · L2 · L4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 /
 #        10 A5 · A6 · A7 · A8 · D7 · K1 · K2 · K5 · L5)
 #        D6b · L3c 는 문이 닫힌 기계에서 넷째 · 셋째 확인 필요 줄이 서지 않는지, B5 · B6 은 빌드 대조의 끝 글자(` (` · `-`)가
-#        앞자리가 같은 판을 맞다고 보지 않는지, A7 · A8 은 apk 커널 없이 Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
-#   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 CVE 문구(가-TD2 · A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은
-#        완화 문장까지 · 이은 칸에는 잇지 못함 까닭이 없다) · S3 대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
+#        앞자리가 같은 판을 맞다고 보지 않는지, B7 은 판으로만 이은 dpkg 커널도 넷째 줄을 받는지, A7 · A8 은 apk 커널 없이
+#        Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
+#   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구(Debian 가-TD2 · 상류 F2 · HWE U4 · RHEL 8.10 R3 ·
+#        Alpine A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은 완화 문장까지 · 이은 칸에는 잇지 못함 까닭이
+#        없다) · S3 대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
 #   V1   두 길의 대조 1(자리 채우기 8칸)
 #
 # 칸마다 종료 코드와 함께 결과 파일(scan 은 `--out-dir` 의 scan.json · 주입은 evaluate 의 s.json)에 든 감지 id 를 본다 —
@@ -131,7 +133,7 @@ skip() {
     done
 }
 # 칸 수까지 본다 — 경우를 짓다 멈추면 남은 경우가 조용히 사라지고 "실패 0" 이 남는다.
-EXPECTED=116 # P 5 · 가 42 · 나 65 · S 3 · V 1
+EXPECTED=117 # P 5 · 가 42 · 나 66 · S 3 · V 1
 verdict() {
     local pass fail
     pass=$(awk -F"$TAB" '$2 == 1' "$OUT/checks.tsv" | wc -l)
@@ -607,7 +609,7 @@ na_case F6 fedora44-nfs 0 "sh /b/rpm-add.sh kernel-core 3.14.4 200.fc20 && $F_EO
 na_case R4 alma9-nfs 0 "$RH8_FIX" "$K_RH8_FIX" "nfs_server run_linked rhel8_fixed" "RHEL 8.10 · RHSA-2026:103817 의 고친 판 553.190.1 로 돎"
 na_case R8b alma9-nfs 0 "$RH8_OLD && $RH8_FIX" "$K_RH8_FIX" "nfs_server rhel8_fixed !rhel8_vulnerable" "553.189.1 과 553.190.1 이 함께 · 190.1 로 돎"
 
-echo "── 나. 주입 — 5 같은 이름으로 이었는데 빌드가 그 판이 아님 ──"
+echo "── 나. 주입 — 5 dpkg 로 이었는데 빌드가 그 판이 아님 ──"
 na_case B2 debian13-nfs 2 "$DEB13_VULN" "$(k_deb 6.12.110-1 6.12.116+deb13-amd64)" "nfs_server debian_vulnerable !run_deb_build_ok" \
     "5a — 이은 패키지가 영향 판 6.12.116-1 · build 는 6.12.110-1 — 판정식이 먼저라 2"
 na_case B1 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.116-1 6.12.118+deb13-amd64)" "nfs_server debian_fixed !run_deb_build_ok" \
@@ -621,6 +623,10 @@ na_case B5 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.118-10 6.12.118+deb13-amd64
     "5b — 이은 패키지가 고친 판 6.12.118-1 · build 는 6.12.118-10(앞자리가 같은 다른 판)"
 na_case B6 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-3.13.0-170-generic 3.13.0-170.22 linux-signed" \
     "$K_UB313" "nfs_server pre316 !run_ub_sig_ok" "5b — 이은 패키지가 3.13.0-170.22 · signature 는 3.13.0-170.220(앞자리가 같은 다른 판)"
+# 이름이 아니라 판으로만 이은 dpkg 커널 — release 가 패키지의 판 문자열과 같다(아는 배포판에는 없는 꼴). 빌드 대조는 dpkg 로
+# 이은 커널 패키지 전부를 본다 — 견줄 이름이 없어 빌드와 상관없이 6 이다.
+na_case B7 debian13-nfs 6 "$DEB13_FIX" "$(k_deb 6.12.116-1 6.12.118-1)" "nfs_server run_linked debian_fixed run_dpkg_ver !run_named" \
+    "5b — linux-image-6.12.118+deb13-amd64 를 판 6.12.118-1 로만 이음(release 6.12.118-1) · 고친 판 · build 는 옛 판 6.12.116-1"
 
 echo "── 나. 주입 — 6 공지 없는 갈래 ──"
 na_case D4 debian12-nfs 6 "$DEB12_61" "$(k_deb 6.1.192-2 6.1.0-56-amd64)" "nfs_server debian_unknown" "bookworm 6.1.192-2 로 돎"
@@ -685,9 +691,15 @@ if [ "$JUDGE" = 1 ]; then
         awk -v a="$2" -v b="$3" 'hit && index($0, b) { ok = 1 } { hit = index($0, a) > 0 } END { exit !ok }' \
             "$OUT/cases/$1/screen.txt" 2>/dev/null && echo 1 || echo 0
     }
-    s1d=$(screen_under 가-TD2 "$TP" 'CVE-2026-99362 의 영향 판이고 Debian 의 고친 판(6.12.117-1 · 7.3.3-1)보다 낮')
+    # 영향 판 줄은 판정식이 서는 줄이라 그 커널로 돈다 — 문구 머리가 '지금 도는' 이다(고친 판 · 공지 없음 줄은 빌드가 다를 때
+    # 틀린 말이 되어 그대로 둔다).
+    s1d=$(screen_under 가-TD2 "$TP" '지금 도는 Debian 커널 — CVE-2026-99362 의 영향 판이고 Debian 의 고친 판(6.12.117-1 · 7.3.3-1)보다 낮')
+    s1f=$(screen_under F2 'kernel-core' '지금 도는 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
+    s1u=$(screen_under U4 'linux-image-6.14.0-37-generic' '지금 도는 Ubuntu 24.04 HWE 커널(6.14 · 6.17) — 지원이 끝나 CVE-2026-99362 를 고치지 않습니다')
+    s1r=$(screen_under R3 'kernel-core' '지금 도는 RHEL 8.10 커널 — CVE-2026-99362 의 영향 판이고 RHSA-2026:103817 의 고친 판(4.18.0-553.190.1.el8_10)보다 낮습니다')
     s1a=$(screen_under A2 '6.12.116-0-lts' '지금 도는 Alpine 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
-    check "S1 2 칸의 감지 줄 아래 CVE · 고친 판 문구" "$([ "$s1d$s1a" = 11 ] && echo 1 || echo 0)" "가-TD2 $s1d · A2 $s1a"
+    check "S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구" "$([ "$s1d$s1f$s1u$s1r$s1a" = 11111 ] && echo 1 || echo 0)" \
+        "Debian 가-TD2 $s1d · 상류 F2 $s1f · HWE U4 $s1u · RHEL 8.10 R3 $s1r · Alpine A2 $s1a"
     W1='지금 도는 커널은 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않은 갈래입니다'
     W2='이 룰이 지금 도는 커널(uname -r)을 깔린 커널 패키지와 잇지 못했습니다'
     W3='지금 도는 커널의 패키지가 이 룰이 가르지 못하는 커널 패키지입니다'
@@ -733,7 +745,7 @@ if [ "$JUDGE" = 1 ]; then
     check "V1 자리 채우기 칸 — 주입 길이 scan 과 같다" "$([ -z "$v1_bad" ] && [ "$v1_n" = 8 ] && echo 1 || echo 0)" \
         "가-TD1 · 가-TD2 · 가-TU1 ~ 가-TU6 ${v1_n}칸 · 종료 코드 · 감지 id 가 같음 · 호스트 build ${KVER} · signature ${KSIG:-(없음)}${v1_bad:+ — 어긋남:$v1_bad}"
 else
-    skip "S1 2 칸의 감지 줄 아래 CVE · 고친 판 문구" "S2 확인 필요 까닭 넷(결과 파일)" \
+    skip "S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구" "S2 확인 필요 까닭 넷(결과 파일)" \
         "S3 대상이 있는 0 칸에 '대상 없음' 안내 없음" "V1 자리 채우기 칸 — 주입 길이 scan 과 같다"
 fi
 
