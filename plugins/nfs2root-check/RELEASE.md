@@ -11,10 +11,10 @@
 | 갈래 | 근거 | 하네스 칸 |
 |---|---|---|
 | NFS 서버 패키지(dpkg `nfs-kernel-server` · rpm `nfs-utils` · `nfs-kernel-server` · apk `nfs-utils`)가 없다 — 커널 판과 상관없이. 단 지금 도는 커널을 읽었을 때만이다 — `/proc` 이 없는 chroot 처럼 `kernel` 을 읽지 못하면 엔진이 거부로 세어 문이 닫혀도 6 이다(0.3.0 · 0.2.0 은 0) | 1차 카드(NFS 서버 패키지가 깔린 기계만 판정) · CVE 기록(cveawg · 2026-11-23 갱신)의 영향 경로는 nfsd 가 tcp 로 받은 NFSv4.1 RPC 다 · Red Hat VEX — 기본 설정은 nfsd 를 돌리지 않고 NFSv4.1 · 4.2 를 내보내도록 설정한 서버만 노출된다 | `D6` · `R2` |
-| 지금 도는 커널과 같은 이름의 Debian 꼴 커널 패키지(`linux-image-<release>`)가 Debian 의 고친 판 이상(trixie 6.12.117-1 · bookworm 의 linux-6.12 6.12.117-1~deb12u1 · sid 7.3.3-1 갈래)이고, `build` 의 `Debian <판> (` 이 그 판이다 — 옛 영향 판이 함께 깔려 있어도 | Debian 보안 추적기 CVE-2026-99362(2026-11-26 17:56 — trixie · forky · sid fixed) · DLA-4927-1(bookworm linux-6.12) · Debian 커널의 `uname -v` 는 `Debian <패키지 판> (날짜)` 를 담는다(salsa 의 linux `debian/rules.real`) | `D1` · `D5` |
-| 지금 도는 커널과 판으로 이은 Fedora 커널 패키지(`release_noarch` = rpm 의 `판-개정`)가 상류의 고친 판 이상 — 옛 영향 판이 함께 깔려 있어도 | CVE 기록(kernel.org CVE 팀 · cveawg · 2026-11-26 17:56) — 갈래마다 고친 판 5.10.275 · 5.15.226 · 6.1.193 · 6.6.163 · 6.12.117 · 6.18.61 · 7.3.2 · 7.4-rc1 · Fedora 는 상류 판 번호를 그대로 싣는다(dl.fedoraproject.org 목록) | `F1` |
-| Alpine — apk 커널이 깔렸고 지금 도는 커널(`build` 에 `-Alpine`)의 release(`<판>-<번호>-<변형>` · `6.12.119-0-lts`)가 상류의 고친 판 이상 — 깔린 apk 판과 상관없이 | CVE 기록(위와 같은 고친 판) · Alpine aports 의 linux-lts — 상류 판 번호를 그대로 싣고, release 는 그 판 뒤에 `-<번호>-<변형>` 을, build 는 `-Alpine` 을 붙인다 | `A1` |
-| 지금 도는 커널과 판으로 이은 RHEL 8.10 의 Red Hat 커널(rpm 의 공급사 `Red Hat, Inc.` · 판 `4.18.0-*.el8_10`)이 RHSA-2026:103817 의 고친 판(0:4.18.0-553.190.1.el8_10) 이상(0.2.0) — 옛 영향 판이 함께 깔려 있어도(0.3.0) | RHSA-2026:103817(2026-11-26 · Critical · access.redhat.com/errata · 2026-11-26 22:59 KST 확인) — 고친 CVE 넷에 CVE-2026-99362 가 들고 고친 판은 kernel · kernel-core 4.18.0-553.190.1.el8_10(ELS 8.10 도 같은 판) · epoch 0 은 같은 패키지의 지난 RHSA-2026:102218(`kernel-0:4.18.0-553.189.1.el8_10` — 보안 데이터 API) | `R4` |
+| 지금 도는 커널과 같은 이름의 Debian 꼴 커널 패키지(`linux-image-<release>`)가 Debian 의 고친 판 이상(trixie 6.12.117-1 · bookworm 의 linux-6.12 6.12.117-1~deb12u1 · sid 7.3.3-1 갈래)이고, `build` 의 `Debian <판> (` 이 그 판이다 — 옛 영향 판이 함께 깔려 있어도 | Debian 보안 추적기 CVE-2026-99362(2026-11-26 17:56 — trixie · forky · sid fixed) · DLA-4927-1(bookworm linux-6.12) · Debian 커널의 `uname -v` 는 `Debian <패키지 판> (날짜)` 를 담는다(salsa 의 linux `debian/rules.real`) | `D1` · `D3b` · `D5` · `D9b` |
+| 지금 도는 커널과 판으로 이은 Fedora 커널 패키지(`release_noarch` = rpm 의 `판-개정`)가 상류의 고친 판 이상 — 옛 영향 판이 함께 깔려 있어도 | CVE 기록(kernel.org CVE 팀 · cveawg · 2026-11-26 17:56) — 갈래마다 고친 판 5.10.275 · 5.15.226 · 6.1.193 · 6.6.163 · 6.12.117 · 6.18.61 · 7.3.2 · 7.4-rc1 · Fedora 는 상류 판 번호를 그대로 싣는다(dl.fedoraproject.org 목록) | `F1` · `F3b` · `F5b` |
+| Alpine — apk 커널이 깔렸고 지금 도는 커널(`build` 에 `-Alpine`)의 release(`<판>-<번호>-<변형>` · `6.12.119-0-lts`)가 상류의 고친 판 이상 — 깔린 apk 판과 상관없이 | CVE 기록(위와 같은 고친 판) · Alpine aports 의 linux-lts — 상류 판 번호를 그대로 싣고, release 는 그 판 뒤에 `-<번호>-<변형>` 을, build 는 `-Alpine` 을 붙인다 | `A1` · `A4` |
+| 지금 도는 커널과 판으로 이은 RHEL 8.10 의 Red Hat 커널(rpm 의 공급사 `Red Hat, Inc.` · 판 `4.18.0-*.el8_10`)이 RHSA-2026:103817 의 고친 판(0:4.18.0-553.190.1.el8_10) 이상(0.2.0) — 옛 영향 판이 함께 깔려 있어도(0.3.0) | RHSA-2026:103817(2026-11-26 · Critical · access.redhat.com/errata · 2026-11-26 22:59 KST 확인) — 고친 CVE 넷에 CVE-2026-99362 가 들고 고친 판은 kernel · kernel-core 4.18.0-553.190.1.el8_10(ELS 8.10 도 같은 판) · epoch 0 은 같은 패키지의 지난 RHSA-2026:102218(`kernel-0:4.18.0-553.189.1.el8_10` — 보안 데이터 API) | `R4` · `R8b` |
 | 지금 도는 커널과 이은 커널 패키지가 3.16 아래 — Ubuntu 꼴(dpkg)은 `signature` 의 `Ubuntu <판>-` 이 그 판이고, Fedora 도 든다(Debian 꼴 · Red Hat · 그 밖의 rpm 은 함께 서는 확인 필요 줄로 6 · Alpine 은 0.3.0 부터 잇지 못함으로 6) | CVE 기록 — 3.16 아래는 영향 없음(도입 커밋 47ee52986472 는 v3.16 의 조상) · Ubuntu CVE 페이지 — 14.04 trusty Not affected | `U2` |
 | 패키지 DB 자리(dpkg · rpm · apk) 넷이 모두 없다 — *점검 대상이 이 기계에 없습니다* 안내 · Arch 등 | 판정할 패키지 기록이 없다 — 엔진이 pacman 의 패키지 기록을 읽지 않는다 | `N1` |
 
@@ -82,7 +82,18 @@
 | 린트 | 개발 빌드 1.28.0 의 `remedy plugin lint` | 오류 0 · 경고 1(위 *린트 경고*) | 2026-11-28 15:21 |
 | G1 | 청정 환경 무해성 | 판정 0 · 파괴 동작 0 · 이 룰의 알림 0(`cargo xtask g1` 2026-11-28 15:16 — 룰 23개 · 스냅샷 30개 · 짝 370) | 청정 코퍼스에 `kernel` 배열이 든 스냅샷(`docker-debian12-kernel` — WSL2 위 bookworm 컨테이너라 WSL2 커널)이 들었다 · 리눅스 스냅샷에 NFS 서버 패키지가 든 것이 없어 판정 갈래는 하네스가 잰다 |
 | G9 | 룰의 검체 오탐(YARA) | 해당 없음 | 이 룰에는 YARA 규칙이 없다(`rules/` 없음 · `subjects: [package, kernel]`) |
-| 하네스 | `testbed/harness/linux/nfs2root-verify.sh` | 미측정 — 0.3.0 의 칸(컨테이너의 실물 길 · 지금 도는 커널을 갈아 끼우는 주입 길)을 하네스에 더한 뒤 적는다 | — |
+| 하네스 | `testbed/harness/linux/nfs2root-verify.sh` | 109/109(2026-11-28 15:51 · 개발 빌드 1.28.0(musl) · 이 PC 의 docker · WSL2 커널 · 140초) — 전제 5 · (가) scan 실물 42 · (나) 주입 58 · 화면 · 결과 3 · 두 길의 대조 1. 변이 셋(가르지 못함 줄을 뺌 · `debian_vulnerable` 의 잇기를 뺌 · 빌드 대조 줄을 뺌)이 각각 3 · 7 · 6칸을 실패로 바꿈 | docker 는 지금 도는 커널을 꾸미지 못해 두 길로 잰다 — (가) 는 호스트 커널과 잇지 못하는 컨테이너의 실제 scan, (나) 는 컨테이너가 모은 결과 파일의 `kernel` 만 갈아 끼운 evaluate |
+
+| 칸 | 기계 | 기대 |
+|---|---|---|
+| P-a ~ P-d | 전제 — 자리 채우기 칸 밖에는 호스트 커널과 이어지는 기록이 없음(자리 채우기 칸에는 있음) · 호스트 build 에 ` Debian ` · `-Alpine` 없음 · release 가 숫자로 시작 · signature 에 자리 채우기 판 없음 | 어긋나면 종료 98 |
+| 가-D6 · 가-R2 · 가-N1 | scan 실물 — NFS 서버 패키지 없음 · 패키지 DB 자리 없음 | 0 |
+| 가-D1 ~ 가-A2 | scan 실물 — 0.2.0 의 문이 열린 31칸(0 칸 · 2 칸 포함) · 호스트 커널과 잇지 못함 | 6 |
+| 가-TD2 · 가-TU3 · 가-TU4 | 자리 채우기(dpkg 에 `linux-image-<호스트 release>`) — 이은 판이 영향 판(Debian 6.12.116-1 · HWE 6.17 · 6.14) | 2 |
+| 가-TD1 · 가-TU1 · 가-TU2 · 가-TU5 · 가-TU6 | 자리 채우기 — 이은 판이 고친 판 · 3.16 아래인데 호스트의 build · signature 가 그 판이 아님 · 공지 없는 판 | 6 |
+| 나 58칸 | 주입 — 룰 머리 주석의 판정 표 행마다. 0.2.0 의 두 판이 함께 깔린 칸은 a(영향 판으로 돎) · b(고친 판으로 돎)로 나눔 | 0 열넷 · 2 열여섯 · 6 스물여덟 |
+| B2 · B1 · B4 · B3 | 같은 이름으로 이었는데 빌드가 그 판이 아님 — 이은 판이 영향 판(B2) · 고친 판(B1 옛 빌드 · B4 Debian 빌드 아님) · 3.16 아래(B3 signature 다름) | 2 · 6 · 6 · 6 |
+| V1 | 자리 채우기 Ubuntu 칸 여섯 — 같은 컨테이너의 collect 에 호스트 커널을 주입한 evaluate 가 scan 과 종료 코드 · 감지 id 가 같음 | 같음 |
 
 ### 다음 차수 후보
 
