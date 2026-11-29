@@ -3,7 +3,8 @@
 #
 #   bash ci/batch.sh [--rc] [--local]    main 의 머리를 묶어 낸다 — 룰 버전 → 태그 → 초안 → 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh status              지금 Latest · 진행 중인 출시 · 다음 묶음에 들 조각 · 멈춤 이슈 · 생성물이 낡았는가 ·
-#                                        남은 리눅스 미룬 검증(러너의 rc 묶음 — Windows 몫은 재지 못한다)
+#                                        러너의 리눅스 rc 묶음(통과 · 남았다와 부를 명령 · 실패 · 도는 중 — 두 OS 의 콘솔
+#                                        재캡처와 Windows rc 묶음은 재지 못한다)
 #   bash ci/batch.sh publish <태그> [--local]  이미 올라온 초안을 이어 낸다 — 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh approve <태그>      승인 대기(종료 3)에서 잇는다 — 점검한 그 파일로 공개(카드로 받은 승인 뒤 · 어느 PC 든)
 #   bash ci/batch.sh clean <태그>        실패한 초안을 지운다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)
@@ -252,10 +253,13 @@ selftest() {
     # status 의 생성물 줄 — views_check(cargo xtask views)를 그 셸 안에서만 덮는다. origin/main 이 아닌 사본은 부르지도 않는다.
     d=$(mktemp -d)
     printf '%s\t%s\t%s\n' rules-B '프로그램 1.0.0 · 룰 B' 2026-11-28T23:18:34Z v-A '프로그램 1.0.0 · 룰 A' 2026-11-28T21:00:15Z \
-        rules-Z '프로그램 0.9.0 · 룰 Z' 2026-11-26T15:38:27Z >"$d/rels.tsv"
+        rules-Z '프로그램 0.9.0 · 룰 Z' 2026-11-26T15:38:27Z rules-Y '프로그램 0.9.0 · 룰 Y' 2026-11-26T10:00:00Z \
+        v-Q '프로그램 0.9.0 · 룰 X' 2026-11-25T00:00:00Z >"$d/rels.tsv"
     : >"$d/none.tsv"
-    t "생성물 — origin/main 이 아닌 사본은 재지 않는다" "$( (views_check() { echo 불렀다; }; views_line aa bb "$d/rels.tsv") )" \
-        "생성물: 이 작업 사본이 origin/main 이 아니라 재지 않았다"
+    t "생성물 — origin/main 이 아닌 사본은 재지 않는다" "$( (views_check() { echo 불렀다; }; views_line aa bb "$d/rels.tsv" '') )" \
+        "생성물: 이 작업 사본이 origin/main 이 아니라 재지 않았다 — main 에서 git pull --ff-only 뒤 다시(생성물 PR 은 bash ci/batch.sh views 가 origin/main 에서 짓는다)"
+    t "생성물 — 고친 파일이 있는 사본은 재지 않는다" "$( (views_check() { echo 불렀다; }; views_line aa aa "$d/rels.tsv" ' M README.md') )" \
+        "생성물: 재지 않았다 — 작업 트리에 커밋하지 않은 변경이 있다(git status)"
     t "생성물 — 최신" "$( (views_check() { echo 'views OK'; }; views_line aa aa "$d/rels.tsv") )" "생성물: 최신"
     t "생성물 — 낡음" "$( (views_check() { echo '실패: 생성물이 낡았다: README.md — bash ci/batch.sh views 가 갈아 끼운다' >&2; return 1; }
         views_line aa aa "$d/rels.tsv") )" "생성물: 낡음 — bash ci/batch.sh views 로 생성물 PR 을 짓는다"
@@ -266,27 +270,101 @@ selftest() {
         views_line aa aa "$d/rels.tsv") )" "생성물: 재지 못했다 — error: could not compile"
     t "생성물 — 출시 목록이 비면 재지 못한다" "$( (views_check() { echo 불렀다; }; views_line aa aa "$d/none.tsv") )" \
         "생성물: 재지 못했다 — gh release list 가 공개본을 내지 않았다"
-    # status 의 리눅스 미룬 검증 줄 — gh 대역: 실행 목록은 RUNS('<번호>\t<시작>' 줄 · 새것부터), rc 묶음 걸음은 번호가 SKIP 에
-    # 들면 건너뜀(A 와 B 가 같아 묶음을 돌지 않고 성공으로 끝난 실행). 공개는 Z(11-26) → A(11-28 21:00) → B(Latest · 23:18).
-    deferred() { (gh() { case "$1 $2" in "run list") printf '%b' "$RUNS" ;; "run view") case " $SKIP " in *" $3 "*) echo skipped ;; *) echo success ;; esac ;; esac; }
-        deferred_line rules-B "${2:-$d/rels.tsv}") | sed 's/ · Windows 몫(랩 rc 묶음 · 콘솔 재캡처)은 이 줄이 재지 못한다$/ · W/'; }
-    local RUNS SKIP
-    RUNS='12\t2026-11-29T03:11:58Z\n11\t2026-11-28T23:23:43Z\n' SKIP=12
-    t "미룬 검증 — Latest 공개 뒤 rc 묶음까지 돈 성공 실행이 있으면 통과(묶음을 건너뛴 실행은 세지 않는다)" "$(deferred)" \
-        "리눅스 미룬 검증: 통과 — 실행 11(2026-11-29 08:23 KST) · W"
-    RUNS='12\t2026-11-29T03:11:58Z\n10\t2026-11-28T22:00:00Z\n' SKIP=12
-    t "미룬 검증 — 공개 뒤 실행이 묶음을 건너뛰었을 뿐이면 남았다(A = 바로 앞 공개본)" "$(deferred)" \
-        "리눅스 미룬 검증: 남았다 — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
-    RUNS='9\t2026-11-27T01:00:00Z\n' SKIP=
-    t "미룬 검증 — 밀린 공개가 둘이면 A 는 가장 옛 남은 공개의 바로 앞" "$(deferred)" \
-        "리눅스 미룬 검증: 남았다 — gh workflow run deferred-linux.yml -f prev=rules-Z -f new=rules-B · W"
-    RUNS='' SKIP=
-    t "미룬 검증 — 목록 끝까지 성공한 실행이 없으면 A 를 손으로" "$(deferred)" \
-        "리눅스 미룬 검증: 남았다 — 성공한 실행이 목록(최근 100)에 없다 · A 는 가장 옛 남은 공개의 바로 앞 공개본 — gh workflow run deferred-linux.yml -f prev=<A 태그> -f new=rules-B · W"
-    t "미룬 검증 — gh 가 실패해도 끝까지 간다" "$( (gh() { return 1; }; deferred_line rules-B "$d/rels.tsv"; echo 다음) | sed 's/ · Windows 몫.*$//' | tr '\n' '|')" \
-        "리눅스 미룬 검증: 재지 못했다 — gh run list 가 실패했다|다음|"
-    t "미룬 검증 — 출시 목록이 비면 재지 못한다" "$(deferred x "$d/none.tsv")" \
-        "리눅스 미룬 검증: 재지 못했다 — gh release list 가 공개본을 내지 않았다 · W"
+    # status 의 리눅스 rc 묶음 줄 — gh 대역: 실행 목록은 RUNS('<번호>\t<시작>\t<상태>\t<결론>' 줄 · 새것부터 · --branch main 일
+    # 때만), rc 묶음 걸음의 결론은 RC('<번호>=<결론>' · 없으면 success), pick 걸음이 찍은 A · B 는 AB('<번호>=<A>,<B>' · 없으면
+    # 기록에 그 줄이 없다), VIEWFAIL 의 번호는 gh run view 가 실패한다. 공개는 v-Q(11-25) → Y → Z(11-26) → v-A(11-28 21:00) →
+    # B(Latest · 23:18) — v 는 엔진 출시. 실행 1(11-25 01:00 · A 와 B 가 같아 묶음을 건너뜀)이 목록의 끝, 실행 5 가 Y · Z 를 덮는다.
+    local RUNS RC AB VIEWFAIL base='5\t2026-11-26T16:00:00Z\tcompleted\tsuccess\n1\t2026-11-25T01:00:00Z\tcompleted\tsuccess\n'
+    pick() { tr ' ' '\n' <<<"$2" | sed -n "s/^$1=//p"; }
+    deferred() {
+        local out
+        out=$( (gh() {
+            case "$1 $2" in
+            "run list") case " $* " in *" --branch main "*) printf '%b' "$RUNS" ;; *) return 1 ;; esac ;;
+            "run view")
+                case " $VIEWFAIL " in *" $3 "*) return 1 ;; esac
+                if [ "$4" = --log ]; then
+                    printf 'linux\tpick A and B\t2026-01-01T00:00:00.0Z \033[36;1mecho "A=$prev · B=$new · 24시간 전=$cut"\033[0m\n'
+                    pick "$3" "$AB" | sed 's/^\(.*\),\(.*\)$/linux\tpick A and B\t2026-01-01T00:00:01.0Z A=\1 · B=\2 · 24시간 전=x/'
+                else
+                    local v
+                    v=$(pick "$3" "$RC")
+                    echo "${v:-success}"
+                fi
+                ;;
+            esac
+        }
+            deferred_line "$1" "${2:-$d/rels.tsv}"))
+        printf '%s\n' "${out//" · $DEFERRED_TAIL"/" · W"}"
+    }
+    local H="리눅스 rc 묶음(러너)" FIX="잡 요약의 다름 · 실패 칸을 판정한다(의도하지 않은 다름 · 실패면 모아 내기 멈춤 이슈 · 망 · TLS 준비 실패면 같은 A · B 로 다시)"
+    RUNS="12\t2026-11-29T03:11:58Z\tcompleted\tsuccess\n11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n$base" RC='12=skipped 1=skipped'
+    AB='12=rules-B,rules-B 11=v-A,rules-B 5=v-Q,rules-Z 1=v-Q,v-Q' VIEWFAIL=
+    t "rc 묶음 — 묶음까지 돈 성공 실행의 A · B 가 Latest 를 덮으면 통과(묶음을 건너뛴 실행은 세지 않는다)" "$(deferred rules-B)" \
+        "$H: 통과 — 실행 11(2026-11-29 08:23 KST · A=v-A · B=rules-B) · W"
+    t "rc 묶음 — 이름이 빈 출시가 있어도 공개 시각 칸을 읽는다" \
+        "$(awk -F'\t' -v OFS='\t' '{ $2 = ""; print }' "$d/rels.tsv" >"$d/noname.tsv"; deferred rules-B "$d/noname.tsv")" \
+        "$H: 통과 — 실행 11(2026-11-29 08:23 KST · A=v-A · B=rules-B) · W"
+    t "rc 묶음 — 공개 시각이 RFC3339 가 아니면 재지 못한다" \
+        "$(sed '1s/2026-11-28T23:18:34Z/yesterday/' "$d/rels.tsv" >"$d/badtime.tsv"; deferred rules-B "$d/badtime.tsv")" \
+        "$H: 재지 못했다 — 공개 시각을 읽지 못했다(rules-B) · W"
+    RUNS="12\t2026-11-29T03:11:58Z\tcompleted\tsuccess\n10\t2026-11-28T22:00:00Z\tcompleted\tsuccess\n$base" AB="$AB 10=rules-Z,v-A"
+    t "rc 묶음 — 공개 뒤 실행이 묶음을 건너뛰었을 뿐이면 남았다(A 는 엔진 출시 — 그 너머로 가지 않는다)" "$(deferred rules-B)" \
+        "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
+    RUNS="16\t2026-11-29T01:00:00Z\tcompleted\tsuccess\n17\t2026-11-29T00:30:00Z\tcompleted\tsuccess\n$base" AB="$AB 16=rules-Z,rules-B 17=rules-Y,rules-Z"
+    t "rc 묶음 — 엔진 출시를 가로지른 실행 · 옛 B 로 가른 실행은 Latest 를 덮지 않는다" "$(deferred rules-B)" \
+        "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
+    { printf 'rules-C\t프로그램 1.0.0 · 룰 C\t2026-11-29T05:00:00Z\n'; cat "$d/rels.tsv"; } >"$d/rels-c.tsv"
+    RUNS="21\t2026-11-29T06:00:00Z\tcompleted\tsuccess\n$base" AB="$AB 21=rules-B,rules-C"
+    t "rc 묶음 — 실행의 A 가 검증되지 않은 공개보다 새면 그 공개가 남았다" "$(deferred rules-C "$d/rels-c.tsv")" \
+        "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
+    RUNS="22\t2026-11-29T06:30:00Z\tcompleted\tsuccess\n23\t2026-11-29T05:30:00Z\tcompleted\tfailure\n$base" RC="$RC 23=failure"
+    AB="$AB 22=rules-B,rules-C 23=v-A,rules-C"
+    t "rc 묶음 — 다름을 갈라 뒤 절반만 통과했으면 앞 절반이 남았다" "$(deferred rules-C "$d/rels-c.tsv")" \
+        "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
+    RUNS="13\t2026-11-29T03:11:58Z\tcompleted\tfailure\n11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n$base" RC="$RC 13=failure"
+    AB="$AB 13=rules-Z,rules-B"
+    t "rc 묶음 — 통과 뒤에 실패한 실행이 있으면 실패(판정이 남았다)" "$(deferred rules-B)" \
+        "$H: 실패 — 실행 13(2026-11-29 12:11 KST · A=rules-Z · B=rules-B) · $FIX · W"
+    RUNS="14\t2026-11-29T03:20:00Z\tcompleted\tfailure\n$base" RC="$RC 14=failure" AB="$AB 14=v-A,rules-B"
+    t "rc 묶음 — 공개 뒤 유일한 실행이 실패면 실패(다시 부르라고 하지 않는다)" "$(deferred rules-B)" \
+        "$H: 실패 — 실행 14(2026-11-29 12:20 KST · A=v-A · B=rules-B) · $FIX · W"
+    RUNS="15\t2026-11-28T23:18:34Z\tcompleted\tfailure\n$base" RC="$RC 15=failure" AB="$AB 15=v-A,rules-B"
+    t "rc 묶음 — 공개와 같은 초에 선 실행은 그 공개 뒤의 실행이다" "$(deferred rules-B)" \
+        "$H: 실패 — 실행 15(2026-11-29 08:18 KST · A=v-A · B=rules-B) · $FIX · W"
+    RUNS="18\t2026-11-29T04:00:00Z\tqueued\t\n11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n$base"
+    t "rc 묶음 — 도는 · 기다리는 실행이 있으면 다시 부르라고 하지 않는다" "$(deferred rules-B)" \
+        "$H: 도는 중 — 실행 18(2026-11-29 13:00 KST) · 끝나면 다시 status(그 사이 또 부르면 기다리던 실행이 취소된다) · W"
+    tail -n +2 "$d/rels.tsv" >"$d/rels-e.tsv"
+    RUNS="$base"
+    t "rc 묶음 — Latest 가 엔진 출시면 해당 없음" "$(deferred v-A "$d/rels-e.tsv")" \
+        "$H: 해당 없음 — 엔진 출시 v-A 의 rc 묶음은 공개 전에 돈다 · W"
+    RUNS='1\t2026-11-25T01:00:00Z\tcompleted\tsuccess\n'
+    t "rc 묶음 — 엔진 출시 앞에 남은 룰 출시는 그 구간을 따로" "$(deferred v-A "$d/rels-e.tsv" | tr '\n' '|')" \
+        "$H: 해당 없음 — 엔진 출시 v-A 의 rc 묶음은 공개 전에 돈다|$H: 남았다(rules-Y 부터) — gh workflow run deferred-linux.yml -f prev=v-Q -f new=rules-Z · W|"
+    RUNS='11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n1\t2026-11-25T01:00:00Z\tcompleted\tsuccess\n'
+    t "rc 묶음 — 엔진 출시 앞의 구간도 본다(Latest 는 통과해도)" "$(deferred rules-B | tr '\n' '|')" \
+        "$H: 남았다(rules-Y 부터) — gh workflow run deferred-linux.yml -f prev=v-Q -f new=rules-Z · W|"
+    RUNS='11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n6\t2026-11-26T12:00:00Z\tcompleted\tsuccess\n' RC="$RC 6=skipped"
+    t "rc 묶음 — 목록의 가장 옛 실행보다 먼저 공개된 출시는 재지 않는다(러너 전 · 목록 밖)" "$(deferred rules-B)" \
+        "$H: 남았다(rules-Z 부터) — gh workflow run deferred-linux.yml -f prev=rules-Y -f new=rules-Z · W"
+    RUNS="11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n$base" VIEWFAIL=11
+    t "rc 묶음 — gh run view 가 실패하면 재지 못했다" "$(deferred rules-B)" "$H: 재지 못했다 — gh run view 가 실패했다(실행 11) · W"
+    VIEWFAIL= AB='5=v-Q,rules-Z 1=v-Q,v-Q'
+    t "rc 묶음 — 기록에 A · B 줄이 없으면 재지 못했다" "$(deferred rules-B)" "$H: 재지 못했다 — 실행 11 의 기록에 A · B 줄이 없다 · W"
+    RUNS=''
+    t "rc 묶음 — main 의 실행이 하나도 없으면 재지 못했다" "$(deferred rules-B)" \
+        "$H: 재지 못했다 — main 의 deferred-linux.yml 실행이 목록에 없다 · W"
+    t "rc 묶음 — gh 가 실패해도 끝까지 간다" "$( (gh() { return 1; }; deferred_line rules-B "$d/rels.tsv"; echo 다음) | sed 's/ · 콘솔 재캡처.*$//' | tr '\n' '|')" \
+        "$H: 재지 못했다 — gh run list 가 실패했다|다음|"
+    t "rc 묶음 — 출시 목록이 비면 재지 못한다" "$(deferred x "$d/none.tsv")" \
+        "$H: 재지 못했다 — gh release list 가 공개본을 내지 않았다 · W"
+    t "rc 묶음 — 공개본 목록에 Latest 가 없으면 재지 못한다" "$(deferred rules-X)" \
+        "$H: 재지 못했다 — 공개본 목록에 rules-X 가 없다 · W"
+    # status 가 읽는 워크플로의 두 자리 — 걸음 이름과 pick 걸음이 찍는 줄의 꼴(바꾸면 이 줄이 늘 '남았다' · '재지 못했다' 가 된다).
+    t "rc 묶음 — deferred-linux.yml 에 그 걸음 이름이 있다" "$(grep -c '^      - name: rc bundle$' .github/workflows/deferred-linux.yml)" 1
+    t "rc 묶음 — deferred-linux.yml 의 pick 걸음이 그 꼴로 A · B 를 찍는다" \
+        "$(grep -cF 'echo "A=$prev · B=$new · 24시간 전=$cut"' .github/workflows/deferred-linux.yml)" 1
     t "한국 시각" "$(kst 2026-11-28T22:37:00Z)" "2026-11-29 07:37 KST"
     rm -rf "$d"
     echo "--- 통과 $pass · 실패 $bad"
@@ -338,14 +416,16 @@ releases_tsv() {
 # 생성물이 그 출시 목록으로 지은 것과 같은가 — cargo xtask views 의 종료 코드와 출력 그대로(selftest 가 덮는다).
 views_check() { cargo xtask views --check --releases "$1"; }
 
-# status 의 생성물 줄 — 이 사본이 origin/main 일 때만 잰다(생성물 PR 은 origin/main 에서 짓는다 · 다른 가지의 트리로 재면 그
-# 가지의 차이를 낡음으로 읽는다). 낡음은 views 의 '생성물이 낡았다' 로 가리고, 그 밖의 실패는 xtask 의 '실패:' 줄(없으면 — 빌드
-# 실패 — 출력의 끝 줄)을 까닭으로 적는다. cargo 가 끝에 붙이는 'process didn't exit successfully' 는 까닭이 아니다. 어느 쪽이든
-# status 는 끝까지 간다.
+# status 의 생성물 줄 — 이 사본이 고친 파일 없는 origin/main 일 때만 잰다(생성물 PR 은 origin/main 에서 짓는다 · 다른 가지나
+# 고친 파일로 재면 그 차이를 낡음으로 읽는다 · 넷째 인자는 `git status --porcelain`). 낡음은 views 의 '생성물이 낡았다' 로 가리고,
+# 그 밖의 실패는 xtask 의 '실패:' 줄(없으면 — 빌드 실패 — 출력의 끝 줄)을 까닭으로 적는다. cargo 가 끝에 붙이는 'process didn't
+# exit successfully' 는 까닭이 아니다. 어느 쪽이든 status 는 끝까지 간다.
 views_line() {
-    local head=$1 main=$2 rels=$3 out why
+    local head=$1 main=$2 rels=$3 dirty=${4:-} out why
     if [ "$head" != "$main" ]; then
-        echo "생성물: 이 작업 사본이 origin/main 이 아니라 재지 않았다"
+        echo "생성물: 이 작업 사본이 origin/main 이 아니라 재지 않았다 — main 에서 git pull --ff-only 뒤 다시(생성물 PR 은 bash ci/batch.sh views 가 origin/main 에서 짓는다)"
+    elif [ -n "$dirty" ]; then
+        echo "생성물: 재지 않았다 — 작업 트리에 커밋하지 않은 변경이 있다(git status)"
     elif [ ! -s "$rels" ]; then
         echo "생성물: 재지 못했다 — gh release list 가 공개본을 내지 않았다"
     elif out=$(views_check "$rels" 2>&1); then
@@ -362,41 +442,164 @@ views_line() {
 # RFC3339 UTC 시각을 한국 시각으로 — Git Bash 의 TZ 는 UTC 시각에 이름만 붙이므로 초에 9시간을 더한다.
 kst() { local s; s=$(date -u -d "$1" +%s 2>/dev/null) && date -u -d "@$((s + 32400))" '+%Y-%m-%d %H:%M KST' || echo "$1"; }
 
-# 그 deferred-linux.yml 실행이 rc 묶음 걸음까지 돌아 성공했는가 — A 와 B 가 같으면 그 걸음을 건너뛰고도 실행은 성공으로 끝난다.
-rc_ran() {
-    [ "$(gh run view "$1" --json jobs --jq '.jobs[].steps[] | select(.name == "rc bundle") | .conclusion' </dev/null)" = success ]
+# RFC3339 UTC 시각(소수 초는 버린다)을 견줄 수 YYYYMMDDHHMMSS 로 — 이름 $1 에 넣는다. 꼴이 아니면 실패.
+to_num() {
+    [[ $2 =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]+)?Z$ ]] || return 1
+    printf -v "$1" '%s' "${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
 }
 
-# status 의 리눅스 미룬 검증 줄 — 정식 공개본을 Latest 부터 옛 쪽으로 보며, 그 공개 뒤(다음 공개 전)에 시작해 rc 묶음까지 돈
-# 성공 실행이 있는 첫 공개본에서 멈춘다. Latest 에서 멈추면 통과다. 아니면 그 앞의 공개가 남은 것이고, 부를 명령의 A 는 멈춘
-# 공개본(가장 옛 남은 공개의 바로 앞)이다 — 한 번이 그 사이 공개를 모두 덮는다(docs/긴급-대응.md *하루치의 기한*). 이 줄은 러너의
-# 리눅스 rc 묶음만 잰다.
-deferred_line() {
-    local latest=$1 rels=$2 win="Windows 몫(랩 rc 묶음 · 콘솔 재캡처)은 이 줄이 재지 못한다"
-    local runs tag at id i hi="9999-12-31T23:59:59Z" tags=() ats=()
-    [ -s "$rels" ] || { echo "리눅스 미룬 검증: 재지 못했다 — gh release list 가 공개본을 내지 않았다 · $win"; return 0; }
-    runs=$(gh run list --workflow deferred-linux.yml --status success --limit 100 --json databaseId,createdAt \
-        --jq '.[] | "\(.databaseId)\t\(.createdAt)"') ||
-        { echo "리눅스 미룬 검증: 재지 못했다 — gh run list 가 실패했다 · $win"; return 0; }
-    while IFS=$'\t' read -r tag _ at; do
+# ── status 의 리눅스 rc 묶음 줄(deferred_line) ────────────────────────────────────────────────────────
+# 러너의 deferred-linux.yml 실행이 견준 범위로 잰다 — 실행 하나는 공개 차례로 (A, B] 를 덮는다. A · B 는 pick 걸음이 기록에 찍은
+# 'A=<태그> · B=<태그> · 24시간 전=…' 줄에서, 돌았는가는 'rc bundle' 걸음의 결론에서 읽는다(A 와 B 가 같으면 그 걸음을 건너뛰고도
+# 실행은 성공이다). 검증할 것은 룰만 바뀐 출시(rules-*)뿐이다 — 엔진 출시(v*)는 공개 전에 rc 묶음을 돌았고, 범위 안에 엔진 출시가
+# 든 실행은 덮은 것으로 세지 않는다(docs/긴급-대응.md *미룬 검증이 겹치면*). 판정을 마친 다름은 이 줄이 알지 못한다 — 실패는
+# Latest 공개 뒤의 실행만 보이고, 덮이지 않은 공개는 남았다로 보인다.
+DEFERRED_HEAD="리눅스 rc 묶음(러너)"
+DEFERRED_TAIL="콘솔 재캡처(두 OS)와 Windows rc 묶음은 이 줄이 재지 못한다 — 기준선 후속 PR 이 그 기록이다(docs/긴급-대응.md *하루 한 번의 차례*)"
+
+# 공개본 목록(새것부터 · Latest 부터)을 tags · ats · atn · eng · pos 에 — 이름 칸이 비어도 공개 시각 칸을 읽는다.
+deferred_rels() {
+    local latest=$1 rels=$2 tag at n
+    [ -s "$rels" ] || { err="gh release list 가 공개본을 내지 않았다"; return 1; }
+    while IFS=$'\t' read -r tag at; do
         [ ${#tags[@]} -gt 0 ] || [ "$tag" = "$latest" ] || continue
-        tags+=("$tag")
-        ats+=("$at")
-    done <"$rels"
-    [ ${#tags[@]} -gt 0 ] || { echo "리눅스 미룬 검증: 재지 못했다 — 공개본 목록에 $latest 가 없다 · $win"; return 0; }
-    for i in "${!tags[@]}"; do
-        while IFS=$'\t' read -r id at; do
-            rc_ran "$id" || continue
-            if [ "$i" = 0 ]; then
-                echo "리눅스 미룬 검증: 통과 — 실행 $id($(kst "$at")) · $win"
-            else
-                echo "리눅스 미룬 검증: 남았다 — gh workflow run deferred-linux.yml -f prev=${tags[i]} -f new=$latest · $win"
-            fi
-            return 0
-        done < <(awk -F'\t' -v lo="${ats[i]}" -v hi="$hi" '$1 != "" && $2 > lo && $2 <= hi' <<<"$runs")
-        hi=${ats[i]}
+        to_num n "$at" || { err="공개 시각을 읽지 못했다($tag)"; return 1; }
+        pos[$tag]=${#tags[@]}
+        tags+=("$tag") ats+=("$at") atn+=("$n")
+        case $tag in v*) eng+=(1) ;; *) eng+=(0) ;; esac
+    done < <(awk -F'\t' '{ print $1 "\t" $3 }' "$rels")
+    [ ${#tags[@]} -gt 0 ] || { err="공개본 목록에 $latest 가 없다"; return 1; }
+}
+
+# main 의 실행 목록(새것부터 · 최근 100)을 r_* 에 — 목록의 가장 옛 실행보다 먼저 공개된 출시(러너 전 · 목록 밖)는 재지 않는다.
+deferred_runs() {
+    local runs id at st co n
+    runs=$(gh run list --workflow deferred-linux.yml --branch main --limit 100 --json databaseId,createdAt,status,conclusion \
+        --jq '.[] | [.databaseId, .createdAt, .status, .conclusion] | @tsv' </dev/null) || { err="gh run list 가 실패했다"; return 1; }
+    while IFS=$'\t' read -r id at st co; do
+        [ -n "$id" ] || continue
+        to_num n "$at" || { err="실행 $id 의 시작 시각을 읽지 못했다"; return 1; }
+        r_id+=("$id") r_at+=("$at") r_atn+=("$n") r_st+=("$st") r_co+=("$co")
+    done <<<"$runs"
+    [ ${#r_id[@]} -gt 0 ] || { err="main 의 deferred-linux.yml 실행이 목록에 없다"; return 1; }
+    horizon=${r_atn[${#r_id[@]} - 1]}
+}
+
+# 시각 $1(수) 뒤(같은 초 포함)에 선 실행의 rc 묶음 결론 · A · B 를 읽어 둔다(앞에서 읽은 것은 다시 읽지 않는다).
+deferred_fetch() {
+    local id rc log re='[[:space:]]A=([^ $]+) · B=([^ $]+) · 24시간 전='
+    while [ "$nf" -lt "${#r_id[@]}" ] && [ "${r_atn[nf]}" -ge "$1" ]; do
+        id=${r_id[nf]} rc=""
+        if [ "${r_co[nf]}" = success ] || [ "${r_co[nf]}" = failure ]; then
+            rc=$(gh run view "$id" --json jobs --jq '.jobs[].steps[] | select(.name == "rc bundle") | .conclusion' </dev/null) ||
+                { err="gh run view 가 실패했다(실행 $id)"; return 1; }
+        fi
+        r_rc[nf]=$rc r_a[nf]="" r_b[nf]=""
+        if [ "$rc" = success ] || [ "$rc" = failure ]; then
+            log=$(gh run view "$id" --log </dev/null) || { err="gh run view 가 실패했다(실행 $id)"; return 1; }
+            [[ $log =~ $re ]] || { err="실행 $id 의 기록에 A · B 줄이 없다"; return 1; }
+            r_a[nf]=${BASH_REMATCH[1]} r_b[nf]=${BASH_REMATCH[2]}
+        fi
+        nf=$((nf + 1))
     done
-    echo "리눅스 미룬 검증: 남았다 — 성공한 실행이 목록(최근 100)에 없다 · A 는 가장 옛 남은 공개의 바로 앞 공개본 — gh workflow run deferred-linux.yml -f prev=<A 태그> -f new=$latest · $win"
+}
+
+# 실행 j 의 범위 — lo = B 의 자리 · hi = A 의 자리(목록 밖의 A 는 끝 너머). 공개 c 를 덮으면 lo <= c < hi. B 가 목록에 없으면 실패.
+deferred_span() {
+    [ -n "${pos[${r_b[$1]}]+x}" ] || return 1
+    lo=${pos[${r_b[$1]}]} hi=${pos[${r_a[$1]}]-${#tags[@]}}
+}
+
+# 공개 c 를 덮는 가장 새 성공 실행의 자리 — 범위 안에 엔진 출시가 없어야 한다.
+deferred_cover() {
+    local c=$1 j k lo hi
+    for ((j = 0; j < nf; j++)); do
+        [ "${r_rc[j]}" = success ] && deferred_span "$j" && [ "$lo" -le "$c" ] && [ "$c" -lt "$hi" ] || continue
+        for ((k = lo; k < hi && k < ${#tags[@]}; k++)); do [ "${eng[k]}" = 0 ] || continue 2; done
+        echo "$j"
+        return 0
+    done
+    return 1
+}
+
+# 공개 c 부터 옛 쪽으로 걷는다 — 덮인 공개는 그 실행의 A 로 건너뛰고(follow 가 1 일 때 · 0 이면 멈춘다), 덮이지 않은 룰 출시는
+# 남은 것(가장 새 자리 np · 가장 옛 자리 op)으로 센다. Latest 뒤의 실패한 실행(fj)이 덮는 공개는 판정을 기다리므로 세지 않는다.
+# 엔진 출시 · 목록의 가장 옛 실행보다 먼저 공개된 출시에서 멈추고, 멈춘 자리를 at 에 둔다.
+deferred_walk() {
+    local c=$1 follow=$2 j lo hi
+    np="" op=""
+    while [ "$c" -lt "${#tags[@]}" ] && [ "${eng[c]}" = 0 ] && [ "${atn[c]}" -ge "$horizon" ]; do
+        deferred_fetch "${atn[c]}" || return 1
+        if j=$(deferred_cover "$c"); then
+            [ "$follow" = 1 ] || break
+            deferred_span "$j"
+            c=$hi
+            continue
+        fi
+        if ! { [ -n "$fj" ] && deferred_span "$fj" && [ "$lo" -le "$c" ] && [ "$c" -lt "$hi" ]; }; then
+            np=${np:-$c} op=$c
+        fi
+        c=$((c + 1))
+    done
+    at=$c
+}
+
+# 남은 것을 부를 명령 — A 는 가장 옛 남은 공개의 바로 앞 공개본, B 는 가장 새 남은 공개(한 번이 그 사이를 모두 덮는다).
+deferred_left() {
+    local prev="<A 태그>"
+    [ "$((op + 1))" -ge "${#tags[@]}" ] || prev=${tags[op + 1]}
+    out+=("남았다(${tags[op]} 부터) — gh workflow run deferred-linux.yml -f prev=$prev -f new=${tags[np]}")
+}
+
+# 판정 — 도는 실행이 있으면 그것만. 아니면 Latest 공개 뒤의 실패 · Latest 의 구간에서 남은 것 · 그 구간이 멈춘 엔진 출시 바로
+# 앞 구간에서 남은 것을 out 에 모은다. 셋 다 없으면 통과(Latest 가 엔진 출시면 해당 없음).
+deferred_judge() {
+    local latest=$1 j c
+    for ((j = 0; j < ${#r_id[@]}; j++)); do
+        [ "${r_st[j]}" != completed ] || continue
+        out=("도는 중 — 실행 ${r_id[j]}($(kst "${r_at[j]}")) · 끝나면 다시 status(그 사이 또 부르면 기다리던 실행이 취소된다)")
+        return 0
+    done
+    deferred_fetch "${atn[0]}" || return 1
+    for ((j = 0; j < nf; j++)); do
+        [ "${r_rc[j]}" != success ] || break
+        [ "${r_rc[j]}" = failure ] || continue
+        fj=$j
+        out+=("실패 — 실행 ${r_id[j]}($(kst "${r_at[j]}") · A=${r_a[j]} · B=${r_b[j]}) · 잡 요약의 다름 · 실패 칸을 판정한다(의도하지 않은 다름 · 실패면 모아 내기 멈춤 이슈 · 망 · TLS 준비 실패면 같은 A · B 로 다시)")
+        break
+    done
+    deferred_walk 0 1 || return 1
+    [ -z "$np" ] || deferred_left
+    if [ "$at" -lt "${#tags[@]}" ] && [ "${eng[at]}" = 1 ]; then
+        c=$at
+        while [ "$c" -lt "${#tags[@]}" ] && [ "${eng[c]}" = 1 ]; do c=$((c + 1)); done
+        deferred_walk "$c" 0 || return 1
+        [ -z "$np" ] || deferred_left
+    fi
+    if [ "${eng[0]}" = 1 ]; then
+        out=("해당 없음 — 엔진 출시 $latest 의 rc 묶음은 공개 전에 돈다" ${out[@]+"${out[@]}"})
+    elif [ ${#out[@]} = 0 ]; then
+        j=$(deferred_cover 0) || { err="$latest 가 실행 목록(main · 최근 100)의 가장 옛 실행보다 먼저 공개됐다"; return 1; }
+        out=("통과 — 실행 ${r_id[j]}($(kst "${r_at[j]}") · A=${r_a[j]} · B=${r_b[j]})")
+    fi
+}
+
+# status 의 리눅스 rc 묶음 줄 — 판정마다 한 줄(머리 '리눅스 rc 묶음(러너):'), 끝 줄에 이 줄이 재지 못하는 것을 붙인다. gh 가
+# 실패해도 status 는 끝까지 간다.
+deferred_line() {
+    local latest=$1 rels=$2 tags=() ats=() atn=() eng=() r_id=() r_at=() r_atn=() r_st=() r_co=() r_rc=() r_a=() r_b=() out=()
+    local -A pos=()
+    local nf=0 err="" fj="" horizon="" np="" op="" at=0 i
+    if ! deferred_rels "$latest" "$rels" || ! deferred_runs || ! deferred_judge "$latest"; then
+        out=("재지 못했다 — $err")
+    fi
+    for i in "${!out[@]}"; do
+        if [ "$i" -lt "$((${#out[@]} - 1))" ]; then
+            echo "$DEFERRED_HEAD: ${out[i]}"
+        else
+            echo "$DEFERRED_HEAD: ${out[i]} · $DEFERRED_TAIL"
+        fi
+    done
 }
 
 # 그 태그의 release.yml push 실행을 끝까지 본다.
@@ -685,7 +888,7 @@ cmd_status() {
     local rels
     rels=$(mktemp)
     releases_tsv >"$rels" 2>/dev/null || : >"$rels"
-    views_line "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$rels"
+    views_line "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$rels" "$(git status --porcelain)"
     deferred_line "$LATEST" "$rels"
     rm -f "$rels"
     echo "── 다음 묶음에 들 것(Latest 뒤에 든 조각)"
