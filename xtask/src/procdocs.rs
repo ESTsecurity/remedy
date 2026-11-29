@@ -263,6 +263,8 @@ pub struct Line<'a> {
     pub fence: bool,
     /// `<!-- 기록: … -->` 가 선 절 안.
     pub record: bool,
+    /// 울타리 안 — 이어 쓴 줄을 붙인 한 명령(다음 줄로 이어지면 `None`). 밖 — 앞 줄에서 닫히지 않은 인라인 코드를 이 줄
+    /// 앞에 붙인 꼴(넘어온 것이 없으면 `None` · 조각은 `text` 에서).
     pub joined: Option<String>,
 }
 
@@ -281,12 +283,14 @@ pub fn lines(text: &str) -> Vec<Line<'_>> {
     let mut level = 0usize; // 지금 절의 제목 급(제목 앞이면 0)
     let mut record_level: Option<usize> = None;
     let mut carry: Option<(usize, String)> = None; // 울타리 안에서 이어 쓰는 줄
+    let mut prose: Option<String> = None; // 울타리 밖에서 닫히지 않은 인라인 코드(마지막 백틱부터)
     for (i, raw) in text.lines().enumerate() {
         let n = i + 1;
         let t = raw.trim_start();
         if t.starts_with("```") || t.starts_with("~~~") {
             fence = !fence;
             carry = None;
+            prose = None;
             continue;
         }
         if !fence {
@@ -334,24 +338,47 @@ pub fn lines(text: &str) -> Vec<Line<'_>> {
                 });
             }
         } else {
+            // 닫히지 않은 인라인 코드(백틱이 홀수 — 짝은 앞에서부터 짓는다)는 같은 문단의 다음 줄과 붙여 한 조각으로 읽는다.
+            // 문단이 끝나는 줄(빈 줄 · 제목 · 표 줄 · 새 목록 줄)에서는 넘기지 않는다.
+            if t.is_empty() || heading_level(raw).is_some() || t.starts_with('|') || list_item(t) {
+                prose = None;
+            }
+            let joined = prose
+                .take()
+                .map(|tail| format!("{tail} {}", t.trim_start_matches('>').trim()));
+            let whole = joined.as_deref().unwrap_or(raw);
+            if !t.starts_with('|') && whole.matches('`').count() % 2 == 1 {
+                prose = whole.rfind('`').map(|i| whole[i..].to_string());
+            }
             out.push(Line {
                 n,
                 text: raw,
                 fence,
                 record,
-                joined: None,
+                joined,
             });
         }
     }
     out
 }
 
-/// 낱말을 볼 조각 — 울타리 밖은 인라인 코드, 안은 이어 붙인 한 명령.
+/// 목록 줄의 머리(`- ` · `* ` · `+ ` · `1. ` · `1) `)로 시작하는가.
+fn list_item(t: &str) -> bool {
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    let rest = &t[digits..];
+    if digits > 0 {
+        rest.starts_with(". ") || rest.starts_with(") ")
+    } else {
+        rest.starts_with("- ") || rest.starts_with("* ") || rest.starts_with("+ ")
+    }
+}
+
+/// 낱말을 볼 조각 — 울타리 밖은 인라인 코드(앞 줄에서 넘어온 조각을 붙인 꼴), 안은 이어 붙인 한 명령.
 pub fn spans(l: &Line<'_>) -> Vec<String> {
     if l.fence {
         l.joined.clone().into_iter().collect()
     } else {
-        crate::docs::backticked(l.text)
+        crate::docs::backticked(l.joined.as_deref().unwrap_or(l.text))
     }
 }
 
@@ -741,7 +768,9 @@ pub fn commands(
         }
         let sh = w.ends_with(".sh");
         let ps1 = w.ends_with(".ps1");
-        if !(sh || ps1) {
+        // 앞 낱말이 인자(`-Harness <스크립트>`)면 그 스크립트는 그 인자의 값이다 — 새 명령이 아니다.
+        let value = |j: usize| j > 0 && words[j - 1].starts_with('-');
+        if !(sh || ps1) || value(i) {
             continue;
         }
         let Some(script) = script_of(repo, w) else {
@@ -751,8 +780,10 @@ pub fn commands(
             continue;
         };
         let lower = body.to_lowercase();
-        for a in &words[i + 1..] {
-            if STOPS.contains(&a.as_str()) || a.ends_with(".sh") || a.ends_with(".ps1") {
+        for (j, a) in words.iter().enumerate().skip(i + 1) {
+            if STOPS.contains(&a.as_str())
+                || (a.ends_with(".sh") || a.ends_with(".ps1")) && !value(j)
+            {
                 break;
             }
             if sh && a.starts_with("--") {
@@ -1391,6 +1422,45 @@ mod tests {
             ],
             "{found:?}"
         );
+        // `-F` · `--field` · 붙인 `--raw-field=` 도 이름마다 견준다.
+        let found = hits(
+            &files,
+            "`gh workflow run deferred-linux.yml -F nosuch=1` · `gh workflow run deferred-linux.yml --field nosuch=1` · `gh workflow run deferred-linux.yml --raw-field=nosuch=1`\n",
+        );
+        assert_eq!(
+            found,
+            vec!["1: cmd `gh workflow run deferred-linux.yml -f nosuch` — 그 입력이 워크플로의 workflow_dispatch 에 없다"; 3],
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn inline_code_across_lines_is_one_span() {
+        // 문단 안에서 줄을 넘는 인라인 코드는 한 조각이다 — 없는 입력은 닫는 줄에서 잡힌다.
+        let files = workflows();
+        let doc = "부른다(`gh workflow run deferred-linux.yml -f prev=<A 태그>\n-f nosuch=<B 태그>`) — 그 뒤 `ci/x.sh`\n";
+        assert_eq!(
+            hits(&files, doc),
+            vec![
+                "2: cmd `gh workflow run deferred-linux.yml -f nosuch` — 그 입력이 워크플로의 workflow_dispatch 에 없다",
+                "2: path ci/x.sh",
+            ]
+        );
+        // 문단이 끝나면(빈 줄 · 제목 · 표 줄 · 새 목록 줄) 닫히지 않은 백틱은 다음 줄로 넘어가지 않는다.
+        for next in [
+            "\n\n`ci/x.sh`",
+            "\n# 제목 `ci/x.sh`",
+            "\n| `ci/x.sh` |",
+            "\n- `ci/x.sh`",
+        ] {
+            let doc = format!("홀로 선 백틱 ` 하나{next}\n");
+            assert_eq!(
+                hits(&files, &doc).len(),
+                1,
+                "{next:?} — {:?}",
+                hits(&files, &doc)
+            );
+        }
     }
 
     #[test]
@@ -1468,6 +1538,17 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(found.iter().any(|h| h.contains("--gone")), "{found:?}");
         assert!(found.iter().any(|h| h.contains("-Missing")), "{found:?}");
+        // 인자의 값인 스크립트(`-Harness <스크립트>`)는 새 명령이 아니다 — 뒤의 인자는 감싸개의 것이다.
+        let wrap = "param([string] $Harness, [string] $Package, [string] $Inputs)\n";
+        let files = [
+            ("testbed/harness/host/Invoke-X.ps1", ps1),
+            ("testbed/harness/host/Invoke-Wrap.ps1", wrap),
+        ];
+        let doc = "`Invoke-Wrap.ps1 -Harness testbed\\harness\\host\\Invoke-X.ps1 -Package p -Inputs i -Gone g`\n";
+        assert_eq!(
+            hits(&files, doc),
+            vec!["1: cmd `testbed/harness/host/Invoke-Wrap.ps1 -Gone` — 그 인자가 스크립트의 param 에 없다"]
+        );
     }
 
     #[test]
