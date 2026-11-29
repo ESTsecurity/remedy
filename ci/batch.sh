@@ -323,9 +323,16 @@ selftest() {
     t "rc 묶음 — 다름을 갈라 뒤 절반만 통과했으면 앞 절반이 남았다" "$(deferred rules-C "$d/rels-c.tsv")" \
         "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
     RUNS="13\t2026-11-29T03:11:58Z\tcompleted\tfailure\n11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n$base" RC="$RC 13=failure"
-    AB="$AB 13=rules-Z,rules-B"
+    AB="$AB 13=v-A,rules-B"
     t "rc 묶음 — 통과 뒤에 실패한 실행이 있으면 실패(판정이 남았다)" "$(deferred rules-B)" \
-        "$H: 실패 — 실행 13(2026-11-29 12:11 KST · A=rules-Z · B=rules-B) · $FIX · W"
+        "$H: 실패 — 실행 13(2026-11-29 12:11 KST · A=v-A · B=rules-B) · $FIX · W"
+    RUNS="24\t2026-11-29T03:11:58Z\tcompleted\tfailure\n11\t2026-11-28T23:23:43Z\tcompleted\tsuccess\n$base" RC="$RC 24=failure"
+    AB="$AB 24=rules-Z,rules-B"
+    t "rc 묶음 — 엔진 출시를 가로지른 실행의 실패는 세지 않는다(일정 실행의 비운 A)" "$(deferred rules-B)" \
+        "$H: 통과 — 실행 11(2026-11-29 08:23 KST · A=v-A · B=rules-B) · W"
+    RUNS="25\t2026-11-29T03:30:00Z\tcompleted\tsuccess\n13\t2026-11-29T03:11:58Z\tcompleted\tfailure\n$base" AB="$AB 25=rules-Z,rules-B"
+    t "rc 묶음 — 엔진 출시를 가로지른 성공은 그 앞의 실패를 덮지 않는다" "$(deferred rules-B)" \
+        "$H: 실패 — 실행 13(2026-11-29 12:11 KST · A=v-A · B=rules-B) · $FIX · W"
     RUNS="14\t2026-11-29T03:20:00Z\tcompleted\tfailure\n$base" RC="$RC 14=failure" AB="$AB 14=v-A,rules-B"
     t "rc 묶음 — 공개 뒤 유일한 실행이 실패면 실패(다시 부르라고 하지 않는다)" "$(deferred rules-B)" \
         "$H: 실패 — 실행 14(2026-11-29 12:20 KST · A=v-A · B=rules-B) · $FIX · W"
@@ -510,12 +517,19 @@ deferred_span() {
     lo=${pos[${r_b[$1]}]} hi=${pos[${r_a[$1]}]-${#tags[@]}}
 }
 
-# 공개 c 를 덮는 가장 새 성공 실행의 자리 — 범위 안에 엔진 출시가 없어야 한다.
+# 실행 j 의 범위(lo · hi 를 둔다)에 엔진 출시가 없는가 — 엔진 출시를 가로지른 실행은 덮은 것으로도 · 실패로도 세지 않는다(그
+# 다름 · 실패는 엔진에서 올 수 있고, 엔진 출시는 공개 전에 rc 묶음을 돌았다). B 가 목록에 없어도 실패.
+deferred_clean() {
+    local k
+    deferred_span "$1" || return 1
+    for ((k = lo; k < hi && k < ${#tags[@]}; k++)); do [ "${eng[k]}" = 0 ] || return 1; done
+}
+
+# 공개 c 를 덮는 가장 새 성공 실행의 자리.
 deferred_cover() {
-    local c=$1 j k lo hi
+    local c=$1 j lo hi
     for ((j = 0; j < nf; j++)); do
-        [ "${r_rc[j]}" = success ] && deferred_span "$j" && [ "$lo" -le "$c" ] && [ "$c" -lt "$hi" ] || continue
-        for ((k = lo; k < hi && k < ${#tags[@]}; k++)); do [ "${eng[k]}" = 0 ] || continue 2; done
+        [ "${r_rc[j]}" = success ] && deferred_clean "$j" && [ "$lo" -le "$c" ] && [ "$c" -lt "$hi" ] || continue
         echo "$j"
         return 0
     done
@@ -554,7 +568,7 @@ deferred_left() {
 # 판정 — 도는 실행이 있으면 그것만. 아니면 Latest 공개 뒤의 실패 · Latest 의 구간에서 남은 것 · 그 구간이 멈춘 엔진 출시 바로
 # 앞 구간에서 남은 것을 out 에 모은다. 셋 다 없으면 통과(Latest 가 엔진 출시면 해당 없음).
 deferred_judge() {
-    local latest=$1 j c
+    local latest=$1 j c lo hi
     for ((j = 0; j < ${#r_id[@]}; j++)); do
         [ "${r_st[j]}" != completed ] || continue
         out=("도는 중 — 실행 ${r_id[j]}($(kst "${r_at[j]}")) · 끝나면 다시 status(그 사이 또 부르면 기다리던 실행이 취소된다)")
@@ -562,8 +576,9 @@ deferred_judge() {
     done
     deferred_fetch "${atn[0]}" || return 1
     for ((j = 0; j < nf; j++)); do
-        [ "${r_rc[j]}" != success ] || break
-        [ "${r_rc[j]}" = failure ] || continue
+        [ "${r_rc[j]}" = success ] || [ "${r_rc[j]}" = failure ] || continue
+        deferred_clean "$j" || continue
+        [ "${r_rc[j]}" = failure ] || break
         fj=$j
         out+=("실패 — 실행 ${r_id[j]}($(kst "${r_at[j]}") · A=${r_a[j]} · B=${r_b[j]}) · 잡 요약의 다름 · 실패 칸을 판정한다(의도하지 않은 다름 · 실패면 모아 내기 멈춤 이슈 · 망 · TLS 준비 실패면 같은 A · B 로 다시)")
         break
