@@ -11,7 +11,7 @@
 # image · container 는 제품마다(`--runtime php` · `node`) 견준다 — 1.18.0 의 기본(all)은 Apache 도 본다(ab-net-inside.sh).
 # url 은 PHP 만 견준다 — 1.19.0 의 url 기본(all)은 Apache 도 보고, 그 앞의 판은 url 에 `--runtime` 이 없다(PHP 만 본다).
 # 그래서 `url --help` 가 `--runtime` 을 아는 판에만 `--runtime php` 를 준다.
-# 경우마다 종료 코드와 화면 · 결과 JSON(버전 · 시각 · 회차 · 경로를 가린 뒤)이 같아야 한다. 이미지 tar 는
+# 경우마다 종료 코드와 화면 · 결과 JSON(진행 줄을 빼고 버전 · 시각 · 회차 · 경로를 가린 뒤)이 같아야 한다. 이미지 tar 는
 # `save-images.sh` 가 만든다. 망은 쓰지 않는다(dind 는 tar 로 싣는다).
 #
 # summary.txt: 경우마다 `이름 A=코드 B=코드 screen-diff=… json-diff=… same|DIFFERENT`, 끝 줄 `same N · different M`.

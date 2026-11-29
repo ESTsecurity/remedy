@@ -8,7 +8,7 @@
       url       - 루프백 모의 서버(`testbed/harness/linux/rc/net-mock.py` · python)가 헤더 판 넷을 알린다
       image     - 저장한 이미지 tar(리눅스 `rc/save-images.sh` 가 만든다)
       container - Docker Desktop 에 띄운, 런타임이 계속 도는 컨테이너 둘(여기서 띄우고 끝에 지운다)
-    경우마다 종료 코드와 화면 · 결과 JSON(버전 · 시각 · 회차 · 경로를 가린 뒤)이 같아야 한다. image · container 는
+    경우마다 종료 코드와 화면 · 결과 JSON(진행 줄을 빼고 버전 · 시각 · 회차 · 경로를 가린 뒤)이 같아야 한다. image · container 는
     제품마다(`--runtime php` · `node`) 견준다 — 1.18.0 의 기본(all)은 Apache 도 본다(Apache 는 `Invoke-NetApache.ps1`).
     url 은 PHP 만 견준다 — 1.19.0 의 url 기본(all)은 Apache 도 보고, 그 앞의 판은 url 에 `--runtime` 이 없다(PHP 만 본다).
     그래서 `url --help` 가 `--runtime` 을 아는 판에만 `--runtime php` 를 준다.
@@ -38,6 +38,10 @@ function Mask([string] $text) {
     $terms = [string][char]0xC774 + [char]0xC6A9 + ' ' + [char]0xC870 + [char]0xAC74
     $consent = [string][char]0xC57D + [char]0xAD00 + ' ' + [char]0xB3D9 + [char]0xC758
     $t = $text -replace ('(?ms)^' + $terms + '\r?$.*?^' + $consent + ':[^\r\n]*\r?\n'), ''
+    # remedy-net 의 진행 줄(crates/remedy-net/src/scan/run.rs 의 progress — '점검 중 — ' · 'checking — ')은 줄째 뺀다 — API 횟수 ·
+    # 받은 양과 줄 수가 회차마다 달라지고 판정을 담지 않는다(리눅스 ab-net-mask.sh 와 같은 규칙 · 판정 줄과 요약 줄은 그대로 견준다)
+    $progress = [string][char]0xC810 + [char]0xAC80 + ' ' + [char]0xC911
+    $t = $t -replace ('(?m)^(' + $progress + '|checking) ' + [char]0x2014 + ' [^\r\n]*(\r?\n|\z)'), ''
     $t = $t -replace '"terms_version": *"[^"]*"', '"terms_version": "TV"'
     $t = $t -replace '1\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?', 'V'
     $t = $t -replace '[0-9]{8}T[0-9]{6}Z(-[0-9]+)?', 'T'
@@ -47,7 +51,6 @@ function Mask([string] $text) {
     $t = $t -replace '(out-)?[a-z]+-[ab]-', 'X-'
     $t = $t -replace '"[a-z_]*(ms|seconds|elapsed)[a-z_]*": *[0-9.]+', '"D": 0'
     $t = $t -replace '"run_id": *"[^"]*"', '"run_id": "R"'
-    $t = $t -replace ([string][char]0xBC1B + [char]0xC740 + ' ' + [char]0xC591 + ' [0-9.]+ ?[KMG]?i?B'), 'N'
     $t = $t -replace ('[0-9]+(\.[0-9]+)? ?(ms|s|' + [char]0xCD08 + ')\b'), 'D'
     $t
 }
