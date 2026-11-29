@@ -12,7 +12,8 @@
 //!    확장자가 붙은 맨 이름(`RELEASE.md` 꼴)이 추적하는 파일 · 폴더인가. `<…>` · `{…}` 자리 표시는 그 앞의 폴더까지,
 //!    `*` 는 글로브로 본다. 커밋하지 않는 자리([`LOCAL`] — `.cargo/host.yml` 등 · 결과 폴더)는 뺀다.
 //! 2. **링크** — 저장소 안 `[글](자리#닻)` 의 파일과 닻(제목에서 지은 주소 · `<a id>`).
-//! 3. **명령** — `bash ci/batch.sh <명령>` · `cargo xtask <작업>` · `<스크립트.sh> --<인자>` · `<스크립트.ps1> -<인자>`.
+//! 3. **명령** — `bash ci/batch.sh <명령>` · `cargo xtask <작업>` · `<스크립트.sh> --<인자>` · `<스크립트.ps1> -<인자>` ·
+//!    `gh workflow run <워크플로>.yml -f <입력>=…`(그 워크플로가 있고, 손 실행이 있고, 입력이 그 `workflow_dispatch` 의 것인가).
 //! 4. **지금 값** — [`values`] 의 표. 절차 문서에 새 지금 값을 적으면 그 표에 한 줄을 더한다. 값의 자리가 문서에서
 //!    사라져도 실패다 — 검사가 조용히 빈 일이 되지 않게.
 //!
@@ -715,6 +716,16 @@ pub fn commands(
             }
             continue;
         }
+        if w == "workflow"
+            && i > 0
+            && words[i - 1] == "gh"
+            && words.get(i + 1).is_some_and(|r| r == "run")
+        {
+            if let Some(file) = words.get(i + 2) {
+                workflow_run(repo, file, &words[i + 3..], hit, seen);
+            }
+            continue;
+        }
         if w == "xtask" && i > 0 && words[i - 1] == "cargo" {
             if let Some(task) = words.get(i + 1) {
                 if !placeholder(task) && !task.starts_with("--") && command_like(task) {
@@ -772,6 +783,123 @@ pub fn commands(
             }
         }
     }
+}
+
+/// `gh workflow run <파일>.yml [-f <입력>=…]` — 그 워크플로가 `.github/workflows/` 에 있고, 손 실행(`workflow_dispatch`)이
+/// 있고, `-f` · `-F` · `--field` · `--raw-field` 의 이름마다 그 손 실행의 입력인가. 자리 표시와 이름으로 부르는
+/// 꼴(`gh workflow run ci`)은 보지 않는다.
+fn workflow_run(
+    repo: &Repo,
+    file: &str,
+    args: &[String],
+    hit: &mut dyn FnMut(String),
+    seen: &mut Seen,
+) {
+    if placeholder(file) || !(file.ends_with(".yml") || file.ends_with(".yaml")) {
+        return;
+    }
+    let path = format!(
+        ".github/workflows/{}",
+        file.rsplit('/').next().unwrap_or(file)
+    );
+    seen.commands += 1;
+    let yml = if repo.files.contains(&path) {
+        repo.text(&path)
+    } else {
+        None
+    };
+    let Some(yml) = yml else {
+        hit(format!("`gh workflow run {file}` — {path} 이 없다"));
+        return;
+    };
+    let Some(inputs) = dispatch_inputs(&yml) else {
+        hit(format!(
+            "`gh workflow run {file}` — 그 워크플로에 workflow_dispatch 가 없다(손으로 부를 수 없다)"
+        ));
+        return;
+    };
+    let mut rest = args.iter().take_while(|a| !STOPS.contains(&a.as_str()));
+    while let Some(a) = rest.next() {
+        let field = match a.split_once('=') {
+            Some(("--field" | "--raw-field", v)) => Some(v.to_string()),
+            _ if matches!(a.as_str(), "-f" | "-F" | "--field" | "--raw-field") => {
+                rest.next().cloned()
+            }
+            _ => None,
+        };
+        let name = field.as_deref().map(|f| f.split('=').next().unwrap_or(f));
+        let Some(name) = name.filter(|n| !placeholder(n)) else {
+            continue;
+        };
+        seen.commands += 1;
+        if !inputs.contains(name) {
+            hit(format!(
+                "`gh workflow run {file} -f {name}` — 그 입력이 워크플로의 workflow_dispatch 에 없다"
+            ));
+        }
+    }
+}
+
+/// YAML 의 (들여쓰기, 본문) — 빈 줄 · 주석 줄을 빼고 줄 끝 주석을 뗀다(값 안의 ` #` 까지 떼지만 키만 읽으니 상관없다).
+fn yaml_rows(yml: &str) -> Vec<(usize, &str)> {
+    yml.lines()
+        .filter_map(|l| {
+            let body = l.find(" #").map_or(l, |i| &l[..i]).trim_end();
+            let t = body.trim_start();
+            (!t.is_empty() && !t.starts_with('#')).then_some((body.len() - t.len(), t))
+        })
+        .collect()
+}
+
+/// `rows[i]` 의 바로 아래 단계 — 더 들인 줄 가운데 첫 줄과 같은 들여쓰기인 `키:` 줄의 (자리, 키).
+fn child_keys<'a>(rows: &[(usize, &'a str)], i: usize) -> Vec<(usize, &'a str)> {
+    let d = rows[i].0;
+    let Some(step) = rows.get(i + 1).map(|r| r.0).filter(|&s| s > d) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .enumerate()
+        .skip(i + 1)
+        .take_while(|(_, r)| r.0 > d)
+        .filter(|(_, r)| r.0 == step)
+        .filter_map(|(j, r)| {
+            let (k, _) = r.1.split_once(':')?;
+            Some((j, k.trim().trim_matches(['"', '\''])))
+        })
+        .collect()
+}
+
+/// 워크플로의 손 실행 입력 — 맨 왼쪽 `on:` 아래 `workflow_dispatch:` 의 `inputs:` 에서 한 단계 더 들인 키(새 의존 없이
+/// 들여쓰기로 읽는다). 손 실행이 없으면 `None` — 주석과 잡 안의 `github.event_name == 'workflow_dispatch'` 는 손 실행이
+/// 아니다. 흐름꼴(`on: [push, workflow_dispatch]`) · 목록꼴(`- workflow_dispatch`)은 입력이 없는 손 실행이다.
+pub fn dispatch_inputs(yml: &str) -> Option<HashSet<String>> {
+    let rows = yaml_rows(yml);
+    let on = rows
+        .iter()
+        .position(|r| r.0 == 0 && r.1.starts_with("on:"))?;
+    let flow = rows[on].1["on:".len()..].trim();
+    if !flow.is_empty() {
+        let mut events = flow.trim_matches(['[', ']']).split(',');
+        return events
+            .any(|e| e.trim() == "workflow_dispatch")
+            .then(HashSet::new);
+    }
+    let Some((w, _)) = child_keys(&rows, on)
+        .into_iter()
+        .find(|k| k.1 == "workflow_dispatch")
+    else {
+        let mut block = rows[on + 1..].iter().take_while(|r| r.0 > 0);
+        return block
+            .any(|r| r.1 == "- workflow_dispatch")
+            .then(HashSet::new);
+    };
+    let inputs = child_keys(&rows, w).into_iter().find(|k| k.1 == "inputs");
+    Some(inputs.map_or_else(HashSet::new, |(i, _)| {
+        child_keys(&rows, i)
+            .into_iter()
+            .map(|k| k.1.to_string())
+            .collect()
+    }))
 }
 
 // ── 지금 값 ─────────────────────────────────────────────────────────────────────────────────────
@@ -1225,6 +1353,106 @@ mod tests {
             found.iter().any(|h| h.contains("cargo xtask nosuch")),
             "{found:?}"
         );
+    }
+
+    /// `deferred-linux.yml` 의 머리 — 일정 · 손 실행의 입력 둘(`prev` · `new`).
+    const DEFERRED: &str = "name: deferred linux\n\non:\n  schedule:\n    - cron: '37 22 * * *' # 매일 07:37 KST — 정각을 피한다\n  workflow_dispatch:\n    inputs:\n      prev:\n        description: A — 지난 검증본 태그(비우면 24시간 전의 Latest)\n        required: false\n        default: ''\n      new:\n        description: B — 견줄 공개본 태그(비우면 지금 Latest)\n        required: false\n        default: ''\n\npermissions:\n  contents: read\n";
+
+    fn workflows() -> [(&'static str, &'static str); 3] {
+        [
+            (".github/workflows/deferred-linux.yml", DEFERRED),
+            // 주석과 잡의 조건에만 그 낱말이 있다 — 손으로 부를 수 없다.
+            (
+                ".github/workflows/release.yml",
+                "# 둘째 걸음은 손으로(workflow_dispatch) 부른다\non:\n  push:\n    tags: ['v*']\njobs:\n  a:\n    if: github.event_name == 'workflow_dispatch'\n",
+            ),
+            (
+                ".github/workflows/fuzz.yml",
+                "on:\n  workflow_dispatch:\n\njobs: {}\n",
+            ),
+        ]
+    }
+
+    #[test]
+    fn workflow_run_fields_are_dispatch_inputs() {
+        // 지금 문서의 꼴(자리 표시 값) · 긴 이름의 인자 · 입력 없는 손 실행의 `--ref`.
+        let files = workflows();
+        let ok = "`gh workflow run deferred-linux.yml -f prev=<A 태그> -f new=<B 태그>` · `gh workflow run fuzz.yml --ref main`\n\n```bash\ngh workflow run deferred-linux.yml --field prev=a -F new=b \\\n    --raw-field=prev=c\n```\n";
+        assert!(hits(&files, ok).is_empty(), "{:?}", hits(&files, ok));
+        let found = hits(
+            &files,
+            "`gh workflow run deferred-linux.yml -f nosuch` · `gh workflow run fuzz.yml -f seed=1`\n",
+        );
+        assert_eq!(
+            found,
+            vec![
+                "1: cmd `gh workflow run deferred-linux.yml -f nosuch` — 그 입력이 워크플로의 workflow_dispatch 에 없다",
+                "1: cmd `gh workflow run fuzz.yml -f seed` — 그 입력이 워크플로의 workflow_dispatch 에 없다",
+            ],
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn workflow_run_needs_the_workflow_and_its_dispatch() {
+        let files = workflows();
+        let found = hits(&files, "`gh workflow run gone.yml -f prev=a`\n");
+        assert!(
+            found.contains(
+                &"1: cmd `gh workflow run gone.yml` — .github/workflows/gone.yml 이 없다"
+                    .to_string()
+            ),
+            "{found:?}"
+        );
+        assert_eq!(
+            hits(&files, "`gh workflow run release.yml`\n"),
+            vec!["1: cmd `gh workflow run release.yml` — 그 워크플로에 workflow_dispatch 가 없다(손으로 부를 수 없다)"]
+        );
+        // 자리 표시 · 이름으로 부르는 꼴은 보지 않는다.
+        assert!(hits(
+            &files,
+            "`gh workflow run <워크플로>.yml` · `gh workflow run ci`\n"
+        )
+        .is_empty());
+        // 센 수 — 워크플로 하나 · 입력 둘.
+        let r = repo(&files);
+        let mut seen = Seen::default();
+        let words: Vec<String> = "gh workflow run deferred-linux.yml -f prev=a -f new=b"
+            .split_whitespace()
+            .map(clean)
+            .collect();
+        commands(
+            &r,
+            &HashSet::new(),
+            &HashSet::new(),
+            &words,
+            &mut |_| {},
+            &mut seen,
+        );
+        assert_eq!(seen.commands, 3);
+    }
+
+    #[test]
+    fn dispatch_inputs_are_read_by_indentation() {
+        let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        assert_eq!(dispatch_inputs(DEFERRED), Some(set(&["prev", "new"])));
+        // 줄 끝 주석 · 따옴표 키 · 더 들인 블록 값 안의 `키:` · on 밖의 `inputs:` 는 입력이 아니다.
+        let yml = "on:\n  push:\n    tags: ['v*']\n  workflow_dispatch: # 손으로\n    inputs:\n      \"tag\":\n        description: |\n          여러 줄\n          key: 아니다\n      dry_run:\n        type: boolean\njobs:\n  a:\n    inputs:\n      x: 1\n";
+        assert_eq!(dispatch_inputs(yml), Some(set(&["tag", "dry_run"])));
+        assert_eq!(
+            dispatch_inputs("on:\n  workflow_dispatch: {}\n"),
+            Some(set(&[]))
+        );
+        assert_eq!(
+            dispatch_inputs("on: [push, workflow_dispatch]\n"),
+            Some(set(&[]))
+        );
+        assert_eq!(
+            dispatch_inputs("on:\n  - push\n  - workflow_dispatch\n"),
+            Some(set(&[]))
+        );
+        assert_eq!(dispatch_inputs("on: push\n"), None);
+        assert_eq!(dispatch_inputs(workflows()[1].1), None);
     }
 
     #[test]
