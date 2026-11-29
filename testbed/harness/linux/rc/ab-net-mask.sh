@@ -4,10 +4,13 @@
 #
 # 이용 조건(화면의 `이용 조건` ~ `약관 동의:` 덩이와 결과의 `terms_version`)도 가린다 — 판정이 아니고 판마다 바뀔 수 있다
 # (1.18.0 에 점검 대상에 Apache 를 더해 그 문구가 바뀌었다). 문구 자체는 크레이트 시험과 코드 검토가 본다.
+#
+# remedy-net 의 진행 줄(crates/remedy-net/src/scan/run.rs 의 progress — `점검 중 — ` · `checking — `)은 줄째 뺀다 — API 횟수 ·
+# 받은 양과 줄 수가 회차마다 달라지고 판정을 담지 않는다(Windows 의 Invoke-AbNet.ps1 과 같은 규칙 · 판정 줄과 요약 줄은 그대로 견준다).
 SAME=0
 DIFF=0
 mask() {
-    sed -E -e '/^이용 조건$/,/^약관 동의:/d' -e '/^Terms of use$/,/^Consent:/d' \
+    sed -E -e '/^이용 조건$/,/^약관 동의:/d' -e '/^Terms of use$/,/^Consent:/d' -e '/^(점검 중|checking) — /d' \
         -e 's/"terms_version": *"[^"]*"/"terms_version": "TV"/g' \
         -e 's/1\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?/V/g' \
         -e 's/[0-9]{8}T[0-9]{6}Z(-[0-9]+)?/T/g' \
@@ -18,7 +21,6 @@ mask() {
         -e 's#/w/(out-)?[a-z]+-[ab]-#/W/X-#g' \
         -e 's/"[a-z_]*(ms|seconds|elapsed)[a-z_]*": *[0-9.]+/"D": 0/g' \
         -e 's/"run_id": *"[^"]*"/"run_id": "R"/g' \
-        -e 's/받은 양 [0-9.]+ ?[KMG]?i?B/받은 양 N/g' \
         -e 's/[0-9]+(\.[0-9]+)? ?(ms|s|초)\b/D/g' "$@"
 }
 compare() { # 이름, A 앞머리, B 앞머리, A 결과 폴더, B 결과 폴더
