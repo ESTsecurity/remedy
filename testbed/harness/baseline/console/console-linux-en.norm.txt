@@ -1259,7 +1259,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.27
+ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.29
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1291,7 +1291,7 @@ Choose a number (0-16): Quick scan — 12 items. Nothing is changed.
 [1/12] NFS2ROOT check (CVE-2026-99362)
 
 Starting scan.
-Scan done : 0 trace(s) · 0 vulnerable
+Scan done : 1 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
@@ -1400,7 +1400,7 @@ Next
   To look at whole disks too — 2. Full scan (13 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.27
+ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.29
 Running with root rights.
 
 What would you like to check? (14 items)
@@ -1482,7 +1482,7 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.27
+ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.29
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1514,7 +1514,7 @@ Choose a number (0-16): Quick scan — 12 items. Nothing is changed.
 [1/12] NFS2ROOT check (CVE-2026-99362)
 
 Starting scan.
-Scan done : 0 trace(s) · 0 vulnerable
+Scan done : 1 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
@@ -1633,7 +1633,7 @@ Next
   To look at whole disks too — 2. Full scan (13 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.27
+ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.29
 Running with root rights.
 
 What would you like to check? (14 items)
@@ -1723,7 +1723,7 @@ Next
     /tmp/console-capture/scan-all/pkg/plugins/cwpdoor-2-clean/RELEASE.md
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.27
+ESTsecurity Dedicated Cleaner 1.28.0 · rules 2026.11.29
 Running with root rights.
 
 What would you like to check? (14 items)
