@@ -56,7 +56,8 @@ exposure() {
         gh issue create --title "모아 내기 멈춤 — $tag" --body "$(printf '%s\n' \
             "공개한 출시 $tag 에서 PR 을 연 때 → 공개가 ${LIMIT_MIN}분을 넘긴 점검 룰이 있다(AGENTS.md *배포 전 룰은 올리지 않는다* 의 예외 · 상한 ${LIMIT_MIN}분)." \
             "" "넘긴 룰: ${over[*]}" "" \
-            "출시는 공개했다. 까닭(묶음이 몰렸다 · 필수 점검이 늦었다 · 승인이 늦었다 등)을 이 이슈에 적고 닫으면 bash ci/batch.sh 가 다음 묶음을 연다.")" >/dev/null
+            "출시는 공개했다. 까닭(묶음이 몰렸다 · 필수 점검이 늦었다 · 승인이 늦었다 등)을 이 이슈에 적고 닫으면 bash ci/batch.sh 가 다음 묶음을 연다." \
+            "" "닫기 전에: 이 까닭이 절차 문서의 규칙을 바꾸는가 — 바꾸면 docs/긴급-대응.md 를 고친 PR 번호를 여기 적고 닫는다(운영 중 정한 규칙은 기억 · 노트가 아니라 docs 로).")" >/dev/null
     else
         echo "모든 점검 룰이 ${LIMIT_MIN}분 안이다."
     fi
