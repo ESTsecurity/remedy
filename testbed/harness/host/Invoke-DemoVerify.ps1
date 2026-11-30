@@ -39,10 +39,31 @@
     `guest\Approve-Interactive.ps1` 이 잰다. **숨기지는 않는다**: 화면과
     `verify-demo.json` 의 `out_of_scope` 에 그대로 적힌다.
 
+    # 엔진 1.29.0 — 받은 실행 파일의 판으로 갈린다
+
+    배포 앵커가 박힌 실행 파일은 엔진 1.29.0 부터 명령줄로 준 룰 폴더도 서명을 확인한다
+    (`VmSession.ps1` 의 *명령줄 룰의 서명 관문*). 9 · 10단계의 시연 룰은 testbed 전용이라 배포
+    키로 서명할 수 없다. 그래서 `-Bin` 의 판이 1.29.0 이상이면:
+
+      - 1~8단계는 그 꾸러미의 서명된 `plugins\evilai-locust` 로 선다(`New-DemoMachine.ps1 -Bin`) —
+        명령 · 칸은 그대로다.
+      - 9단계의 가짜 감염을 세운 뒤 **음성 칸 하나**를 잰다 — 그 실행 파일이 저장소의 서명 없는
+        시연 룰(`<랩 뿌리>\demo-unsigned\newthreat`)로 `run --yes` 를 받지 않는다: 종료 5 · 그
+        룰 폴더의 서명 관문 문장 · 결과 폴더 없음 · 기계 그대로(가짜 감염의 Run 키와 파일 — 받으면
+        치료가 지운다).
+      - `-DevPackage` 를 주면(엔진 출시의 rc 묶음) 9 · 10단계를 그 일회용 키 개발 꾸러미의 실행
+        파일과 같은 키로 서명한 시연 룰로 돈다 — 명령 · 작업 폴더 · 칸은 그대로다.
+        주지 않으면(룰만 바뀐 출시의 점검) 두 장은 돌지 않고 `out_of_scope` 에 그 까닭을 적는다.
+
+    1.29.0 전 판과 `-Bin` 없는 회차(`-Build` · 저장소 빌드)는 전과 같다. 음성 칸은 그때
+    `해당 없음` 으로 따로 적고 통과로도 실패로도 세지 않는다(화면 · `verify-demo.json` 의
+    `not_applicable`). `-NoPrepare` 로 부를 때도 준비에 쓴 `-Bin` 을 주어야 판을 안다.
+
 .EXAMPLE
     .\Invoke-DemoVerify.ps1 -Build
     .\Invoke-DemoVerify.ps1 -NoPrepare    # 이미 New-DemoMachine 을 돌렸다면
     .\Invoke-DemoVerify.ps1 -Bin <내려받아 푼 꾸러미>\remedy.exe   # 기준 5(c)
+    .\Invoke-DemoVerify.ps1 -Bin <rc 꾸러미>\remedy.exe -DevPackage <New-DevPackage 의 -Out>   # 엔진 출시의 rc
 #>
 [CmdletBinding()]
 param(
@@ -52,8 +73,10 @@ param(
     [string] $LabRoot = "C:\remedy-lab",
     [switch] $Build,
     # 배포할 `remedy.exe` 의 호스트 경로 — `New-DemoMachine` 에 그대로 넘긴다.
-    # 주면 짓지 않고 그 파일을 올린다 (기준 5(c) — 내려받은 그 바이트).
+    # 주면 짓지 않고 그 파일을 올린다 (기준 5(c) — 내려받은 그 바이트). 그 판이 9 · 10단계의 갈래를 정한다(머리말).
     [string] $Bin,
+    # 9 · 10단계를 돌 일회용 키 개발 꾸러미(`New-DevPackage.ps1 -Extra` 의 `-Out`) — 1.29.0 이상의 `-Bin` 과 함께(머리말).
+    [string] $DevPackage,
     # 준비를 건너뛴다. **감염이 서 있어야 한다** — 아니면 3단계가 위협 0으로 끝나고
     # 그 뒤가 전부 공허해진다.
     [switch] $NoPrepare,
@@ -71,6 +94,25 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 $VmAddress = Resolve-LabValue $VmAddress 'windows_lab' 'windows_lab.network.ip' 'VmAddress'
 
 $demo = "$LabRoot\demo"
+
+# ---------------------------------------------------------------- 판 갈래
+#
+# 받은 실행 파일의 엔진 판이 1.29.0 이상이면 9 · 10단계가 갈린다(머리말). `-Bin` 이 없으면 저장소 빌드 — 갈래 밖이다.
+$gate = $false
+$naWhy = "-Bin 이 없다 — 저장소 빌드는 받은 실행 파일이 아니다"
+if ($Bin) {
+    $binHost = (Resolve-Path -LiteralPath $Bin).ProviderPath
+    $gate = Test-CliRuleGate -Exe $binHost
+    if (-not $gate) { $naWhy = "받은 실행 파일의 엔진 $(Get-RemedyEngineVersion -Exe $binHost) — 명령줄 룰의 서명 관문(1.29.0) 전" }
+}
+if ($DevPackage -and -not $gate) { throw "-DevPackage 는 엔진 1.29.0 이상의 -Bin 과 함께 준다" }
+# 그 판에서 9 · 10단계를 도는가 — 1.29.0 이상인데 개발 꾸러미가 없으면 두 장 대신 음성 칸 하나다.
+$scenes = (-not $gate) -or [bool]$DevPackage
+$unsignedName = "9 받은 실행 파일은 서명 없는 룰을 받지 않는다"
+$unsignedRoot = "$LabRoot\demo-unsigned"
+$devGuest = "$LabRoot\demo-dev\remedy.exe"
+# 판정에 넣지 않는 칸 — 통과로도 실패로도 세지 않는다(화면 끝 · `verify-demo.json`).
+$notApplicable = @()
 
 # ---------------------------------------------------------------- 판정 수집
 $checks = New-Object System.Collections.ArrayList
@@ -93,6 +135,7 @@ if (-not $NoPrepare) {
     $prep = @{ VmAddress = $VmAddress; LabRoot = $LabRoot }
     if ($Build) { $prep.Build = $true }
     if ($Bin) { $prep.Bin = $Bin }
+    if ($DevPackage) { $prep.DevPackage = $DevPackage }
     if ($Credential) { $prep.Credential = $Credential }
     if ($PhpZip) { $prep.PhpZip = $PhpZip }
     & (Join-Path $PSScriptRoot "New-DemoMachine.ps1") @prep | Out-Null
@@ -120,13 +163,15 @@ try {
         [System.IO.File]::AppendAllText($transcript, $block, $utf8)
     }
 
-    # 대본의 명령을 **적힌 그대로** 게스트에서 돌린다. 작업 폴더도 대본과 같다.
+    # 대본의 명령을 **적힌 그대로** 게스트에서 돌린다. 작업 폴더도 대본과 같다. 실행 파일은 시연 폴더의 것이고,
+    # `-DevPackage` 회차의 9 · 10단계만 그 꾸러미의 것이다(`$script:demoExe` — 머리말).
+    $script:demoExe = "$demo\remedy.exe"
     function D {
         param([string] $Argv, [int] $TimeoutSec = 600)
-        $r = Invoke-Command -Session $session -ArgumentList $demo, $Argv, $TimeoutSec -ScriptBlock {
-            param($cwd, $argv, $timeout)
+        $r = Invoke-Command -Session $session -ArgumentList $demo, $Argv, $TimeoutSec, $script:demoExe -ScriptBlock {
+            param($cwd, $argv, $timeout, $exe)
             $psi = New-Object System.Diagnostics.ProcessStartInfo
-            $psi.FileName = "$cwd\remedy.exe"
+            $psi.FileName = $exe
             $psi.Arguments = $argv
             $psi.WorkingDirectory = $cwd
             $psi.UseShellExecute = $false
@@ -347,15 +392,17 @@ try {
     # 단계를 단독으로 쟀을 때는 깨끗한 state 가 필요해 지우고 시작했는데,
     # 이어 붙인 지금은 지우면 대본대로가 아니다.)
     Write-Step "9. 룰만 배포하면 대응된다"
-    $nt = Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
-        param($d)
-        @(Get-ChildItem "$d\newthreat" -Recurse -File -ErrorAction SilentlyContinue |
-            ForEach-Object { $_.FullName.Substring($d.Length + 1) })
+    if ($scenes) {
+        $nt = Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
+            param($d)
+            @(Get-ChildItem "$d\newthreat" -Recurse -File -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.FullName.Substring($d.Length + 1) })
+        }
+        $ntJoined = $nt -join ";"
+        Add-Check "9 룰 두 판과 YARA 가 배포돼 있다" `
+        (($ntJoined -match "newthreat\\plugin\.yaml") -and ($ntJoined -match "newthreat\\plugin-fixed\.yaml") -and
+            ($ntJoined -match "newthreat\\rules\\newthreat\.yar")) ($nt -join " · ")
     }
-    $ntJoined = $nt -join ";"
-    Add-Check "9 룰 두 판과 YARA 가 배포돼 있다" `
-    (($ntJoined -match "newthreat\\plugin\.yaml") -and ($ntJoined -match "newthreat\\plugin-fixed\.yaml") -and
-        ($ntJoined -match "newthreat\\rules\\newthreat\.yar")) ($nt -join " · ")
 
     # 대본이 적은 그대로 가짜 감염을 만든다.
     Invoke-Command -Session $session -ScriptBlock {
@@ -368,148 +415,191 @@ try {
             DemoNewThreat "`"$d\helper.dat`""
     }
 
-    # ── 린트가 멈춰 세우는 장면 (시연에서 두 번째로 중요한 자리) ──
-    $lintBad = D "plugin lint .\newthreat\plugin.yaml"
-    Add-Check "9 틀린 룰은 4 로 끝난다 (룰이 성립하지 않는다)" ($lintBad.Code -eq 4) "exit=$($lintBad.Code)"
-    Add-Check "9 린트가 collect_extra 를 짚는다" `
-    ($lintBad.Text -match "collect_extra 가 본문을 담지 않는다") "오류"
-    Add-Check "9 린트가 설계 근거를 댄다" ($lintBad.Text -match "설계-06 §6") "근거"
-    Add-Check "9 린트가 판정 하나뿐임을 경고한다" `
-    ($lintBad.Text -match "독립적인 두 근거의 논리곱") "경고"
-    Add-Check "9 오류 1 · 경고 1" ($lintBad.Text -match "합계: 오류 1 · 경고 1") "합계"
-
-    $lintOk = D "plugin lint .\newthreat\plugin-fixed.yaml"
-    Add-Check "9 고친 룰은 0 으로 끝난다" ($lintOk.Code -eq 0) "exit=$($lintOk.Code)"
-    Add-Check "9 고친 룰이 통과로 나온다" ($lintOk.Text -match "통과 — 오류 0 · 경고 0") "통과"
-
-    # ── 코어를 손대지 않고 새 위협을 치료한다 ──
-    $nrun = D "run --plugin .\newthreat\plugin-fixed.yaml --out-dir .\out3 --state-dir .\state --yes"
-    Add-Check "9 새 위협 치료가 1 로 끝난다" ($nrun.Code -eq 1) "exit=$($nrun.Code)"
-    # 수와 단위는 붙여 쓴다(코어 1.22.0 — 전에는 `2 건`). 둘 다 받는다.
-    Add-Check "9 대본대로 2 건을 수행한다" ($nrun.Text -match "2\s*건을 수행합니다") "계획"
-    Add-Check "9 치료 완료 표가 나온다" `
-    ($nrun.Text -match "위협 발견, 치료 완료 \(2건 수행 완료\)") "결과"
-    Add-Check "9 마무리 표가 되돌리는 법을 적는다" `
-    ($nrun.Text -match "되돌리려면 : remedy restore --run") "restore"
-
-    $left = Invoke-Command -Session $session -ScriptBlock {
-        $d = "$env:LOCALAPPDATA\Programs\DemoNewThreat"
-        [ordered]@{
-            Run     = $null -ne (Get-ItemProperty "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
-                    -Name DemoNewThreat -ErrorAction SilentlyContinue)
-            Payload = Test-Path "$d\helper.dat"
-        }
-    }
-    Add-Check "9 Run 키가 사라졌다" (-not $left.Run) "잔존=$($left.Run)"
-    Add-Check "9 helper.dat 이 사라졌다" (-not $left.Payload) "잔존=$($left.Payload)"
-
-    # ══════════════════════════════════ 10. PHP2Shell (가정이 아닌 사고)
+    # ── 서명 없는 룰은 받지 않는다 (엔진 1.29.0 — 머리말) ──
     #
-    # 9단계는 *"새 위협이 왔다고 하고"* 다. 10단계는 **실제 CVE** 이고, 그래서
-    # 9단계의 주장이 참인지를 이 단계가 잰다.
-    Write-Step "10. PHP2Shell"
-    $p2 = Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
-        param($d)
-        [ordered]@{
-            Rules = @(Get-ChildItem "$d\php2shell" -File -ErrorAction SilentlyContinue |
-                      ForEach-Object { $_.Name })
-            Php   = Test-Path 'C:\php\php.exe'
+    # 받은 실행 파일에 저장소의 서명 없는 시연 룰을 `run --yes` 로 준다. 받으면 방금 세운 가짜 감염(Run 키 · 파일)을
+    # 지우고 결과 폴더를 남긴다 — 그래서 5 를 그 룰 폴더의 서명 관문 문장 · 결과 폴더 없음 · 가짜 감염 그대로와 함께 본다.
+    # 가드 중단도 5 라 문장 없는 5 는 이 갈래를 잰 것이 아니다.
+    if ($gate) {
+        $machineNow = {
+            Invoke-Command -Session $session -ScriptBlock {
+                [pscustomobject]@{
+                    Run     = $null -ne (Get-ItemProperty "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
+                            -Name DemoNewThreat -ErrorAction SilentlyContinue)
+                    Payload = Test-Path "$env:LOCALAPPDATA\Programs\DemoNewThreat\helper.dat"
+                }
+            }
         }
-    }
-    Add-Check "10 php2shell 룰 셋이 배포됐다 (점검 둘 · 사후 처리)" `
-    (($p2.Rules -contains "check-windows.yaml") -and ($p2.Rules -contains "check-linux.yaml") -and
-        ($p2.Rules -contains "aftermath.yaml")) ("파일 " + @($p2.Rules).Count + "개")
-
-    # ── 점검: 판으로 답한다 ─────────────────────────────────────────
-    #
-    # **세 결과 중 어느 것이 나오는지는 기계가 정한다.** PHP 가 없으면
-    # *해당 없음*(0), 있으면 깔린 판에 따라 *취약*(2) 또는 *확인 필요*(6)다.
-    # 게이트는 **나온 답과 화면이 같은 말을 하는지**를 잰다 — 어느 답이
-    # 나와야 한다고 정하지 않는다. 그렇게 정하면 PHP 를 깔지 않은 회차가
-    # 영영 빨갛고, 다음 사람이 그 빨간 줄을 정상으로 학습한다(5단계와 같은 규율).
-    $chk = D "scan --plugin .\php2shell\check-windows.yaml --out-dir .\out-php --state-dir .\state-php"
-    # **문구를 바꾸면 여기가 함께 움직인다** — 2026-10-28 에 점검 결론이
-    # *"근거는 산출 폴더의 scan.json 에 있습니다"* 에서 바뀌었고, 이 표를 안
-    # 고쳐 게이트가 **72/73 으로 떨어졌다.** 그것이 이 표가 있는 이유다:
-    # 화면과 대본이 갈리면 시연에서가 아니라 여기서 드러난다.
-    $words = @{
-        0 = "점검 대상이 이 기계에 없습니다"
-        2 = "취약합니다\. 위에 적은 항목을 확인하십시오"
-        6 = "다 보지 못해 '취약하지 않다' 를 말할 수 없습니다"
-    }
-    Add-Check "10 점검이 세 어휘 중 하나로 답한다" ($words.ContainsKey($chk.Code)) `
-        "exit=$($chk.Code) · PHP 설치=$($p2.Php)"
-    if ($words.ContainsKey($chk.Code)) {
-        Add-Check "10 화면이 그 종료 코드와 같은 말을 한다" `
-        ($chk.Text -match $words[$chk.Code]) "exit=$($chk.Code)"
-    }
-    if (-not $p2.Php) {
-        # 선언한 세 자리를 **이름으로** 적는 것이 이 화면의 요점이다 —
-        # *"못 찾았다"* 가 아니라 *"어디를 봤다"* 다.
-        Add-Check "10 해당 없음이 선언한 세 자리를 적는다" `
-        (($chk.Text -match "C:\\Program Files\\PHP") -and ($chk.Text -match "C:\\php") -and
-            ($chk.Text -match "C:\\xampp\\php")) "세 경로"
-        $outOfScope += "10단계의 취약(2) · 확인 필요(6) 화면 — 이 기계에 PHP 가 없다 (New-DemoMachine -PhpZip 으로 깐다)"
+        $pre = & $machineNow
+        $neg = D ('run --plugin "{0}\newthreat\plugin-fixed.yaml" --out-dir "{0}\out" --state-dir "{0}\state" --yes' -f $unsignedRoot)
+        $post = & $machineNow
+        $negOut = Invoke-Command -Session $session -ArgumentList $unsignedRoot -ScriptBlock { param($u) Test-Path "$u\out" }
+        $saysGate = $neg.Text.Contains("이 룰 폴더에는 서명이 없어 쓰지 않았습니다: $unsignedRoot\newthreat")
+        $untouched = $pre.Run -and $pre.Payload -and $post.Run -and $post.Payload
+        Add-Check $unsignedName (($neg.Code -eq 5) -and $saysGate -and (-not $negOut) -and $untouched) `
+            ("exit={0} · 관문 사유={1} · 결과 폴더={2} · Run 키 {3}->{4} · 파일 {5}->{6}" -f $neg.Code,
+            $saysGate, $negOut, $pre.Run, $post.Run, $pre.Payload, $post.Payload)
+    } else {
+        $notApplicable += "$unsignedName — $naWhy"
+        Write-Host ("  해당 없음 {0,-42} {1}" -f $unsignedName, $naWhy) -ForegroundColor DarkGray
     }
 
-    # ── 사후 처리: 스캐너가 하지 못하는 자리 ────────────────────────
-    $am1 = D "scan --plugin .\php2shell\aftermath.yaml --out-dir .\out-php --state-dir .\state-php"
-    Add-Check "10 사후 처리 scan 이 2 로 끝난다" ($am1.Code -eq 2) "exit=$($am1.Code)"
-    Add-Check "10 계획이 두 모양을 가른다 (격리 · 줄 제거)" `
-    (($am1.Text -match "파일 격리") -and ($am1.Text -match "파일에서 줄 제거")) "둘"
-    # **2026-10-27 에 고친 문구의 회귀 방지.** `.php` 를 *설정 파일* 이라
-    # 부르던 자리다 — 기준 5 가 그것이었고, 지우면 아무것도 울지 않는다.
-    Add-Check "10 '.php' 를 '설정 파일' 이라 부르지 않는다" `
-    ($am1.Text -notmatch "설정 파일 줄 제거") "문구"
-
-    $am2 = D "run --plugin .\php2shell\aftermath.yaml --out-dir .\out-php --state-dir .\state-php --yes"
-    Add-Check "10 치료가 1 로 끝난다" ($am2.Code -eq 1) "exit=$($am2.Code)"
-    Add-Check "10 치료 완료 표가 2건을 적는다" `
-    ($am2.Text -match "위협 발견, 치료 완료 \(2건 수행 완료\)") "결과"
-
-    # **파일째 지우지 않았다는 것을 바이트로 잰다.** 화면이 그렇게 말하는 것과
-    # 디스크가 그런 것은 다르다.
-    $mid = Invoke-Command -Session $session -ScriptBlock {
-        [ordered]@{
-            ShellGone = -not (Test-Path 'C:\inetpub\wwwroot\uploads\invoice-9f2.php')
-            AppSize   = if (Test-Path 'C:\inetpub\wwwroot\app\index.php') {
-                (Get-Item 'C:\inetpub\wwwroot\app\index.php').Length } else { -1 }
+    if (-not $scenes) {
+        # 1.29.0 이상에 개발 꾸러미가 없다 — 두 장은 돌지 않는다(머리말). 가짜 감염은 아래 정리가 치운다.
+        $outOfScope += ("9 · 10단계(새 위협 · PHP2Shell) — 이 실행 파일(엔진 1.29.0 이상)은 testbed 의 서명 없는 시연 룰을 " +
+            "받지 않는다. 두 장은 엔진 출시의 rc 묶음이 일회용 키 개발 꾸러미로 잰다(-DevPackage)")
+        Write-Host ("  범위 밖 {0,-42} {1}" -f "9 · 10 새 위협 · PHP2Shell", "서명 없는 시연 룰 — 개발 꾸러미로 따로 잰다") `
+            -ForegroundColor DarkGray
+    } else {
+        if ($DevPackage) {
+            # 9 · 10단계는 개발 꾸러미의 실행 파일로 — 명령 · 작업 폴더 · 상태 폴더는 그대로다(머리말).
+            $script:demoExe = $devGuest
+            [System.IO.File]::AppendAllText($transcript, "##### (9 · 10단계의 실행 파일: $devGuest)`r`n", $utf8)
         }
-    }
-    Add-Check "10 웹셸은 격리소로 갔다 (자리에서 사라진다)" $mid.ShellGone "잔존=$(-not $mid.ShellGone)"
-    # 167 B 에서 심은 줄 하나(49 B)가 빠져 118 B. **파일은 남는다.**
-    Add-Check "10 정상 파일은 남고 줄만 빠졌다 (167 -> 118 B)" ($mid.AppSize -eq 118) `
-        "$($mid.AppSize) B"
 
-    # ── 되돌리기: 원본 바이트 ───────────────────────────────────────
-    $pl = D "restore --list --state-dir .\state-php"
-    $pRun = if ($pl.Text -match '(run-[0-9a-f\-]+)') { $Matches[1] } else { $null }
-    Add-Check "10 되돌릴 회차를 찾아 준다" (($pl.Code -eq 0) -and $pRun) "run=$pRun"
-    $pr = D "restore --run $pRun --state-dir .\state-php --yes"
-    Add-Check "10 복원이 0 으로 끝난다" ($pr.Code -eq 0) "exit=$($pr.Code)"
-    # 격리된 파일은 시각·권한까지, 줄은 **그 줄 번호 자리로** 돌아간다.
-    Add-Check "10 줄은 자리까지 되돌린다 (index.php:4)" `
-    ($pr.Text -match "index\.php:4") "줄 자리"
+        # ── 린트가 멈춰 세우는 장면 (시연에서 두 번째로 중요한 자리) ──
+        $lintBad = D "plugin lint .\newthreat\plugin.yaml"
+        Add-Check "9 틀린 룰은 4 로 끝난다 (룰이 성립하지 않는다)" ($lintBad.Code -eq 4) "exit=$($lintBad.Code)"
+        Add-Check "9 린트가 collect_extra 를 짚는다" `
+        ($lintBad.Text -match "collect_extra 가 본문을 담지 않는다") "오류"
+        Add-Check "9 린트가 설계 근거를 댄다" ($lintBad.Text -match "설계-06 §6") "근거"
+        Add-Check "9 린트가 판정 하나뿐임을 경고한다" `
+        ($lintBad.Text -match "독립적인 두 근거의 논리곱") "경고"
+        Add-Check "9 오류 1 · 경고 1" ($lintBad.Text -match "합계: 오류 1 · 경고 1") "합계"
 
-    # **이것이 10단계의 판정이다.** 격리와 줄 제거 두 모양이 **원본 바이트**로
-    # 돌아왔는가 — 저장소의 픽스처와 같은 해시여야 한다.
-    $oracle = Invoke-Command -Session $session -ScriptBlock {
-        $r = [ordered]@{}
-        foreach ($p in @('C:\inetpub\wwwroot\uploads\invoice-9f2.php',
-                         'C:\inetpub\wwwroot\app\index.php')) {
-            $r[(Split-Path $p -Leaf)] = if (Test-Path $p) {
-                "$((Get-Item $p).Length):$((Get-FileHash $p -Algorithm SHA256).Hash.ToLower())"
-            } else { "missing" }
+        $lintOk = D "plugin lint .\newthreat\plugin-fixed.yaml"
+        Add-Check "9 고친 룰은 0 으로 끝난다" ($lintOk.Code -eq 0) "exit=$($lintOk.Code)"
+        Add-Check "9 고친 룰이 통과로 나온다" ($lintOk.Text -match "통과 — 오류 0 · 경고 0") "통과"
+
+        # ── 코어를 손대지 않고 새 위협을 치료한다 ──
+        $nrun = D "run --plugin .\newthreat\plugin-fixed.yaml --out-dir .\out3 --state-dir .\state --yes"
+        Add-Check "9 새 위협 치료가 1 로 끝난다" ($nrun.Code -eq 1) "exit=$($nrun.Code)"
+        # 수와 단위는 붙여 쓴다(코어 1.22.0 — 전에는 `2 건`). 둘 다 받는다.
+        Add-Check "9 대본대로 2 건을 수행한다" ($nrun.Text -match "2\s*건을 수행합니다") "계획"
+        Add-Check "9 치료 완료 표가 나온다" `
+        ($nrun.Text -match "위협 발견, 치료 완료 \(2건 수행 완료\)") "결과"
+        Add-Check "9 마무리 표가 되돌리는 법을 적는다" `
+        ($nrun.Text -match "되돌리려면 : remedy restore --run") "restore"
+
+        $left = Invoke-Command -Session $session -ScriptBlock {
+            $d = "$env:LOCALAPPDATA\Programs\DemoNewThreat"
+            [ordered]@{
+                Run     = $null -ne (Get-ItemProperty "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
+                        -Name DemoNewThreat -ErrorAction SilentlyContinue)
+                Payload = Test-Path "$d\helper.dat"
+            }
         }
-        $r
-    }
-    $want = @{
-        "invoice-9f2.php" = "193:a11f6770665eda89e4f1a175f73805f62004a8f1bc00085f35293fc88acc9f1d"
-        "index.php"       = "167:308eb6f8d530faaf33101b0d11ce4909e3d6ccd281577211276624a41fcbb58e"
-    }
-    foreach ($k in @("invoice-9f2.php", "index.php")) {
-        Add-Check "10 $k 가 원본 바이트로 돌아왔다" ($oracle[$k] -eq $want[$k]) `
-        ((($oracle[$k] -split ':')[0]) + " B")
+        Add-Check "9 Run 키가 사라졌다" (-not $left.Run) "잔존=$($left.Run)"
+        Add-Check "9 helper.dat 이 사라졌다" (-not $left.Payload) "잔존=$($left.Payload)"
+
+        # ══════════════════════════════════ 10. PHP2Shell (가정이 아닌 사고)
+        #
+        # 9단계는 *"새 위협이 왔다고 하고"* 다. 10단계는 **실제 CVE** 이고, 그래서
+        # 9단계의 주장이 참인지를 이 단계가 잰다.
+        Write-Step "10. PHP2Shell"
+        $p2 = Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
+            param($d)
+            [ordered]@{
+                Rules = @(Get-ChildItem "$d\php2shell" -File -ErrorAction SilentlyContinue |
+                          ForEach-Object { $_.Name })
+                Php   = Test-Path 'C:\php\php.exe'
+            }
+        }
+        Add-Check "10 php2shell 룰 셋이 배포됐다 (점검 둘 · 사후 처리)" `
+        (($p2.Rules -contains "check-windows.yaml") -and ($p2.Rules -contains "check-linux.yaml") -and
+            ($p2.Rules -contains "aftermath.yaml")) ("파일 " + @($p2.Rules).Count + "개")
+
+        # ── 점검: 판으로 답한다 ─────────────────────────────────────────
+        #
+        # **세 결과 중 어느 것이 나오는지는 기계가 정한다.** PHP 가 없으면
+        # *해당 없음*(0), 있으면 깔린 판에 따라 *취약*(2) 또는 *확인 필요*(6)다.
+        # 게이트는 **나온 답과 화면이 같은 말을 하는지**를 잰다 — 어느 답이
+        # 나와야 한다고 정하지 않는다. 그렇게 정하면 PHP 를 깔지 않은 회차가
+        # 영영 빨갛고, 다음 사람이 그 빨간 줄을 정상으로 학습한다(5단계와 같은 규율).
+        $chk = D "scan --plugin .\php2shell\check-windows.yaml --out-dir .\out-php --state-dir .\state-php"
+        # **문구를 바꾸면 여기가 함께 움직인다** — 2026-10-28 에 점검 결론이
+        # *"근거는 산출 폴더의 scan.json 에 있습니다"* 에서 바뀌었고, 이 표를 안
+        # 고쳐 게이트가 **72/73 으로 떨어졌다.** 그것이 이 표가 있는 이유다:
+        # 화면과 대본이 갈리면 시연에서가 아니라 여기서 드러난다.
+        $words = @{
+            0 = "점검 대상이 이 기계에 없습니다"
+            2 = "취약합니다\. 위에 적은 항목을 확인하십시오"
+            6 = "다 보지 못해 '취약하지 않다' 를 말할 수 없습니다"
+        }
+        Add-Check "10 점검이 세 어휘 중 하나로 답한다" ($words.ContainsKey($chk.Code)) `
+            "exit=$($chk.Code) · PHP 설치=$($p2.Php)"
+        if ($words.ContainsKey($chk.Code)) {
+            Add-Check "10 화면이 그 종료 코드와 같은 말을 한다" `
+            ($chk.Text -match $words[$chk.Code]) "exit=$($chk.Code)"
+        }
+        if (-not $p2.Php) {
+            # 선언한 세 자리를 **이름으로** 적는 것이 이 화면의 요점이다 —
+            # *"못 찾았다"* 가 아니라 *"어디를 봤다"* 다.
+            Add-Check "10 해당 없음이 선언한 세 자리를 적는다" `
+            (($chk.Text -match "C:\\Program Files\\PHP") -and ($chk.Text -match "C:\\php") -and
+                ($chk.Text -match "C:\\xampp\\php")) "세 경로"
+            $outOfScope += "10단계의 취약(2) · 확인 필요(6) 화면 — 이 기계에 PHP 가 없다 (New-DemoMachine -PhpZip 으로 깐다)"
+        }
+
+        # ── 사후 처리: 스캐너가 하지 못하는 자리 ────────────────────────
+        $am1 = D "scan --plugin .\php2shell\aftermath.yaml --out-dir .\out-php --state-dir .\state-php"
+        Add-Check "10 사후 처리 scan 이 2 로 끝난다" ($am1.Code -eq 2) "exit=$($am1.Code)"
+        Add-Check "10 계획이 두 모양을 가른다 (격리 · 줄 제거)" `
+        (($am1.Text -match "파일 격리") -and ($am1.Text -match "파일에서 줄 제거")) "둘"
+        # **2026-10-27 에 고친 문구의 회귀 방지.** `.php` 를 *설정 파일* 이라
+        # 부르던 자리다 — 기준 5 가 그것이었고, 지우면 아무것도 울지 않는다.
+        Add-Check "10 '.php' 를 '설정 파일' 이라 부르지 않는다" `
+        ($am1.Text -notmatch "설정 파일 줄 제거") "문구"
+
+        $am2 = D "run --plugin .\php2shell\aftermath.yaml --out-dir .\out-php --state-dir .\state-php --yes"
+        Add-Check "10 치료가 1 로 끝난다" ($am2.Code -eq 1) "exit=$($am2.Code)"
+        Add-Check "10 치료 완료 표가 2건을 적는다" `
+        ($am2.Text -match "위협 발견, 치료 완료 \(2건 수행 완료\)") "결과"
+
+        # **파일째 지우지 않았다는 것을 바이트로 잰다.** 화면이 그렇게 말하는 것과
+        # 디스크가 그런 것은 다르다.
+        $mid = Invoke-Command -Session $session -ScriptBlock {
+            [ordered]@{
+                ShellGone = -not (Test-Path 'C:\inetpub\wwwroot\uploads\invoice-9f2.php')
+                AppSize   = if (Test-Path 'C:\inetpub\wwwroot\app\index.php') {
+                    (Get-Item 'C:\inetpub\wwwroot\app\index.php').Length } else { -1 }
+            }
+        }
+        Add-Check "10 웹셸은 격리소로 갔다 (자리에서 사라진다)" $mid.ShellGone "잔존=$(-not $mid.ShellGone)"
+        # 167 B 에서 심은 줄 하나(49 B)가 빠져 118 B. **파일은 남는다.**
+        Add-Check "10 정상 파일은 남고 줄만 빠졌다 (167 -> 118 B)" ($mid.AppSize -eq 118) `
+            "$($mid.AppSize) B"
+
+        # ── 되돌리기: 원본 바이트 ───────────────────────────────────────
+        $pl = D "restore --list --state-dir .\state-php"
+        $pRun = if ($pl.Text -match '(run-[0-9a-f\-]+)') { $Matches[1] } else { $null }
+        Add-Check "10 되돌릴 회차를 찾아 준다" (($pl.Code -eq 0) -and $pRun) "run=$pRun"
+        $pr = D "restore --run $pRun --state-dir .\state-php --yes"
+        Add-Check "10 복원이 0 으로 끝난다" ($pr.Code -eq 0) "exit=$($pr.Code)"
+        # 격리된 파일은 시각·권한까지, 줄은 **그 줄 번호 자리로** 돌아간다.
+        Add-Check "10 줄은 자리까지 되돌린다 (index.php:4)" `
+        ($pr.Text -match "index\.php:4") "줄 자리"
+
+        # **이것이 10단계의 판정이다.** 격리와 줄 제거 두 모양이 **원본 바이트**로
+        # 돌아왔는가 — 저장소의 픽스처와 같은 해시여야 한다.
+        $oracle = Invoke-Command -Session $session -ScriptBlock {
+            $r = [ordered]@{}
+            foreach ($p in @('C:\inetpub\wwwroot\uploads\invoice-9f2.php',
+                             'C:\inetpub\wwwroot\app\index.php')) {
+                $r[(Split-Path $p -Leaf)] = if (Test-Path $p) {
+                    "$((Get-Item $p).Length):$((Get-FileHash $p -Algorithm SHA256).Hash.ToLower())"
+                } else { "missing" }
+            }
+            $r
+        }
+        $want = @{
+            "invoice-9f2.php" = "193:a11f6770665eda89e4f1a175f73805f62004a8f1bc00085f35293fc88acc9f1d"
+            "index.php"       = "167:308eb6f8d530faaf33101b0d11ce4909e3d6ccd281577211276624a41fcbb58e"
+        }
+        foreach ($k in @("invoice-9f2.php", "index.php")) {
+            Add-Check "10 $k 가 원본 바이트로 돌아왔다" ($oracle[$k] -eq $want[$k]) `
+            ((($oracle[$k] -split ':')[0]) + " B")
+        }
     }
 
 } finally {
@@ -528,6 +618,13 @@ try {
                 Remove-ItemProperty "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
                     -Name DemoNewThreat -ErrorAction SilentlyContinue
                 Remove-Item "$env:LOCALAPPDATA\Programs\DemoNewThreat" -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            if ($gate) {
+                # 음성 칸이 받지 않았어야 할 자리 — 받아 버린 회차(실패)가 남긴 것을 다음 회차가 보지 않게.
+                Invoke-Command -Session $session -ArgumentList $unsignedRoot -ScriptBlock {
+                    param($u)
+                    Remove-Item "$u\out", "$u\state" -Recurse -Force -ErrorAction SilentlyContinue
+                }
             }
             Write-Ok "산출 폴더 · 9단계 잔여"
         } catch { Write-Warn "정리 실패: $($_.Exception.Message)" }
@@ -550,6 +647,8 @@ $report = [pscustomobject]@{
     # **재지 않는 것을 숨기지 않는다.** 판정에서 뺐다고 없던 일이 되면
     # 58/58 이 무엇을 뜻하는지 알 수 없다.
     out_of_scope = @($outOfScope)
+    # 판 갈래로 돌지 않은 칸(머리말) — 통과로도 실패로도 세지 않는다.
+    not_applicable = @($notApplicable)
     checks  = $checks.ToArray()
 }
 [System.IO.File]::WriteAllText((Join-Path $hostOut "verify-demo.json"),
@@ -566,6 +665,9 @@ if ($skipped -gt 0) {
 # 읽히면 안 된다.
 foreach ($x in @($outOfScope)) {
     Write-Host "  범위 밖: $x" -ForegroundColor DarkGray
+}
+foreach ($x in @($notApplicable)) {
+    Write-Host "  해당 없음(통과로 세지 않음): $x" -ForegroundColor DarkGray
 }
 Write-Host "결과: $hostOut"
 # **리허설이 볼 자리.** 대본이 인용한 줄이 실제로 나왔는지는 판정이 아니라

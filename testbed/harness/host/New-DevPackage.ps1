@@ -13,16 +13,24 @@
          빌드가 실패해도 · 앞에 파일이 없었으면 앵커 판을 지운다)
       3  `-Rule` 의 룰 폴더를 베껴 그 키로 서명
       4  `xtask package` → `<Out>\pkg`(remedy.exe · README.txt · plugins\…). 비밀키는 끝에 지운다(실패해도)
+      5  `-Extra` 의 폴더를 `<Out>\<폴더 이름>` 으로 베껴 같은 키로 서명한다 — 꾸러미에는 넣지 않는다. 시연 게이트의 새 위협 ·
+         PHP2Shell 장 룰(`testbed\demo\newthreat` · `testbed\demo\php2shell`)을 이 꾸러미의 실행 파일로 돌 때 쓴다
+         (`Invoke-DemoVerify.ps1 -DevPackage <Out>`). 서명 도구는 폴더의 신원(id · 판)을 `plugin.yaml` 에서 읽으므로,
+         그 파일이 없는 폴더(PHP2Shell 룰 셋)는 이름순 첫 `*.yaml` 을 `plugin.yaml` 로 베껴 함께 서명한다 — 그 사본도
+         서명 목록에 든다
 
     네트워크 점검 룰(`network:`)은 동반 프로그램이 함께 들어야 해서 다루지 않는다 — 그런 룰은 `Invoke-MenuVerify.ps1 -Build`
     의 차례를 쓴다. 종료 코드: 0 = 꾸러미를 지었다 · 1 = 못 지었다.
 
 .EXAMPLE
     .\testbed\harness\host\New-DevPackage.ps1 -Rule apache-http2-check-windows -Out D:\dl\devpkg
+    .\testbed\harness\host\New-DevPackage.ps1 -Rule evilai-locust -Extra testbed\demo\newthreat, testbed\demo\php2shell -Out D:\dl\demodev
 #>
 param(
     [Parameter(Mandatory = $true)][string[]] $Rule,
-    [Parameter(Mandatory = $true)][string] $Out
+    [Parameter(Mandatory = $true)][string] $Out,
+    # 꾸러미 밖에 같은 키로 서명해 둘 폴더 — 저장소 뿌리에서의 상대 경로나 절대 경로(머리말 5).
+    [string[]] $Extra
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -33,6 +41,19 @@ foreach ($r in $Rule) {
     if (Select-String -LiteralPath $y -Pattern '^network:' -Quiet) {
         throw "$r 는 네트워크 점검 룰이다 — 동반 프로그램이 함께 들어야 한다(Invoke-MenuVerify.ps1 -Build 의 차례)"
     }
+}
+# `-Extra` 는 짓기 전에 거른다 — 받는 자리 이름(`<Out>\<폴더 이름>`)이 룰 · 꾸러미 자리와 겹치지 않아야 한다.
+$extraDirs = @()
+foreach ($x in @($Extra | Where-Object { $_ })) {
+    $xp = if ([IO.Path]::IsPathRooted($x)) { $x } else { Join-Path $repo $x }
+    if (-not (Test-Path -LiteralPath $xp -PathType Container)) { throw "폴더가 없다: $x" }
+    $xp = (Resolve-Path -LiteralPath $xp).ProviderPath.TrimEnd('\')
+    $xLeaf = Split-Path -Leaf $xp
+    if ((@($Rule) + @('pkg') + @($extraDirs | ForEach-Object { Split-Path -Leaf $_ })) -contains $xLeaf) {
+        throw "-Extra 의 폴더 이름이 룰 · 꾸러미 자리와 겹친다: $xLeaf"
+    }
+    if (-not (Get-ChildItem -LiteralPath $xp -Filter '*.yaml' -File)) { throw "-Extra 폴더에 *.yaml 이 없다: $x" }
+    $extraDirs += $xp
 }
 New-Item -ItemType Directory -Path $Out | Out-Null
 $Out = (Resolve-Path -LiteralPath $Out).Path
@@ -72,8 +93,20 @@ try {
     }
     & cargo run -q -p xtask -- package @args2 --bin "$Out\remedy.exe" --out "$Out\pkg" --public-key "$Out\pub.key" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw '꾸러미 만들기 실패' }
+    foreach ($xp in $extraDirs) {
+        $xLeaf = Split-Path -Leaf $xp
+        $xDst = Join-Path $Out $xLeaf
+        Copy-Item -LiteralPath $xp -Destination $xDst -Recurse -Force
+        if (-not (Test-Path -LiteralPath (Join-Path $xDst 'plugin.yaml'))) {
+            $idYaml = Get-ChildItem -LiteralPath $xDst -Filter '*.yaml' -File | Sort-Object Name | Select-Object -First 1
+            Copy-Item -LiteralPath $idYaml.FullName -Destination (Join-Path $xDst 'plugin.yaml')
+        }
+        & cargo run -q -p xtask -- sign plugin --dir $xDst --secret-key "$Out\sec.key" --signed-at '2026-11-14T00:00:00Z' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "$xLeaf 서명 실패" }
+    }
     "꾸러미: $Out\pkg"
     Get-ChildItem -LiteralPath "$Out\pkg\plugins" -Directory | ForEach-Object { "  룰 $($_.Name)" }
+    foreach ($xp in $extraDirs) { "  꾸러미 밖 $Out\$(Split-Path -Leaf $xp)" }
 } finally {
     # 일회용 비밀키는 실패해도 지운다.
     if (Test-Path -LiteralPath "$Out\sec.key") { Remove-Item -LiteralPath "$Out\sec.key" -Force }

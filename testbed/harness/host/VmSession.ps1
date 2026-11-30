@@ -528,6 +528,32 @@ function Copy-GuestFile {
     Write-Ok $leaf
 }
 
+# ── 룰 폴더를 통째로 게스트에 ─────────────────────────────────────────
+#
+# 서명 목록(MANIFEST)은 하위 폴더의 파일까지 담으므로, 맨 위 파일만 옮기면 서명한 것과 다른 폴더가 된다. 하위 폴더를 먼저
+# 만들고 파일마다 `Copy-GuestFile` 로 옮긴다. 받는 자리(`-Destination`)는 부르는 쪽이 만들어 둔다.
+function Copy-GuestRuleFolder {
+    param(
+        [Parameter(Mandatory = $true)] $Session,
+        [Parameter(Mandatory = $true)][string] $Source,
+        [Parameter(Mandatory = $true)][string] $Destination
+    )
+    $ruleRoot = (Resolve-Path -LiteralPath $Source).ProviderPath.TrimEnd('\')
+    $ruleFiles = @(Get-ChildItem -LiteralPath $ruleRoot -File -Recurse -Force)
+    $ruleSubDirs = @($ruleFiles | ForEach-Object { Split-Path -Parent $_.FullName.Substring($ruleRoot.Length + 1) } |
+            Where-Object { $_ } | Sort-Object -Unique)
+    if ($ruleSubDirs.Count) {
+        Invoke-Command -Session $Session -ArgumentList $Destination, $ruleSubDirs -ScriptBlock {
+            param($dst, $dirs)
+            foreach ($d in $dirs) { New-Item -ItemType Directory -Force (Join-Path $dst $d) | Out-Null }
+        }
+    }
+    foreach ($f in $ruleFiles) {
+        Copy-GuestFile -Session $Session -Source $f.FullName `
+            -Destination ("$Destination\" + $f.FullName.Substring($ruleRoot.Length + 1))
+    }
+}
+
 function Invoke-GuestExe {
     <#
         게스트에서 실행 파일을 돌리고 **종료 코드와 출력을 분리해서** 돌려준다.
@@ -856,6 +882,37 @@ function New-DetectOnlyLabRule {
     }
     [System.IO.File]::WriteAllLines((Join-Path $Out "plugin.yaml"), $kept,
                                     (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# ── 명령줄 룰의 서명 관문 (엔진 1.29.0) ─────────────────────────────
+#
+# 배포 앵커가 박힌 실행 파일은 엔진 1.29.0 부터 명령줄로 준 룰 폴더도 서명을 확인하고, 서명이 없거나 서명한 것과 다른
+# 폴더는 쓰지 않는다(종료 5 · 결과 폴더 없음). 그 전 판은 명령줄에서 서명을 보지 않는다 — 룰만 바뀐 출시는 지난 공개본의
+# 실행 파일을 그대로 실으므로 두 판이 함께 돈다. 받은 실행 파일로 재는 하네스는 그 판으로 갈래를 고른다.
+#
+# 판은 `--version` 의 `<판> (remedy)` 를 꼬리(`-rc.1` 같은)를 뗀 수로 읽는다 — 문자열로 견주면 1.9.0 이 1.29.0 보다
+# 커진다. 읽지 못하면 $null 이다.
+function Get-RemedyEngineVersion {
+    param([Parameter(Mandatory = $true)][string] $Exe)
+    # 개발 빌드는 코드서명이 없다는 알림 한 줄을 stderr 로 낼 수 있다 — `Stop` 아래에서 그 한 줄에 멈추지 않게 받는다.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { $versionOut = @(& $Exe --version 2>&1) } finally { $ErrorActionPreference = $prevEap }
+    foreach ($l in $versionOut) {
+        if ("$l" -match ' (\d+\.\d+\.\d+)(?:-[0-9A-Za-z.]+)? \(remedy\)') {
+            $v = $null
+            if ([version]::TryParse($Matches[1], [ref] $v)) { return $v }
+        }
+    }
+    $null
+}
+
+# 그 실행 파일이 명령줄 룰의 서명 관문 판(1.29.0 이상)인가. 판을 읽지 못하면 관문이 있는 쪽으로 센다 — 관문 칸이
+# 돌아 드러나게(rc 묶음의 `exit5-unsigned` 와 같은 규칙).
+function Test-CliRuleGate {
+    param([Parameter(Mandatory = $true)][string] $Exe)
+    $v = Get-RemedyEngineVersion -Exe $Exe
+    (-not $v) -or ($v -ge [version]'1.29.0')
 }
 
 # ── 코드서명(Authenticode) ──────────────────────────────────────────

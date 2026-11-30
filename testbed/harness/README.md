@@ -46,7 +46,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `host/Invoke-Sweep.ps1` | 호스트 | **보관** — 한 바퀴: 아래 스물을 한 번에 돌리고 누계를 낸다. 종료 코드 3 · 5 · 6 의 Windows 회귀는 rc 묶음으로 옮겼다(2026-11-18 · 아래 "출시 경로 밖 — 수동과 보관") |
 | `host/Invoke-P10FVerify.ps1` | 호스트 | **수동** — **재부팅 후 검증 예약이 실제로 발화하는가** (P10-F · 설계-03 §8) — 그 재평가가 `clean` · 종료 0 으로 남았는가까지(2026-10-26 부터 — 기록이 있기만 해서는 통과가 아니다) |
 | `host/Invoke-PartialVerify.ps1` | 호스트 | **부분 실패(종료 코드 3)가 Windows 에서 계약대로인가** (아래) · rc 묶음 `exit3-partial`(`-Package`) |
-| `host/Invoke-DemoVerify.ps1` | 호스트 | **시연 대본이 아직 사실인가** — 1~9단계를 적힌 명령 그대로 (아래) |
+| `host/Invoke-DemoVerify.ps1` | 호스트 | **시연 대본이 아직 사실인가** — 1~9단계를 적힌 명령 그대로 (아래) · 받은 실행 파일(`-Bin`)의 엔진이 1.29.0 이상이면 9 · 10단계는 일회용 키 개발 꾸러미로 돌거나(`-DevPackage`) '서명 없는 룰을 받지 않는다' 음성 칸 하나로 갈린다(아래 *엔진 1.29.0*) |
 | `host/Invoke-MenuVerify.ps1` | 호스트 · 랩 VM | **작업 메뉴를 진짜 콘솔에서 번호를 눌러 끝까지 돌린다**(목표 remedy_cli 기준 6) — 필수 점검 ③ 과 Windows rc 묶음의 `menu` 단계가 부른다(`-Package` · `-Prepare` · `-ReinfectOnly`) |
 | `guest/Verify-DoubleClick.ps1` | 게스트 | **더블클릭한 사람이 화면을 읽을 수 있는가** — 진짜 콘솔(`AllocConsole` + `WriteConsoleInput`)에서 창이 곧바로 닫히지 않는지 본다(Phase 4-1) |
 | `host/Invoke-GuardVerify.ps1` · `guest/lab-plugin-guard.yaml` | 호스트 | **보호 경로 가드(5)가 계획 전에 서는가** (아래) · rc 묶음 `exit5-guard`(같은 엔진 판의 앵커 없는 개발 빌드) · `exit5-unsigned`(`-Package <이번 판> -Refused` — 이번 판이 이 서명 없는 룰을 명령줄로 받지 않는다 · 이번 판 엔진 1.29.0 부터 — 그 전 판은 해당 없음) |
@@ -74,7 +74,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `linux/openssh-verify.sh` | 호스트(WSL) · 컨테이너 | **OpenSSH 점검 룰(`openssh-musl-check`)이 계약대로인가** — Alpine 3.21 · 3.22 에 배포판의 고친 openssh 를 깐 이미지(처음 한 번 저장소에 닿는다)와, 그 패키지 기록의 판 줄만 취약 판으로 바꾼 자리 채우기로 22칸: 깐 판이 고친 판 이상(apk 가 견준다) · 판 열(고친 0 · 취약 2 · 모르는 판 6 · 읽지 못하는 판 6 · PAM 판 0 · openssh 없음 0 · Debian 0 · sshd_config 없음 0) · 설정 넷(끄는 줄 · 드롭인 `=no` · Match 블록 6, 주석 줄 2) · 화면 넷 · **결과 폴더에 호스트 개인키 본문 · 기록 0**. `--bin` 은 musl 정적(Alpine 에서 돈다) |
 | `linux/apache-verify.sh` | 호스트(WSL) · 컨테이너 | **Apache HTTP/2 점검 룰(`apache-http2-check-linux`)이 계약대로인가** — 배포판 열하나(Debian 12 · Ubuntu 24.04 · 22.04 · Rocky 9 · 8 · Alma 9 · Oracle 9 · Amazon Linux 2023 · 2 · openSUSE Leap 15.6 · Alpine 3.22)에 저장소의 Apache 와 HTTP/2 모듈을 깐 이미지(처음 한 번 저장소에 닿는다)와 자리 채우기(dpkg · apk 의 판 줄 · RHEL 공급사의 빈 rpm · 서버 판 문자열만 담은 직접 빌드 파일)로 55칸: 깐 판이 고친 판 · 취약 판인지(배포판 자신이 견준다) · dpkg 13 · rpm 10 · RHEL 스트림 7 · Alpine 4 · 직접 빌드 4 · Apache 없음 2 · 다시 시작하지 않은 Apache 1(띄운 뒤 모듈을 지운다) · 화면 다섯 · **설정 폴더에 둔 가짜 TLS 키의 본문 · 기록 0**. `--bin` 은 musl 정적 |
 | `linux/emergency-checks.sh` | 호스트(WSL) · 컨테이너 | **긴급 출시의 출시 전 필수 점검 — 리눅스 몫**(`docs/긴급-대응.md`) — 내려받은 정식 파일로 새 룰 하네스(`--harness` — 여럿 줄 수 있다 · 모아 내기는 바뀐 리눅스 룰마다 `ci/batch.sh` 가 준다) · 엔진과 동반 프로그램 버전 · 꾸러미의 룰 전부 서명 · 판정 기준 줄 · 엔진 버전이 지난 공개본(`--prev`)과 같으면 **실행 파일 둘이 그것과 같은 바이트인가**(룰만 바뀐 출시는 그 파일을 그대로 싣는다 — 다르면 실패) · 깨끗한 컨테이너(Debian 12 · Ubuntu 24.04 · 망 없음)에서 지난 공개본과 메뉴 '모두 검사' 의 종료 코드 대조와 화면 차이(사람이 본다) |
-| `host/Invoke-EmergencyChecks.ps1` | 호스트 | **긴급 출시의 출시 전 필수 점검 — Windows 몫** — 정식 파일의 버전 · 룰 서명 · 판정 기준 줄 · 실행 파일 둘의 코드서명 · `-Prev <지난 공개본을 푼 remedy-windows-x64 폴더>` 를 주면 **실행 파일 둘이 그것과 같은 바이트인가**(엔진 버전이 같을 때 — 다르면 실패 · 주지 않으면 건너뛰고 그렇게 적는다), 그 실행 파일로 시연 게이트, 그 꾸러미로 메뉴 하네스, 랩 되돌리기(리눅스 컨테이너와 나란히 돌리지 않는다) |
+| `host/Invoke-EmergencyChecks.ps1` | 호스트 | **긴급 출시의 출시 전 필수 점검 — Windows 몫** — 정식 파일의 버전 · 룰 서명 · 판정 기준 줄 · 실행 파일 둘의 코드서명 · `-Prev <지난 공개본을 푼 remedy-windows-x64 폴더>` 를 주면 **실행 파일 둘이 그것과 같은 바이트인가**(엔진 버전이 같을 때 — 다르면 실패 · 주지 않으면 건너뛰고 그렇게 적는다), 그 실행 파일로 시연 게이트(엔진 1.29.0 이상이면 9 · 10단계 대신 음성 칸 하나), 그 꾸러미로 메뉴 하네스, 랩 되돌리기(리눅스 컨테이너와 나란히 돌리지 않는다) |
 | `host/Invoke-CodeSignTrustVerify.ps1` | 호스트 · 랩 VM | **코드서명 상태마다 자기무결성의 치료 문이 맞게 여닫는가**(1.24.0 · 결정 S2) — 받은 그대로 · 서명을 떼어 낸 사본 · VM 에서 만든 자기서명(신뢰하지 않는 루트) · 그 사본의 한 바이트를 바꾼 것 · 그 인증서를 신뢰 루트에 넣은 뒤 · 불신 목록에 넣은 뒤 · **받은 것이 서명돼 있으면 그 루트를 지우고 자동 갱신을 끈 오프라인 기계**: 알림(`--version` 첫 줄)과 문(인자 없는 `apply` — 지나면 4 · 막으면 5). 바뀐 뒤 · 불신만 5 다. 인증서 저장소를 바꾸므로 끝에 VM 을 되돌린다 |
 | `host/Invoke-ReleaseCodeSign.ps1` | 호스트(**서명하는 기계 · VM 불필요**) | **배포의 코드서명 걸음 — 엔진이 바뀐 출시(`v*` 태그)에만 있다** — 태그 실행이 초안에 넘긴 Windows 실행 파일 둘을 이 기계의 서명 도구(`.cargo/host.yml` 의 `codesign.sign_bat`)로 서명하고, 유효 · 주체 · 타임스탬프와 **넘긴 그 파일에 서명만 더했는지**(`cargo xtask codesign`)를 잰 뒤 초안에 올려 같은 태그에서 둘째 걸음을 부르고 끝까지 지켜본다. 룰만 바뀐 출시(`rules-*` 태그)를 주면 그 태그 커밋의 워크플로가 지난 공개본의 실행 파일을 싣는 판일 때 시작하지 않고 종료 2 다(옛 판 커밋의 rules 태그는 전처럼 서명한다) — 그 출시는 지난 공개본의 서명된 실행 파일을 그대로 실어 태그 push 의 실행이 끝까지 올린다. `-LocalDir` 는 출시 없이 서명 도구가 도는지만 본다 |
 | `linux/release-anon-check.sh` | 호스트(Git Bash · WSL) | **공개 뒤 익명으로 받는 것** — latest 의 태그 · 불변 · 자산 수, 자산마다 두 주소 꼴의 상태와 받은 바이트 = 공개 전에 시험한 파일, README 의 리눅스 확인 명령. 공개 3분 뒤에. latest 는 익명으로 묻고 물을 때마다 HTTP 상태와 한도 줄(`x-ratelimit-remaining` · `reset` · `retry-after`)을 적는다 — 익명 한도(403 · 429 · remaining 0)면 알려 준 만큼(한 번에 120초 · 모두 합쳐 300초까지) 기다렸다 다시 묻고, 그래도 막히거나 칸이 없으면 그 칸들만 `GH_TOKEN` 으로 묻는다(어느 길로 확인했는지 적는다 · 공개 워크플로는 잡 토큰 · 토큰이 없으면 실패). 받기 여섯은 늘 익명이다(2026-11-25 — 러너가 함께 쓰는 IP 의 익명 한도로 짐작하는 실패가 공개 셋 가운데 둘) |
@@ -90,7 +90,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `host/Invoke-Nginx2rootVerify.ps1` | 호스트 · 랩 VM | **nginx2root 점검 룰(`nginx2root-check-windows`)이 계약대로인가** — nginx.org 의 Windows zip 셋(고친 1.31.9 · 1.30.7 · 영향 1.30.6 — 실행하지 않는다 · `results/rc-inputs/nginx-win` · SHA-256 대조)과 서버 판 문자열만 담은 자리 채우기 `nginx.exe` 로 28칸 + 화면 다섯: 진짜 zip 3 · `C:\nginx` 판 8(1.31.8 2 · 1.31.9 0 · 1.30.6 2 · 1.30.7 0 · 1.29.5 2 · 1.9.4 2 · 0.5.32 0 · 판 없음 6) · 다른 자리 9(Program Files · Laragon · Chocolatey · Scoop 사용자 · 전역 · winget 사용자 범위 · 기계 범위 — 2 · Scoop 의 shim 으로 띄운 꼴 1.31.9 0 · 1.31.8 2) · 설치본 둘 2(고친 판 하나가 판 없는 다른 설치본을 가리지 않는다 6) · 자리 밖 5(서비스 6 · `PING.EXE` 사본을 `nginx.exe` 로 띄운 프로세스 6 · 자리 안 서비스 + 고친 판 0 · 자리 밖 nginx 를 띄우는 NSSM 꼴 서비스(`Parameters` 의 `Application`) 6 · NSSM 이 자리 안 고친 판을 띄움 0) · nginx 없음 1. `-Package` 는 내려받아 푼 꾸러미나 `New-DevPackage.ps1` 의 개발 꾸러미 |
 | `linux/net-apache-verify.sh` · `linux/net-apache-dind.sh` · `linux/net-apache-cases.txt` | 호스트(WSL) · 컨테이너 | **remedy-net 의 Apache(코어 1.18.0 · url 은 1.19.0)가 리눅스 Apache 룰과 같은 판정인가** — 하네스 이미지 열하나(Rocky 9 · 8 · Debian 12 · Ubuntu 24.04 · 22.04 · Alpine 3.22 · Amazon Linux 2023 · 2 · Alma 9 · Leap 15.6 · Oracle Linux 9) · `php:8.2-apache` · 공식 `httpd` 2.4.65 · 2.4.71 과, 망 없는 컨테이너에서 HTTP/2 를 켜거나 모듈에 1바이트를 붙여 commit 한 꼴 셋, 코어 1.19.1 의 꼴 둘(Ubuntu 22.04 의 기록을 바깥 저장소 빌드의 판 · Debian 관리자 주소로 바꾼 것 · 이름에 역슬래시가 든 systemd 꼴 유닛 파일)로 35칸: 이미지 19(표의 종료 코드와 결과 JSON 의 근거 글 · Oracle Linux 9 는 rpm 이 쓰는 DB 를 읽었는가 · Rocky 9 · Amazon Linux 2023 은 고친 판 0 과 같은 모듈 파일을 담은 가짜 고치기 전 판 6) · 컨테이너 10(docker:dind — 도는 컨테이너 안에서 HTTP/2 를 켜면 2 · 고친 판도 컨테이너는 6 · Amazon Linux 의 RPM DB) · url 6(망 없는 Apache 에 같은 망 이름공간의 일회용 컨테이너에서 HEAD 하나 — h2c · TLS h2 는 2 · 끔 · `ServerTokens Prod` · Debian · 2.4.71 은 6). 입력은 고정한다(2026-11-23 — `php:8.2-apache` 는 다이제스트 · 하네스 이미지의 판이 바뀌어도 근거가 서는 꼴). tar 는 `--images`(Windows 도 읽는다)에 저장하고, 그 이미지가 바뀌면(`<tar>.id`) 다시 만든다 |
 | `host/rc/Invoke-NetApache.ps1` | 호스트 | **Windows 의 remedy-net.exe 로 같은 표의 이미지 14칸** — 리눅스 하네스가 저장한 tar 를 읽는다. 개발 빌드는 `-Anchor` 로 |
-| `host/New-DevPackage.ps1` | 호스트 · 러너 | **Windows 룰 하네스용 개발 꾸러미** — PR CI 의 Windows 잡이 러너에서 짓는다(2026-11-22 · 올리기 전에 랩 VM 으로 돌려 볼 때도 이것) — 일회용 키 · 그 키를 앵커로 박은 remedy.exe(공유 산출물은 곧바로 되돌린다) · 그 키로 서명한 룰 · `xtask package`. 네트워크 점검 룰은 다루지 않는다 |
+| `host/New-DevPackage.ps1` | 호스트 · 러너 | **Windows 룰 하네스용 개발 꾸러미** — PR CI 의 Windows 잡이 러너에서 짓는다(2026-11-22 · 올리기 전에 랩 VM 으로 돌려 볼 때도 이것) — 일회용 키 · 그 키를 앵커로 박은 remedy.exe(공유 산출물은 곧바로 되돌린다) · 그 키로 서명한 룰 · `xtask package`. 네트워크 점검 룰은 다루지 않는다. `-Extra` 의 폴더(시연 게이트의 새 위협 · PHP2Shell 룰)는 꾸러미 밖에 같은 키로 서명해 둔다 |
 | `linux/g9-corpus.sh` | 호스트(WSL) · 컨테이너 | **G9 정상 파일 코퍼스** — 정상 설치 이미지마다 `/etc` · `/usr` · `/opt` 를 꺼낸다(실행하지 않는다) · 파일 · 링크 수(링크는 Windows 에서 *못 훑음* 으로 세어진다). 그 다음 `cargo xtask yara --expect clean --max-bytes 67108864`(빼면 16 MiB 를 넘는 정상 파일도 *못 훑음*) |
 | `host/Invoke-ApacheVerify.ps1` | 호스트 · 랩 VM | **Apache HTTP/2 점검 룰(`apache-http2-check-windows`)이 계약대로인가** — 주어진 꾸러미의 실행 파일과 룰로, 진짜 Apache Lounge 2.4.71(실행하지 않는다)과 서버 판 문자열만 담은 자리 채우기 `libhttpd.dll` 로 31칸: 진짜 고친 판 0 · Apache Lounge 자리의 판 · 설정 꼴 12 · XAMPP · WampServer · Laragon · 옛 설치 프로그램 자리 2 · 설치본 둘(다른 설치본의 HTTP/2 로 취약을 세우지 않는다) · 자리 밖 서비스 · 도는 `httpd.exe` 6 · 없음 0 · 화면 넷 · 개인키 표지 0. 놓은 것은 끝에 치운다 |
 | `host/Invoke-Java4ShellVerify.ps1` | 호스트 · 랩 VM | **Java4Shell 점검 룰(`java4shell-check-windows`)이 계약대로인가** — 주어진 꾸러미의 실행 파일과 룰로, 진짜 Temurin 17.0.21+9 의 `bin\java.exe` 와 `release`(룰이 읽는 두 파일 · 실행하지 않는다)와 판 줄만 바꾼 자리 채우기로 25칸: 진짜 영향 판 2 · 고친 판 0 · 경계 판 2 · ARM64 · 32비트 0 · 지원이 끝난 줄 2 · 개발 중인 줄 6 · 판 줄 없음 · 아키텍처 줄 없음 · release 없음 6 · Java 8 · 11 은 0 · 홈 둘(다른 홈의 영향 판으로 고친 홈을 취약으로 세우지 않는다) · 자리 밖 서비스 · 도는 `java.exe` 6 · 없음 0 · 화면 넷(0.1.0 — 0.2.0 은 37칸: Java 8 EPP · 사용자 프로필 자리 · javapath, **0.3.0 은 43칸**: GraalVM EE 21.3 의 바탕 Java 11 2 · EE 고친 판 · Community 0 · 판 줄 없는 ARM64 0 · VS Code Java 확장의 JRE 2 · 화면 하나). 자리 채우기의 `java.exe` 는 `PING.EXE` 사본이고, 놓은 것은 끝에 치운다 |
@@ -1132,7 +1132,35 @@ v1.28.0 꾸러미 회차와 이름 · pass · detail 이 모두 같았다. 그�
 ```powershell
 .\testbed\harness\host\Invoke-DemoVerify.ps1 -Build
 .\testbed\harness\host\Invoke-DemoVerify.ps1 -NoPrepare   # 이미 준비된 기계에서
+.\testbed\harness\host\Invoke-DemoVerify.ps1 -Bin <꾸러미>\remedy.exe -DevPackage <New-DevPackage 의 -Out>   # 엔진 출시의 rc
 ```
+
+#### 엔진 1.29.0 — 받은 실행 파일의 판으로 갈린다 (2026-11-30)
+
+배포 앵커가 박힌 실행 파일은 엔진 1.29.0 부터 명령줄로 준 룰 폴더도 서명을 확인한다. 9 · 10단계의 시연 룰
+(`testbed\demo\newthreat` · `php2shell`)은 testbed 전용이라 배포 키로 서명할 수 없으므로, `-Bin` 의 판(`--version` 의
+수 — `VmSession.ps1` 의 `Test-CliRuleGate`)으로 세 갈래가 된다.
+
+| 갈래 | 1~8단계(EvilAI) | 9 · 10단계 | 음성 칸 |
+|---|---|---|---|
+| 1.29.0 전 판 · `-Bin` 없음(`-Build`) | 저장소 사본 — 전과 같다 | 전과 같다 | `해당 없음` — 통과로 세지 않는다(화면 끝 · `not_applicable`) |
+| 1.29.0 이상 · `-DevPackage` 없음(룰만 바뀐 출시의 점검) | 그 꾸러미의 서명된 `plugins\evilai-locust` | 돌지 않는다 — `out_of_scope` 에 까닭 | 잰다 |
+| 1.29.0 이상 · `-DevPackage`(엔진 출시의 rc 묶음) | 그 꾸러미의 서명된 `plugins\evilai-locust` | 그 개발 꾸러미의 실행 파일과 같은 키로 서명한 시연 룰 — 명령 · 작업 폴더 · 칸은 그대로 | 잰다 |
+
+음성 칸은 9단계의 가짜 감염을 세운 뒤 받은 실행 파일에 저장소의 서명 없는 새 위협 룰(`<랩 뿌리>\demo-unsigned\newthreat`)을
+`run --yes` 로 준다 — 종료 5 · 그 룰 폴더의 서명 관문 문장 · 결과 폴더 없음 · 가짜 감염(Run 키 · 파일) 그대로를 함께 본다.
+개발 꾸러미는 `New-DevPackage.ps1 -Rule evilai-locust -Extra testbed\demo\newthreat, testbed\demo\php2shell` 로 짓고, 그
+실행 파일은 시연 폴더 밖(`<랩 뿌리>\demo-dev\remedy.exe`)에 둔다 — 시연 폴더의 `remedy.exe` 는 받은 그 파일 그대로다.
+
+같은 칸 확인(2026-11-30 · 랩 VM):
+
+| 회차 | 판정 | 견준 것 | 다른 칸 |
+|---|---|---|---|
+| v1.28.0 꾸러미 `-Bin` — 고치기 전 · 뒤 | 75/75 · 75/75 | 칸 75(이름 · state · detail — 회차 id 만 가림) · 명령 20 · 종료 코드 | 0 |
+| `-Build` — 고치기 전 · 뒤 | 75/75 · 75/75 | 같다 | 0 |
+| 개발 꾸러미 `-Bin` — 음성 칸 갈래 | 46/46 | 1~8단계 45칸을 v1.28.0 회차와 | `1 배포물` 의 파일 수 9 → 12(꾸러미의 서명 파일 둘 · `RELEASE.md`) |
+| 개발 꾸러미 `-Bin -DevPackage` | 76/76 | 1~8단계 45칸을 v1.28.0 회차와 · 9 · 10단계 30칸을 `-Build` 회차와 | detail 셋 — `1 배포물` 의 파일 수 9 → 19 · 새 위협의 파일 목록(서명 파일 둘) · PHP2Shell 룰 셋의 파일 수 3 → 6(서명 파일 둘 · 신원 사본 `plugin.yaml`) |
+| 명령줄 관문이 없는 판 | — | 음성 칸 | 실패한다(공허하지 않다) |
 
 #### 기준선으로는 고정할 수 없다 (2026-09-14 실측)
 
