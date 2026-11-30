@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     `-Package` 는 rc(평소 경로) 또는 공개한 판(긴급 경로의 미룬 검증)을 **내려받아 푼** `remedy-windows-x64` 폴더, `-PackageA`
-    는 앞 공개본의 같은 폴더다. 빌드는 하지 않는다.
+    는 앞 공개본의 같은 폴더다. 단계는 내려받은 파일로 잰다 — exit5-guard · exit6-obs 만 다르다(아래 *가드 · 관측의 실행 파일*).
 
       시연 · 메뉴   demo(`Invoke-DemoVerify.ps1 -Bin`) · menu(`Invoke-MenuVerify.ps1 -Package -Prepare -ReinfectOnly`)
       시간          timing-a · timing — 같은 룰 넷을 A 로 · B 로(`rc\Measure-ScanTiming.ps1`)
@@ -18,13 +18,23 @@
       nginx         이번 판의 nginx2root 점검 룰 하네스(`Invoke-Nginx2rootVerify.ps1` — 설치본 모양마다 0 · 2 · 6 · 진짜 zip 셋)
       php2611       이번 판의 PHP 11월 보안 업데이트 점검 룰 하네스(`Invoke-Php202611Verify.ps1` — 설치본 모양마다 0 · 2 · 6 ·
                     진짜 코어 DLL 여섯)
-      종료 코드     exit5-guard · exit6-obs · exit3-partial — 이번 판의 가드 중단 5 · 관측 불완전 6 · 일부 실패 3
-                    (`Invoke-GuardVerify` · `Invoke-ObsVerify` · `Invoke-PartialVerify` `-Package`) · exit5-sign — 서명
-                    확인 0 · 5(`Invoke-SignVerify -Package` · 이 기계). A/B 가 아니라 정한 값을 단정한다
+      종료 코드     exit5-guard · exit6-obs · exit3-partial — 가드 중단 5 · 관측 불완전 6 · 일부 실패 3
+                    (`Invoke-GuardVerify` · `Invoke-ObsVerify` — 같은 엔진 판의 앵커 없는 개발 빌드로 · `Invoke-PartialVerify
+                    -Package`) · exit5-unsigned — 이번 판이 가드 하네스의 서명 없는 룰을 명령줄로 받지 않는다 5
+                    (`Invoke-GuardVerify -Package -Refused`) · exit5-sign — 서명 확인 0 · 5(`Invoke-SignVerify -Package` ·
+                    이 기계). A/B 가 아니라 정한 값을 단정한다
       코드서명      codesign-trust — 실행 파일의 코드서명 상태마다 치료 문(`Invoke-CodeSignTrustVerify -Package` · 맨 끝 ·
                     VM 을 되돌린다 · 1.24.0)
       원격          net-ab — 이 기계에서 remedy-net url · image · container(`rc\Invoke-AbNet.ps1`) · net-apache — 이번 판의
                     remedy-net.exe 로 이미지의 Apache(`rc\Invoke-NetApache.ps1` — 리눅스 묶음이 저장한 `apache-images\`)
+
+    가드 · 관측의 실행 파일: 두 하네스는 하네스의 룰(서명 없음)을 명령줄로 준다. 배포 앵커가 박힌 이번 판의 실행 파일은 엔진
+    1.29.0 부터 그런 룰 폴더를 쓰지 않으므로(5), exit5-guard · exit6-obs 는 **이번 판과 같은 엔진 판의 앵커 없는 개발 빌드**로
+    돈다 — 이번 판의 실행 파일은 exit5-unsigned 가 같은 룰을 받지 않는지로 잰다. `-EngineBin` 이 없으면 지금 트리를 짓는다
+    (`REMEDY_TRUST_ANCHOR` 를 비운 release 빌드 — 엔진 출시의 rc 는 그 커밋에서 돈다). 룰만 바뀐 출시의 미룬 검증처럼 트리의
+    엔진 판이 이번 판과 다르면, 이번 판이 싣는 엔진 판의 `v<엔진 버전>` 태그 트리에서 지어 `-EngineBin` 으로 준다. 시작 전에
+    그 실행 파일의 판이 이번 판과 같은지(판 문자열만 본다)와 앵커가 없는지(빈 폴더의 `plugin verify` 가 4)를 보고, 아니면
+    시작하지 않는다(2). 그 판 · 지은 시간 · 해시는 summary.txt 의 둘째 줄이 적는다.
 
     시료는 `-Inputs`(기본 `testbed\harness\results\rc-inputs` — 리눅스 묶음과 같은 자리)에서 읽는다: `jars\`(리눅스 묶음의
     log4j 하네스가 Maven Central 에서 받는다) · `images\`(리눅스 `rc/save-images.sh` 가 만든다) — 그래서 **리눅스 묶음을
@@ -53,6 +63,9 @@
 .PARAMETER NodeExe
     선언 밖 Node 로 랩 VM 에 옮길 node.exe. 기본은 이 기계의 `Program Files\nodejs\node.exe`(없으면 PATH 의 node.exe).
 
+.PARAMETER EngineBin
+    exit5-guard · exit6-obs 를 돌 앵커 없는 개발 빌드의 remedy.exe(머리말 *가드 · 관측의 실행 파일*). 없으면 지금 트리를 짓는다.
+
 .EXAMPLE
     .\testbed\harness\host\Invoke-RcBundle.ps1 -Package D:\dl\rc\x\remedy-windows-x64 -PackageA D:\dl\prev\x\remedy-windows-x64 -LogDir D:\dl\rc-win
 #>
@@ -61,7 +74,8 @@ param(
     [Parameter(Mandatory = $true)][string] $PackageA,
     [Parameter(Mandatory = $true)][string] $LogDir,
     [string] $Inputs,
-    [string] $NodeExe
+    [string] $NodeExe,
+    [string] $EngineBin
 )
 $ErrorActionPreference = 'Continue'
 $h = $PSScriptRoot
@@ -77,6 +91,60 @@ foreach ($p in @($Package, $PackageA)) {
 if (-not (Test-Path -LiteralPath (Join-Path $Package 'plugins\evilai-locust\plugin.yaml'))) {
     Stop-Setup "이번 판에 plugins\evilai-locust 가 없다: $Package"
 }
+
+# ── 가드 · 관측의 실행 파일(머리말) ─────────────────────────────────────────────
+# 판은 `--version` 의 `<판> (remedy)` 로 읽는다(리눅스 묶음과 같은 꼴). 앵커는 빈 폴더의 서명 확인으로 가른다 — 앵커 없는
+# 빌드는 확인할 앵커가 없어 4, 박힌 빌드는 서명 없는 폴더라 5 다.
+function Get-EngineVersion([string] $exe) {
+    $versionLines = @(& $exe --version 2>$null)
+    foreach ($l in $versionLines) {
+        if ("$l" -match ' (\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?) \(remedy\)') { return $Matches[1] }
+    }
+    ''
+}
+New-Item -ItemType Directory -Force $LogDir | Out-Null
+$engineDir = Join-Path (Resolve-Path -LiteralPath $LogDir).ProviderPath 'engine'
+if ($EngineBin) {
+    if (-not (Test-Path -LiteralPath $EngineBin -PathType Leaf)) { Stop-Setup "-EngineBin 이 없다: $EngineBin" }
+    $engineSrc = (Resolve-Path -LiteralPath $EngineBin).ProviderPath
+    $engineHow = '-EngineBin'
+} else {
+    $buildStart = Get-Date
+    $savedAnchor = $env:REMEDY_TRUST_ANCHOR
+    $env:REMEDY_TRUST_ANCHOR = $null
+    Push-Location $repo
+    try {
+        # 출력을 변수로 받는다 — 5.1 이 cargo 의 stderr 를 오류 덩이로 흘리지 않게(`Invoke-CargoBuild` 와 같은 까닭).
+        $cargoOut = & cargo build --release --target x86_64-pc-windows-msvc -p remedy-cli 2>&1
+        $cargoRc = $LASTEXITCODE
+    } finally {
+        Pop-Location
+        $env:REMEDY_TRUST_ANCHOR = $savedAnchor
+    }
+    if ($cargoRc -ne 0) {
+        $cargoOut | Select-Object -Last 20 | ForEach-Object { "    $_" }
+        Stop-Setup "가드 · 관측의 앵커 없는 개발 빌드를 짓지 못했다(cargo 종료 $cargoRc)"
+    }
+    $engineSrc = Join-Path $repo 'target\x86_64-pc-windows-msvc\release\remedy.exe'
+    $engineHow = '지은 것 {0}초' -f [int]((Get-Date) - $buildStart).TotalSeconds
+}
+$pkgVersion = Get-EngineVersion (Join-Path $Package 'remedy.exe')
+$engineVersion = Get-EngineVersion $engineSrc
+if (-not $engineVersion -or $engineVersion -ne $pkgVersion) {
+    Stop-Setup (("가드 · 관측의 앵커 없는 개발 빌드의 판({0})이 이번 판({1})과 다르다 — 이번 판이 싣는 엔진 판의 " +
+        "v 태그 트리에서 지어 -EngineBin 으로 준다") -f $engineVersion, $pkgVersion)
+}
+$noRules = Join-Path $engineDir 'no-rules'
+New-Item -ItemType Directory -Force $noRules | Out-Null
+$global:LASTEXITCODE = -1
+& $engineSrc plugin verify --dir $noRules *> $null
+$anchorProbe = $LASTEXITCODE
+Remove-Item -LiteralPath $noRules -Force
+if ($anchorProbe -ne 4) {
+    Stop-Setup "가드 · 관측의 실행 파일에 앵커가 박혀 있다(빈 폴더의 서명 확인 $anchorProbe — 앵커 없는 빌드는 4): $engineSrc"
+}
+Copy-Item -LiteralPath $engineSrc -Destination (Join-Path $engineDir 'remedy.exe') -Force
+$engineSha = (Get-FileHash -LiteralPath (Join-Path $engineDir 'remedy.exe') -Algorithm SHA256).Hash.Substring(0, 12).ToLower()
 if (-not $Inputs) { $Inputs = Join-Path $repo 'testbed\harness\results\rc-inputs' }
 New-Item -ItemType Directory -Force $Inputs | Out-Null
 if (-not $NodeExe) {
@@ -266,6 +334,7 @@ $bin = Join-Path $Package 'remedy.exe'
 $rule = Join-Path $Package 'plugins\log4j-check'
 Set-Location $repo
 Note ("시작 {0}  이번 판={1}  지난 공개본={2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Package, $PackageA)
+Note ("가드 · 관측  앵커 없는 개발 빌드 {0} · {1} · sha256 {2}…" -f $engineVersion, $engineHow, $engineSha)
 Step 'demo' { & (Join-Path $h 'Invoke-DemoVerify.ps1') -Bin $bin } $verdictLine
 Step 'menu' { & (Join-Path $h 'Invoke-MenuVerify.ps1') -Package $Package -Prepare -ReinfectOnly } $verdictLine
 Step 'reset1' { & (Join-Path $h 'Reset-Vm.ps1') } $resetJudge
@@ -348,8 +417,12 @@ foreach ($hostHarness in (Get-ChildItem -LiteralPath $h -Filter '*.ps1' | Sort-O
 # 종료 코드의 Windows 회귀 — A/B 가 아니라 정한 값을 단정한다(전에는 출시 경로 밖 `Invoke-Sweep` 에서만 돌았다).
 # 가드 중단 5(상한 · 보호 경로) · 관측 불완전 6 · 일부 실패 3. Partial 은 남의 감염이 없고 게스트에 node.exe 가 있어야
 # 서므로 이 자리다(outside · nssm 이 치운 Node.js 는 reset5 가 되살렸다). 남긴 RunOnce 예약은 아래 reset6 이 되돌린다.
-Step 'exit5-guard' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $Package } $verdictLine
-Step 'exit6-obs' { & (Join-Path $h 'Invoke-ObsVerify.ps1') -Package $Package } $verdictLine
+# 가드 · 관측은 하네스의 서명 없는 룰을 주므로 같은 엔진 판의 앵커 없는 개발 빌드로 돌고(머리말), 이번 판의 실행 파일은
+# exit5-unsigned 가 잰다 — 같은 가드 룰을 run 둘 · scan · verify 에 주어 넷 모두 5 · 서명 관문의 문장 · 결과 폴더 없음 ·
+# 기계 그대로.
+Step 'exit5-guard' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $engineDir } $verdictLine
+Step 'exit6-obs' { & (Join-Path $h 'Invoke-ObsVerify.ps1') -Package $engineDir } $verdictLine
+Step 'exit5-unsigned' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $Package -Refused } $verdictLine
 Step 'exit3-partial' { & (Join-Path $h 'Invoke-PartialVerify.ps1') -Package $Package } $verdictLine
 Step 'reset6' { & (Join-Path $h 'Reset-Vm.ps1') } $resetJudge
 Step 'net-ab' {

@@ -97,7 +97,9 @@ param(
     [switch] $SaveCredential,
     [string] $LabRoot = "C:\remedy-lab",
     [switch] $Build,
-    # 받은 꾸러미(풀어 둔 `remedy-windows-x64` 폴더)의 `remedy.exe` 로 잰다 — rc 묶음이 이것으로 부른다.
+    # 그 폴더(풀어 둔 `remedy-windows-x64` 꾸러미 · rc 묶음이 지은 앵커 없는 개발 빌드)의 `remedy.exe` 로 잰다.
+    # 이 하네스의 룰은 서명이 없어, 배포 앵커가 박힌 1.29.0 이후의 실행 파일은 받지 않는다 — rc 묶음 `exit6-obs` 는
+    # 이번 판과 같은 엔진 판의 앵커 없는 개발 빌드로 부른다.
     [string] $Package
 )
 
