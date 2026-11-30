@@ -33,9 +33,10 @@
     돈다 — 이번 판의 실행 파일은 exit5-unsigned 가 같은 룰을 받지 않는지로 잰다. `-EngineBin` 이 없으면 지금 트리를 짓는다
     (`REMEDY_TRUST_ANCHOR` 를 비운 release 빌드 — 엔진 출시의 rc 는 그 커밋에서 돈다). 룰만 바뀐 출시의 미룬 검증처럼 트리의
     엔진 판이 이번 판과 다르면, 이번 판이 싣는 엔진 판의 `v<엔진 버전>` 태그 트리에서 지어 `-EngineBin` 으로 준다. 시작 전에
-    단계가 쓸 사본(`<LogDir>\engine\remedy.exe`)의 판이 이번 판과 같은지(판 문자열만 본다)와 앵커가 없는지(빈 폴더의 `plugin
-    verify` 가 4 이고 앵커가 없다는 문장)를 보고, 아니면 시작하지 않는다(2). 그 판 · 지은 시간 · 지은 커밋 · 커밋하지 않은
-    엔진 변경의 수 · 해시는 summary.txt 의 둘째 줄이 적는다(같은 판 번호의 다른 커밋은 판 확인이 가르지 못한다).
+    단계가 쓸 사본(`<LogDir>\engine\remedy.exe`)이 원본과 같은 바이트인지, 그 판이 이번 판과 같은지(판 문자열만 본다)와
+    앵커가 없는지(빈 폴더의 `plugin verify` 가 4 이고 앵커가 없다는 문장)를 보고, 아니면 시작하지 않는다(2). 그 판 · 지은
+    시간 · 지은 커밋 · 커밋하지 않은 엔진 변경의 수 · 해시는 summary.txt 의 둘째 줄이 적는다(같은 판 번호의 다른 커밋은 판
+    확인이 가르지 못한다).
 
     exit5-unsigned 의 정한 값은 이번 판의 엔진이 1.29.0 이상일 때의 것이다. 그 전 판(룰만 바뀐 출시가 싣는 옛 엔진)에는 명령줄
     룰의 서명 관문이 없으므로, 그 단계를 돌지 않고 summary.txt 에 `해당 없음` 과 이번 판의 엔진 판을 적는다 — 통과로도 실패로도
@@ -45,7 +46,9 @@
     엔진 판(`Cargo.toml`)이 이번 판과 같으면, 지금 트리로 일회용 키 개발 꾸러미를 지어(`New-DevPackage.ps1 -Extra` — 공유 산출물은
     되돌린다) 두 장을 그 꾸러미로 돈다(`Invoke-DemoVerify.ps1 -DevPackage`). 그 회차의 시연 게이트는 룰만 바뀐 출시의 점검이 도는
     '서명 없는 룰을 받지 않는다' 음성 칸도 이번 판으로 잰다. 트리의 판이 다르면(룰만 바뀐 출시의 미룬 검증) 짓지 않고, 시연 게이트는
-    그 점검처럼 두 장 대신 음성 칸만 잰다. 1.29.0 전 판은 전과 같다. 어느 길인지 summary.txt 의 셋째 줄이 적는다.
+    그 점검처럼 두 장 대신 음성 칸만 잰다. 1.29.0 전 판은 전과 같다. 어느 길인지 summary.txt 의 셋째 줄이 적는다(개발
+    꾸러미를 지었으면 그 판 · 지은 시간 · 지은 커밋 · 커밋하지 않은 엔진 변경의 수도). 같은 기록 폴더로 다시 부르면 앞 회차의
+    개발 꾸러미를 지우고 다시 짓는다 — 그 안에 앞 회차가 공유 release 실행 파일을 되돌리지 못하고 남긴 백업이 있으면 멈춘다(2).
 
     시작 전 확인의 차례: 시료(받거나 있는지 · 해시)를 먼저 보고, 그다음에 빌드한다 — 시료가 모자라 2 로 끝나는 회차가 빌드
     시간을 버리지 않게. 빌드(앵커 없는 개발 빌드 · 개발 꾸러미)는 이 기계에서 무거운 링크라, 리눅스 묶음 뒤 WSL 캐시를 비운
@@ -71,7 +74,7 @@
     지난 공개본 — 내려받아 푼 `remedy-windows-x64` 폴더.
 
 .PARAMETER LogDir
-    기록을 남길 폴더(회차마다 새 폴더).
+    기록을 남길 폴더(회차마다 새 폴더). 상대 경로면 부른 자리를 기준으로 한 번 풀어 모든 기록을 그 아래에 둔다.
 
 .PARAMETER Inputs
     시료 폴더. 기본 `<저장소>\testbed\harness\results\rc-inputs`.
@@ -248,6 +251,9 @@ function Get-EngineVersion([string] $exe) {
 }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 $logRoot = (Resolve-Path -LiteralPath $LogDir).ProviderPath
+# 뒤의 기록(summary.txt · 단계 기록)과 하위 스크립트의 -OutDir · -LogDir 는 모두 이 절대 경로를 쓴다 — 상대 경로를 받아도
+# `[IO.File]` 이나 `Set-Location $repo` 뒤의 하위 스크립트가 다른 뿌리로 풀지 않게.
+$LogDir = $logRoot
 $engineDir = Join-Path $logRoot 'engine'
 New-Item -ItemType Directory -Force $engineDir | Out-Null
 if ($EngineBin) {
@@ -283,6 +289,11 @@ if ($EngineBin) {
 }
 $engineExe = Join-Path $engineDir 'remedy.exe'
 Copy-Item -LiteralPath $engineSrc -Destination $engineExe -Force
+# 아래 확인과 단계는 이 사본을 쓴다 — 복사가 실패하면(같은 기록 폴더로 다시 부른 회차의 앞 사본이 잠겼을 때 등) 옛 사본을
+# 재지 않게 바이트를 견준다. `-EngineBin` 이 이 자리 자체면 같은 파일이라 지나간다.
+if ((Get-FileHash -LiteralPath $engineSrc).Hash -ne (Get-FileHash -LiteralPath $engineExe -ErrorAction SilentlyContinue).Hash) {
+    Stop-Setup "가드 · 관측이 쓸 사본을 만들지 못했다: $engineExe"
+}
 $pkgVersion = Get-EngineVersion (Join-Path $Package 'remedy.exe')
 $engineVersion = Get-EngineVersion $engineExe
 if (-not $engineVersion -or $engineVersion -ne $pkgVersion) {
@@ -326,8 +337,13 @@ if ($unsignedNa) {
         $devStart = Get-Date
         $demoDevDir = Join-Path $logRoot 'demo-dev'
         if (Test-Path -LiteralPath $demoDevDir) {
-            # 같은 기록 폴더로 다시 부른 회차 — 앞 회차가 지은 것만 지운다(기록 폴더 아래인지 본 뒤).
-            if (-not $demoDevDir.StartsWith($logRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { Stop-Setup "지울 자리가 기록 폴더 밖이다: $demoDevDir" }
+            # 같은 기록 폴더로 다시 부른 회차 — 앞 회차의 개발 꾸러미를 지운다. 앞 회차가 공유 release 실행 파일을 되돌리지
+            # 못하고 남긴 백업(`New-DevPackage.ps1` 머리말 2)이 있으면 지우지 않고 멈춘다 — 되돌릴 사본이 그것뿐이다.
+            $sharedBak = Join-Path $demoDevDir 'remedy.exe.shared-bak'
+            if (Test-Path -LiteralPath $sharedBak) {
+                Stop-Setup (("앞 회차가 공유 release 실행 파일을 되돌리지 못하고 남긴 백업이 있다 — 그 자리에 되돌리고 백업을 " +
+                    "지운 뒤 다시 부른다: {0}") -f $sharedBak)
+            }
             Remove-Item -LiteralPath $demoDevDir -Recurse -Force
         }
         try {
@@ -336,10 +352,15 @@ if ($unsignedNa) {
         } catch {
             Stop-Setup "시연의 9 · 10단계를 돌 개발 꾸러미를 짓지 못했다(New-DevPackage.ps1): $($_.Exception.Message)"
         }
+        $devSeconds = [int]((Get-Date) - $devStart).TotalSeconds
+        # 지은 트리 — 둘째 줄처럼 커밋과 커밋하지 않은 엔진 변경을 남긴다(`-EngineBin` 회차의 둘째 줄에는 없다).
+        $devHead = "$(& git -C $repo rev-parse --short HEAD 2>$null)"
+        $devDirty = @(& git -C $repo status --porcelain -- crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml 2>$null).Count
         $devVersion = Get-EngineVersion (Join-Path $demoDevDir 'pkg\remedy.exe')
         if ($devVersion -ne $pkgVersion) { Stop-Setup "개발 꾸러미의 판($devVersion)이 이번 판($pkgVersion)과 다르다: $demoDevDir" }
         $demoArgs.DevPackage = $demoDevDir
-        $demoHow = '일회용 키 개발 꾸러미 {0} · 지은 것 {1}초 · 음성 칸도' -f $devVersion, [int]((Get-Date) - $devStart).TotalSeconds
+        $demoHow = '일회용 키 개발 꾸러미 {0} · 지은 것 {1}초 · 커밋 {2} · 커밋하지 않은 엔진 변경 {3} · 음성 칸도' -f $devVersion,
+            $devSeconds, $devHead, $devDirty
     }
 }
 
