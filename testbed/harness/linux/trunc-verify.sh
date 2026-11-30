@@ -32,8 +32,17 @@
 #         -v remedy-bookworm-target:/tmp/remedy-bookworm \
 #         -e CARGO_TARGET_DIR=/tmp/remedy-bookworm \
 #         rust:1.96-bookworm bash /repo/testbed/harness/linux/trunc-verify.sh
+#
+# 컨테이너의 rustup 이 `rust-toolchain.toml` 의 판을 받지 못하는 망이면 WSL 툴체인을 읽기 전용으로 더 붙인다
+# (`-v ~/.rustup/toolchains/<판>-x86_64-unknown-linux-gnu:/usr/local/rustup/toolchains/<같은 이름>:ro` —
+# `console-recapture.sh` 와 같다).
+#
+# **release 는 시작할 때 짓는다.** 공유 볼륨에는 다른 하네스가 앵커를 박아 지은 판이 남을 수 있고, 그 판은
+# 엔진 1.29.0 부터 명령줄로 준 서명 없는 룰(이 하네스가 그 자리에서 만드는 룰)을 쓰지 않는다. 앵커 없이 다시
+# 짓는다 — 환경 변수가 바뀌면 cargo 가 다시 짓고, 바뀐 것이 없으면 몇 초다(`capture-console.sh` 의 빌드 줄과 같은 꼴).
 
 set -u
+cd /repo || exit 2
 
 REL=${CARGO_TARGET_DIR:-/repo/target}/release/remedy
 W=/tmp/trunc-verify
@@ -76,6 +85,15 @@ YAML
 }
 
 echo "########## 준비"
+BUILD_LOG=/tmp/trunc-verify-build.log
+t0=$SECONDS
+if env -u REMEDY_TRUST_ANCHOR cargo build --release --offline -p remedy-cli >"$BUILD_LOG" 2>&1; then
+    echo "릴리스 빌드 OK · $((SECONDS - t0))초"
+else
+    echo "릴리스 빌드 실패"
+    tail -30 "$BUILD_LOG"
+    exit 2
+fi
 if [ ! -x "$REL" ]; then
     echo "배포 바이너리가 없다: $REL"
     exit 2

@@ -2385,6 +2385,9 @@ docker run --rm \
     rust:1.96-bookworm bash /repo/testbed/harness/linux/trunc-verify.sh
 ```
 
+시작할 때 볼륨의 release 를 앵커 없이 짓는다 — 다른 하네스가 앵커를 박아 지은 판이 남아 있어도 그 판으로 재지 않는다.
+컨테이너의 rustup 이 고정한 판을 받지 못하는 망이면 WSL 툴체인을 읽기 전용으로 더 붙인다(`trunc-verify.sh` 머리).
+
 **파일 50만 개를 만들고 지우는 일이라 컨테이너가 맞는 자리다.** 끝나면
 컨테이너와 함께 사라지고 랩 VM 의 디스크를 50만 inode 로 채우지 않는다.
 `split -b 20` 으로 찍어 내면 만드는 것도 싸고, 20바이트짜리는 읽기도
