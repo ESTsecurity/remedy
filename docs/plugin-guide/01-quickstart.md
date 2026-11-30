@@ -80,6 +80,8 @@ remedy plugin lint plugin.yaml
 
 오류가 없으면 스냅샷에 대고 돌린다. **감염 VM 이 필요 없다** — 수집과 평가가 나뉘어 있어 스냅샷 파일만으로 초 단위 반복이 된다.
 
+작성 중인 룰은 서명이 없으므로 **개발 빌드로 돌린다**(`cargo run -p remedy-cli -- evaluate …`). 공개본 `remedy`(1.29.0 부터)는 서명이 확인된 룰 폴더만 읽어, 서명 없는 룰의 `evaluate` · `plan` 을 종료 5 로 멈춘다. `plugin lint` 는 서명을 보지 않아 위처럼 공개본으로 돌린다.
+
 ```
 remedy evaluate --artifacts snapshot.json --plugin plugin.yaml --out scan.json
 remedy plan --scan scan.json --plugin plugin.yaml --out plan.json
