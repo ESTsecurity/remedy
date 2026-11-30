@@ -177,40 +177,8 @@ pub fn plan_with(
             deferred: Vec::new(),
         });
     let mut actions = derived.actions;
-    // **술어당 대상 수 상한은 실행 시점에야 판정된다.** 술어가 몇 개를 지목할지
-    // 계획 시점에 알 수 없기 때문이다 (설계-03 §4). 그래서 상한을 계획에
-    // 각인해 두고, 실행기가 백업과 파괴 **이전에** 그것으로 판정한다.
-    //
-    // 계획에 적히지 않으면 실행기가 무엇을 기준으로 막았는지 감사 로그만 보고는
-    // 알 수 없고, 설정을 바꾸면 같은 계획이 다른 상한으로 수행된다.
-    for a in &mut actions {
-        if a.op == remedy_sdk::catalog::Op::ProcessKill && a.max_targets.is_none() {
-            a.max_targets = Some(limits.kill_targets);
-        }
-        // 재귀 삭제도 같다. **하위 항목 수와 깊이는 계획 시점에 알 수 없다** —
-        // 계획기는 파일 시스템을 열거하지 않는다(설계-03 §1). 상한만 각인하고
-        // 실행기가 백업·파괴 **이전에** 그것으로 판정한다.
-        if a.op == remedy_sdk::catalog::Op::DirDeleteRecursive {
-            if a.max_children.is_none() {
-                a.max_children = Some(limits.recursive_children);
-            }
-            if a.max_depth.is_none() {
-                a.max_depth = Some(limits.recursive_depth);
-            }
-        }
-    }
-    let violations = guard::check(
-        &actions,
-        &guard::Context {
-            limits,
-            protected,
-            group_count: scan.body.groups.len(),
-            derived_paths: derived_paths(scan),
-            evidence_path: evidence_paths(scan),
-            scan_roots: scan.body.scan_roots.clone(),
-            platform: snapshot_platform(&scan.host),
-        },
-    );
+    stamp(&mut actions, limits);
+    let violations = guard::check(&actions, &guard_context(scan, limits, protected));
     if !violations.is_empty() {
         return Err(PlanError::Guard(violations));
     }
@@ -241,6 +209,74 @@ pub fn plan_with(
             submit_hint: manifest.and_then(|m| m.submit_hint.clone()),
         },
     })
+}
+
+/// 실행 시점에야 정해지는 수의 상한을 계획에 적는다.
+///
+/// **술어당 대상 수 상한은 실행 시점에야 판정된다.** 술어가 몇 개를 지목할지
+/// 계획 시점에 알 수 없기 때문이다 (설계-03 §4). 그래서 상한을 계획에
+/// 각인해 두고, 실행기가 백업과 파괴 **이전에** 그것으로 판정한다.
+///
+/// 계획에 적히지 않으면 실행기가 무엇을 기준으로 막았는지 감사 로그만 보고는
+/// 알 수 없고, 설정을 바꾸면 같은 계획이 다른 상한으로 수행된다. 실행 단계 다시
+/// 검사(`guard::recheck`)는 이 칸이 있고 그 실행의 상한 안인지 본다.
+fn stamp(actions: &mut [remedy_sdk::artifact::Action], limits: &Limits) {
+    for a in actions {
+        if a.op == remedy_sdk::catalog::Op::ProcessKill && a.max_targets.is_none() {
+            a.max_targets = Some(limits.kill_targets);
+        }
+        // 재귀 삭제도 같다. **하위 항목 수와 깊이는 계획 시점에 알 수 없다** —
+        // 계획기는 파일 시스템을 열거하지 않는다(설계-03 §1). 상한만 각인하고
+        // 실행기가 백업·파괴 **이전에** 그것으로 판정한다.
+        if a.op == remedy_sdk::catalog::Op::DirDeleteRecursive {
+            if a.max_children.is_none() {
+                a.max_children = Some(limits.recursive_children);
+            }
+            if a.max_depth.is_none() {
+                a.max_depth = Some(limits.recursive_depth);
+            }
+        }
+    }
+}
+
+/// 계획 단계 가드의 문맥 — 검사 결과(`scan.json`)에서 만든다.
+fn guard_context<'a>(
+    scan: &ScanEnvelope,
+    limits: &'a Limits,
+    protected: &'a Protected,
+) -> guard::Context<'a> {
+    guard::Context {
+        limits,
+        protected,
+        group_count: scan.body.groups.len(),
+        derived_paths: derived_paths(scan),
+        evidence_path: evidence_paths(scan),
+        scan_roots: scan.body.scan_roots.clone(),
+        platform: snapshot_platform(&scan.host),
+    }
+}
+
+/// **계획 단계를 지난 동작은 실행 단계 다시 검사도 지난다** — 시험이 계획을 세울 때마다 함께
+/// 본다(`lib.rs` 와 `derive` 의 시험 감싸개). 두 단계가 같은 동작별 검사를 쓰는 한 늘 참이고,
+/// 누가 한쪽에만 검사를 더하면 그 자리의 시험이 걸린다.
+#[cfg(test)]
+fn assert_recheck_follows(
+    scan: &ScanEnvelope,
+    actions: &[remedy_sdk::artifact::Action],
+    limits: &Limits,
+    protected: &Protected,
+) {
+    let mut actions = actions.to_vec();
+    stamp(&mut actions, limits);
+    let cx = guard_context(scan, limits, protected);
+    if !guard::check(&actions, &cx).is_empty() {
+        return;
+    }
+    let v = guard::recheck(&actions, &cx.shared());
+    assert!(
+        v.is_empty(),
+        "계획 단계를 지난 동작이 실행 단계 다시 검사에 걸렸다: {v:?}"
+    );
 }
 
 /// 증거 id → 그 증거가 가리키는 경로.
@@ -286,6 +322,40 @@ fn derived_paths(scan: &ScanEnvelope) -> Vec<String> {
 mod tests {
     use super::*;
     use remedy_sdk::artifact::{ArtifactKind, CoreInfo, HostInfo, ScanBody};
+
+    /// `plan_with` 를 부르되 **세운 계획이 실행 단계 다시 검사도 지나는지** 함께 본다
+    /// ([`assert_recheck_follows`]). 이름을 그대로 두어 아래 호출들을 고치지 않는다.
+    fn plan_with(
+        scan: &ScanEnvelope,
+        manifest: Option<&PluginManifest>,
+        allow: &Allowed,
+        limits: &Limits,
+        protected: &Protected,
+        mode: Mode,
+    ) -> Result<PlanEnvelope, PlanError> {
+        let r = super::plan_with(scan, manifest, allow, limits, protected, mode);
+        if let Ok(p) = &r {
+            assert_recheck_follows(scan, &p.body.actions, limits, protected);
+        }
+        r
+    }
+
+    /// `plan` 도 같다 — 다시 검사는 `super::plan` 이 쓰는 기본 상한과 스냅샷 기계의 보호 목록으로 한다.
+    fn plan(
+        scan: &ScanEnvelope,
+        manifest: Option<&PluginManifest>,
+    ) -> Result<PlanEnvelope, PlanError> {
+        let r = super::plan(scan, manifest);
+        if let Ok(p) = &r {
+            assert_recheck_follows(
+                scan,
+                &p.body.actions,
+                &Limits::default(),
+                &Protected::new(snapshot_platform(&scan.host), expand_env_for_protection),
+            );
+        }
+        r
+    }
 
     /// 매니페스트 없이 계획한다 — 가드만 돌고 Action 은 도출되지 않는다.
     fn plan_none(scan: &ScanEnvelope) -> Result<PlanEnvelope, PlanError> {

@@ -15,6 +15,7 @@
 //! "여기도 의존하지 않는다" 고 적어 두었던 주석은 사실이 아니었다.
 #![forbid(unsafe_code)]
 
+mod admit;
 pub mod config;
 pub mod lock;
 pub mod pipeline;
@@ -30,6 +31,8 @@ pub mod quarantine {
     pub use remedy_quarantine::{ContentKey, Header, WrapKind, WrapSlot};
 }
 pub mod apply {
+    /// 실행 전 다시 검사 — 실행기에 계획을 넘기기 전에 부른다(`crate::admit` 의 모듈 문서).
+    pub use crate::admit::{admit, run_id_problem, Admission, RUN_ID_MAX};
     pub use remedy_apply::{
         plan_path, Event, Executor, KeyPolicy, Progress, Report, Restart, Resume, ScheduledVerify,
         VerifyRequest,

@@ -85,11 +85,9 @@ impl Bundle {
 /// **원본을 옮기거나 지우지 않는다** — 격리물이 자동 삭제되지 않는 것과 같은
 /// 이유다(설계-03 §5). 신고를 보낸 뒤에도 이 기계에서 복구할 수 있어야 한다.
 pub fn build(state_dir: &Path, run_id: &str, out: &Path) -> Result<Bundle, String> {
-    if run_id.is_empty() || run_id.contains(['/', '\\', ':']) {
-        // run_id 가 경로 조각이 되므로 그대로 믿지 않는다.
-        return Err(format!(
-            "run_id 가 이름으로 쓸 수 없는 모양이다: {run_id:?}"
-        ));
+    // run_id 가 경로 조각이 되므로 그대로 믿지 않는다 — 실행 전 다시 검사와 같은 함수로 본다.
+    if let Some(why) = crate::apply::run_id_problem(run_id) {
+        return Err(why);
     }
 
     let dir = out.join(format!("remedy-support-{run_id}"));
@@ -510,7 +508,7 @@ mod tests {
         let state = base.join("state");
         std::fs::create_dir_all(&state).unwrap();
 
-        let b = build(&state, "없는실행", &base.join("out")).expect("꾸러미");
+        let b = build(&state, "run-absent", &base.join("out")).expect("꾸러미");
         let readme = std::fs::read_to_string(b.dir.join("README.txt")).unwrap();
         assert!(readme.contains("찾지 못한 것"), "{readme}");
         assert!(readme.contains("plan.json"), "{readme}");
@@ -541,7 +539,7 @@ mod tests {
     #[test]
     fn 경로가_될_수_없는_run_id_를_거부한다() {
         let base = lab("bad");
-        for bad in ["", "../escape", "a/b", "a\\b", "C:x"] {
+        for bad in ["", "../escape", "a/b", "a\\b", "C:x", "a b", "a\"b"] {
             assert!(
                 build(&base, bad, &base).is_err(),
                 "받아들이면 안 된다: {bad:?}"

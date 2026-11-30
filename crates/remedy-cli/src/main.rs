@@ -1989,8 +1989,23 @@ fn cmd_apply(
     tee::open(&state_dir(&a), &format!("apply-{}", std::process::id()));
     banner(None);
     let plan: remedy_sdk::artifact::PlanEnvelope = read_json(a.need("plan")?)?;
+    // `run_id` 는 회차 로그의 이름이 된다 — 이름으로 쓰기 전에 모양을 본다. 받지 않으면 로그는
+    // `apply-<pid>` 이름 그대로 그 사유를 남긴다.
+    if let Some(why) = remedy_core::apply::run_id_problem(&plan.run_id) {
+        return Err(remedy_core::PipelineError::Envelope(vec![why]).into());
+    }
     tee::rename(&plan.run_id);
-    run_apply(&a, &plan, integrity, std::time::Instant::now(), None, false)
+    let mut gate = Gate::new(&a)?;
+    gate.scan_roots = rule_ceiling(&a);
+    run_apply(
+        &a,
+        &plan,
+        &gate,
+        integrity,
+        std::time::Instant::now(),
+        None,
+        false,
+    )
 }
 
 /// 전 단계를 한 번에 — 수집부터 치료까지.
@@ -1999,13 +2014,70 @@ fn cmd_run(
     integrity: &remedy_core::integrity::SelfIntegrity,
 ) -> Result<Code, Failure> {
     let p = prepare_run(raw, true)?;
-    run_apply(&p.a, &p.plan, integrity, p.started, p.kind, true)
+    run_apply(&p.a, &p.plan, &p.gate, integrity, p.started, p.kind, true)
+}
+
+/// 실행 전 다시 검사([`remedy_core::apply::admit`])에 넘길 것 — 계획을 실행기에 넘기기 전에 부른다.
+struct Gate {
+    /// 이 실행의 상한 — `--config` 가 있으면 그 값, 없으면 기본값([`load_limits`]).
+    limits: remedy_core::Limits,
+    /// 상한을 `--config` 에서 받았는가 — 상한에 걸렸을 때 할 일 안내를 가른다.
+    configured: bool,
+    /// 읽기 상한. `run` 은 같은 실행의 검사 값, `apply` 는 서명 사슬을 지난 `--plugin` 으로 이 기계에서
+    /// 다시 만든 값이다. 없으면 대지 않는다.
+    scan_roots: Option<Vec<String>>,
+    /// `resume` 이 이어받을 회차 이름.
+    expect_run: Option<String>,
+}
+
+impl Gate {
+    fn new(a: &Args) -> Result<Self, Failure> {
+        Ok(Self {
+            limits: load_limits(a)?,
+            configured: a.single.contains_key("config"),
+            scan_roots: None,
+            expect_run: None,
+        })
+    }
+
+    /// 이 계획을 받는가. 받지 않으면 **아무것도 쓰기 전에** 까닭을 모두 들고 멈춘다 — 봉투 모양은
+    /// 종료 4, 보호 목록 · 상한은 종료 5.
+    fn admit(&self, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<(), Failure> {
+        let admission = remedy_core::apply::Admission {
+            limits: &self.limits,
+            scan_roots: self.scan_roots.as_deref(),
+            expect_run: self.expect_run.as_deref(),
+        };
+        remedy_core::apply::admit(plan, &admission).map_err(|e| {
+            // 상한에 걸렸는데 상한을 기본값으로 쟀다 — 계획을 만든 실행이 `--config` 로 상한을 바꿨을 수 있다.
+            let hint = !self.configured
+                && matches!(&e, remedy_core::PipelineError::Admit(v) if v.iter().any(|x| x.gate == "G5"));
+            let mut f = Failure::from(e);
+            if hint {
+                f.message.push('\n');
+                f.message.push_str(ui().lang.t(
+                    "이 계획을 --config 로 바꾼 상한으로 만들었다면 같은 --config 를 함께 주십시오.",
+                    "If this plan was made with limits changed by --config, give the same --config as well.",
+                ));
+            }
+            f
+        })
+    }
+}
+
+/// `apply --plan` 에 함께 준 룰로 이 기계의 읽기 상한을 다시 만든다 — 룰을 읽는 문([`discover::open_rule`])을
+/// 지난 룰만 쓴다. 룰이 없거나 문을 지나지 않거나 상한을 펴지 못하면 `None`(대지 않는다).
+fn rule_ceiling(a: &Args) -> Option<Vec<String>> {
+    let rule = discover::open_rule(a.get("plugin")?, EMBEDDED_ANCHOR).ok()?;
+    remedy_core::pipeline::read_ceiling(&rule.manifest).ok()
 }
 
 /// `run` 의 앞 절반 — 수집 · 평가 · 계획 · 결과 파일 · 검사 화면. **바꾸지 않는다.**
 struct Prepared {
     a: Args,
     plan: remedy_sdk::artifact::PlanEnvelope,
+    /// 실행 전 다시 검사 — 계획 단계와 같은 상한 · 같은 읽기 상한이다.
+    gate: Gate,
     kind: Option<PluginKind>,
     started: std::time::Instant,
 }
@@ -2015,7 +2087,7 @@ struct Prepared {
 /// 이미 열었다([`treat_all`]).
 fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     let a = parse_args(raw)?;
-    let limits = load_limits(&a)?;
+    let mut gate = Gate::new(&a)?;
     let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
     let m = &rule.manifest;
     let started = std::time::Instant::now();
@@ -2041,7 +2113,8 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
         |k| a.get(k.trim_start_matches("--")).map(str::to_string),
         &state_dir(&a),
     )?;
-    let plan = remedy_core::plan_with(&scan, Some(m), &allow, &limits, run_mode(&a))?;
+    let plan = remedy_core::plan_with(&scan, Some(m), &allow, &gate.limits, run_mode(&a))?;
+    gate.scan_roots = Some(scan.body.scan_roots.clone());
 
     if let Some(dir) = a.get("out-dir") {
         std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
@@ -2056,6 +2129,7 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     Ok(Prepared {
         a,
         plan,
+        gate,
         kind: m.kind,
         started,
     })
@@ -2070,15 +2144,22 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
 /// 싣는 것은 산출물 스키마 변경이라 B-7 로 미뤘다. 그래서 점검 플러그인의 계획을
 /// `apply --plan` 으로 부으면 루트 전부 없음이 **여전히 6** 이다. 그 계획의
 /// `actions` 는 비어 있으므로(점검은 바꾸지 않는다) 치료가 갈리는 일은 없다.
+///
+/// **맨 먼저 실행 전 다시 검사를 지난다**([`Gate::admit`]) — 계획 화면 · 드라이런 · 승인보다 앞이다.
+/// 계획 단계 가드와 같은 자리(검사 · 드라이런도 같다)에서 거부한다.
+// 부르는 쪽 셋(`run` · `apply --plan` · `resume`)이 저마다 다른 값을 넘긴다 — 묶을 공통 짝이 없다.
+#[allow(clippy::too_many_arguments)]
 fn run_apply(
     a: &Args,
     plan: &remedy_sdk::artifact::PlanEnvelope,
+    gate: &Gate,
     integrity: &remedy_core::integrity::SelfIntegrity,
     started: std::time::Instant,
     kind: Option<PluginKind>,
     scan_warned: bool,
 ) -> Result<Code, Failure> {
     let lang = ui().lang;
+    gate.admit(plan)?;
 
     outln!();
     // `--dry-run` 은 바꾸지 않는다 — 목록 머리도 미리보기의 말이다.
@@ -2141,7 +2222,7 @@ fn run_apply(
     if !approved(a, plan)? {
         return Ok(Code::FoundNotRemediated);
     }
-    execute(a, plan, integrity, started, kind).map(|(code, _)| code)
+    execute(a, plan, gate, integrity, started, kind).map(|(code, _)| code)
 }
 
 /// 승인을 받은 계획을 수행한다 — 잠금 · 실행 · 진행 줄 · 재시작 조언 · 마무리 표. 둘째 값은 수행을
@@ -2149,9 +2230,13 @@ fn run_apply(
 ///
 /// **승인은 여기서 묻지 않는다** — 부르는 쪽이 받았다(`run_apply` 는 계획 하나를 [`approved`] 로,
 /// [`treat_all`] 은 계획 여럿을 [`approved_all`] 로 한 번에).
+///
+/// **잠그기 직전에 실행 전 다시 검사를 한 번 더 지난다** — 실행기에 계획을 넘기는 마지막 문이다.
+/// [`run_apply`] 를 거치지 않는 [`treat_all`] 도 여기를 지난다.
 fn execute(
     a: &Args,
     plan: &remedy_sdk::artifact::PlanEnvelope,
+    gate: &Gate,
     integrity: &remedy_core::integrity::SelfIntegrity,
     started: std::time::Instant,
     kind: Option<PluginKind>,
@@ -2162,6 +2247,7 @@ fn execute(
         .map(std::path::PathBuf::from)
         .unwrap_or_else(remedy_core::restore::default_state_dir);
 
+    gate.admit(plan)?;
     // 승인 **뒤에** 잠근다. 사람이 화면을 보는 동안 다른 인스턴스를 막아 둘
     // 이유가 없고, 승인을 기다리는 사이 잠금을 쥐고 있으면 무인 배포가 막힌다.
     let _lock = remedy_core::RunLock::acquire(&state_dir).map_err(|e| Failure {

@@ -158,9 +158,11 @@ fn a_treatment_that_quarantined_nothing_does_not_offer_undo() {
         "host": { "hostname": "h", "os": "windows", "version": "10", "arch": "amd64" },
         "core": { "version": "0", "build": "d" },
         "plugins": [],
+        // 대상 수 상한은 계획기가 늘 적는 칸이다(기본 상한 8) — 실행 전 다시 검사가 그 칸을 본다.
         "actions": [{
             "seq": 1, "op": "process.kill",
             "match": { "image_path": lab.s("absent/ghost.exe") },
+            "max_targets": 8,
             "because": ["g0"], "reversible": false, "risk": "medium"
         }],
         "verdicts": ["g0"]
@@ -805,6 +807,183 @@ fn apply_without_a_plugin_path_does_not_promise_the_automatic_check() {
             "이유를 말하지 않았다:\n{out}"
         );
     }
+}
+
+// ─────────────────────────────────────── 실행 전 다시 검사
+//
+// 실행기는 계획을 누가 만들었든 받는다. 그래서 파괴 전에 **이 기계의 보호 목록과 상한**으로 다시
+// 잰다. 여기 시험은 늘 `--dry-run --yes` 로 돈다 — 다시 검사가 없더라도 아무것도 바뀌지 않는다.
+
+impl Lab {
+    /// `actions` 로 계획 파일을 쓴다.
+    fn plan_of(&self, run_id: &str, actions: serde_json::Value) -> String {
+        let plan = serde_json::json!({
+            "schema_version": 1, "kind": "remedy.plan", "run_id": run_id,
+            "created": "2026-11-30T00:00:00Z",
+            "host": { "hostname": "h", "os": "windows", "version": "10", "arch": "amd64" },
+            "core": { "version": "0", "build": "d" }, "plugins": [],
+            "actions": actions, "verdicts": ["g0"]
+        });
+        let path = self.s("plan.json");
+        std::fs::write(&path, serde_json::to_vec_pretty(&plan).unwrap()).unwrap();
+        path
+    }
+
+    /// 상태 폴더에 회차의 흔적(잠금 · 저널 · 저장된 계획 · 격리소)이 하나도 없다.
+    fn assert_nothing_written(&self, out: &str) {
+        for rel in [
+            "state/remedy.lock",
+            "state/journal",
+            "state/plan",
+            "state/quarantine",
+        ] {
+            assert!(!Path::new(&self.s(rel)).exists(), "{rel} 가 생겼다\n{out}");
+        }
+    }
+}
+
+fn quarantine(seq: u32, target: &str) -> serde_json::Value {
+    serde_json::json!({
+        "seq": seq, "op": "file.quarantine_only", "target": target,
+        "because": ["payload#0"], "reversible": true, "risk": "low"
+    })
+}
+
+/// 이 기계의 보호 디렉터리 하나.
+fn protected_here() -> String {
+    if cfg!(windows) {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        format!(r"{root}\System32")
+    } else {
+        "/etc".into()
+    }
+}
+
+const REFUSED: &str = "실행 전 다시 검사에서 이 계획을 받지 않았습니다";
+
+fn dry_apply(lab: &Lab, plan: &str, extra: &[&str]) -> (i32, String) {
+    let state = lab.s("state");
+    let mut args = vec![
+        "apply",
+        "--plan",
+        plan,
+        "--state-dir",
+        &state,
+        "--dry-run",
+        "--yes",
+    ];
+    args.extend_from_slice(extra);
+    run(&args)
+}
+
+#[test]
+fn the_recheck_refuses_a_protected_directory_before_the_plan_screen() {
+    let lab = Lab::new("recheck-protected");
+    let plan = lab.plan_of(
+        "run-recheck-protected",
+        serde_json::json!([quarantine(1, &protected_here())]),
+    );
+    let (code, out) = dry_apply(&lab, &plan, &[]);
+    assert_eq!(code, 5, "가드가 막아야 한다\n{out}");
+    assert!(out.contains(REFUSED), "{out}");
+    assert!(out.contains("[G6] Action #1"), "{out}");
+    assert!(out.contains("아무것도 바꾸지 않았습니다"), "{out}");
+    // 계획 화면 · 드라이런보다 앞이다.
+    assert!(!out.contains("건을 수행합니다"), "{out}");
+    assert!(!out.contains("아무것도 변경하지 않았습니다"), "{out}");
+    lab.assert_nothing_written(&out);
+}
+
+#[test]
+fn the_recheck_refuses_a_kill_ceiling_above_this_machines_limit_unless_configured() {
+    let lab = Lab::new("recheck-ceiling");
+    let plan = lab.plan_of(
+        "run-recheck-ceiling",
+        serde_json::json!([{
+            "seq": 1, "op": "process.kill",
+            "match": { "image_path": lab.s("absent/ghost.exe") },
+            "max_targets": 9,
+            "because": ["g0"], "reversible": false, "risk": "medium"
+        }]),
+    );
+    let (code, out) = dry_apply(&lab, &plan, &[]);
+    assert_eq!(code, 5, "{out}");
+    assert!(out.contains("이 기계의 상한(8)을 넘습니다"), "{out}");
+    // 상한을 기본값으로 쟀다 — 무엇을 하면 되는지 말한다.
+    assert!(out.contains("같은 --config 를 함께 주십시오"), "{out}");
+    lab.assert_nothing_written(&out);
+
+    // 상한의 출처는 `--config` 다 — 같은 상한을 주면 지난다.
+    let cfg = lab.s("limits.yaml");
+    std::fs::write(&cfg, "limits:\n  kill_targets: 9\n").unwrap();
+    let (code, out) = dry_apply(&lab, &plan, &["--config", &cfg]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("아무것도 변경하지 않았습니다"), "{out}");
+}
+
+#[test]
+fn the_recheck_refuses_more_files_than_the_limit() {
+    let lab = Lab::new("recheck-total");
+    let actions: Vec<serde_json::Value> = (1..=1001)
+        .map(|i| quarantine(i, &lab.s(&format!("bait-{i:04}.exe"))))
+        .collect();
+    let plan = lab.plan_of("run-recheck-total", serde_json::Value::Array(actions));
+    let (code, out) = dry_apply(&lab, &plan, &[]);
+    assert_eq!(code, 5, "{out}");
+    assert!(out.contains("서로 다른 파일 1001개"), "{out}");
+    lab.assert_nothing_written(&out);
+}
+
+#[test]
+fn a_run_id_that_cannot_be_a_name_is_an_input_error() {
+    let lab = Lab::new("recheck-runid");
+    let plan = lab.plan_of(
+        "../outside",
+        serde_json::json!([quarantine(1, &lab.s("evil.exe"))]),
+    );
+    let (code, out) = dry_apply(&lab, &plan, &[]);
+    assert_eq!(code, 4, "봉투 모양은 입력 오류다\n{out}");
+    assert!(out.contains(REFUSED), "{out}");
+    assert!(out.contains(r#""../outside""#), "{out}");
+    lab.assert_nothing_written(&out);
+}
+
+#[test]
+fn resume_refuses_a_saved_plan_whose_run_id_is_another_runs() {
+    let lab = Lab::new("recheck-resume");
+    std::fs::create_dir_all(lab.s("state/plan")).unwrap();
+    std::fs::create_dir_all(lab.s("state/journal")).unwrap();
+    let plan = lab.plan_of(
+        "run-recheck-other",
+        serde_json::json!([quarantine(1, &lab.s("evil.exe"))]),
+    );
+    std::fs::copy(&plan, lab.s("state/plan/run-recheck-this.json")).unwrap();
+    let journal = lab.s("state/journal/run-recheck-this.jsonl");
+    std::fs::write(&journal, b"{\"rec\":\"start\"}\n").unwrap();
+    let before = std::fs::read(&journal).unwrap();
+
+    let (code, out) = run(&[
+        "resume",
+        "--run",
+        "run-recheck-this",
+        "--state-dir",
+        &lab.s("state"),
+        "--dry-run",
+        "--yes",
+    ]);
+    assert_eq!(code, 5, "{out}");
+    assert!(out.contains(REFUSED), "{out}");
+    assert!(out.contains(r#""run-recheck-other""#), "{out}");
+    assert_eq!(std::fs::read(&journal).unwrap(), before, "저널이 바뀌었다");
+    assert!(
+        !Path::new(&lab.s("state/quarantine")).exists(),
+        "격리소가 생겼다\n{out}"
+    );
+    assert!(!Path::new(&lab.s("state/remedy.lock")).exists(), "{out}");
+
+    let (code, out) = run(&["resume", "--run", "../x", "--state-dir", &lab.s("state")]);
+    assert_eq!(code, 4, "{out}");
+    assert!(out.contains(r#""../x""#), "{out}");
 }
 
 // ─────────────────────────────────────── 출력 인코딩 · 언어 (P9)

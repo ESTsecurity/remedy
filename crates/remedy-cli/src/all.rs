@@ -442,7 +442,7 @@ pub(super) fn treat_all(
             let Some(p) = &row.prepared else { continue };
             outln!();
             outln!("{}", row.label);
-            match execute(&p.a, &p.plan, integrity, p.started, p.kind) {
+            match execute(&p.a, &p.plan, &p.gate, integrity, p.started, p.kind) {
                 Ok((code, done)) => {
                     row.code = code;
                     row.done = done;

@@ -284,6 +284,10 @@ pub(super) fn cmd_resume(
     integrity: &remedy_core::integrity::SelfIntegrity,
 ) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
+    // `--run` 은 회차 로그와 저장된 계획의 파일 이름이 된다 — 쓰기 전에 모양을 본다(입력 오류 4).
+    if let Some(why) = a.get("run").and_then(remedy_core::apply::run_id_problem) {
+        return Err(Failure::from(why));
+    }
     tee::open(
         &state_dir(&a),
         &a.get("run")
@@ -292,6 +296,9 @@ pub(super) fn cmd_resume(
     );
     banner(None);
     let state = state_dir(&a);
+    // 상한은 `--config` 가 있으면 그 값, 없으면 기본값이다 — 계획을 만든 실행이 상한을 바꿨다면 같은
+    // `--config` 를 함께 주어야 실행 전 다시 검사를 지난다.
+    let mut gate = Gate::new(&a)?;
 
     let runs: Vec<String> = match a.get("run") {
         Some(r) => vec![r.to_string()],
@@ -328,7 +335,17 @@ pub(super) fn cmd_resume(
                 format!("Resuming: {run}  ({} action(s))", plan.body.actions.len())
             )
         );
-        let code = run_apply(&a, &plan, integrity, std::time::Instant::now(), None, false)?;
+        // 저장된 계획이 **이 회차의 것**이어야 한다 — 다시 검사가 이름을 견준다.
+        gate.expect_run = Some(run.clone());
+        let code = run_apply(
+            &a,
+            &plan,
+            &gate,
+            integrity,
+            std::time::Instant::now(),
+            None,
+            false,
+        )?;
         if code.code() > worst.code() {
             worst = code;
         }

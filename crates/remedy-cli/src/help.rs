@@ -185,17 +185,22 @@ pub(super) fn usage_all() {
     say!(
         "           [--state-dir <디렉터리>] [--passphrase-file <파일>] [--org-public-file <파일>]"
     );
+    say!("           [--config <설정.yaml>]");
     say!("           실제로 파일을 바꾸는 명령은 이것뿐이다. --yes 없이");
     say!("           터미널이 아니면 거절한다 — 승인할 사람이 없기 때문이다.");
+    say!("           수행 전에 이 기계의 보호 목록과 상한(--config, 없으면 기본값)으로");
+    say!("           계획을 다시 검사한다. 걸리면 아무것도 바꾸지 않는다.");
     say!("  verify   --plugin <plugin.yaml> [--run <run_id>] [--state-dir <디렉터리>]");
     say!("           [--out <파일>]");
     say!("           재수집 + 재평가. 경로가 비었는지가 아니라 판정이");
     say!("           다시 나오는지 확인한다.");
     say!("  resume   [--run <run_id>] [--state-dir <디렉터리>] [--yes]");
-    say!("           [--plugin <plugin.yaml>]");
+    say!("           [--plugin <plugin.yaml>] [--config <설정.yaml>]");
     say!("           저장된 계획을 이어 실행한다. 절대 재스캔하지 않는다 —");
     say!("           사용자가 승인한 것과 다른 일이 벌어지면 안 되기 때문이다.");
     say!("           계획이 재부팅 뒤 재평가를 원하면 --plugin 이 있어야 그것을 건다.");
+    say!("           계획을 --config 로 만들었다면 같은 --config 를 준다 — apply 와 같은");
+    say!("           다시 검사가 그 상한을 쓴다.");
     say!("  support-bundle --run <run_id> [--state-dir <디렉터리>] [--out <디렉터리>]");
     say!("           신고에 붙일 파일을 한 폴더로 모은다. 담은 항목과");
     say!("           '일부러 담지 않은 것' 절을 함께 표시한다. 제출은 사람이 한다.");

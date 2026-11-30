@@ -26,6 +26,13 @@ pub enum PipelineError {
     NoBackend,
     #[error("{0}")]
     Invalid(String),
+    /// 실행 전 다시 검사가 계획을 받지 않았다 — 이 기계의 보호 목록 · 상한에 걸렸거나 이어받을
+    /// 회차와 다른 계획이다(`crate::apply::admit`). 종료 5.
+    #[error("{}", crate::admit::refused_text(&.0.iter().map(ToString::to_string).collect::<Vec<_>>()))]
+    Admit(Vec<remedy_plan::Violation>),
+    /// 계획 봉투의 모양이 틀렸다 — 종류 · `run_id` · `seq`(`crate::apply::admit`). 종료 4 — 입력 오류다.
+    #[error("{}", crate::admit::refused_text(.0))]
+    Envelope(Vec<String>),
 }
 
 impl PipelineError {
@@ -39,6 +46,8 @@ impl PipelineError {
         match self {
             // 가드가 계획을 거부했다. 무인 모드는 프롬프트 없이 중단한다.
             PipelineError::Plan(remedy_plan::PlanError::Guard(_)) => ExitCode::GuardStop,
+            // 실행 전 다시 검사도 가드다. 봉투 모양(`Envelope`)은 입력 오류라 아래로 간다.
+            PipelineError::Admit(_) => ExitCode::GuardStop,
             // 상한 설정이 스스로 모순이다. 위협이 아니라 설정 문제이므로
             // 사용법 오류다 — 5 로 내면 사람이 감염을 찾으러 간다.
             _ => ExitCode::UsageError,
@@ -387,6 +396,19 @@ pub fn collect_declared(
     // 봤다" 이고, 사람이 볼 곳은 하나여야 한다.
     unresolved.extend(notes);
     Ok((env, unresolved))
+}
+
+/// 이 기계에서 이 룰이 읽을 수 있는 자리(`scan_roots` 를 편 것) — [`collect_declared`] 와 같은 펴기다.
+///
+/// 실행 전 다시 검사(`crate::apply::admit`)가 `apply --plan` 에 함께 준 룰로 읽기 상한을 다시 만드는
+/// 자리다. 그 룰로 이 기계를 검사했을 때의 상한과 같은 값이 나온다.
+pub fn read_ceiling(manifest: &PluginManifest) -> Result<Vec<String>, PipelineError> {
+    let backend = remedy_platform::live().ok_or(PipelineError::NoBackend)?;
+    use remedy_platform::read::ExpandRoots;
+    let (scope, _) = scope_from_manifest(manifest, host_platform(), |s| {
+        backend.expand_roots(s, manifest.allow_removable)
+    })?;
+    Ok(scope.scan_roots)
 }
 
 fn collect_with<P: Backend>(
