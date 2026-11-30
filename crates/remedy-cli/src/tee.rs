@@ -38,6 +38,14 @@ static ERR_GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 /// 처음 끊긴 까닭 — 그 뒤에 여는 회차 로그에도 적는다([`open`]).
 static OUT_WHY: OnceLock<String> = OnceLock::new();
 static ERR_WHY: OnceLock<String> = OnceLock::new();
+/// 로그를 열기 전(시작할 때)에 정해진 사실 한 줄 — 여는 회차 로그마다 첫머리에 적는다([`note_in_every_log`]).
+static START_NOTE: OnceLock<String> = OnceLock::new();
+
+/// 시작할 때 정해진 사실 한 줄을 **이 프로세스가 여는 회차 로그마다** 첫머리에 적게 둔다 — 로그는 명령이 시작할 때
+/// 열리고(메뉴 세션은 작업마다 새로 연다), 그 사실은 그보다 먼저 정해진다. 처음 준 한 줄만 남는다.
+pub fn note_in_every_log(text: String) {
+    let _ = START_NOTE.set(text);
+}
 
 /// 화면에 그대로 쓴다(줄바꿈은 `text` 가 가진다). 쓰지 못하면 그 스트림을 끊긴 것으로 두고 열린 회차
 /// 로그에 까닭을 한 줄 남긴다 — **패닉하지 않는다**(위 '끊긴 화면').
@@ -267,6 +275,9 @@ pub fn open(state_dir: &Path, name: &str) {
                 if let Some(why) = why.get() {
                     let _ = l.line("#", &gone_note(stderr, why));
                 }
+            }
+            if let Some(note) = START_NOTE.get() {
+                let _ = l.line("#", note);
             }
             let mut guard = RUNLOG.lock().unwrap_or_else(|e| e.into_inner());
             *guard = Some(l);

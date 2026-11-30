@@ -25,8 +25,9 @@
 //! 그것이 지금까지의 동작이고, 안내 모드가 그것을 나쁘게 만들면 안 된다.
 
 use crate::discover::{self, Unusable};
-// 화면과 적재는 `main` 의 것을 그대로 쓴다 — 여기서 다시 만들면 두 벌이 된다.
-use crate::{load_manifest, ui};
+// 화면은 `main` 의 것을 그대로 쓴다 — 여기서 다시 만들면 두 벌이 된다. 룰은 `discover` 가 읽는다 — 여기서 읽는 것은
+// 이름 · 차례를 정하는 표시 전용([`discover::peek`])이고, 실행은 `main` 의 명령이 서명을 확인해 다시 연다.
+use crate::ui;
 
 /// 안내 모드가 정한 다음 행동. **여기서 치료하지 않는다** — 무엇을 할지만
 /// 정하고, 실제 실행은 `main` 이 `cmd_run` 으로 보낸다. 화면과 안전 가드를 두 벌
@@ -101,7 +102,7 @@ pub(crate) enum Skip {
 /// 끄고, 검사 뒤 *다음 할 일* 이 치료를 권하지 않는다. 읽지 못하면 치료하는 쪽으로 본다 —
 /// 그 룰은 어차피 돌지 못하고, 줄을 끄는 것은 읽어서 안 것만이다.
 pub(crate) fn treats(plugin: &std::path::Path) -> bool {
-    load_manifest(&plugin.to_string_lossy()).map_or(true, |m| m.remediate.is_some())
+    discover::peek(plugin).is_none_or(|m| m.remediate.is_some())
 }
 
 /// 메뉴의 답을 안내 모드의 답으로 옮긴다. **두 타입을 하나로 합치지 않는 이유**는
@@ -673,13 +674,10 @@ enum Choice {
 
 /// 데이터 룰(`kind: data` · 코어 1.12.0)인가 — 서명을 확인한 뒤에 부른다.
 ///
-/// 조용히 읽는다(`load_manifest` 는 주의 줄을 찍는데, 검사 항목은 `choose` 가 다시 읽으므로 두 번
-/// 찍힌다). 못 읽으면 데이터 룰이 아닌 것으로 두어 지금까지처럼 다룬다.
+/// 조용히 읽는다([`discover::peek`] — 주의 줄은 실행이 찍는다). 못 읽으면 데이터 룰이 아닌 것으로 두어
+/// 지금까지처럼 다룬다.
 fn is_data(f: &discover::Found) -> bool {
-    std::fs::read_to_string(&f.path)
-        .ok()
-        .and_then(|t| serde_yaml_ng::from_str::<remedy_sdk::manifest::PluginManifest>(&t).ok())
-        .is_some_and(|m| m.kind == Some(remedy_sdk::manifest::PluginKind::Data))
+    discover::peek(&f.path).is_some_and(|m| m.kind == Some(remedy_sdk::manifest::PluginKind::Data))
 }
 
 /// 거절된 것을 화면에 적는다. **왜 못 쓰는지가 사용자의 다음 행동을 정한다.**
@@ -718,8 +716,8 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
     let lang = ui().lang;
     let chosen = |f: &discover::Found| -> Chosen {
         // 사람이 읽는 이름은 매니페스트에 있다. 못 읽으면 폴더 이름으로 간다 —
-        // 여기서 실패해 전체를 세우지 않는다.
-        let m = load_manifest(&f.path.to_string_lossy()).ok();
+        // 여기서 실패해 전체를 세우지 않는다. 표시 전용이다 — 무엇을 돌릴지는 실행이 다시 연다.
+        let m = discover::peek(&f.path);
         let network = m.as_ref().is_some_and(|m| m.network.is_some());
         // 꾸러미 README 와 같은 판단이다(SDK 의 한 함수) — 둘이 따로 가리면 화면과 글이 갈린다.
         let full_disk = m.as_ref().is_some_and(|m| m.walks_whole_disks());

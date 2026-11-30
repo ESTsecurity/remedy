@@ -128,6 +128,8 @@ function New-BenchPackage {
 
 $metrics = [ordered]@{ count = $Count }
 $ok = $true
+# 공유 산출물을 되돌렸는가 — 앵커 빌드를 시작할 때 거짓이 되고, 빌드를 감싼 `finally` 가 다시 정한다.
+$restored = $true
 try {
     # ── 1. 빌드 — VM 을 켜기 전에 ────────────────────────────────────
     Write-Step "일회용 키 · 앵커 박은 빌드 (VM 을 켜기 전에)"
@@ -139,13 +141,18 @@ try {
                                          "--secret-key", (Join-Path $benchStage "sec.key"))
         $anchor = (Get-Content (Join-Path $benchStage "pub.key"))[1].Trim()
         if ($hadBin) { Copy-Item $binPath $plainBak -Force }
+        $restored = $false
         $env:REMEDY_TRUST_ANCHOR = $anchor
         try {
             Invoke-CargoBuild "앵커 박은 remedy.exe" @("build", "-q", "--release", "--target", $triple, "-p", "remedy-cli")
-        } finally { $env:REMEDY_TRUST_ANCHOR = $null }
-        Copy-Item $binPath (Join-Path $benchStage "remedy.exe") -Force
-        # **곧바로 되돌린다** — 다른 하네스가 이 자리의 앵커 없는 바이너리를 배포한다.
-        if ($hadBin) { Copy-Item $plainBak $binPath -Force }
+            Copy-Item $binPath (Join-Path $benchStage "remedy.exe") -Force
+        } finally {
+            $env:REMEDY_TRUST_ANCHOR = $null
+            # **곧바로 되돌린다 — 실패해도.** 다른 하네스가 이 자리의 앵커 없는 바이너리를 배포한다. 앞에 파일이
+            # 없었으면 앵커 판을 지운다(`VmSession.ps1` 의 `Restore-SharedBin`).
+            $restored = Restore-SharedBin -Bin $binPath -Backup $plainBak -HadBin $hadBin -RepoRoot $repoRoot
+        }
+        if (-not $restored) { throw "공유 release 실행 파일을 되돌리지 못했다 — 앵커 박은 판이 남았을 수 있다: $binPath" }
         Write-Ok "앵커 박은 바이너리 (공유 산출물은 되돌렸다)"
         $listed = Invoke-Xtask "룰 목록" @("threats", "--dirs", "windows")
     } finally { Pop-Location }
@@ -228,7 +235,7 @@ try {
     $ok = $false
     Write-Bad $_.Exception.Message
 } finally {
-    # 치운다 — 랩의 꾸러미 · 일회용 키 · 앵커 바이너리. 공유 산출물은 한 번 더 되돌린다.
+    # 치운다 — 랩의 꾸러미 · 일회용 키 · 앵커 바이너리. 공유 산출물은 빌드 바로 뒤의 finally 가 되돌렸다(못 했으면 아래).
     if ($session) {
         try {
             Invoke-Command -Session $session -ArgumentList $LabRoot -ScriptBlock {
@@ -239,10 +246,19 @@ try {
         } catch { Write-Warn "랩의 벤치 폴더를 치우지 못했다: $($_.Exception.Message)" }
         Remove-PSSession $session -ErrorAction SilentlyContinue
     }
-    if ($hadBin -and (Test-Path $plainBak)) { Copy-Item $plainBak $binPath -Force }
     $env:REMEDY_SIGN_PASSWORD = $savedPw
+    # 빌드 뒤 되돌리기가 실패했으면 한 번 더 — 그래도 못 하면 백업이 든 임시 폴더를 남긴다.
+    if (-not $restored) {
+        $restored = Restore-SharedBin -Bin $binPath -Backup $plainBak -HadBin $hadBin -RepoRoot $repoRoot
+        if (-not $restored) {
+            $ok = $false
+            if ($hadBin) { Write-Bad "공유 release 실행 파일의 백업을 남긴다 — 그 자리에 되돌린다: $plainBak" }
+            # 임시 폴더는 남기되 일회용 비밀키는 지운다.
+            Remove-Item -LiteralPath (Join-Path $benchStage "sec.key") -Force -ErrorAction SilentlyContinue
+        }
+    }
     # 지우는 자리는 이 스크립트가 지은 임시 폴더뿐이다 — 뿌리를 확인한 뒤에만 지운다.
-    if ($benchStage -like (Join-Path $env:TEMP "remedy-bench-*")) {
+    if ($restored -and $benchStage -like (Join-Path $env:TEMP "remedy-bench-*")) {
         Remove-Item -LiteralPath $benchStage -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

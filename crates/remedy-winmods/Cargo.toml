@@ -26,4 +26,8 @@ windows-sys = { workspace = true, features = [
     "Wdk_System_SystemInformation",
     # QueryDosDeviceW — 그 답의 장치 경로(`\Device\HarddiskVolume3\…`)를 드라이브 문자(`C:\…`)로 바꾼다. kernel32 다.
     "Win32_Storage_FileSystem",
+    # GetSystemWindowsDirectoryW — 시스템 도구를 부르는 시스템 폴더를 OS 에 묻는다. kernel32 다.
+    "Win32_System_SystemInformation",
+    # SetDefaultDllDirectories — 실행 중에 싣는 DLL 을 System32 에서만 찾게 한다. kernel32 다.
+    "Win32_System_LibraryLoader",
 ] }

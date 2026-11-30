@@ -33,9 +33,24 @@
     **짓지 않는다** — Release 에서 내려받은 그 바이트로 재는 자리(기준 5(c))가
     여기다. 주지 않으면 지금까지처럼 `target\<triple>\release\remedy.exe` 다.
 
+    **엔진 1.29.0 부터는 판으로 갈린다**(`VmSession.ps1` 의 *명령줄 룰의 서명 관문*). 그 판의
+    배포 실행 파일은 명령줄로 준 룰 폴더도 서명을 확인하므로, evilai 자리에 저장소의 사본
+    (서명 없음) 대신 **그 꾸러미의 `plugins\evilai-locust` 를 서명 파일까지 통째로** 놓는다 —
+    꾸러미에 그 폴더가 없으면 멈춘다. 저장소의 서명 없는 시연 룰(새 위협 — `testbed\demo\newthreat`)을
+    `<랩 뿌리>\demo-unsigned\newthreat` 에도 놓는다 — 시연 게이트의 음성 칸이 그것을 준다. 1.29.0 전
+    판과 `-Build` 는 전과 같다(저장소 사본).
+
+.PARAMETER DevPackage
+    9 · 10단계(새 위협 · PHP2Shell)를 돌 일회용 키 개발 꾸러미 — `New-DevPackage.ps1 -Extra
+    testbed\demo\newthreat, testbed\demo\php2shell` 의 `-Out` 폴더. 1.29.0 이상의 `-Bin` 과 함께만
+    준다. 그 폴더의 서명된 `newthreat` · `php2shell` 을 시연 폴더에 놓고, 그 꾸러미의 실행 파일을
+    `<랩 뿌리>\demo-dev\remedy.exe` 에 둔다(시연 폴더의 `remedy.exe` 는 `-Bin` 그대로다).
+
 .PARAMETER ReinfectOnly
     도구·예외는 그대로 두고 **감염만 다시 세운다.** 시연을 두 번 돌릴 때
     쓴다 — 전체 준비는 3분 넘게 걸리고 감염만 다시 세우는 것은 몇 초다.
+    끝의 10단계 안내는 앞 배포가 남긴 자리(`<랩 뿌리>\demo-unsigned` · `demo-dev`)로
+    그 배포의 갈래를 따른다.
 
 .PARAMETER NoRevert
     스냅샷으로 되돌리지 않는다. 이미 준비된 기계에 감염만 다시 세울 때.
@@ -66,6 +81,7 @@ param(
     [string] $LabRoot = "C:\remedy-lab",
     [switch] $Build,
     [string] $Bin,
+    [string] $DevPackage,
     [switch] $NoRevert,
     [switch] $ReinfectOnly,
     [string] $PhpZip,
@@ -91,6 +107,31 @@ if ($Bin) {
     $binPath = (Resolve-Path $Bin).Path
 } else {
     $binPath = Join-Path $repoRoot "target\$triple\release\remedy.exe"
+}
+
+# 명령줄 룰의 서명 관문(1.29.0) — 받은 실행 파일의 판으로 룰을 놓는 길이 갈린다(머리말 `-Bin` · `-DevPackage`).
+# 배포하는 회차에서만 본다(`-ReinfectOnly` 는 룰을 놓지 않는다).
+$gate = $false
+if ($Bin -and -not $ReinfectOnly) { $gate = Test-CliRuleGate -Exe $binPath }
+$pkgEvilai = $null
+if ($gate) {
+    $pkgEvilai = Join-Path (Split-Path -Parent $binPath) "plugins\evilai-locust"
+    if (-not (Test-Path -LiteralPath (Join-Path $pkgEvilai "plugin.yaml"))) {
+        throw ("꾸러미에 plugins\evilai-locust 가 없다: {0} — 엔진 1.29.0 이상의 -Bin 은 그 꾸러미의 서명된 룰로 " +
+            "시연 폴더를 세운다") -f (Split-Path -Parent $binPath)
+    }
+}
+$devExe = $null
+if ($DevPackage) {
+    if (-not $gate) { throw "-DevPackage 는 배포하는 회차에 엔진 1.29.0 이상의 -Bin 과 함께 준다" }
+    $DevPackage = (Resolve-Path -LiteralPath $DevPackage).ProviderPath
+    $devExe = Join-Path $DevPackage "pkg\remedy.exe"
+    foreach ($p in @($devExe, (Join-Path $DevPackage "newthreat\MANIFEST.minisig"),
+            (Join-Path $DevPackage "php2shell\MANIFEST.minisig"))) {
+        if (-not (Test-Path -LiteralPath $p)) {
+            throw "개발 꾸러미에 없다: $p — New-DevPackage.ps1 -Rule evilai-locust -Extra testbed\demo\newthreat, testbed\demo\php2shell"
+        }
+    }
 }
 
 # 시연에서 사람이 치는 경로. **짧아야 한다** — 화면에 길게 나오면 읽는 사람이
@@ -145,6 +186,19 @@ if (-not $ReinfectOnly) {
 
     # ── 2. 도구와 룰 ────────────────────────────────────────────────
     Write-Step "도구와 룰 배포"
+    # 시연 폴더의 세 룰 자리(evilai · newthreat · php2shell)와 시연 폴더 밖의 두 자리(음성 칸의 서명 없는 룰 · 개발 꾸러미의
+    # 실행 파일)는 판 · 갈래와 상관없이 배포마다 비우고, 아래에서 이 회차의 갈래 것만 놓는다 — 되돌리지 않고(`-NoRevert`) 다른
+    # 갈래로 다시 배포해도 앞 갈래의 파일이 남지 않게. 남으면 서명된 폴더는 서명한 것과 다른 폴더가 되고, 서명 없는 사본을
+    # 놓는 갈래에는 앞 갈래의 서명 파일 · 신원 사본이 섞여 '1 배포물' 의 파일 수가 새로 세운 기계와 달라지고, 밖의 두 자리는
+    # `-ReinfectOnly` 의 안내(맨 끝)를 어긋나게 한다. 형 변환은 괄호로 감싼다 — 명령 인자 자리의 `[bool]$x` 는
+    # 문자열('[bool]…')로 넘어가 늘 참이다.
+    Invoke-Command -Session $session -ArgumentList $demo, $LabRoot, $gate, ([bool]$DevPackage) -ScriptBlock {
+        param($d, $lab, $signed, $dev)
+        Remove-Item "$d\evilai", "$d\newthreat", "$d\php2shell", "$lab\demo-unsigned", "$lab\demo-dev" -Recurse -Force `
+            -ErrorAction SilentlyContinue
+        if ($signed) { New-Item -ItemType Directory -Force "$lab\demo-unsigned\newthreat" | Out-Null }
+        if ($dev) { New-Item -ItemType Directory -Force "$lab\demo-dev" | Out-Null }
+    }
     Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
         param($d)
         New-Item -ItemType Directory -Force "$d\evilai\rules" | Out-Null
@@ -152,11 +206,15 @@ if (-not $ReinfectOnly) {
         New-Item -ItemType Directory -Force "$d\php2shell" | Out-Null
     }
     Copy-Item $binPath -Destination $gBin -ToSession $session -Force
-    Copy-Item (Join-Path $repoRoot "plugins\evilai-locust\plugin.yaml") `
-              -Destination $gPlugin -ToSession $session -Force
-    foreach ($y in Get-ChildItem (Join-Path $repoRoot "plugins\evilai-locust\rules") -File) {
-        Copy-Item $y.FullName -Destination "$demo\evilai\rules\$($y.Name)" `
-                  -ToSession $session -Force
+    if ($gate) {
+        Copy-GuestRuleFolder -Session $session -Source $pkgEvilai -Destination "$demo\evilai"
+    } else {
+        Copy-Item (Join-Path $repoRoot "plugins\evilai-locust\plugin.yaml") `
+                  -Destination $gPlugin -ToSession $session -Force
+        foreach ($y in Get-ChildItem (Join-Path $repoRoot "plugins\evilai-locust\rules") -File) {
+            Copy-Item $y.FullName -Destination "$demo\evilai\rules\$($y.Name)" `
+                      -ToSession $session -Force
+        }
     }
 
     # ── 9단계의 "새 위협" 재료 ──────────────────────────────────────
@@ -168,14 +226,25 @@ if (-not $ReinfectOnly) {
     #
     # `plugin.yaml` 은 **일부러 틀린 판**이다. 린트가 오류 1 · 경고 1 로
     # 잡는 장면이 시연에서 두 번째로 중요한 자리다.
+    #
+    # 1.29.0 이상의 `-Bin` 이면 그 실행 파일은 이 서명 없는 룰을 받지 않는다 — `-DevPackage` 의 서명된 사본을 놓고(9 · 10단계는
+    # 그 꾸러미의 실행 파일로 돈다), 없으면 저장소 사본을 그대로 둔다(시연 게이트가 두 장 대신 음성 칸을 잰다).
     $nt = Join-Path $repoRoot "testbed\demo\newthreat"
-    foreach ($f in @("plugin.yaml", "plugin-fixed.yaml")) {
-        Copy-Item (Join-Path $nt $f) -Destination "$demo\newthreat\$f" `
-                  -ToSession $session -Force
+    if ($DevPackage) {
+        Copy-GuestRuleFolder -Session $session -Source (Join-Path $DevPackage "newthreat") -Destination "$demo\newthreat"
+    } else {
+        foreach ($f in @("plugin.yaml", "plugin-fixed.yaml")) {
+            Copy-Item (Join-Path $nt $f) -Destination "$demo\newthreat\$f" `
+                      -ToSession $session -Force
+        }
+        foreach ($y in Get-ChildItem (Join-Path $nt "rules") -File) {
+            Copy-Item $y.FullName -Destination "$demo\newthreat\rules\$($y.Name)" `
+                      -ToSession $session -Force
+        }
     }
-    foreach ($y in Get-ChildItem (Join-Path $nt "rules") -File) {
-        Copy-Item $y.FullName -Destination "$demo\newthreat\rules\$($y.Name)" `
-                  -ToSession $session -Force
+    if ($gate) {
+        # 음성 칸이 주는 서명 없는 룰 — 저장소의 시연 룰 그대로, 시연 폴더 밖에.
+        Copy-GuestRuleFolder -Session $session -Source $nt -Destination "$LabRoot\demo-unsigned\newthreat"
     }
     # ── 10단계의 PHP2Shell 룰 셋 ────────────────────────────────────
     #
@@ -187,11 +256,24 @@ if (-not $ReinfectOnly) {
     #
     # Linux 판도 함께 배포한다 — 11단계가 그 파일을 컨테이너에 그대로 쓴다.
     $php2 = Join-Path $repoRoot "testbed\demo\php2shell"
-    foreach ($f in @("check-windows.yaml", "check-linux.yaml", "aftermath.yaml")) {
-        Copy-Item (Join-Path $php2 $f) -Destination "$demo\php2shell\$f" `
-                  -ToSession $session -Force
+    if ($DevPackage) {
+        Copy-GuestRuleFolder -Session $session -Source (Join-Path $DevPackage "php2shell") -Destination "$demo\php2shell"
+        Copy-Item $devExe -Destination "$LabRoot\demo-dev\remedy.exe" -ToSession $session -Force
+    } else {
+        foreach ($f in @("check-windows.yaml", "check-linux.yaml", "aftermath.yaml")) {
+            Copy-Item (Join-Path $php2 $f) -Destination "$demo\php2shell\$f" `
+                      -ToSession $session -Force
+        }
     }
-    Write-Ok "remedy.exe · evilai (plugin.yaml · rules) · newthreat (두 판 · rules) · php2shell (룰 셋)"
+    if ($DevPackage) {
+        Write-Ok ("remedy.exe · evilai (꾸러미의 서명된 폴더) · newthreat · php2shell (개발 꾸러미의 서명된 폴더) · " +
+            "$LabRoot\demo-dev\remedy.exe · 음성 칸의 서명 없는 newthreat")
+    } elseif ($gate) {
+        Write-Ok ("remedy.exe · evilai (꾸러미의 서명된 폴더) · newthreat (두 판 · rules) · php2shell (룰 셋) · " +
+            "음성 칸의 서명 없는 newthreat")
+    } else {
+        Write-Ok "remedy.exe · evilai (plugin.yaml · rules) · newthreat (두 판 · rules) · php2shell (룰 셋)"
+    }
 
     # ── 3. 정말 파괴할 수 있는가 ────────────────────────────────────
     #
@@ -293,10 +375,29 @@ Write-Host "    .\remedy.exe scan --plugin .\evilai\plugin.yaml --out-dir .\out 
 Write-Host ""
 Write-Host ""
 Write-Host "  10단계 (PHP2Shell):"
-Write-Host "    .\remedy.exe scan --plugin .\php2shell\check-windows.yaml --out-dir .\out-php --state-dir .\state-php"
-Write-Host "    .\remedy.exe run  --plugin .\php2shell\aftermath.yaml     --out-dir .\out-php --state-dir .\state-php --yes"
-if (-not $PhpZip) {
-    Write-Host "    (PHP 를 깔지 않았다 — 점검은 '해당 없음' 을 낸다. 취약·확인 필요를 보이려면 -PhpZip)" -ForegroundColor DarkGray
+# 안내의 갈래 — 배포한 회차는 그 회차의 갈래 그대로다. `-ReinfectOnly` 는 룰을 놓지 않으므로 앞 배포가 시연 폴더 밖에 남긴
+# 두 자리로 고른다(배포마다 비우고 그 갈래일 때만 놓는다 — 위 2).
+$guideGate = $gate
+$guideDev = [bool]$DevPackage
+if ($ReinfectOnly) {
+    $seen = @(Invoke-Command -Session $session -ArgumentList $LabRoot -ScriptBlock {
+            param($lab)
+            (Test-Path -LiteralPath "$lab\demo-unsigned"), (Test-Path -LiteralPath "$lab\demo-dev\remedy.exe")
+        })
+    $guideGate = [bool]$seen[0]
+    $guideDev = [bool]$seen[1]
+}
+if ($guideGate -and -not $guideDev) {
+    # 시연 폴더의 실행 파일(엔진 1.29.0 이상)은 저장소의 서명 없는 시연 룰을 받지 않는다(머리말 `-Bin`).
+    Write-Host "    (이 실행 파일은 서명 없는 시연 룰을 받지 않는다 — 9 · 10단계는 -DevPackage 로 세운 기계에서)" -ForegroundColor DarkGray
+} else {
+    # `-DevPackage` 면 9 · 10단계는 그 꾸러미의 실행 파일로 돈다 — 작업 폴더는 같다.
+    $p2Exe = if ($guideDev) { "$LabRoot\demo-dev\remedy.exe" } else { ".\remedy.exe" }
+    Write-Host "    $p2Exe scan --plugin .\php2shell\check-windows.yaml --out-dir .\out-php --state-dir .\state-php"
+    Write-Host "    $p2Exe run  --plugin .\php2shell\aftermath.yaml     --out-dir .\out-php --state-dir .\state-php --yes"
+    if (-not $PhpZip) {
+        Write-Host "    (PHP 를 깔지 않았다 — 점검은 '해당 없음' 을 낸다. 취약·확인 필요를 보이려면 -PhpZip)" -ForegroundColor DarkGray
+    }
 }
 Write-Host ""
 Write-Host "  대본: 시연 대본(내부 문서)"

@@ -65,6 +65,20 @@ pub fn relaunch_elevated() -> Relaunch {
     }
 }
 
+/// 실행 중에 싣는 DLL 을 **System32 에서만** 찾게 한다 — 실행 파일의 `main` 이 맨 먼저 부른다(프로세스 전체에
+/// 걸린다). 시작할 때 싣는 DLL 은 링크 때 같은 범위를 선언한다(`remedy-cli/build.rs`). 성공하면 참이고, 할 일이
+/// 없는 OS 에서도 참이다. `unsafe` 호출은 `remedy-winmods` 에 있다.
+pub fn restrict_dll_search_to_system32() -> bool {
+    #[cfg(windows)]
+    {
+        remedy_winmods::restrict_dll_search_to_system32()
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
     #[error("{path}: {source}")]

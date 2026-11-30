@@ -103,12 +103,11 @@ pub(super) const MIN_PLUGIN_VERSIONS: &[(&str, &str)] = &[
 
 /// 플러그인 디렉터리의 서명을 확인한다 (설계-03 §10 G8).
 ///
-/// **서명은 아직 명령줄의 로드 경로를 막지 않는다.** 이 명령은 "서명이 맞는가" 를
-/// 사람이 물어볼 수 있게 하는 자리이고, 서명되지 않은 플러그인의 실행을 거부하는
-/// 것은 릴리스 키가 서고 저장소의 플러그인들이 서명된 뒤의 일이다. 그 순서를
-/// 뒤집으면 아무 플러그인도 못 돌린 채 키 발급을 기다리게 된다. 폐기 목록 · 내장
-/// 최소 버전은 다르다 — [`revocation_gate`] 가 검사 · 치료 · 유지 확인 · 계획 앞에서
-/// 같은 판정으로 막는다.
+/// 이 명령은 "서명이 맞는가" 를 사람이 물어볼 수 있게 하는 자리다. 판정은 룰을 읽는 문과 **같은 사슬**이다
+/// (`remedy_trust::SignedDir` — 메뉴의 `discover::usable` · 명령줄의 `discover::open_rule`). 배포 빌드(앵커가 박힌
+/// 빌드)는 명령줄의 모든 길이 그 사슬로 서명이 없거나 바뀐 룰 폴더를 종료 5 로 쓰지 않는다. 여기는 그에 더해
+/// `--public-key` 로 다른 공개키를 줄 수 있다 — 묻기만 하는 자리라서다. 폐기 목록 · 내장 최소 버전은
+/// [`revocation_gate`] 가 검사 · 치료 · 유지 확인 · 계획 앞에서 같은 판정으로 막는다.
 pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
 
@@ -143,47 +142,27 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
         },
     };
 
-    let manifest_path = dir.join(remedy_trust::MANIFEST_NAME);
-    let sig_path = dir.join(remedy_trust::SIGNATURE_NAME);
-
     // **없는 것과 틀린 것을 나눈다.** 미서명 플러그인은 "서명 파일이 없다" 로
     // 보고되어야 하고, 그것을 "검증 실패" 와 뭉뚱그리면 사람이 원인을 찾는 데
     // 시간을 쓴다.
-    let manifest = std::fs::read(&manifest_path).map_err(|e| Failure {
+    let signed = remedy_trust::SignedDir::open(&anchor, dir).map_err(|e| Failure {
         code: Code::GuardStop,
-        message: format!(
-            "{} 를 읽지 못했습니다 — 서명되지 않은 플러그인일 수 있습니다 ({e})",
-            manifest_path.display()
-        ),
-    })?;
-    let signature = std::fs::read_to_string(&sig_path).map_err(|e| Failure {
-        code: Code::GuardStop,
-        message: format!(
-            "{} 를 읽지 못했습니다 — 서명되지 않은 플러그인일 수 있습니다 ({e})",
-            sig_path.display()
-        ),
+        message: match e {
+            remedy_trust::OpenError::Unsigned { path, source } => format!(
+                "{} 를 읽지 못했습니다 — 서명되지 않은 플러그인일 수 있습니다 ({source})",
+                path.display()
+            ),
+            other => other.to_string(),
+        },
     })?;
 
-    let verified =
-        remedy_trust::verify_manifest(&anchor, &manifest, &signature).map_err(|e| Failure {
-            code: Code::GuardStop,
-            message: e.to_string(),
-        })?;
-
-    let actual = remedy_trust::collect(dir).map_err(|e| Failure {
-        code: Code::GuardStop,
-        message: e.to_string(),
-    })?;
-
-    verified.check_tree(&actual).map_err(|e| Failure {
-        code: Code::GuardStop,
-        message: e.to_string(),
-    })?;
-
-    let c = verified.comment();
+    let c = signed.comment();
     outln!("{}", dir.display());
     outln!("  서명  {} {} ({})", c.id, c.version, c.signed_at);
-    outln!("  파일  {} 개 — 매니페스트와 전부 일치", actual.len());
+    outln!(
+        "  파일  {} 개 — 매니페스트와 전부 일치",
+        signed.files().len()
+    );
 
     // ── 폐기와 역행 금지 (설계-03 §6) ────────────────────────────
     //
@@ -374,9 +353,10 @@ pub(super) fn load_allowed(
 }
 
 /// 이 룰로 검사 · 치료 · 유지 확인 · 계획을 해도 되는가 — `plugin verify` 와 같은 판정(설계-03 §6 · 반입한
-/// 폐기 목록과 코어 내장 최소 버전)을 **룰을 읽기 전에** 한다. 막으면 종료 코드 5 다. 신원은 그 룰의
-/// `plugin.yaml` 의 id · version 이다 — 명령줄은 룰의 서명을 보지 않는 모델이고(`state_dir` 의 주석), 메뉴로
-/// 온 룰은 고르는 화면에서 이미 서명과 파일 대조를 지났다(`discover::usable`).
+/// 폐기 목록과 코어 내장 최소 버전)을 **룰을 적용하기 전에** 한다(`plugin.yaml` 은 해석했고 · `rules/*.yar` 은 아직
+/// 컴파일하지 않았고 · 이 기계에서 아무것도 모으지 않았다). 막으면 종료 코드 5 다. 신원은 룰을 읽는 문
+/// (`discover::open_rule`)이 연 `plugin.yaml` 의 id · version 이다 — 배포 빌드에서는 서명을 확인한 바로 그 바이트다
+/// (명령줄 · 메뉴 모두). 앵커가 없는 개발 빌드에서는 디스크의 그 파일이다.
 ///
 /// # 목록이 없으면 아무것도 읽지 않는다
 ///

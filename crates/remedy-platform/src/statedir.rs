@@ -32,6 +32,9 @@
 //! API 를 직접 부르면 `unsafe` FFI 와 새 의존이 들고, 이 저장소는 크레이트
 //! 하나만 빼고 `forbid(unsafe_code)` 다.
 //!
+//! 그 도구들과 같이 **시스템 폴더의 전체 경로로만** 부른다 — 시스템 폴더는 OS 가 알려 준 값이고, 경로는
+//! Windows 백엔드의 도구 목록이 만든다(`windows::Live::tool_path`).
+//!
 //! **SID 로 준다.** `BUILTIN\Administrators` 는 언어판마다 이름이 다르다
 //! (한국어 Windows 는 `BUILTIN\Administrators` 를 그대로 쓰지만 보장이 아니다).
 //! 잘 알려진 SID 는 어디서나 같다 — `*S-1-5-18`(SYSTEM) ·
@@ -86,13 +89,21 @@ fn lock(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// `icacls.exe` 의 전체 경로 — 시스템 폴더(OS 가 알려 준 값) 아래 `System32`.
+#[cfg(windows)]
+fn icacls() -> Result<String, String> {
+    crate::windows::Live::new()
+        .tool_path("icacls.exe")
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(windows)]
 fn lock(dir: &Path) -> Result<(), String> {
     // `/inheritance:r` 가 상속받은 ACE 를 **지운다** — `Users:(RX)` 와
     // `Users:(WD,AD)` 가 그 상속이다. `/grant:r` 가 남길 둘을 다시 준다.
     // `(OI)(CI)` 로 자식에게 내려 보내 나중에 생기는 `journal/`·`machine.key`
     // 까지 덮는다.
-    let out = std::process::Command::new("icacls.exe")
+    let out = std::process::Command::new(icacls()?)
         .arg(dir)
         .args([
             "/inheritance:r",
@@ -142,6 +153,23 @@ mod tests {
         secure(&d).expect("첫 번째");
         secure(&d).expect("두 번째");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Windows 에서 잠그는 도구는 OS 가 알려 준 시스템 폴더 아래 `System32\icacls.exe` 의 전체 경로이고(64비트
+    /// OS 의 32비트 프로세스는 같은 자리의 접근용 별칭 `Sysnative`), 그 자리에 파일이 있다.
+    #[cfg(windows)]
+    #[test]
+    fn icacls_is_the_full_path_under_the_os_system_folder() {
+        let root = remedy_winmods::system_windows_dir().expect("시스템 폴더를 묻지 못했다");
+        let path = super::icacls().expect("경로");
+        assert!(
+            ["System32", "Sysnative"]
+                .iter()
+                .any(|d| path.eq_ignore_ascii_case(&format!("{root}\\{d}\\icacls.exe"))),
+            "{path}"
+        );
+        assert!(std::path::Path::new(&path).is_absolute(), "{path}");
+        assert!(std::path::Path::new(&path).is_file(), "{path}");
     }
 
     /// 리눅스에서 **폴더가 0700 이고 키가 0600** 인지 잰다. 이것이 이 모듈의

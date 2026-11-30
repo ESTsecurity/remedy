@@ -11,6 +11,14 @@
 //! 순서가 반대면 안 된다. 파괴를 만들 수 있게 해 둔 뒤 가드를 붙이면, 그 사이의
 //! 모든 커밋이 가드 없는 파괴 경로를 갖는다. **가드가 파괴보다 먼저** 라는 순서
 //! 자체가 안전장치다 (설계-09 §2).
+//!
+//! # 실행 단계에서 한 번 더 — [`recheck`]
+//!
+//! 실행기는 계획을 **누가 만들었든** 받는다(`apply --plan` · `resume`). 그래서 실행 직전에
+//! 계획 파일과 이 기계만으로 확인되는 것(보호 목록 · 상한 · 계획에 적힌 동작별 상한 · 대상의
+//! 모양 · 근거)을 다시 댄다. 두 단계는 **같은 동작별 검사**(`check_action`)를 지난다 —
+//! 계획 단계를 지난 계획은 실행 단계도 지난다는 것이 구조로 선다. 증거가 있어야 확인되는
+//! 것(증거 그룹 수 · 재귀 삭제의 파생 경로와 근거 위치)은 계획 단계에만 있다.
 
 use crate::limits::Limits;
 use crate::protect::{Protected, Protection};
@@ -59,21 +67,83 @@ pub struct Context<'a> {
     pub evidence_path: BTreeMap<String, String>,
 }
 
+impl Context<'_> {
+    /// 이 문맥에서 실행 단계 다시 검사가 받는 것만 떼어 낸다 — 계획 단계도 동작마다 이것으로
+    /// `check_action` 을 지난다.
+    pub fn shared(&self) -> Recheck<'_> {
+        Recheck {
+            limits: self.limits,
+            protected: self.protected,
+            platform: self.platform,
+            scan_roots: Some(&self.scan_roots),
+        }
+    }
+}
+
+/// 실행 단계 다시 검사가 아는 것 — **계획 파일과 이 기계만으로** 정해진다.
+pub struct Recheck<'a> {
+    /// 이 실행의 상한.
+    pub limits: &'a Limits,
+    /// **이 기계**의 보호 목록. 계획에 적힌 기계가 아니다.
+    pub protected: &'a Protected,
+    /// 경로 비교 규칙 — 이 기계의 것.
+    pub platform: Platform,
+    /// 읽기 상한. 믿을 수 있는 자리(같은 실행의 검사 · 서명을 확인한 룰)에서 다시 만든 값이
+    /// 있을 때만 `Some` 이다. `None` 이면 상한 대조와 재귀 삭제 조건 5 를 대지 않는다.
+    pub scan_roots: Option<&'a [String]>,
+}
+
 /// 계획 전체를 검사한다. **하나라도 걸리면 계획이 거부된다.**
 ///
 /// 위반을 모아서 돌려주는 이유: 첫 번째만 알려 주면 고치고 다시 돌리기를 반복하게
 /// 되고, 그 사이 무엇이 더 걸릴지 알 수 없다.
 pub fn check(actions: &[Action], cx: &Context) -> Vec<Violation> {
+    let shared = cx.shared();
     let mut v = Vec::new();
     v.extend(check_groups(cx));
     for a in actions {
-        v.extend(check_because(a));
-        v.extend(check_ceiling(a, cx));
-        v.extend(check_protected(a, cx));
-        v.extend(check_protected_process(a, cx));
-        v.extend(check_recursive(a, cx));
+        v.extend(check_action(a, &shared));
+        v.extend(check_recursive_evidence(a, cx));
     }
-    v.extend(check_totals(actions, cx));
+    v.extend(check_totals(actions, cx.limits));
+    v
+}
+
+/// 실행 직전에 계획을 **다시** 검사한다. 하나라도 걸리면 계획 전체를 받지 않는다 — 위반은
+/// 모아서 돌려준다([`check`] 와 같은 이유).
+///
+/// 동작마다 계획 단계와 같은 `check_action` 을 지나고, 끝에 총량 상한을 센다. 총량은
+/// **계획이 적은 해시 · 크기 칸 없이** 센다 — 계획기는 그 칸을 채우지 않으므로 계획기가 만든
+/// 계획은 결과가 같고, 칸에 적힌 값으로 상한이 넓어지지 않는다.
+pub fn recheck(actions: &[Action], cx: &Recheck) -> Vec<Violation> {
+    let mut v = Vec::new();
+    for a in actions {
+        v.extend(check_action(a, cx));
+    }
+    let counted: Vec<Action> = actions
+        .iter()
+        .map(|a| Action {
+            sha256: None,
+            size: None,
+            ..a.clone()
+        })
+        .collect();
+    v.extend(check_totals(&counted, cx.limits));
+    v
+}
+
+/// 동작 하나의 검사 — **계획 단계와 실행 단계가 같은 함수를 지난다.** 한쪽에만 검사를 더하면
+/// 두 단계가 갈라지고, 그러면 계획 단계를 지난 계획이 실행 단계에서 걸리거나 그 반대가 된다.
+fn check_action(a: &Action, cx: &Recheck) -> Vec<Violation> {
+    let mut v = Vec::new();
+    v.extend(check_because(a));
+    v.extend(check_ceiling(a, cx.scan_roots, cx.platform));
+    v.extend(check_protected(a, cx.protected));
+    v.extend(check_protected_process(a, cx.protected));
+    if let Some(roots) = cx.scan_roots {
+        v.extend(check_not_a_scan_root(a, roots, cx.platform));
+    }
+    v.extend(check_stamped(a, cx.limits));
     v
 }
 
@@ -232,10 +302,12 @@ fn collected_from_a_fixed_place(op: Op) -> bool {
     )
 }
 
-fn check_ceiling(a: &Action, cx: &Context) -> Option<Violation> {
+/// 대상의 모양과 읽기 상한. `roots` 가 `None`(실행 단계에서 상한을 다시 만들 수 없을 때)이면
+/// **모양만** 본다 — 모르는 모양은 그때도 막는다.
+fn check_ceiling(a: &Action, roots: Option<&[String]>, platform: Platform) -> Option<Violation> {
     let target = a.target.as_deref()?;
 
-    match shape_of(target, cx.platform) {
+    match shape_of(target, platform) {
         Shape::Registry | Shape::Task => return None,
         Shape::Unknown => {
             return Some(Violation {
@@ -274,26 +346,26 @@ fn check_ceiling(a: &Action, cx: &Context) -> Option<Violation> {
     if collected_from_a_fixed_place(a.op) {
         return None;
     }
+    let roots = roots?;
 
     // 상한을 모르면 아무것도 허용하지 않는다. "상한이 없다" 가 아니라
     // "알 수 없다" 이고, 알 수 없으면 막는 편이 옳다.
-    let inside = cx
-        .scan_roots
+    let inside = roots
         .iter()
-        .any(|r| normalize::is_within(target, r, cx.platform));
+        .any(|r| normalize::is_within(target, r, platform));
     if inside {
         return None;
     }
     Some(Violation {
         gate: "G6",
         seq: Some(a.seq),
-        message: if cx.scan_roots.is_empty() {
+        message: if roots.is_empty() {
             ko_en(
                 format!("'{target}' — 이 평가의 읽기 상한(scan_roots)을 알 수 없습니다. 상한을 모르면 아무것도 지울 수 없습니다"),
                 format!("'{target}' — this evaluation's read ceiling (scan_roots) is unknown; without it nothing can be deleted"),
             )
         } else {
-            let roots = cx.scan_roots.join(" · ");
+            let roots = roots.join(" · ");
             ko_en(
                 format!("'{target}' 이 읽기 상한 밖입니다. 선언된 상한: {roots}"),
                 format!("'{target}' is outside the read ceiling. Declared: {roots}"),
@@ -307,13 +379,13 @@ fn check_ceiling(a: &Action, cx: &Context) -> Option<Violation> {
 /// 규칙은 두 겹이다(설계-03 §3). 보호 디렉터리 **자체**에 대한 재귀 삭제는 항상
 /// 거부하고, 하위의 **개별 파일**은 조건부로 허용한다. 하나로 뭉뚱그리면 첫
 /// 플러그인부터 못 쓰거나 OS 파괴 경로가 열린다.
-fn check_protected(a: &Action, cx: &Context) -> Option<Violation> {
+fn check_protected(a: &Action, protected: &Protected) -> Option<Violation> {
     let target = a.target.as_deref()?;
 
     // 대상이 보호 디렉터리를 **품고 있는** 경우. 대상 자체가 목록에 없어도
     // 통째로 지우면 그 안의 보호 디렉터리가 함께 사라진다.
     if Limits::is_recursive(a.op) {
-        if let Some(held) = cx.protected.contains_protected(target) {
+        if let Some(held) = protected.contains_protected(target) {
             return Some(Violation {
                 gate: "G6",
                 seq: Some(a.seq),
@@ -324,7 +396,7 @@ fn check_protected(a: &Action, cx: &Context) -> Option<Violation> {
             });
         }
     }
-    let p = cx.protected.check(target)?;
+    let p = protected.check(target)?;
 
     let recursive = Limits::is_recursive(a.op);
     match (&p, recursive) {
@@ -379,7 +451,7 @@ fn check_protected(a: &Action, cx: &Context) -> Option<Violation> {
 /// 알게 되는 P8 의 몫이다. 둘은 서로를 대체하지 않는다 — 여기서 막으면 사람이
 /// 승인 화면에서 보기 전에 걸리고, 거기서 막으면 술어가 예상 밖의 것을 지목한
 /// 경우가 걸린다.
-fn check_protected_process(a: &Action, cx: &Context) -> Vec<Violation> {
+fn check_protected_process(a: &Action, protected: &Protected) -> Vec<Violation> {
     if a.op != Op::ProcessKill {
         return Vec::new();
     }
@@ -402,7 +474,7 @@ fn check_protected_process(a: &Action, cx: &Context) -> Vec<Violation> {
     };
 
     if let Some(image) = m.get("image_path").and_then(|v| v.as_str()) {
-        if cx.protected.is_critical_process(image, None) {
+        if protected.is_critical_process(image, None) {
             out.push(Violation {
                 gate: "G6",
                 seq: Some(a.seq),
@@ -422,7 +494,9 @@ fn check_protected_process(a: &Action, cx: &Context) -> Vec<Violation> {
     out
 }
 
-fn check_recursive(a: &Action, cx: &Context) -> Vec<Violation> {
+/// 재귀 삭제 조건 1 · 2 — **증거가 있어야** 확인된다. 그래서 계획 단계에만 있다(조건 5 는
+/// [`check_not_a_scan_root`]).
+fn check_recursive_evidence(a: &Action, cx: &Context) -> Vec<Violation> {
     if !Limits::is_recursive(a.op) {
         return Vec::new();
     }
@@ -517,23 +591,31 @@ fn check_recursive(a: &Action, cx: &Context) -> Vec<Violation> {
             });
         }
     }
+    out
+}
 
-    // 5. 대상이 **`scan_roots` 상한 자체**면 거부 (설계-03 §4).
-    //
-    // 조건 2 는 "그 안에 악성 판정이 있는가" 만 본다. **상위 경로 안에 악성
-    // 파일이 있으면 통과한다** — capture 가 한 단계 얕게 뽑히면 상한 전체가
-    // 대상이 되고 조건 2 는 그것을 막지 못한다.
-    //
-    // 실측(P11 r2): 첫 플러그인이 `args` 에서 `…\Programs\loader.js` 를 뽑아
-    // `dirname` 이 `%LOCALAPPDATA%\Programs` 가 됐고, 그 폴더 전체가 재귀 삭제
-    // 대상이 됐다. **사용자가 설치한 정상 프로그램이 전부 거기 있다.**
-    //
-    // 상한과 같아졌다는 것은 capture 가 예상대로 풀리지 않았다는 신호다.
-    // 상한 전체를 지우는 것이 어떤 룰의 의도일 수는 없다.
-    if cx.scan_roots.iter().any(|r| {
-        normalize::for_compare(r, cx.platform) == normalize::for_compare(target, cx.platform)
-    }) {
-        out.push(Violation {
+/// 재귀 삭제 조건 5 — 대상이 **`scan_roots` 상한 자체**면 거부 (설계-03 §4).
+///
+/// 조건 2 는 "그 안에 악성 판정이 있는가" 만 본다. **상위 경로 안에 악성
+/// 파일이 있으면 통과한다** — capture 가 한 단계 얕게 뽑히면 상한 전체가
+/// 대상이 되고 조건 2 는 그것을 막지 못한다.
+///
+/// 실측(P11 r2): 첫 플러그인이 `args` 에서 `…\Programs\loader.js` 를 뽑아
+/// `dirname` 이 `%LOCALAPPDATA%\Programs` 가 됐고, 그 폴더 전체가 재귀 삭제
+/// 대상이 됐다. **사용자가 설치한 정상 프로그램이 전부 거기 있다.**
+///
+/// 상한과 같아졌다는 것은 capture 가 예상대로 풀리지 않았다는 신호다.
+/// 상한 전체를 지우는 것이 어떤 룰의 의도일 수는 없다.
+fn check_not_a_scan_root(a: &Action, roots: &[String], platform: Platform) -> Option<Violation> {
+    if !Limits::is_recursive(a.op) {
+        return None;
+    }
+    let target = a.target.as_deref().unwrap_or_default();
+    if roots
+        .iter()
+        .any(|r| normalize::for_compare(r, platform) == normalize::for_compare(target, platform))
+    {
+        return Some(Violation {
             gate: "G6",
             seq: Some(a.seq),
             message: ko_en(
@@ -550,13 +632,60 @@ fn check_recursive(a: &Action, cx: &Context) -> Vec<Violation> {
             ),
         });
     }
+    None
+}
+
+/// **G5 — 계획에 적힌 동작별 상한.** 프로세스 종료의 대상 수와 재귀 삭제의 하위 항목 수 · 깊이는
+/// 실행 시점에야 알 수 있어, 계획에 상한을 적어 두고 실행기가 그 값으로 판정한다(`plan_with` 가
+/// 이 실행의 상한을 그대로 적는다). 그래서 그 칸은 **있어야 하고, 이 실행의 상한 안이어야 한다.**
+///
+/// `registry.delete_key` 는 적는 칸이 없다 — 계획기가 적지 않고 실행기도 읽지 않는다.
+fn check_stamped(a: &Action, l: &Limits) -> Vec<Violation> {
+    let fields: Vec<(Option<u32>, u32, &str, &str)> = match a.op {
+        Op::ProcessKill => vec![(a.max_targets, l.kill_targets, "대상 수", "target count")],
+        Op::DirDeleteRecursive => vec![
+            (
+                a.max_children,
+                l.recursive_children,
+                "하위 항목 수",
+                "child count",
+            ),
+            (a.max_depth, l.recursive_depth, "깊이", "depth"),
+        ],
+        _ => Vec::new(),
+    };
+    let op = a.op.id();
+    let mut out = Vec::new();
+    for (written, max, ko, en) in fields {
+        let message = match written {
+            Some(n) if n <= max => continue,
+            Some(n) => ko_en(
+                format!("'{op}' 에 적힌 {ko} 상한({n})이 이 기계의 상한({max})을 넘습니다"),
+                format!("the {en} ceiling {n} written on '{op}' exceeds this machine's limit {max}"),
+            ),
+            None => ko_en(
+                format!(
+                    "'{op}' 에 {ko} 상한이 적혀 있지 않습니다. 상한이 없는 동작은 수행하지 않습니다 \
+                     (이 기계의 상한 {max})"
+                ),
+                format!(
+                    "'{op}' has no {en} ceiling written on it; an action without a ceiling is not \
+                     carried out (this machine's limit is {max})"
+                ),
+            ),
+        };
+        out.push(Violation {
+            gate: "G5",
+            seq: Some(a.seq),
+            message,
+        });
+    }
     out
 }
 
 /// **G5 — 폭주 차단.** 무인 모드는 프롬프트 없이 중단한다 (fail-closed).
-fn check_totals(actions: &[Action], cx: &Context) -> Vec<Violation> {
+fn check_totals(actions: &[Action], l: &Limits) -> Vec<Violation> {
     let mut out = Vec::new();
-    let l = cx.limits;
 
     // 동일 해시 반복 항목은 **별도 상한**을 받는다. 랜섬노트처럼 판정 근거가 한
     // 번만 필요했던 대상은 위험이 개수에 비례하지 않는다 (설계-03 §4).
@@ -716,9 +845,37 @@ mod tests {
     /// **이름을 `check` 그대로 둔 것**은 아래 스물넷을 고치지 않기 위해서다.
     /// 로컬 정의가 `use super::*` 로 들어온 이름을 가린다 — 새 시험을 쓰는
     /// 사람도 그냥 `check` 를 부르면 이 검사를 함께 받는다.
+    ///
+    /// **계획 단계를 지난 입력은 실행 단계 다시 검사도 지나는지** 함께 본다 — 두 단계가 같은
+    /// 동작별 검사를 쓰는 한 늘 참이고, 누가 한쪽에만 검사를 더하면 여기서 걸린다. 계획이 적은
+    /// 해시 · 크기 칸은 다시 검사가 세지 않으므로(계획기는 그 칸을 채우지 않는다) 그 칸이 빈
+    /// 입력만 견준다.
     fn check(actions: &[Action], cx: &Context) -> Vec<Violation> {
         let v = super::check(actions, cx);
-        for x in &v {
+        no_hangul(&v);
+        if v.is_empty()
+            && actions
+                .iter()
+                .all(|a| a.sha256.is_none() && a.size.is_none())
+        {
+            let again = recheck(actions, &cx.shared());
+            assert!(
+                again.is_empty(),
+                "계획 단계를 지난 입력이 실행 단계 다시 검사에 걸렸다: {again:?}"
+            );
+        }
+        v
+    }
+
+    /// `recheck` 도 같은 감싸개를 지난다 — 그 사유도 종료 코드 5 로 고객에게 간다.
+    fn recheck(actions: &[Action], cx: &Recheck) -> Vec<Violation> {
+        let v = super::recheck(actions, cx);
+        no_hangul(&v);
+        v
+    }
+
+    fn no_hangul(v: &[Violation]) {
+        for x in v {
             assert!(
                 !x.message.chars().any(|c| ('가'..='힣').contains(&c)),
                 "가드 사유가 영어 회차에서 한글로 나온다 ({}): {}",
@@ -726,7 +883,6 @@ mod tests {
                 x.message
             );
         }
-        v
     }
 
     fn protected() -> Protected {
@@ -737,15 +893,18 @@ mod tests {
         })
     }
 
+    /// 계획기가 만든 모양 그대로 — 실행 시점에야 정해지는 수의 상한은 `plan_with` 처럼 기본
+    /// 상한으로 적는다.
     fn action(seq: u32, op: Op, target: &str) -> Action {
+        let l = Limits::default();
         Action {
             seq,
             op,
             target: Some(target.to_string()),
             r#match: None,
-            max_targets: None,
-            max_children: None,
-            max_depth: None,
+            max_targets: (op == Op::ProcessKill).then_some(l.kill_targets),
+            max_children: (op == Op::DirDeleteRecursive).then_some(l.recursive_children),
+            max_depth: (op == Op::DirDeleteRecursive).then_some(l.recursive_depth),
             max_retries: None,
             include_descendants: None,
             strip: None,
@@ -1360,7 +1519,7 @@ mod tests {
         let f = Fixture::new();
         let cx = f.cx_roots(&[r"C:\a"], 1, &[r"C:\a"]);
         let a = action(1, Op::RegistryDeleteValue, r"HKCU\Software\Evil\Run");
-        assert_eq!(check_ceiling(&a, &cx), None);
+        assert_eq!(check_ceiling(&a, Some(&cx.scan_roots), cx.platform), None);
     }
 
     #[test]
@@ -1368,7 +1527,7 @@ mod tests {
         let f = Fixture::new();
         let cx = f.cx_roots(&[r"C:\a"], 1, &[r"C:\a"]);
         let a = action(1, Op::PersistenceDisable, r"\Microsoft\Windows\Locust");
-        assert_eq!(check_ceiling(&a, &cx), None);
+        assert_eq!(check_ceiling(&a, Some(&cx.scan_roots), cx.platform), None);
     }
 
     #[test]
@@ -1379,7 +1538,8 @@ mod tests {
         let cx = f.cx_roots(&[r"C:\a"], 1, &[r"C:\a"]);
         for odd in ["evil.exe", r"..\..\evil", r"HKZZ\a\b", ""] {
             let a = action(1, Op::FileQuarantineOnly, odd);
-            let v = check_ceiling(&a, &cx).unwrap_or_else(|| panic!("통과했다: '{odd}'"));
+            let v = check_ceiling(&a, Some(&cx.scan_roots), cx.platform)
+                .unwrap_or_else(|| panic!("통과했다: '{odd}'"));
             assert_eq!(v.gate, "G6");
         }
     }
@@ -1390,7 +1550,7 @@ mod tests {
         let f = Fixture::new();
         let cx = f.cx_roots(&[r"C:\a"], 1, &[r"C:\a"]);
         let a = action(1, Op::FileQuarantineOnly, r"C:\밖\evil.exe");
-        let v = check_ceiling(&a, &cx).expect("막아야 한다");
+        let v = check_ceiling(&a, Some(&cx.scan_roots), cx.platform).expect("막아야 한다");
         assert!(
             v.message.contains(remedy_sdk::i18n::t(
                 "읽기 상한 밖",
@@ -1398,5 +1558,227 @@ mod tests {
             )),
             "{v:?}"
         );
+    }
+
+    // ── 실행 단계 다시 검사 ───────────────────────────────────
+
+    fn rx<'a>(f: &'a Fixture, roots: Option<&'a [String]>) -> Recheck<'a> {
+        Recheck {
+            limits: &f.limits,
+            protected: &f.protected,
+            platform: Platform::Windows,
+            scan_roots: roots,
+        }
+    }
+
+    fn says(v: &[Violation], gate: &str, ko: &'static str, en: &'static str) -> bool {
+        let want = remedy_sdk::i18n::t(ko, en);
+        v.iter().any(|x| x.gate == gate && x.message.contains(want))
+    }
+
+    #[test]
+    fn recheck_refuses_protected_directories_roots_and_homes() {
+        let f = Fixture::new();
+        for (op, target) in [
+            (Op::FileQuarantineOnly, r"C:\Windows\System32"),
+            (Op::FileQuarantineOnly, r"C:\"),
+            (Op::FileQuarantineOnly, r"C:\Users\alice"),
+            (Op::DirDeleteRecursive, r"C:\Windows\System32\drivers"),
+            // 대상 자체는 목록에 없지만 그 안에 보호 디렉터리가 있다.
+            (Op::DirDeleteRecursive, r"C:\Windows"),
+        ] {
+            let v = recheck(&[action(1, op, target)], &rx(&f, None));
+            assert!(
+                v.iter().any(|x| x.gate == "G6" && x.seq == Some(1)),
+                "{op:?} '{target}' 를 받았다: {v:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn recheck_allows_an_individual_file_below_a_protected_directory_like_the_planner() {
+        let f = Fixture::new();
+        let a = action(1, Op::FileQuarantineOnly, r"C:\Windows\System32\evil.dll");
+        assert!(recheck(std::slice::from_ref(&a), &rx(&f, None)).is_empty());
+        assert!(check(&[a], &f.cx(&[], 1)).is_empty());
+    }
+
+    #[test]
+    fn recheck_refuses_a_critical_process_by_its_system_path_only() {
+        let f = Fixture::new();
+        let v = recheck(
+            &[kill(1, Some(r"C:\Windows\System32\lsass.exe"))],
+            &rx(&f, None),
+        );
+        assert!(
+            says(&v, "G6", "즉시 시스템이 멈추는", "halts the system"),
+            "{v:?}"
+        );
+        let elsewhere = recheck(&[kill(1, Some(r"C:\a\lsass.exe"))], &rx(&f, None));
+        assert!(elsewhere.is_empty(), "{elsewhere:?}");
+        let v = recheck(&[kill(1, None)], &rx(&f, None));
+        assert!(
+            says(&v, "G6", "대상 술어가 없습니다", "has no target predicate"),
+            "{v:?}"
+        );
+    }
+
+    #[test]
+    fn recheck_needs_each_written_ceiling_within_this_machines_limit() {
+        let f = Fixture::new();
+        let cx = rx(&f, None);
+
+        let mut k = kill(1, Some(r"C:\a\evil.exe"));
+        assert!(
+            recheck(&[k.clone()], &cx).is_empty(),
+            "기본 상한 그대로는 받는다"
+        );
+        k.max_targets = Some(f.limits.kill_targets + 1);
+        let v = recheck(&[k.clone()], &cx);
+        assert!(
+            says(
+                &v,
+                "G5",
+                "이 기계의 상한(8)을 넘습니다",
+                "exceeds this machine's limit 8"
+            ),
+            "{v:?}"
+        );
+        k.max_targets = None;
+        let v = recheck(&[k], &cx);
+        assert!(
+            says(
+                &v,
+                "G5",
+                "상한이 적혀 있지 않습니다",
+                "has no target count ceiling"
+            ),
+            "{v:?}"
+        );
+
+        let mut d = action(1, Op::DirDeleteRecursive, r"C:\a\evil");
+        assert!(
+            recheck(&[d.clone()], &cx).is_empty(),
+            "기본 상한 그대로는 받는다"
+        );
+        d.max_children = Some(f.limits.recursive_children + 1);
+        d.max_depth = None;
+        let v = recheck(&[d], &cx);
+        assert_eq!(v.iter().filter(|x| x.gate == "G5").count(), 2, "{v:?}");
+        assert!(
+            says(
+                &v,
+                "G5",
+                "하위 항목 수 상한(501)",
+                "child count ceiling 501"
+            ),
+            "{v:?}"
+        );
+        assert!(
+            says(
+                &v,
+                "G5",
+                "깊이 상한이 적혀 있지 않습니다",
+                "no depth ceiling"
+            ),
+            "{v:?}"
+        );
+    }
+
+    #[test]
+    fn recheck_counts_files_without_the_plans_hash_column() {
+        let f = Fixture::new();
+        let n = f.limits.total_files + 1;
+        let acts: Vec<Action> = (1..=n)
+            .map(|i| {
+                let mut a = action(i, Op::FileQuarantineOnly, &format!(r"C:\a\b\note{i}.txt"));
+                a.sha256 = Some("ab".repeat(32));
+                a
+            })
+            .collect();
+        let v = recheck(&acts, &rx(&f, None));
+        assert!(
+            says(&v, "G5", "서로 다른 파일 1001개", "1001 distinct files"),
+            "{v:?}"
+        );
+        // 하나 적으면 받는다 — 상한 자체는 그대로다.
+        assert!(recheck(&acts[1..], &rx(&f, None)).is_empty());
+    }
+
+    #[test]
+    fn recheck_refuses_spread_unknown_shapes_and_missing_evidence_together() {
+        let f = Fixture::new();
+        let mut acts: Vec<Action> = (0..6)
+            .map(|i| {
+                action(
+                    i + 1,
+                    Op::FileQuarantineOnly,
+                    &format!(r"C:\top{i}\sub\f.exe"),
+                )
+            })
+            .collect();
+        acts.push(action(7, Op::FileQuarantineOnly, "evil.exe"));
+        let mut bare = action(8, Op::FileQuarantineOnly, r"C:\top0\sub\g.exe");
+        bare.because.clear();
+        acts.push(bare);
+
+        let v = recheck(&acts, &rx(&f, None));
+        assert!(
+            says(&v, "G5", "최상위 디렉터리", "top-level directories"),
+            "{v:?}"
+        );
+        assert!(
+            v.iter().any(|x| x.gate == "G6" && x.seq == Some(7)),
+            "{v:?}"
+        );
+        assert!(
+            v.iter().any(|x| x.gate == "G7" && x.seq == Some(8)),
+            "{v:?}"
+        );
+    }
+
+    #[test]
+    fn recheck_measures_the_read_ceiling_only_when_it_is_known() {
+        let f = Fixture::new();
+        let roots = vec![r"C:\a".to_string()];
+        let outside = action(1, Op::FileQuarantineOnly, r"C:\b\evil.exe");
+        assert!(recheck(std::slice::from_ref(&outside), &rx(&f, None)).is_empty());
+        let v = recheck(&[outside], &rx(&f, Some(&roots)));
+        assert!(
+            says(&v, "G6", "읽기 상한 밖", "outside the read ceiling"),
+            "{v:?}"
+        );
+
+        let whole = action(1, Op::DirDeleteRecursive, r"C:\a");
+        let v = recheck(&[whole], &rx(&f, Some(&roots)));
+        assert!(
+            says(
+                &v,
+                "G6",
+                "scan_roots 상한 자체",
+                "the scan_roots ceiling itself"
+            ),
+            "{v:?}"
+        );
+    }
+
+    #[test]
+    fn a_plan_that_passes_the_planning_guard_passes_the_recheck() {
+        // 계획기가 낼 수 있는 모양을 섞은 계획 — 파일 · 보호 디렉터리 하위 파일 · 종료 · 재귀
+        // 삭제 · 레지스트리 값 · 예약 작업. 계획 단계를 지나면 같은 입력의 다시 검사도 지난다.
+        let f = Fixture::new();
+        let dir = r"C:\a\evil";
+        let acts = vec![
+            action(1, Op::FileQuarantineOnly, r"C:\a\x\evil.js"),
+            action(2, Op::FileQuarantineOnly, r"C:\Windows\System32\evil.dll"),
+            kill(3, Some(r"C:\a\evil.exe")),
+            action(4, Op::DirDeleteRecursive, dir),
+            action(5, Op::RegistryDeleteValue, r"HKCU\Software\Evil\Run"),
+            action(6, Op::PersistenceDisable, r"\Microsoft\Windows\Locust"),
+        ];
+        let cx = f.cx(&[dir], 1);
+        assert!(super::check(&acts, &cx).is_empty());
+        assert!(super::recheck(&acts, &cx.shared()).is_empty());
+        assert!(super::recheck(&acts, &rx(&f, None)).is_empty());
     }
 }

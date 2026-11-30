@@ -33,9 +33,8 @@ try {
     }
     Copy-GuestFile -Session $session -Source $Bin -Destination "$g\remedy.exe"
     if (Test-Path -LiteralPath $Rule -PathType Container) {
-        foreach ($f in Get-ChildItem -LiteralPath $Rule -File) {
-            Copy-GuestFile -Session $session -Source $f.FullName -Destination ("$g\plugins\log4j-check\" + $f.Name)
-        }
+        # 폴더째 옮긴다 — 서명 목록(MANIFEST)은 하위 폴더의 파일까지 담는다(`VmSession.ps1` 의 `Copy-GuestRuleFolder`).
+        Copy-GuestRuleFolder -Session $session -Source $Rule -Destination "$g\plugins\log4j-check"
     } else {
         Copy-GuestFile -Session $session -Source $Rule -Destination "$g\plugins\log4j-check\plugin.yaml"
     }

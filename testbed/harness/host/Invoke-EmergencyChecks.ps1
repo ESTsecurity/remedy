@@ -11,7 +11,9 @@
          주체가 배포 워크플로의 `CODESIGN_SUBJECT` · 타임스탬프 — `VmSession.ps1` 의 `Get-CodeSignLine`). `-Prev` 를
          주면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**도 본다 — 룰만 바뀐 출시는 지난 공개본의 서명된 실행
          파일을 그대로 싣는다(`.github/workflows/release.yml`). 엔진 버전이 같은데 다르면 실패다
-      2  시연 게이트(`Invoke-DemoVerify.ps1 -Bin`) — 그 꾸러미의 remedy.exe 를 랩의 시연 폴더에 세우고 잰다
+      2  시연 게이트(`Invoke-DemoVerify.ps1 -Bin`) — 그 꾸러미의 remedy.exe 를 랩의 시연 폴더에 세우고 잰다. 그 실행 파일의
+         엔진이 1.29.0 이상이면(명령줄 룰의 서명 관문) 1~8단계는 그 꾸러미의 서명된 evilai 룰로 서고, 9 · 10단계(testbed 의
+         서명 없는 시연 룰) 대신 '서명 없는 룰을 받지 않는다' 음성 칸 하나를 잰다 — 두 장은 엔진 출시의 rc 묶음이 잰다
       3  메뉴 하네스(`Invoke-MenuVerify.ps1 -Package -Prepare -ReinfectOnly`) — 그 꾸러미로 메뉴 흐름 전부
       4  랩 되돌리기(`Reset-Vm.ps1`)
 
@@ -158,9 +160,10 @@ Step 'package' {
 }
 if ($Runner) {
     # 러너 — 되돌리지 않고 시연 기계를 세운 뒤 준비 없이 잰다(아침 실험의 조각 그대로 · 75/75). 판정은 마지막 '판정' 줄이다.
+    # 준비 없이 재는 쪽에도 `-Bin` 을 준다 — 그 실행 파일의 판으로 9 · 10단계의 갈래를 정한다(머리말 2).
     Step 'demo' {
         & (Join-Path $h 'New-DemoMachine.ps1') -Bin $exe -NoRevert
-        & (Join-Path $h 'Invoke-DemoVerify.ps1') -NoPrepare
+        & (Join-Path $h 'Invoke-DemoVerify.ps1') -NoPrepare -Bin $exe
     } $verdictLine
 } else {
     Step 'demo' { & (Join-Path $h 'Invoke-DemoVerify.ps1') -Bin $exe } $verdictLine

@@ -7,7 +7,7 @@
 ########## A1. 사용법 — 기본 언어 (C 로케일)
 
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
-ESTsecurity Dedicated Cleaner 1.28.0
+ESTsecurity Dedicated Cleaner 1.29.0
 --------------------------------------------------------
 
 Usage
@@ -32,7 +32,7 @@ Copyright (c) 2026 ESTsecurity Corp. All Rights Reserved.
 ########## A2. 사용법 — 한국어
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
-ESTsecurity 전용백신 1.28.0
+ESTsecurity 전용백신 1.29.0
 --------------------------------------------------------
 
 사용법
@@ -57,7 +57,7 @@ Copyright (c) 2026 ESTsecurity Corp. All Rights Reserved.
 ########## A3. 버전
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
-ESTsecurity 전용백신 1.28.0 (remedy)
+ESTsecurity 전용백신 1.29.0 (remedy)
 
 ########## A0. 인자 없이 부르면 창을 붙잡는가 (터미널일 때만)
 
@@ -99,7 +99,7 @@ Error: root is required: system-wide autostart entries and configuration open on
 
 [꾸러미가 아예 없는 자리 — 지금까지의 동작 그대로여야 한다]
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
-ESTsecurity 전용백신 1.28.0
+ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
 
 사용법
@@ -127,7 +127,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 일부러 부른 사용법 — stdout 만 남긴다 (여러 줄이어야 한다)
   --help          stdout 16줄
   인자 없음        stdout 16줄
-  --help-all      stdout 71줄
+  --help-all      stdout 76줄
 오류에 딸려 나온 사용법 — stdout 은 비어야 한다
   없는 명령        stdout 0줄
   없는 명령        stderr 18줄
@@ -135,7 +135,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 ########## A9. --help-all 본문 — 낱말까지 대조한다
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
-ESTsecurity 전용백신 1.28.0 (remedy)
+ESTsecurity 전용백신 1.29.0 (remedy)
 
   시스템을 변경하는 명령(collect|scan|run|apply|resume|restore|verify)은
   root 권한을 요구한다. 없으면 시작하지 않고 종료 코드 5 를 낸다.
@@ -158,17 +158,22 @@ ESTsecurity 전용백신 1.28.0 (remedy)
            확인한 remedy-net 을 띄워 맡기고 종료 코드만 받는다. 권한이 필요 없다.
   apply    --plan <파일> [--yes] [--dry-run] [--events <파일|->]
            [--state-dir <디렉터리>] [--passphrase-file <파일>] [--org-public-file <파일>]
+           [--config <설정.yaml>]
            실제로 파일을 바꾸는 명령은 이것뿐이다. --yes 없이
            터미널이 아니면 거절한다 - 승인할 사람이 없기 때문이다.
+           수행 전에 이 기계의 보호 목록과 상한(--config, 없으면 기본값)으로
+           계획을 다시 검사한다. 걸리면 아무것도 바꾸지 않는다.
   verify   --plugin <plugin.yaml> [--run <run_id>] [--state-dir <디렉터리>]
            [--out <파일>]
            재수집 + 재평가. 경로가 비었는지가 아니라 판정이
            다시 나오는지 확인한다.
   resume   [--run <run_id>] [--state-dir <디렉터리>] [--yes]
-           [--plugin <plugin.yaml>]
+           [--plugin <plugin.yaml>] [--config <설정.yaml>]
            저장된 계획을 이어 실행한다. 절대 재스캔하지 않는다 -
            사용자가 승인한 것과 다른 일이 벌어지면 안 되기 때문이다.
            계획이 재부팅 뒤 재평가를 원하면 --plugin 이 있어야 그것을 건다.
+           계획을 --config 로 만들었다면 같은 --config 를 준다 - apply 와 같은
+           다시 검사가 그 상한을 쓴다.
   support-bundle --run <run_id> [--state-dir <디렉터리>] [--out <디렉터리>]
            신고에 붙일 파일을 한 폴더로 모은다. 담은 항목과
            '일부러 담지 않은 것' 절을 함께 표시한다. 제출은 사람이 한다.
@@ -226,7 +231,7 @@ ESTsecurity 전용백신 1.28.0 (remedy)
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 --------------------------------------------------------
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 --------------------------------------------------------
  시작 시각  : <T> UTC
@@ -252,7 +257,7 @@ ESTsecurity 전용백신 1.28.0 (remedy)
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -278,7 +283,7 @@ ESTsecurity 전용백신 1.28.0 (remedy)
 
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 ────────────────────────────────────────────────────────
- ESTsecurity Dedicated Cleaner 1.28.0
+ ESTsecurity Dedicated Cleaner 1.29.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
@@ -305,7 +310,7 @@ Threat found, not treated.
 --ascii — UTF-8 로케일인데도 장식이 ASCII 여야 한다 (C2 와 견준다)
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 --------------------------------------------------------
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 --------------------------------------------------------
  시작 시각  : <T> UTC
@@ -330,7 +335,7 @@ Threat found, not treated.
 --verbose — 검사 결과에 evidence·groups·verdicts 가 붙는다
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -356,14 +361,14 @@ Threat found, not treated.
 
 --lang — 플래그가 REMEDY_LANG 을 이긴다 (REMEDY_LANG=ko 인데 영어여야 한다)
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
-ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
+ESTsecurity Dedicated Cleaner 1.29.0 (remedy)
 [exit=0]
 
 ########## D1. run — 승인할 사람이 없다
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -390,7 +395,7 @@ ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -418,7 +423,7 @@ ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
 아니오
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -441,7 +446,7 @@ ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -482,7 +487,7 @@ ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -498,7 +503,7 @@ ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
 
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 ────────────────────────────────────────────────────────
- ESTsecurity Dedicated Cleaner 1.28.0
+ ESTsecurity Dedicated Cleaner 1.29.0
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (linux)
@@ -514,7 +519,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -531,7 +536,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -563,7 +568,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -603,7 +608,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -670,7 +675,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  C2 비컨 자동 시작 항목 제거  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -696,7 +701,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  C2 비컨 자동 시작 항목 제거  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -842,7 +847,7 @@ Treatment succeeded. The same check no longer finds the threat.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -852,7 +857,7 @@ Treatment succeeded. The same check no longer finds the threat.
 [exit=4]
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 ────────────────────────────────────────────────────────
- ESTsecurity Dedicated Cleaner 1.28.0
+ ESTsecurity Dedicated Cleaner 1.29.0
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (linux)
@@ -872,7 +877,7 @@ Error: --plan is required
 
 --lang 'kr': 모르는 언어라 무시했습니다 (ko | en) / unknown language, ignored (ko | en)
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
-ESTsecurity Dedicated Cleaner 1.28.0 (remedy)
+ESTsecurity Dedicated Cleaner 1.29.0 (remedy)
 [exit=0]
 
 ########## I. plugin lint
@@ -920,9 +925,9 @@ run-X.log
 run-X.log
 run-X.log
 --- 치료 회차 로그의 머리부터 치료 시작까지 ---
-<T> # remedy 1.28.0 pid N · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
+<T> # remedy 1.29.0 pid N · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
 <T> | ────────────────────────────────────────────────────────
-<T> |  ESTsecurity 전용백신 1.28.0
+<T> |  ESTsecurity 전용백신 1.29.0
 <T> |  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 <T> | ────────────────────────────────────────────────────────
 <T> |  시작 시각  : <T> UTC
@@ -949,7 +954,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  없는 자리 검사  (force-incomplete 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -968,7 +973,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  점검 — 없는 자리  (force-check-absent 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -987,7 +992,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  점검 — 노출된 설정  (force-check-found 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1022,7 +1027,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  점검 — 취약 버전  (force-check-version 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1042,7 +1047,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  물어보지 못한 자리  (force-unreadable-root 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1061,7 +1066,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  읽기 전용 자리  (force-partial 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1097,7 +1102,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  상한 초과 시험  (force-guard 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1113,7 +1118,7 @@ run-X.log
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  상한 초과 시험  (force-tamper 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1140,7 +1145,7 @@ run-X.log
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -1162,25 +1167,25 @@ x.evil
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 
 실패: 내부 오류 — 도구 자체가 멈췄습니다. 기계는 이 시점까지의 저널 상태 그대로입니다
-  crates/remedy-cli/src/tee.rs:249:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
+  crates/remedy-cli/src/tee.rs:257:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
   기록: /tmp/console-capture/sP/logs/crash-<T>-N.txt
   (종료 코드 7: 내부 오류 — 도구 자체가 멈췄습니다 (logs/crash-*.txt 를 신고에 붙이십시오))
 [exit=7]
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
-  crates/remedy-cli/src/tee.rs:249:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
+  crates/remedy-cli/src/tee.rs:257:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
   Record: /tmp/console-capture/sP/logs/crash-<T>-N.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
 --- 크래시 기록의 머리 ---
 ==> /tmp/console-capture/sP/logs/crash-<T>-N.txt <==
-remedy 1.28.0 · internal error (panic)
+remedy 1.29.0 · internal error (panic)
 at    : <T>
-where : crates/remedy-cli/src/tee.rs:249:9
+where : crates/remedy-cli/src/tee.rs:257:9
 
 ==> /tmp/console-capture/sP/logs/crash-<T>-N.txt <==
-remedy 1.28.0 · internal error (panic)
+remedy 1.29.0 · internal error (panic)
 at    : <T>
 
 ########## R. 조직 복구 키 — apply 가 싣고 restore 가 연다
@@ -1188,7 +1193,7 @@ at    : <T>
 org 키쌍 생성 OK — 공개키 N 바이트
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  조직 복구 키 시험  (force-org 1.0.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1221,7 +1226,7 @@ org 키쌍 생성 OK — 공개키 N 바이트
 --- 조직 키로 연다 (제자리가 아니라 꺼내기) ---
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (linux)
@@ -1258,7 +1263,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity 전용백신 1.28.0 · 룰 2026.11.29
+ESTsecurity 전용백신 1.29.0 · 룰 2026.11.29
 root 권한으로 실행 중입니다.
 알림: 리눅스는 코드서명 확인이 없습니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -1399,7 +1404,7 @@ root 권한으로 실행 중입니다.
   디스크 전체까지 보려면 — 2. 정밀 검사 (항목 13개 · 디스크 전체까지 · 오래 걸릴 수 있습니다)
 
 Enter 를 누르면 메뉴로 돌아갑니다. 
-ESTsecurity 전용백신 1.28.0 · 룰 2026.11.29
+ESTsecurity 전용백신 1.29.0 · 룰 2026.11.29
 root 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 14개)
@@ -1431,7 +1436,7 @@ root 권한으로 실행 중입니다.
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  PHP2Shell · Apache HTTP/2 원격 점검 (웹서버 응답 헤더)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1465,7 +1470,7 @@ URL 점검은 '양호' 를 내지 않습니다 — 그 서버에서 remedy 의 P
 --- 서명 파일(MANIFEST.minisig)을 지운 remedy-net ---
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
- ESTsecurity 전용백신 1.28.0
+ ESTsecurity 전용백신 1.29.0
  PHP2Shell · Apache HTTP/2 원격 점검 (웹서버 응답 헤더)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
@@ -1481,7 +1486,7 @@ URL 점검은 '양호' 를 내지 않습니다 — 그 서버에서 remedy 의 P
 
 [exit=1]
 
-ESTsecurity 전용백신 1.28.0 · 룰 2026.11.29
+ESTsecurity 전용백신 1.29.0 · 룰 2026.11.29
 root 권한으로 실행 중입니다.
 알림: 리눅스는 코드서명 확인이 없습니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -1632,7 +1637,7 @@ root 권한으로 실행 중입니다.
   디스크 전체까지 보려면 — 2. 정밀 검사 (항목 13개 · 디스크 전체까지 · 오래 걸릴 수 있습니다)
 
 Enter 를 누르면 메뉴로 돌아갑니다. 
-ESTsecurity 전용백신 1.28.0 · 룰 2026.11.29
+ESTsecurity 전용백신 1.29.0 · 룰 2026.11.29
 root 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 14개)
@@ -1722,7 +1727,7 @@ CWPdoor 제거
     /tmp/console-capture/scan-all/pkg/plugins/cwpdoor-2-clean/RELEASE.md
 
 Enter 를 누르면 메뉴로 돌아갑니다. 
-ESTsecurity 전용백신 1.28.0 · 룰 2026.11.29
+ESTsecurity 전용백신 1.29.0 · 룰 2026.11.29
 root 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 14개)

@@ -380,9 +380,11 @@ pub fn elevated() -> Option<bool> {
 /// 이 방법은 **상승하지 않은 관리자 토큰도 걸러 낸다** — 그 토큰에서 관리자
 /// 그룹은 거부 전용이라 접근 검사가 그대로 떨어진다. 그것이 정확히 우리가
 /// 원하는 구분이다.
+///
+/// 그 자리의 뿌리는 OS 가 알려 준 시스템 폴더다(`windows::system_root`) — 도구를 부르는 자리와 같은 값이다.
 #[cfg(windows)]
 fn platform_elevated() -> Option<bool> {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+    let root = crate::windows::system_root();
     match std::fs::read_dir(format!(r"{root}\System32\Tasks")) {
         Ok(_) => Some(true),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some(false),

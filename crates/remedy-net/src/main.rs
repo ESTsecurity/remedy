@@ -59,6 +59,10 @@ fn split_global(args: Vec<String>) -> Global {
 }
 
 fn main() {
+    // 실행 중에 싣는 DLL 은 System32 에서만 찾는다 — 무엇보다 먼저(시작할 때 싣는 DLL 은 `build.rs` 가 링크 때
+    // 선언한다). 실패해도 계속한다 — 이 프로그램에는 회차 로그 · `--verbose` 가 없다.
+    #[cfg(windows)]
+    let _ = remedy_winmods::restrict_dll_search_to_system32();
     // UTF-8 이 아닌 인자는 사용법 오류다 — 본체와 같다(`remedy_sdk::cmdline::utf8_args` 의 주석).
     let raw = match remedy_sdk::cmdline::utf8_args() {
         Ok(raw) => raw,

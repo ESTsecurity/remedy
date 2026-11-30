@@ -361,9 +361,16 @@ $fBaits  = New-Baits -Dir $fDir -Count 2000
 $fPlan   = New-LabPlan -RunId "p6-lock" -Targets $fBaits -Path "$P6\f.plan.json"
 $fState  = "$P6\f-state"
 $fEvents = "$P6\f-events.ndjson"
+# **2000건은 기본 상한(서로 다른 파일 1000)을 넘는다.** `apply` 는 수행 전에 이 기계의
+# 상한으로 계획을 다시 검사하므로(1.29.0), 상한을 올린 설정을 두 apply 에 함께 준다.
+# 두 번째에도 같은 설정이어야 다시 검사를 지나 잠금에서 막힌다 — 빠뜨리면 다시 검사의
+# 5 가 잠금의 5 처럼 보인다. 다른 상한(최상위 폴더 · 바이트)은 기본값 안이다.
+$fLimits = "$P6\f-limits.yaml"
+[System.IO.File]::WriteAllText($fLimits, "limits:`n  total_files: 2000`n",
+                               (New-Object System.Text.UTF8Encoding($false)))
 
 $psi = New-RemedyPsi @("apply", "--plan", $fPlan, "--state-dir", $fState, "--yes",
-                       "--events", $fEvents)
+                       "--config", $fLimits, "--events", $fEvents)
 $first = [System.Diagnostics.Process]::Start($psi)
 $firstOut = $first.StandardOutput.ReadToEndAsync()
 $null = $first.StandardError.ReadToEndAsync()
@@ -371,7 +378,8 @@ $null = $first.StandardError.ReadToEndAsync()
 # `started` 는 백업 단계 **전에** 나온다. 2000건을 읽어 봉인하는 동안 첫 번째가
 # 잠금을 확실히 쥐고 있다.
 $up = Wait-ForEvent -EventFile $fEvents -Pattern '"event":"started"' -TimeoutMs 60000
-$second = Invoke-Remedy @("apply", "--plan", $fPlan, "--state-dir", $fState, "--yes")
+$second = Invoke-Remedy @("apply", "--plan", $fPlan, "--state-dir", $fState, "--yes",
+                          "--config", $fLimits)
 $first.WaitForExit()
 
 Add-Check "첫 번째가 잠금을 쥐고 돌았다" ($up -and $first.ExitCode -eq 1) "exit=$($first.ExitCode)"

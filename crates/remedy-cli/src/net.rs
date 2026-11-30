@@ -115,24 +115,19 @@ pub(crate) fn locate(beside: &Path, anchor_b64: Option<&str>) -> Result<PathBuf,
     };
     let anchor =
         remedy_trust::Anchor::from_base64(b64).map_err(|e| Refusal::Tampered(e.to_string()))?;
-    let manifest =
-        std::fs::read(dir.join(remedy_trust::MANIFEST_NAME)).map_err(|_| Refusal::NotSigned)?;
-    let signature = std::fs::read_to_string(dir.join(remedy_trust::SIGNATURE_NAME))
-        .map_err(|_| Refusal::NotSigned)?;
-    let verified = remedy_trust::verify_manifest(&anchor, &manifest, &signature)
-        .map_err(|e| Refusal::Tampered(e.to_string()))?;
-    let actual = remedy_trust::collect(&dir).map_err(|e| Refusal::Tampered(e.to_string()))?;
-    verified
-        .check_tree(&actual)
-        .map_err(|e| Refusal::Tampered(e.to_string()))?;
-    let signed = verified.comment();
+    // 룰과 같은 사슬이다(`remedy_trust::SignedDir` — 서명 · 파일 목록 대조).
+    let folder = remedy_trust::SignedDir::open(&anchor, &dir).map_err(|e| match e {
+        remedy_trust::OpenError::Unsigned { .. } => Refusal::NotSigned,
+        other => Refusal::Tampered(other.to_string()),
+    })?;
+    let signed = folder.comment();
     if signed.id != NAME {
         return Err(Refusal::NotCompanion(signed.id.clone()));
     }
     if signed.version != env!("CARGO_PKG_VERSION") {
         return Err(Refusal::OtherVersion(signed.version.clone()));
     }
-    if !actual.contains_key(program()) {
+    if folder.file(program()).is_none() {
         return Err(Refusal::NoProgram);
     }
     Ok(dir.join(program()))

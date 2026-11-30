@@ -255,6 +255,13 @@ jobs:
         run: |
           cargo build --release --locked --target "$TARGET" -p remedy-net
           echo "BIN_DIR=target/$TARGET/release" >>"$GITHUB_ENV"
+      # 이번 실행이 지은 실행 파일 둘이 시작할 때 싣는 DLL 을 System32 에서만 찾는다고 선언했는가(`build.rs` 의 링크
+      # 플래그 · `cargo xtask pe-flags`). 위 두 빌드 걸음과 같은 조건이다 — 엔진 출시의 첫 걸음과 시험 실행. 둘째 걸음의
+      # 서명본은 첫 걸음이 잰 그 파일에 코드서명만 더한 것이고(`fetch-signed` 가 바이트로 잰다), 룰만 바뀐 출시가 받은
+      # 지난 공개본은 이 실행이 짓지 않았다.
+      - name: load flags
+        if: github.event_name != 'workflow_dispatch' && env.REUSE != 'true'
+        run: cargo xtask pe-flags "target/$TARGET/release/remedy.exe" "target/$TARGET/release/remedy-net.exe"
       # 룰만 바뀐 출시 — 지난 공개본의 꾸러미를 받아 체크섬을 재고 실행 파일 둘을 꺼낸다. 코드서명 · 정적 링크 · 버전
       # 줄은 아래 걸음들이 그 파일로 잰다.
       - name: reuse previous executables
@@ -366,7 +373,8 @@ jobs:
       # 기준 5(b) — 받는 사람이 푸는 그 폴더에서 잰다. 룰마다: 박힌 앵커로 확인 · 고친 사본 거부. 잡마다 한 번: 엔진이
       # 도는가 · 다른 키의 서명을 거부하는가(첫 룰로). 동반 프로그램은 본체가 실제로 띄워 본다. 꾸러미의 실행 파일이
       # 꾸린 그것(둘째 걸음이면 서명본 · 룰만 바뀐 출시면 지난 공개본의 그 파일)과 같은 바이트인지, 그 버전 줄이 이
-      # 커밋의 엔진 버전인지도 본다.
+      # 커밋의 엔진 버전인지도 본다. 명령줄로 준 룰 폴더의 서명 확인(`verify-gate`)은 이번 실행이 지은 엔진에서만 —
+      # 룰만 바뀐 출시가 싣는 지난 공개본의 엔진은 그 엔진의 출시가 쟀다.
       - name: verify (5b)
         if: github.event_name != 'push' || env.REUSE == 'true'
         run: |
@@ -376,6 +384,7 @@ jobs:
           for d in "${dirs[@]}"; do pkgdirs+=("$PKG/plugins/$(basename "$d")"); done
           bash ci/release.sh verify "$PKG/remedy.exe" "${pkgdirs[@]}"
           bash ci/release.sh verify-engine "$PKG/remedy.exe" "${pkgdirs[0]}"
+          if [ "$REUSE" != true ]; then bash ci/release.sh verify-gate "$PKG/remedy.exe" "${pkgdirs[0]}"; fi
           bash ci/release.sh verify-companion "$PKG/remedy.exe"
           bash ci/release.sh engine-version "$PKG/remedy.exe" "$PKG/remedy-net/remedy-net.exe"
           cmp "$PKG/remedy.exe" "$BIN_DIR/remedy.exe"
@@ -547,6 +556,7 @@ jobs:
           for d in "${dirs[@]}"; do pkgdirs+=("$PKG/plugins/$(basename "$d")"); done
           bash ci/release.sh verify "$PKG/remedy" "${pkgdirs[@]}"
           bash ci/release.sh verify-engine "$PKG/remedy" "${pkgdirs[0]}"
+          if [ "$REUSE" != true ]; then bash ci/release.sh verify-gate "$PKG/remedy" "${pkgdirs[0]}"; fi
           bash ci/release.sh verify-companion "$PKG/remedy"
           bash ci/release.sh engine-version "$PKG/remedy" "$PKG/remedy-net/remedy-net"
           cmp "$PKG/remedy" "$BIN_DIR/remedy"

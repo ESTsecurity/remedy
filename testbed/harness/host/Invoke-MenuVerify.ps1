@@ -23,8 +23,9 @@
 
     다른 하네스가 전부 `target\<triple>\release\remedy.exe` 를 배포한다. 앵커가
     박힌 채로 남으면 **시연 1단계의 "사용법 다섯 줄" 이 메뉴로 바뀌고** 아무도
-    이유를 모른다. 그래서 백업 -> 앵커 빌드 -> 곧바로 복구하고, 어디서 죽어도
-    `finally` 가 한 번 더 되돌린다 (`Capture-Console.ps1` A8 과 같은 규율).
+    이유를 모른다. 그래서 백업 -> 앵커 빌드 -> 그 빌드를 감싼 `finally` 에서 곧바로
+    복구하고(빌드가 실패해도), 그것이 실패하면 끝의 `finally` 가 한 번 더 해 보고 못 하면
+    백업을 남긴다 (`VmSession.ps1` 의 `Restore-SharedBin` · `Capture-Console.ps1` A8 과 같은 규율).
 
     # 끝에 복원 정보 폴더를 지운다 — **그것이 시연을 지키는 자리다**
 
@@ -150,6 +151,8 @@ if (-not $Package) {
 # 그 파일이 아니게 된다.
 $gStage  = Join-Path $env:TEMP ("remedy-menu-" + (Get-Date -Format "yyyyMMddHHmmss"))
 $relBak  = "$gStage\remedy-unanchored.exe"
+# 공유 산출물을 되돌렸는가 — 앵커 빌드를 시작할 때 거짓이 되고, 빌드를 감싼 `finally` 가 다시 정한다.
+$restored = $true
 $savedPw = $env:REMEDY_SIGN_PASSWORD
 $session = $null
 $pkgSource = $null
@@ -183,15 +186,20 @@ try {
             $anchor = (Get-Content "$gStage\pub.key")[1].Trim()
             Write-Ok "임시 키쌍"
 
+            $hadBin = Test-Path -LiteralPath $binPath
             Copy-Item $binPath $relBak -Force
+            $restored = $false
             $env:REMEDY_TRUST_ANCHOR = $anchor
             try {
                 Invoke-CargoBuild "앵커 박은 remedy.exe" @("build", "-q", "--release",
                     "--target", $triple, "-p", "remedy-cli")
-            } finally { $env:REMEDY_TRUST_ANCHOR = $null }
-            Copy-Item $binPath "$gStage\remedy.exe" -Force
-            # **곧바로 되돌린다.** 이 한 줄이 시연 1단계를 지킨다.
-            Copy-Item $relBak $binPath -Force
+                Copy-Item $binPath "$gStage\remedy.exe" -Force
+            } finally {
+                $env:REMEDY_TRUST_ANCHOR = $null
+                # **곧바로 되돌린다 — 실패해도.** 이 자리가 시연 1단계를 지킨다(`VmSession.ps1` 의 `Restore-SharedBin`).
+                $restored = Restore-SharedBin -Bin $binPath -Backup $relBak -HadBin $hadBin -RepoRoot $repoRoot
+            }
+            if (-not $restored) { throw "공유 release 실행 파일을 되돌리지 못했다 — 앵커 박은 판이 남았을 수 있다: $binPath" }
             Write-Ok "앵커 박은 바이너리 (공유 산출물은 되돌렸다)"
 
             Copy-Item (Join-Path $repoRoot "plugins\evilai-locust") "$gStage\evilai-locust" -Recurse -Force
@@ -477,11 +485,15 @@ try {
     }
     Write-Ok "서명된 꾸러미를 랩에 남기지 않았다"
 } finally {
-    # **어디서 죽어도 공유 산출물은 되돌린다.**
-    if (Test-Path $relBak) { Copy-Item $relBak $binPath -Force }
+    # 빌드 뒤 되돌리기가 실패했으면 한 번 더 — 그래도 못 하면 백업이 든 임시 폴더를 남긴다(일회용 비밀키는 지운다).
+    if (-not $restored) {
+        $restored = Restore-SharedBin -Bin $binPath -Backup $relBak -HadBin $hadBin -RepoRoot $repoRoot
+        if (-not $restored) { Write-Bad "공유 release 실행 파일의 백업을 남긴다 — 그 자리에 되돌린다: $relBak" }
+    }
     $env:REMEDY_TRUST_ANCHOR = $null
     $env:REMEDY_SIGN_PASSWORD = $savedPw
-    Remove-Item $gStage -Recurse -Force -ErrorAction SilentlyContinue
+    if ($restored) { Remove-Item $gStage -Recurse -Force -ErrorAction SilentlyContinue }
+    else { Remove-Item "$gStage\sec.key" -Force -ErrorAction SilentlyContinue }
     if ($session) { Remove-PSSession $session }
 }
 

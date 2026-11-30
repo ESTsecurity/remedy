@@ -18,6 +18,9 @@ use super::*;
 ///
 /// `guard.rs` 의 같은 래퍼와 한 쌍이다 — 이름을 그대로 두어 아래 호출들을
 /// 고치지 않는다.
+///
+/// **도출한 동작이 계획 단계 가드를 지나면 실행 단계 다시 검사도 지나는지** 함께 본다 —
+/// `plan_with` 가 하는 각인 · 가드와 같은 입력이다(`crate::assert_recheck_follows`).
 fn derive(scan: &ScanEnvelope, manifest: &PluginManifest, mode: Mode, allow: &Allowed) -> Derived {
     let d = super::derive(scan, manifest, mode, allow);
     for x in &d.deferred {
@@ -28,6 +31,15 @@ fn derive(scan: &ScanEnvelope, manifest: &PluginManifest, mode: Mode, allow: &Al
             x.reason
         );
     }
+    crate::assert_recheck_follows(
+        scan,
+        &d.actions,
+        &crate::Limits::default(),
+        &crate::Protected::new(
+            crate::snapshot_platform(&scan.host),
+            crate::expand_env_for_protection,
+        ),
+    );
     d
 }
 
