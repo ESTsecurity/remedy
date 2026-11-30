@@ -10,7 +10,8 @@
 
       1  일회용 키쌍(`xtask sign keygen` — 암호는 환경 변수로만 준다. 없으면 TTY 를 기다리며 멈춘다)
       2  그 공개키를 앵커로 박아 `remedy-cli` 릴리스 빌드 — **공유 산출물은 곧바로 되돌린다**(빌드 바로 뒤의 `finally` —
-         빌드가 실패해도 · 앞에 파일이 없었으면 앵커 판을 지운다)
+         빌드가 실패해도 · 앞에 파일이 없었으면 앵커 판을 지운다 · `VmSession.ps1` 의 `Restore-SharedBin`). 되돌리지 못하면
+         끝에 한 번 더 해 보고, 그래도 못 하면 백업(`<Out>\remedy.exe.shared-bak`)을 남기고 실패로 끝난다
       3  `-Rule` 의 룰 폴더를 베껴 그 키로 서명
       4  `xtask package` → `<Out>\pkg`(remedy.exe · README.txt · plugins\…). 비밀키는 끝에 지운다(실패해도)
       5  `-Extra` 의 폴더를 `<Out>\<폴더 이름>` 으로 베껴 같은 키로 서명한다 — 꾸러미에는 넣지 않는다. 시연 게이트의 새 위협 ·
@@ -34,6 +35,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+. (Join-Path $PSScriptRoot 'VmSession.ps1')
 if (Test-Path -LiteralPath $Out) { throw "이미 있다: $Out — 빈 자리를 준다" }
 foreach ($r in $Rule) {
     $y = Join-Path $repo "plugins\$r\plugin.yaml"
@@ -60,6 +62,8 @@ $Out = (Resolve-Path -LiteralPath $Out).Path
 $triple = 'x86_64-pc-windows-msvc'
 $bin = Join-Path $repo "target\$triple\release\remedy.exe"
 $bak = Join-Path $Out 'remedy.exe.shared-bak'
+# 공유 산출물을 되돌렸는가 — 앵커 빌드를 시작할 때 거짓이 되고, 빌드를 감싼 `finally` 가 다시 정한다.
+$restored = $true
 Push-Location $repo
 try {
     $env:REMEDY_SIGN_PASSWORD = 'dev-package-ephemeral'
@@ -69,6 +73,7 @@ try {
     $anchor = (Get-Content -LiteralPath "$Out\pub.key")[1].Trim()
     $hadBin = Test-Path -LiteralPath $bin
     if ($hadBin) { Copy-Item -LiteralPath $bin -Destination $bak -Force }
+    $restored = $false
     $env:REMEDY_TRUST_ANCHOR = $anchor
     try {
         & cargo build -q --release --target $triple -p remedy-cli
@@ -76,14 +81,10 @@ try {
         Copy-Item -LiteralPath $bin -Destination "$Out\remedy.exe" -Force
     } finally {
         $env:REMEDY_TRUST_ANCHOR = $null
-        # **곧바로 되돌린다 — 실패해도.** 다른 하네스 · 캡처가 집는 공유 산출물은 앵커 없는 판이어야 한다. 앞에 파일이
-        # 없었으면 앵커 판을 지운다 — 지우는 것은 이 저장소 target 아래의 그 한 파일뿐이다(뿌리를 확인한다).
-        if ($hadBin) {
-            if (Test-Path -LiteralPath $bak) { Copy-Item -LiteralPath $bak -Destination $bin -Force; Remove-Item -LiteralPath $bak -Force }
-        } elseif ((Test-Path -LiteralPath $bin) -and $bin.StartsWith((Join-Path $repo 'target\'), [StringComparison]::OrdinalIgnoreCase)) {
-            Remove-Item -LiteralPath $bin -Force
-        }
+        # **곧바로 되돌린다 — 실패해도.** 다른 하네스 · 캡처가 집는 공유 산출물은 앵커 없는 판이어야 한다(머리말 2).
+        $restored = Restore-SharedBin -Bin $bin -Backup $bak -HadBin $hadBin -RepoRoot $repo
     }
+    if (-not $restored) { throw "공유 release 실행 파일을 되돌리지 못했다 — 앵커 박은 판이 남았을 수 있다: $bin" }
     $args2 = @()
     foreach ($r in $Rule) {
         Copy-Item -LiteralPath (Join-Path $repo "plugins\$r") -Destination "$Out\$r" -Recurse -Force
@@ -108,6 +109,11 @@ try {
     Get-ChildItem -LiteralPath "$Out\pkg\plugins" -Directory | ForEach-Object { "  룰 $($_.Name)" }
     foreach ($xp in $extraDirs) { "  꾸러미 밖 $Out\$(Split-Path -Leaf $xp)" }
 } finally {
+    # 빌드 뒤 되돌리기가 실패했으면 한 번 더 — 그래도 못 하면 백업을 남긴다(머리말 2).
+    if (-not $restored) {
+        $restored = Restore-SharedBin -Bin $bin -Backup $bak -HadBin $hadBin -RepoRoot $repo
+        if (-not $restored -and $hadBin) { Write-Bad "공유 release 실행 파일의 백업을 남긴다 — 그 자리에 되돌린다: $bak" }
+    }
     # 일회용 비밀키는 실패해도 지운다.
     if (Test-Path -LiteralPath "$Out\sec.key") { Remove-Item -LiteralPath "$Out\sec.key" -Force }
     $env:REMEDY_SIGN_PASSWORD = $null

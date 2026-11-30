@@ -41,21 +41,8 @@ try {
     }
     Copy-GuestFile -Session $session -Source $Bin -Destination "$g\remedy.exe"
     if (Test-Path -LiteralPath $Rule -PathType Container) {
-        # 폴더째 옮긴다 — 서명 목록(MANIFEST)은 하위 폴더의 파일까지 담으므로, 맨 위 파일만 옮기면 서명한 것과 다른 폴더가 된다.
-        $ruleRoot = (Resolve-Path -LiteralPath $Rule).ProviderPath.TrimEnd('\')
-        $ruleFiles = @(Get-ChildItem -LiteralPath $ruleRoot -File -Recurse -Force)
-        $ruleSubDirs = @($ruleFiles | ForEach-Object { Split-Path -Parent $_.FullName.Substring($ruleRoot.Length + 1) } |
-                Where-Object { $_ } | Sort-Object -Unique)
-        if ($ruleSubDirs.Count) {
-            Invoke-Command -Session $session -ArgumentList "$g\plugins\log4j-check", $ruleSubDirs -ScriptBlock {
-                param($dst, $dirs)
-                foreach ($d in $dirs) { New-Item -ItemType Directory -Force (Join-Path $dst $d) | Out-Null }
-            }
-        }
-        foreach ($f in $ruleFiles) {
-            Copy-GuestFile -Session $session -Source $f.FullName `
-                -Destination ("$g\plugins\log4j-check\" + $f.FullName.Substring($ruleRoot.Length + 1))
-        }
+        # 폴더째 옮긴다 — 서명 목록(MANIFEST)은 하위 폴더의 파일까지 담는다(`VmSession.ps1` 의 `Copy-GuestRuleFolder`).
+        Copy-GuestRuleFolder -Session $session -Source $Rule -Destination "$g\plugins\log4j-check"
     } else {
         Copy-GuestFile -Session $session -Source $Rule -Destination "$g\plugins\log4j-check\plugin.yaml"
     }

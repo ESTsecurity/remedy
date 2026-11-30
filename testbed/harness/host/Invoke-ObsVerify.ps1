@@ -107,7 +107,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 $triple = "x86_64-pc-windows-msvc"
 $binPath = Join-Path $repoRoot "target\$triple\release\remedy.exe"
-# 꾸러미로 잴 때는 짓지 않는다 — rc 묶음의 계약(빌드는 하지 않는다)과 같다.
+# 폴더로 잴 때는 짓지 않는다 — 준 실행 파일 그대로를 잰다(rc 묶음은 앵커 없는 개발 빌드를 스스로 지어 그 폴더를 준다).
 if ($Package) {
     if ($Build) { throw "-Package 와 -Build 는 함께 줄 수 없다" }
     # 절대 경로로 푼다 — .NET 호출은 PowerShell 위치가 아니라 프로세스의 현재 폴더로 상대 경로를 푼다.
