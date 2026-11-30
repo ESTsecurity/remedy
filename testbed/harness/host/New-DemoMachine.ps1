@@ -186,21 +186,18 @@ if (-not $ReinfectOnly) {
 
     # ── 2. 도구와 룰 ────────────────────────────────────────────────
     Write-Step "도구와 룰 배포"
-    # 시연 폴더 밖의 두 자리(음성 칸의 서명 없는 룰 · 개발 꾸러미의 실행 파일)는 판과 상관없이 비우고 그 갈래일 때만 놓는다 —
-    # 앞 회차(`-NoRevert`)가 남긴 것이 `-ReinfectOnly` 의 안내(맨 끝)를 어긋나게 하지 않게. 서명된 폴더는 비운 자리에 통째로
-    # 놓는다 — 앞 회차의 파일이 남으면 서명한 것과 다른 폴더가 된다. 형 변환은 괄호로 감싼다 — 명령 인자 자리의 `[bool]$x` 는
+    # 시연 폴더의 세 룰 자리(evilai · newthreat · php2shell)와 시연 폴더 밖의 두 자리(음성 칸의 서명 없는 룰 · 개발 꾸러미의
+    # 실행 파일)는 판 · 갈래와 상관없이 배포마다 비우고, 아래에서 이 회차의 갈래 것만 놓는다 — 되돌리지 않고(`-NoRevert`) 다른
+    # 갈래로 다시 배포해도 앞 갈래의 파일이 남지 않게. 남으면 서명된 폴더는 서명한 것과 다른 폴더가 되고, 서명 없는 사본을
+    # 놓는 갈래에는 앞 갈래의 서명 파일 · 신원 사본이 섞여 '1 배포물' 의 파일 수가 새로 세운 기계와 달라지고, 밖의 두 자리는
+    # `-ReinfectOnly` 의 안내(맨 끝)를 어긋나게 한다. 형 변환은 괄호로 감싼다 — 명령 인자 자리의 `[bool]$x` 는
     # 문자열('[bool]…')로 넘어가 늘 참이다.
     Invoke-Command -Session $session -ArgumentList $demo, $LabRoot, $gate, ([bool]$DevPackage) -ScriptBlock {
         param($d, $lab, $signed, $dev)
-        Remove-Item "$lab\demo-unsigned", "$lab\demo-dev" -Recurse -Force -ErrorAction SilentlyContinue
-        if ($signed) {
-            Remove-Item "$d\evilai" -Recurse -Force -ErrorAction SilentlyContinue
-            New-Item -ItemType Directory -Force "$lab\demo-unsigned\newthreat" | Out-Null
-        }
-        if ($dev) {
-            Remove-Item "$d\newthreat", "$d\php2shell" -Recurse -Force -ErrorAction SilentlyContinue
-            New-Item -ItemType Directory -Force "$lab\demo-dev" | Out-Null
-        }
+        Remove-Item "$d\evilai", "$d\newthreat", "$d\php2shell", "$lab\demo-unsigned", "$lab\demo-dev" -Recurse -Force `
+            -ErrorAction SilentlyContinue
+        if ($signed) { New-Item -ItemType Directory -Force "$lab\demo-unsigned\newthreat" | Out-Null }
+        if ($dev) { New-Item -ItemType Directory -Force "$lab\demo-dev" | Out-Null }
     }
     Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
         param($d)
