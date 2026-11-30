@@ -5,10 +5,12 @@
 # 호스트(WSL · 기본 사용자)에서, 저장소 루트:
 #
 #   bash testbed/harness/linux/rc-bundle.sh --new <이번 판 remedy-linux-x64.tar.gz> \
-#        --prev <지난 공개본 remedy-linux-x64.tar.gz> --out <결과 폴더> [--inputs <입력 폴더>]
+#        --prev <지난 공개본 remedy-linux-x64.tar.gz> --out <결과 폴더> [--inputs <입력 폴더>] \
+#        [--engine-bin <엔진 하네스용 remedy>]
 #
 # `--new` 는 rc(평소 경로) 또는 공개한 판(긴급 경로의 미룬 검증)을 **내려받은 그 파일**이고, `--prev` 는 지금 Latest 의
-# 앞 공개본이다. 빌드는 하지 않는다 — 단계마다 내려받은 실행 파일을 일회용 컨테이너에서 돌린다. `--inputs` 는 시료를 두는
+# 앞 공개본이다. 단계마다 내려받은 실행 파일을 일회용 컨테이너에서 돌린다 — engine 단계만 다르다(아래 *engine 단계의
+# 실행 파일*). `--inputs` 는 시료를 두는
 # 폴더다(기본 `testbed/harness/results/rc-inputs` — 커밋하지 않는 자리): `jars/` 는 log4j 하네스가 Maven Central 에서
 # 받고(없는 것만), `images/` 는 원격 A/B 가 읽는 이미지 tar 여덟을 `rc/save-images.sh` 가 만든다(없는 것만). Windows 랩
 # 묶음(`host/Invoke-RcBundle.ps1`)도 같은 폴더를 읽으므로 **리눅스를 먼저** 돌린다.
@@ -24,12 +26,23 @@
 #   하네스    engine(invoke-linux-verify) · cwpdoor(메뉴 Ctrl+C 포함) · ebury · log4j · openssh · apache · java4shell · nginx ·
 #             php2611(PHP 11월 보안 업데이트) · tomcat ·
 #             net-apache(remedy-net 의 이미지 · 컨테이너 Apache — `net-apache-verify.sh` · 코어 1.18.0) — B 의 정적 실행
-#             파일과 B 꾸러미의 **배포 키로 서명된** 룰 · 판정 기준으로. 새 룰에 하네스가 생기면 여기에 한 줄 더한다
+#             파일과 B 꾸러미의 **배포 키로 서명된** 룰 · 판정 기준으로(engine 은 아래). 새 룰에 하네스가 생기면 여기에 한
+#             줄 더한다
 #   A/B       ab-installs(실제 설치 21) · ab-changed(패키지와 다른 실행 파일) · ab-outside(선언 밖 · 도는 프로세스) ·
 #             stale(지워진 옛 파일) · sources(systemd 유닛) · init(SysV · OpenRC · Upstart · Apache 설정) ·
 #             sudo-ab(실제 sudo 로 동반 프로그램 띄우기) · net-ab(remedy-net url · image · container)
 #   그 밖     centos7(glibc 2.17 에서 정적 실행 파일 · 메뉴 없이 원격 점검 → 6) · net-no-criteria(판정 기준 폴더가 없으면
 #             약관 전에 4)
+#
+# # engine 단계의 실행 파일
+#
+# 엔진 하네스(`verify-linux.sh`)는 하네스의 룰(서명 없음)을 명령줄로 준다. 배포 키 앵커가 박힌 B 의 실행 파일은 엔진
+# 1.29.0 부터 명령줄로도 서명 없는 룰 폴더를 쓰지 않으므로, 이 단계만 **B 와 같은 엔진 판의 앵커 없는 musl 개발 빌드**로
+# 돈다(PR CI 의 리눅스 룰 하네스와 같은 빌드). `--engine-bin` 이 없으면 지금 트리를 `musl-dev-build.sh` 로 짓는다 — 엔진
+# 출시의 rc 는 그 커밋에서 돈다(망이 든다 — 그 스크립트가 musl-tools 를 apt 로 깐다). 러너(`deferred-linux.yml`)는 B 가
+# 싣는 엔진 판의 `v<엔진 버전>` 태그에서 지어 넘긴다 — 룰만 바뀐 출시를 이 PC 에서 돌 때(러너가 돌지 못한 날)도 그 태그의
+# 트리에서 `musl-dev-build.sh` 로 지어 준다. 그 실행 파일의 판이 B 의 판과 다르면 다른 엔진을 재게 되므로 단계를 돌기 전에
+# 멈춘다(2) — 이 확인은 판 문자열만 본다(같은 판 번호의 다른 커밋은 가르지 못한다). 지은 시간은 summary.txt 의 둘째 줄이 적는다.
 #
 # # 판정
 #
@@ -45,23 +58,27 @@ NEW=""
 PREV=""
 OUT=""
 INPUTS=""
+ENGINE_BIN=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --new) NEW=$2; shift 2 ;;
         --prev) PREV=$2; shift 2 ;;
         --out) OUT=$2; shift 2 ;;
         --inputs) INPUTS=$2; shift 2 ;;
+        --engine-bin) ENGINE_BIN=$2; shift 2 ;;
         *) echo "모르는 인자: $1" >&2; exit 2 ;;
     esac
 done
 [ -f "$NEW" ] || { echo "--new <이번 판 tar.gz> 가 필요하다" >&2; exit 2; }
 [ -f "$PREV" ] || { echo "--prev <지난 공개본 tar.gz> 가 필요하다" >&2; exit 2; }
 [ -n "$OUT" ] || { echo "--out <결과 폴더> 가 필요하다" >&2; exit 2; }
+[ -z "$ENGINE_BIN" ] || [ -x "$ENGINE_BIN" ] || { echo "--engine-bin 이 실행 파일이 아니다: $ENGINE_BIN" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 [ -n "$INPUTS" ] || INPUTS="$REPO/testbed/harness/results/rc-inputs"
 NEW=$(cd "$(dirname "$NEW")" && pwd)/$(basename "$NEW")
 PREV=$(cd "$(dirname "$PREV")" && pwd)/$(basename "$PREV")
+[ -z "$ENGINE_BIN" ] || ENGINE_BIN=$(cd "$(dirname "$ENGINE_BIN")" && pwd)/$(basename "$ENGINE_BIN")
 
 command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
 # rc/ 단계와 이 파일이 --pull=never 로 쓰는 이미지.
@@ -126,13 +143,35 @@ done
 
 # B 를 한 번 풀어 둔다 — 하네스와 폴더를 받는 A/B 가 쓴다. 컨테이너가 root 로 쓰지 않는 자리다.
 X=$(mktemp -d /tmp/remedy-rc.XXXXXX)
-cleanup() { rm -rf "$X"; }
+cleanup() { rm -rf "$X" "$X.engine"; }
 trap cleanup EXIT
 tar -xzf "$NEW" -C "$X" --strip-components=1 || { echo "--new 를 풀지 못했다" >&2; exit 2; }
 mkdir -p "$X.prev" && tar -xzf "$PREV" -C "$X.prev" --strip-components=1 || { rm -rf "$X.prev"; echo "--prev 를 풀지 못했다" >&2; exit 2; }
 PREV_VERSION=$("$X.prev/remedy" --version 2>/dev/null | head -1)
 rm -rf "$X.prev"
+
+# engine 단계의 실행 파일(머리말 *engine 단계의 실행 파일*) — 판은 `verify-linux.sh` 와 같은 꼴로 읽는다.
+engine_version() {
+    "$1" --version 2>/dev/null | sed -nE 's/.* ([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?) \(remedy\).*/\1/p' | head -1
+}
+if [ -n "$ENGINE_BIN" ]; then
+    ENGINE_FROM="--engine-bin"
+else
+    t0=$(date +%s)
+    bash "$HERE/musl-dev-build.sh" "$X.engine" >"$OUT/engine-build.log" 2>&1 ||
+        { echo "엔진 하네스용 개발 빌드를 짓지 못했다 — $OUT/engine-build.log" >&2; exit 2; }
+    ENGINE_BIN=$X.engine/remedy
+    ENGINE_FROM="지금 트리를 지음 $(( $(date +%s) - t0 ))초"
+fi
+NEW_ENGINE=$(engine_version "$X/remedy")
+BIN_ENGINE=$(engine_version "$ENGINE_BIN")
+if [ -z "$NEW_ENGINE" ] || [ "$NEW_ENGINE" != "$BIN_ENGINE" ]; then
+    echo "엔진 하네스 실행 파일의 판(${BIN_ENGINE:-읽지 못함})이 이번 판(${NEW_ENGINE:-읽지 못함})과 다르다 —" \
+        "그 판의 v 태그에서 지어 --engine-bin 으로 준다" >&2
+    exit 2
+fi
 note "시작 $(date '+%Y-%m-%d %H:%M:%S') · 이번 판 $("$X/remedy" --version 2>/dev/null | head -1) · 지난 공개본 $PREV_VERSION"
+note "엔진 하네스 실행 파일 $BIN_ENGINE · 앵커 없는 개발 빌드 · $ENGINE_FROM"
 
 # 단계 하나: 이름 · 판정 함수 · 명령… — 기록은 <결과>/<이름>.log, 자세한 결과는 <결과>/<이름>/
 step() {
@@ -192,7 +231,7 @@ by_centos7() { grep -q '^scan exit 6$' "$OUT/$1.log" && grep -q '^result file ok
 by_no_criteria() { grep -q '^url exit 4$' "$OUT/$1.log" && grep -q '^no result folder$' "$OUT/$1.log"; }
 
 L=testbed/harness/linux
-step engine by_exit bash $L/invoke-linux-verify.sh --bin "$X/remedy" --tag rc-engine
+step engine by_exit bash $L/invoke-linux-verify.sh --bin "$ENGINE_BIN" --tag rc-engine
 step cwpdoor by_exit bash $L/cwpdoor-verify.sh --bin "$X/remedy" --plugins "$X/plugins" --menu-ctrlc --out "$OUT/cwpdoor"
 step ebury by_exit bash $L/ebury-verify.sh --bin "$X/remedy" --plugins "$X/plugins" --out "$OUT/ebury"
 step log4j by_exit bash $L/log4j-verify.sh --bin "$X/remedy" --plugins "$X/plugins" --jars "$INPUTS/jars" --out "$OUT/log4j"
