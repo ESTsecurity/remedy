@@ -49,7 +49,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `host/Invoke-DemoVerify.ps1` | 호스트 | **시연 대본이 아직 사실인가** — 1~9단계를 적힌 명령 그대로 (아래) |
 | `host/Invoke-MenuVerify.ps1` | 호스트 · 랩 VM | **작업 메뉴를 진짜 콘솔에서 번호를 눌러 끝까지 돌린다**(목표 remedy_cli 기준 6) — 필수 점검 ③ 과 Windows rc 묶음의 `menu` 단계가 부른다(`-Package` · `-Prepare` · `-ReinfectOnly`) |
 | `guest/Verify-DoubleClick.ps1` | 게스트 | **더블클릭한 사람이 화면을 읽을 수 있는가** — 진짜 콘솔(`AllocConsole` + `WriteConsoleInput`)에서 창이 곧바로 닫히지 않는지 본다(Phase 4-1) |
-| `host/Invoke-GuardVerify.ps1` · `guest/lab-plugin-guard.yaml` | 호스트 | **보호 경로 가드(5)가 계획 전에 서는가** (아래) · rc 묶음 `exit5-guard`(같은 엔진 판의 앵커 없는 개발 빌드) · `exit5-unsigned`(`-Package <이번 판> -Refused` — 이번 판이 이 서명 없는 룰을 명령줄로 받지 않는다 · 1.29.0) |
+| `host/Invoke-GuardVerify.ps1` · `guest/lab-plugin-guard.yaml` | 호스트 | **보호 경로 가드(5)가 계획 전에 서는가** (아래) · rc 묶음 `exit5-guard`(같은 엔진 판의 앵커 없는 개발 빌드) · `exit5-unsigned`(`-Package <이번 판> -Refused` — 이번 판이 이 서명 없는 룰을 명령줄로 받지 않는다 · 이번 판 엔진 1.29.0 부터 — 그 전 판은 해당 없음) |
 | `host/Invoke-SignVerify.ps1` | 호스트 (**VM 불필요**) | **서명된 꾸러미를 손대면 서는가**(5) (아래) · rc 묶음 `exit5-sign`(`-Package`) |
 | `host/Invoke-SlowStopVerify.ps1` | 호스트 | **수동** — **오래 도는 도구를 끊지 않는가** — 결정 2026-09-07 의 실증 (아래) |
 | `host/Invoke-ObsVerify.ps1` | 호스트 | **관측 불완전(6)이 계약대로인가** — 음성 대조 포함 (아래) · rc 묶음 `exit6-obs`(같은 엔진 판의 앵커 없는 개발 빌드) |
@@ -79,7 +79,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `host/Invoke-ReleaseCodeSign.ps1` | 호스트(**서명하는 기계 · VM 불필요**) | **배포의 코드서명 걸음 — 엔진이 바뀐 출시(`v*` 태그)에만 있다** — 태그 실행이 초안에 넘긴 Windows 실행 파일 둘을 이 기계의 서명 도구(`.cargo/host.yml` 의 `codesign.sign_bat`)로 서명하고, 유효 · 주체 · 타임스탬프와 **넘긴 그 파일에 서명만 더했는지**(`cargo xtask codesign`)를 잰 뒤 초안에 올려 같은 태그에서 둘째 걸음을 부르고 끝까지 지켜본다. 룰만 바뀐 출시(`rules-*` 태그)를 주면 그 태그 커밋의 워크플로가 지난 공개본의 실행 파일을 싣는 판일 때 시작하지 않고 종료 2 다(옛 판 커밋의 rules 태그는 전처럼 서명한다) — 그 출시는 지난 공개본의 서명된 실행 파일을 그대로 실어 태그 push 의 실행이 끝까지 올린다. `-LocalDir` 는 출시 없이 서명 도구가 도는지만 본다 |
 | `linux/release-anon-check.sh` | 호스트(Git Bash · WSL) | **공개 뒤 익명으로 받는 것** — latest 의 태그 · 불변 · 자산 수, 자산마다 두 주소 꼴의 상태와 받은 바이트 = 공개 전에 시험한 파일, README 의 리눅스 확인 명령. 공개 3분 뒤에. latest 는 익명으로 묻고 물을 때마다 HTTP 상태와 한도 줄(`x-ratelimit-remaining` · `reset` · `retry-after`)을 적는다 — 익명 한도(403 · 429 · remaining 0)면 알려 준 만큼(한 번에 120초 · 모두 합쳐 300초까지) 기다렸다 다시 묻고, 그래도 막히거나 칸이 없으면 그 칸들만 `GH_TOKEN` 으로 묻는다(어느 길로 확인했는지 적는다 · 공개 워크플로는 잡 토큰 · 토큰이 없으면 실패). 받기 여섯은 늘 익명이다(2026-11-25 — 러너가 함께 쓰는 IP 의 익명 한도로 짐작하는 실패가 공개 셋 가운데 둘) |
 | `linux/rc-bundle.sh` · `linux/rc/` | 호스트(WSL) · 컨테이너 | **출시의 리눅스 rc 묶음**(`docs/개발-안내.md` "출시 검증") — 내려받은 이번 판과 지난 공개본으로 21단계: 하네스 열하나(엔진 · CWPdoor · Ebury · Log4j · OpenSSH · Apache · Java4Shell · nginx2root · PHP 11월 · tomcat 이미지 · remedy-net 의 Apache) · A/B 여덟(실제 설치 21 · 패키지와 다른 실행 파일 · 선언 밖과 도는 프로세스 · 지워진 옛 파일 · systemd 유닛 · 시작 스크립트와 Apache 설정 · 실제 sudo · remedy-net url · image · container — image · container 는 제품마다 `--runtime php` · `node`, 이용 조건 덩이는 가린다) · CentOS 7 · 판정 기준 폴더 없음. A/B 는 **종료 코드가 같은가**로 판정하고 화면 차이는 사람이 본다. 엔진 단계만 이번 판과 같은 엔진 판의 앵커 없는 musl 개발 빌드로 돈다 — 지금 트리를 `linux/musl-dev-build.sh` 로 짓고, 러너(`deferred-linux.yml`)는 그 판의 `v` 태그에서 지어 `--engine-bin` 으로 준다(판이 다르면 시작 전에 2). 시료는 `results/rc-inputs` 에 스스로 받는다 |
-| `host/Invoke-RcBundle.ps1` · `host/rc/` | 호스트 | **출시의 Windows 랩 묶음** — 28단계(1.24.0 부터 맨 끝에 코드서명 상태마다의 치료 문 · 아래 `Invoke-CodeSignTrustVerify.ps1` · 룰 2026.11.19.2 부터 nginx2root 룰 하네스 · 룰 2026.11.20.2 의 미룬 검증부터 PHP 11월 룰 하네스 · 1.29.0 부터 `exit5-unsigned`): 시연 게이트 · 메뉴 하네스 · 검사 시간 A 와 B · A/B 넷(선언 밖과 IIS · 실린 모듈 · 서비스와 Apache 설정과 레지스트리 · NSSM — 랩 VM 의 같은 상태에서) · 바꿀 때마다 되돌리기 · log4j(깨끗한 C: 전체 0 · 시료를 놓고 2) · 이번 판의 Apache · Java4Shell · nginx2root · PHP 11월 룰 하네스 · **종료 코드 다섯**(가드 5 · 관측 불완전 6 — 하네스의 서명 없는 룰을 주므로 같은 엔진 판의 앵커 없는 개발 빌드로(`-EngineBin` · 없으면 지금 트리를 짓고, 판이 이번 판과 다르거나 앵커가 박혀 있으면 시작하지 않는다) · 이번 판이 그 가드 룰을 받지 않는다 5 · 일부 실패 3 · 서명 확인 5 — 아래 하네스들, 정한 값을 단정한다) · 이 기계에서 remedy-net A/B · 이번 판의 remedy-net.exe 로 이미지의 Apache(`rc\Invoke-NetApache.ps1`). 리눅스 묶음이 받은 시료를 읽으므로 그 다음에(겹치지 않게) |
+| `host/Invoke-RcBundle.ps1` · `host/rc/` | 호스트 | **출시의 Windows 랩 묶음** — 28단계(1.24.0 부터 맨 끝에 코드서명 상태마다의 치료 문 · 아래 `Invoke-CodeSignTrustVerify.ps1` · 룰 2026.11.19.2 부터 nginx2root 룰 하네스 · 룰 2026.11.20.2 의 미룬 검증부터 PHP 11월 룰 하네스 · 1.29.0 부터 `exit5-unsigned`): 시연 게이트 · 메뉴 하네스 · 검사 시간 A 와 B · A/B 넷(선언 밖과 IIS · 실린 모듈 · 서비스와 Apache 설정과 레지스트리 · NSSM — 랩 VM 의 같은 상태에서) · 바꿀 때마다 되돌리기 · log4j(깨끗한 C: 전체 0 · 시료를 놓고 2) · 이번 판의 Apache · Java4Shell · nginx2root · PHP 11월 룰 하네스 · **종료 코드 다섯**(가드 5 · 관측 불완전 6 — 하네스의 서명 없는 룰을 주므로 같은 엔진 판의 앵커 없는 개발 빌드로(`-EngineBin` · 없으면 지금 트리를 짓고, 판이 이번 판과 다르거나 앵커가 박혀 있으면 시작하지 않는다) · 이번 판이 그 가드 룰을 받지 않는다 5(이번 판 엔진이 1.29.0 보다 낮으면 돌지 않고 `해당 없음` — 통과로도 실패로도 세지 않는다) · 일부 실패 3 · 서명 확인 5 — 아래 하네스들, 정한 값을 단정한다) · 이 기계에서 remedy-net A/B · 이번 판의 remedy-net.exe 로 이미지의 Apache(`rc\Invoke-NetApache.ps1`). 리눅스 묶음이 받은 시료를 읽으므로 그 다음에(겹치지 않게) |
 | `host/Invoke-ConsoleRecapture.ps1` | 호스트 · 랩 VM | **Windows 콘솔 재캡처 두 벌(한국어 · 영어)** — 되돌리기 → `Capture-Console.ps1 -Build` 한국어 · 영어 → 되돌리기. 결과는 `results/console-<스탬프>-win.txt` · `-en-win.txt` — 그 다음 `cargo xtask console-diff`. 리눅스 컨테이너 일과 나란히 돌리지 않는다 |
 | `linux/console-recapture.sh` | 호스트(WSL) · 컨테이너 | **리눅스 콘솔 재캡처 두 벌** — `capture-console.sh` 를 그 머리말의 컨테이너 명령으로 차례로(저장소 읽기 전용 · Windows 쪽 cargo 레지스트리 · WSL 툴체인 · 타깃 볼륨). 결과는 `results/console-<스탬프>-linux.txt` · `-en-linux.txt` · 자기 점검 줄 · 볼륨 크기 |
 | `linux/musl-dev-build.sh` | 호스트(WSL) · 컨테이너 | **올리기 전에 리눅스 하네스를 돌려 볼 때의 musl 정적 개발 빌드**(PR CI 는 러너에서 같은 빌드를 짓는다 · 2026-11-22) — 지금 트리 · 앵커 없음(하네스는 저장소의 룰을 `--plugin` 으로 준다 — 그 길은 서명을 보지 않는다) · 툴체인과 crate 는 붙여 망 없이(musl-tools 만 apt) · 타깃 볼륨 `remedy-musl-target`. `--net` 이면 `remedy-net` 도(개발 빌드는 `REMEDY_NET_ANCHOR` 로 일회용 키 서명 기준을 받는다 — `bash ci/dev-sign.sh --out <폴더> plugins/remedy-net-criteria` · 2026-11-21 부터 저장소의 룰 폴더에는 서명이 없다). 빌드가 실패하면 앞 회차의 실행 파일을 남기지 않는다 |
@@ -151,7 +151,8 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
   Sign 은 그 꾸러미의 EvilAI 룰도 · Guard 와 Obs 는 하네스의 실험 룰을 그대로). 짓지 않고 `-Build` 와 함께 줄 수
   없으며, 끝 줄은 `판정 N/M · 실패 K` 다. 주지 않으면 전처럼 지은 것을 잰다. 하네스의 실험 룰은 서명이 없어 배포
   앵커가 박힌 1.29.0 이후의 실행 파일은 받지 않으므로, rc 묶음은 Guard 와 Obs 를 같은 엔진 판의 앵커 없는 개발
-  빌드(`remedy.exe` 하나가 든 폴더를 `-Package` 로)로 돌고 이번 판은 `Invoke-GuardVerify -Refused` 로 잰다.
+  빌드(`remedy.exe` 하나가 든 폴더를 `-Package` 로)로 돌고 이번 판은 `Invoke-GuardVerify -Refused` 로 잰다(이번 판
+  엔진이 1.29.0 이상일 때 — 그 전 판은 해당 없음).
 - **수동** — 정해진 일이 생길 때 손으로 돌린다. 문서나 코드가 아직 그 하네스를 가리킨다.
 
   | 하네스 | 무엇을 | 언제 돌리나 | 이 사본에서 마지막으로 돈 날 |
@@ -937,7 +938,9 @@ SCM 이 포기하면 예전에는 이렇게만 말했다.
 않았습니다* 문장 · 가드(G6) 사유 없음 · 결과 폴더 없음 · 위의 기계 칸 넷을 본다(11칸). 5 를 문장으로 묶는 까닭은 가드
 중단도 5 이기 때문이다. 실측: 일회용 키 개발 꾸러미(1.29.0) **11/11** · 명령줄 관문이 없는 판에 대면 실패한다(공허하지
 않다). 같은 날 앵커 없는 1.29.0 개발 빌드의 여덟 칸은
-v1.28.0 꾸러미 회차와 이름 · pass · detail 이 모두 같았다.
+v1.28.0 꾸러미 회차와 이름 · pass · detail 이 모두 같았다. 그래서 rc 묶음은 이번 판의 엔진이 1.29.0 보다 낮으면(룰만
+바뀐 출시가 싣는 옛 엔진) 이 단계를 돌지 않고 `해당 없음` 으로 적고, 그런 지난 공개본은 이 칸의 실패를 가르는 데 쓰지
+않는다(`docs/개발-안내.md` "출시 검증").
 
 ### 부분 실패 — `Invoke-PartialVerify.ps1`
 

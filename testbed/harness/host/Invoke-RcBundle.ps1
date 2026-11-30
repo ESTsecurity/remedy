@@ -21,8 +21,8 @@
       종료 코드     exit5-guard · exit6-obs · exit3-partial — 가드 중단 5 · 관측 불완전 6 · 일부 실패 3
                     (`Invoke-GuardVerify` · `Invoke-ObsVerify` — 같은 엔진 판의 앵커 없는 개발 빌드로 · `Invoke-PartialVerify
                     -Package`) · exit5-unsigned — 이번 판이 가드 하네스의 서명 없는 룰을 명령줄로 받지 않는다 5
-                    (`Invoke-GuardVerify -Package -Refused`) · exit5-sign — 서명 확인 0 · 5(`Invoke-SignVerify -Package` ·
-                    이 기계). A/B 가 아니라 정한 값을 단정한다
+                    (`Invoke-GuardVerify -Package -Refused` · 이번 판 엔진 1.29.0 부터 — 그 전 판은 해당 없음) · exit5-sign —
+                    서명 확인 0 · 5(`Invoke-SignVerify -Package` · 이 기계). A/B 가 아니라 정한 값을 단정한다
       코드서명      codesign-trust — 실행 파일의 코드서명 상태마다 치료 문(`Invoke-CodeSignTrustVerify -Package` · 맨 끝 ·
                     VM 을 되돌린다 · 1.24.0)
       원격          net-ab — 이 기계에서 remedy-net url · image · container(`rc\Invoke-AbNet.ps1`) · net-apache — 이번 판의
@@ -36,6 +36,10 @@
     그 실행 파일의 판이 이번 판과 같은지(판 문자열만 본다)와 앵커가 없는지(빈 폴더의 `plugin verify` 가 4)를 보고, 아니면
     시작하지 않는다(2). 그 판 · 지은 시간 · 해시는 summary.txt 의 둘째 줄이 적는다.
 
+    exit5-unsigned 의 정한 값은 이번 판의 엔진이 1.29.0 이상일 때의 것이다. 그 전 판(룰만 바뀐 출시가 싣는 옛 엔진)에는 명령줄
+    룰의 서명 관문이 없으므로, 그 단계를 돌지 않고 summary.txt 에 `해당 없음` 과 이번 판의 엔진 판을 적는다 — 통과로도 실패로도
+    세지 않고 끝 줄에 따로 든다. 판은 꼬리(`-rc.1` 같은)를 뗀 수로 견주고, 수로 읽지 못하면 그 단계를 돈다.
+
     시료는 `-Inputs`(기본 `testbed\harness\results\rc-inputs` — 리눅스 묶음과 같은 자리)에서 읽는다: `jars\`(리눅스 묶음의
     log4j 하네스가 Maven Central 에서 받는다) · `images\`(리눅스 `rc/save-images.sh` 가 만든다) — 그래서 **리눅스 묶음을
     먼저** 돌린다. PHP 8.3.35 zip 은 없으면 windows.php.net 에서 받고 SHA-256 을 견준다. war · Spring Boot 시료는
@@ -44,7 +48,8 @@
 
     판정: 시연 · 메뉴 · 종료 코드는 마지막 `판정 N/N · 실패 0`, 되돌리기는 `복원 완료`, 시간은 검사 넷의 줄, A/B 는 상태 줄의
     `A 코드… B 코드…` 가 **모두 같아야** 한다, log4j 는 기대한 종료 코드와 화면, 원격은 `A=코드 B=코드` 짝과 `different 0`.
-    summary.txt 가 단계마다 `통과 · 다름 · 실패` 를 적는다. 종료 코드: 0 = 모두 통과 · 1 = 실패나 다름이 있다(다름은 의도한
+    summary.txt 가 단계마다 `통과 · 다름 · 실패`(위의 판에 따른 단계는 `해당 없음`)를 적는다. 종료 코드: 0 = 해당 없음 밖의
+    단계가 모두 통과 · 1 = 실패나 다름이 있다(다름은 의도한
     변경인지 본다 — 룰만 바꾼 출시라면 다름도 실패다 · 다만 remedy-net 기준 데이터 룰을 고친 출시의 net-ab 는 그 값이
     바꾼 차이만 의도한 변경이다 — docs/개발-안내.md "출시 검증") · 2 = 인자 · 시료가 모자라 시작하지 않았다.
 
@@ -133,6 +138,13 @@ $engineVersion = Get-EngineVersion $engineSrc
 if (-not $engineVersion -or $engineVersion -ne $pkgVersion) {
     Stop-Setup (("가드 · 관측의 앵커 없는 개발 빌드의 판({0})이 이번 판({1})과 다르다 — 이번 판이 싣는 엔진 판의 " +
         "v 태그 트리에서 지어 -EngineBin 으로 준다") -f $engineVersion, $pkgVersion)
+}
+# exit5-unsigned 는 이번 판의 엔진이 1.29.0 이상일 때만 돈다(머리말). 문자열로 견주면 1.9.0 이 1.29.0 보다 커지므로 꼬리를 뗀
+# 수로 견준다. 이 값이 비어 있으면 그 단계를 돈다 — 수로 읽지 못한 판도 비워 둔다.
+$unsignedNa = ''
+$pkgCore = $null
+if ([version]::TryParse(($pkgVersion -split '-', 2)[0], [ref] $pkgCore) -and $pkgCore -lt [version]'1.29.0') {
+    $unsignedNa = '이번 판 엔진 {0} — 명령줄 룰의 서명 관문(1.29.0) 전' -f $pkgVersion
 }
 $noRules = Join-Path $engineDir 'no-rules'
 New-Item -ItemType Directory -Force $noRules | Out-Null
@@ -277,8 +289,15 @@ $summary = Join-Path $LogDir 'summary.txt'
 function Note([string] $line) { $line; [IO.File]::AppendAllText($summary, $line + "`r`n") }
 $script:failed = @()
 $script:differs = @()
+$script:notApplicable = @()
 # 단계를 돌리고 판정한다 — `$judge` 는 기록의 줄들을 받아 (0 통과 · 3 다름 · 1 실패, 요약)을 **따로** 내보낸다.
-function Step([string] $name, [scriptblock] $body, [scriptblock] $judge) {
+# `$naWhy` 가 있으면 돌지 않고 `해당 없음` 과 그 까닭만 적는다 — 통과로도 실패로도 세지 않는다(끝 줄에 따로 든다).
+function Step([string] $name, [scriptblock] $body, [scriptblock] $judge, [string] $naWhy) {
+    if ($naWhy) {
+        $script:notApplicable += $name
+        Note ("{0}  해당 없음  0초  {1}  {2}" -f $name, (Get-Date -Format 'HH:mm:ss'), $naWhy)
+        return
+    }
     $t0 = Get-Date
     $log = Join-Path $LogDir "$name.log"
     try { & $body *>&1 | ForEach-Object { "$_" } | Out-File -FilePath $log -Encoding utf8 }
@@ -419,10 +438,10 @@ foreach ($hostHarness in (Get-ChildItem -LiteralPath $h -Filter '*.ps1' | Sort-O
 # 서므로 이 자리다(outside · nssm 이 치운 Node.js 는 reset5 가 되살렸다). 남긴 RunOnce 예약은 아래 reset6 이 되돌린다.
 # 가드 · 관측은 하네스의 서명 없는 룰을 주므로 같은 엔진 판의 앵커 없는 개발 빌드로 돌고(머리말), 이번 판의 실행 파일은
 # exit5-unsigned 가 잰다 — 같은 가드 룰을 run 둘 · scan · verify 에 주어 넷 모두 5 · 서명 관문의 문장 · 결과 폴더 없음 ·
-# 기계 그대로.
+# 기계 그대로. 그 관문이 없는 1.29.0 전 엔진이면 돌지 않고 해당 없음이다(`$unsignedNa` · 머리말).
 Step 'exit5-guard' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $engineDir } $verdictLine
 Step 'exit6-obs' { & (Join-Path $h 'Invoke-ObsVerify.ps1') -Package $engineDir } $verdictLine
-Step 'exit5-unsigned' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $Package -Refused } $verdictLine
+Step 'exit5-unsigned' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $Package -Refused } $verdictLine $unsignedNa
 Step 'exit3-partial' { & (Join-Path $h 'Invoke-PartialVerify.ps1') -Package $Package } $verdictLine
 Step 'reset6' { & (Join-Path $h 'Reset-Vm.ps1') } $resetJudge
 Step 'net-ab' {
@@ -454,7 +473,10 @@ Step 'codesign-trust' {
 $tail = @()
 if ($script:failed.Count) { $tail += '실패: ' + ($script:failed -join ', ') }
 if ($script:differs.Count) { $tail += '다름: ' + ($script:differs -join ', ') }
-Note ("끝 {0} · {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $(if ($tail.Count) { $tail -join ' · ' } else { '모두 통과' }))
+$verdictWord = '모두 통과'
+if ($tail.Count) { $verdictWord = $tail -join ' · ' } elseif ($script:notApplicable.Count) { $verdictWord = '나머지 모두 통과' }
+if ($script:notApplicable.Count) { $verdictWord += ' · 해당 없음(통과로 세지 않음): ' + ($script:notApplicable -join ', ') }
+Note ("끝 {0} · {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $verdictWord)
 if ($tail.Count) {
     Note '다름은 그 단계의 summary.txt 에서 A 와 B 가 다른 줄을 보고 의도한 변경인지 정한다'
     exit 1
