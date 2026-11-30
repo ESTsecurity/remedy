@@ -57,11 +57,11 @@
 
     1.29.0 전 판과 `-Bin` 없는 회차(`-Build` · 저장소 빌드)는 전과 같다. 음성 칸은 그때
     `해당 없음` 으로 따로 적고 통과로도 실패로도 세지 않는다(화면 · `verify-demo.json` 의
-    `not_applicable`). `-NoPrepare` 로 부를 때도 준비에 쓴 `-Bin` 을 주어야 판을 안다.
+    `not_applicable`). `-NoPrepare` 로 부를 때도 준비에 쓴 `-Bin`(`-DevPackage` 로 세웠으면 그것도)을 주어야 판을 안다.
 
 .EXAMPLE
     .\Invoke-DemoVerify.ps1 -Build
-    .\Invoke-DemoVerify.ps1 -NoPrepare    # 이미 New-DemoMachine 을 돌렸다면 — 1.29.0 이상의 -Bin 으로 세운 기계면 같은 -Bin 도
+    .\Invoke-DemoVerify.ps1 -NoPrepare    # 이미 New-DemoMachine 을 돌렸다면 — 1.29.0 이상의 -Bin 으로 세운 기계면 같은 -Bin 도(-DevPackage 로 세웠으면 그것도)
     .\Invoke-DemoVerify.ps1 -Bin <내려받아 푼 꾸러미>\remedy.exe   # 기준 5(c)
     .\Invoke-DemoVerify.ps1 -Bin <rc 꾸러미>\remedy.exe -DevPackage <New-DevPackage 의 -Out>   # 엔진 출시의 rc
 #>
