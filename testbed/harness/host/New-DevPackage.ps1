@@ -14,7 +14,8 @@
          끝에 한 번 더 해 보고, 그래도 못 하면 백업(`<Out>\remedy.exe.shared-bak`)을 남기고 실패로 끝난다
       3  `-Rule` 의 룰 폴더를 베껴 그 키로 서명
       4  `xtask package` → `<Out>\pkg`(remedy.exe · README.txt · plugins\…). 비밀키는 끝에 지운다(실패해도)
-      5  `-Extra` 의 폴더를 `<Out>\<폴더 이름>` 으로 베껴 같은 키로 서명한다 — 꾸러미에는 넣지 않는다. 시연 게이트의 새 위협 ·
+      5  `-Extra` 의 폴더에서 룰 파일만(맨 위 `*.yaml` · 있으면 `rules\`) `<Out>\<폴더 이름>` 으로 베껴 같은 키로 서명한다 —
+         꾸러미에는 넣지 않는다. 픽스처 같은 다른 하위 폴더는 베끼지 않아 서명 범위 밖이다. 시연 게이트의 새 위협 ·
          PHP2Shell 장 룰(`testbed\demo\newthreat` · `testbed\demo\php2shell`)을 이 꾸러미의 실행 파일로 돌 때 쓴다
          (`Invoke-DemoVerify.ps1 -DevPackage <Out>`). 서명 도구는 폴더의 신원(id · 판)을 `plugin.yaml` 에서 읽으므로,
          그 파일이 없는 폴더(PHP2Shell 룰 셋)는 이름순 첫 `*.yaml` 을 `plugin.yaml` 로 베껴 함께 서명한다 — 그 사본도
@@ -97,7 +98,15 @@ try {
     foreach ($xp in $extraDirs) {
         $xLeaf = Split-Path -Leaf $xp
         $xDst = Join-Path $Out $xLeaf
-        Copy-Item -LiteralPath $xp -Destination $xDst -Recurse -Force
+        # 룰 파일만 베낀다(머리말 5) — 서명 도구는 폴더 아래 모든 파일을 서명 목록에 담는다.
+        New-Item -ItemType Directory -Path $xDst | Out-Null
+        foreach ($xYaml in Get-ChildItem -LiteralPath $xp -Filter '*.yaml' -File) {
+            Copy-Item -LiteralPath $xYaml.FullName -Destination (Join-Path $xDst $xYaml.Name)
+        }
+        $xRules = Join-Path $xp 'rules'
+        if (Test-Path -LiteralPath $xRules -PathType Container) {
+            Copy-Item -LiteralPath $xRules -Destination (Join-Path $xDst 'rules') -Recurse
+        }
         if (-not (Test-Path -LiteralPath (Join-Path $xDst 'plugin.yaml'))) {
             $idYaml = Get-ChildItem -LiteralPath $xDst -Filter '*.yaml' -File | Sort-Object Name | Select-Object -First 1
             Copy-Item -LiteralPath $idYaml.FullName -Destination (Join-Path $xDst 'plugin.yaml')
