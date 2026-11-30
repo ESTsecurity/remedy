@@ -157,7 +157,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
   | `Invoke-P2Verify` · `guest/Verify-P2.ps1` | 수집 · 코퍼스 반입 | 수집기(`remedy-collect`)를 바꿀 때 | 2026-11-02 |
   | `Invoke-P4Verify` · `guest/Verify-P4.ps1` · `lab-plugin-p4.yaml` | subject 수집 · 관측 사유 문구 | 관측 사유 문구를 바꿀 때(`remedy-sdk` artifact.rs 가 이 정규식을 가리킨다) | 2026-11-07 |
   | `Invoke-P5Verify` · `guest/Verify-P5.ps1` | 격리 · 복원 · 저널 | 복원의 wrap · 옵션을 바꿀 때(`docs/operator.md` 가 이 실측을 가리킨다) | 2026-11-07 |
-  | `Invoke-P6Verify` · `guest/Verify-P6.ps1` · `Approve-Interactive.ps1` · `lab-plugin-p6.yaml` | 대화형 승인 · 파괴 경로 | 승인 화면 · `apply` 를 바꿀 때 | 2026-11-07 |
+  | `Invoke-P6Verify` · `guest/Verify-P6.ps1` · `Approve-Interactive.ps1` · `lab-plugin-p6.yaml` | 대화형 승인 · 파괴 경로 | 승인 화면 · `apply` 를 바꿀 때 | 2026-11-30(50/50 · 1.29.0 의 실행 전 다시 검사 — F 절은 상한을 올린 `--config` 를 두 apply 에) |
   | `Invoke-P9Verify` | 감염 VM 실증 G2 · G3 · G4 · 재부팅을 끼는 3(약 18분) | 치료 차례 · 재부팅 큐를 바꿀 때 · EvilAI 룰을 바꿀 때(`plugins/evilai-locust/RELEASE.md`) | 2026-11-08(12/12 · 결과 폴더는 `p9-<시각>`) |
   | `Invoke-P10FVerify` | 재부팅 뒤 재검사 예약 | RunOnce · 예약을 바꿀 때 | 2026-11-08 |
   | `Invoke-P10Verify` | 신뢰 체계 — 서명 · 폐기 · 허용 목록 | 신뢰 코드를 바꿀 때 | 2026-11-17(12/12) |
