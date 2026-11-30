@@ -7,6 +7,7 @@
 #   ci/release.sh sign-companion <remedy-net 폴더> 동반 프로그램의 폴더를 같은 키로 서명한다
 #   ci/release.sh verify <remedy> <플러그인 폴더>… 룰마다 — 박힌 앵커로 확인하고, 서명 뒤 고친 사본을 거부하는가
 #   ci/release.sh verify-engine <remedy> <플러그인 폴더>  잡마다 한 번 — 링크된 엔진이 도는가 · 다른 키의 서명을 거부하는가
+#   ci/release.sh verify-gate <remedy> <플러그인 폴더>    (이번 실행이 지은 엔진) 명령줄로 준 룰 폴더도 서명을 확인하는가
 #   ci/release.sh verify-companion <remedy>      꾸러미에서 본체가 동반 프로그램을 띄우는가 · 바뀐 것은 안 띄우는가
 #   ci/release.sh engine-version <실행 파일>…     실행 파일의 버전 줄이 이 출시가 싣는 엔진 버전(`ENGINE_VERSION` · 없으면 Cargo.toml)인가
 #   ci/release.sh readme <README.txt>            꾸러미의 안내문이 앵커 판인가
@@ -178,6 +179,51 @@ verify_engine() {
         --dir "$KEYS/other/$name" --secret-key "$KEYS/other.key" \
         --signed-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null
     expect_rejected "$exe" "$KEYS/other/$name" "다른 키로 서명한 룰($name)"
+}
+
+# 명령줄로 준 룰 폴더를 `scan --plugin` 이 쓰지 않는가 — 종료 5 · 그 사유 문장(ko · en 가운데 하나) · 결과 폴더 없음을 모두
+# 댄다. 5 만 보면 관리자 문의 5(권한 없음)와 가려지지 않는다 — 사유 문장까지 대야 그 5 가 서명 확인의 것이다. 출력은 변수로
+# 받아 고른다(`tr | grep -q` 는 grep 이 먼저 끝나면 pipefail 아래에서 '없다' 로 읽힐 수 있다).
+gate_refuses() {
+    local exe=$1 dir=$2 what=$3 ko=$4 en=$5 out="$KEYS/gate-out" rc=0 text
+    rm -rf "$out"
+    "$exe" scan --plugin "$dir/plugin.yaml" --out-dir "$out" >"$KEYS/gate.txt" 2>&1 || rc=$?
+    text=$(tr -d '\r' <"$KEYS/gate.txt")
+    if [ "$rc" -ne 5 ]; then
+        tail -n 4 <<<"$text"
+        echo "::error::$what: scan --plugin 이 종료 $rc — 5(쓰지 않음)여야 한다"
+        exit 1
+    fi
+    if ! grep -qF -e "$ko" -e "$en" <<<"$text"; then
+        tail -n 4 <<<"$text"
+        echo "::error::$what: 종료 5 의 사유가 서명 확인의 것이 아니다('$ko' · '$en' 이 없다)"
+        exit 1
+    fi
+    if [ -e "$out" ]; then
+        echo "::error::$what: 쓰지 않았는데 결과 폴더가 생겼다"
+        exit 1
+    fi
+    echo "$what: 쓰지 않았다(종료 5 · 사유 · 결과 폴더 없음)"
+}
+
+# 이번 실행이 지은 엔진(엔진 출시의 둘째 걸음이면 그 서명본)에서 한 번 — 배포 빌드는 명령줄로 준 룰 폴더도 박힌 앵커로
+# 확인하고, 서명 뒤 바뀐 폴더 · 서명이 없는 폴더는 쓰지 않는다. 박힌 앵커를 명령줄의 길에 넘기는 배선까지 재는 자리는
+# 여기다 — `cargo test` 의 시험 빌드에는 앵커가 없다. 그 판정은 관리자 문보다 앞이라 리눅스 러너도 sudo 없이 잰다.
+# 룰만 바뀐 출시는 부르지 않는다 — 싣는 엔진이 지난 공개본의 것이다(`.github/workflows/release.yml` 의 기준 5(b)).
+verify_gate() {
+    local exe=${1:?remedy 실행 파일} dir=${2:?대표 룰 폴더}
+    local name
+    name=$(basename "$dir")
+    rm -rf "$KEYS/gate"
+    mkdir -p "$KEYS/gate/tampered" "$KEYS/gate/unsigned"
+    cp -R "$dir" "$KEYS/gate/tampered/$name"
+    printf '\n# changed after signing\n' >>"$KEYS/gate/tampered/$name/plugin.yaml"
+    cp -R "$dir" "$KEYS/gate/unsigned/$name"
+    rm -f "$KEYS/gate/unsigned/$name/MANIFEST" "$KEYS/gate/unsigned/$name/MANIFEST.minisig"
+    gate_refuses "$exe" "$KEYS/gate/tampered/$name" "명령줄 — 서명 뒤 고친 룰($name)" \
+        '서명한 것과 달라 쓰지 않았습니다' 'differs from what was signed, so it was not used'
+    gate_refuses "$exe" "$KEYS/gate/unsigned/$name" "명령줄 — 서명 없는 룰($name)" \
+        '서명이 없어 쓰지 않았습니다' 'is not signed, so it was not used'
 }
 
 # 꾸러미 안의 서명된 네트워크 점검 룰 폴더를 NET_RULE 에 둔다 — `plugins/` 아래 `network:` 를 적은 첫 룰(이름순 ·
@@ -466,6 +512,7 @@ sign) sign "$@" ;;
 sign-companion) sign_companion "$@" ;;
 verify) verify "$@" ;;
 verify-engine) verify_engine "$@" ;;
+verify-gate) verify_gate "$@" ;;
 verify-companion) verify_companion "$@" ;;
 engine-version) engine_version "$@" ;;
 readme) readme "$@" ;;
@@ -476,7 +523,7 @@ handover) handover "$@" ;;
 fetch-signed) fetch_signed "$@" ;;
 clear-handover) clear_handover ;;
 *)
-    echo "쓰는 법: ci/release.sh pubkey | sign <폴더>… | sign-companion <폴더> | verify <remedy> <폴더>… | verify-engine <remedy> <폴더> | verify-companion <remedy> | engine-version <실행 파일>… | readme <README.txt> | lint <remedy> | rules-version | fetch-prev <태그> <받을 폴더> | handover <지은 폴더> | fetch-signed <받을 폴더> | clear-handover" >&2
+    echo "쓰는 법: ci/release.sh pubkey | sign <폴더>… | sign-companion <폴더> | verify <remedy> <폴더>… | verify-engine <remedy> <폴더> | verify-gate <remedy> <폴더> | verify-companion <remedy> | engine-version <실행 파일>… | readme <README.txt> | lint <remedy> | rules-version | fetch-prev <태그> <받을 폴더> | handover <지은 폴더> | fetch-signed <받을 폴더> | clear-handover" >&2
     exit 2
     ;;
 esac
