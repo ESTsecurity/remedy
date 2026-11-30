@@ -142,10 +142,17 @@ try {
         $env:REMEDY_TRUST_ANCHOR = $anchor
         try {
             Invoke-CargoBuild "앵커 박은 remedy.exe" @("build", "-q", "--release", "--target", $triple, "-p", "remedy-cli")
-        } finally { $env:REMEDY_TRUST_ANCHOR = $null }
-        Copy-Item $binPath (Join-Path $benchStage "remedy.exe") -Force
-        # **곧바로 되돌린다** — 다른 하네스가 이 자리의 앵커 없는 바이너리를 배포한다.
-        if ($hadBin) { Copy-Item $plainBak $binPath -Force }
+            Copy-Item $binPath (Join-Path $benchStage "remedy.exe") -Force
+        } finally {
+            $env:REMEDY_TRUST_ANCHOR = $null
+            # **곧바로 되돌린다 — 실패해도.** 다른 하네스가 이 자리의 앵커 없는 바이너리를 배포한다. 앞에 파일이
+            # 없었으면 앵커 판을 지운다 — 지우는 것은 이 저장소 target 아래의 그 한 파일뿐이다(뿌리를 확인한다).
+            if ($hadBin) {
+                if (Test-Path -LiteralPath $plainBak) { Copy-Item -LiteralPath $plainBak -Destination $binPath -Force }
+            } elseif ((Test-Path -LiteralPath $binPath) -and $binPath.StartsWith((Join-Path $repoRoot 'target\'), [StringComparison]::OrdinalIgnoreCase)) {
+                Remove-Item -LiteralPath $binPath -Force
+            }
+        }
         Write-Ok "앵커 박은 바이너리 (공유 산출물은 되돌렸다)"
         $listed = Invoke-Xtask "룰 목록" @("threats", "--dirs", "windows")
     } finally { Pop-Location }
@@ -228,7 +235,7 @@ try {
     $ok = $false
     Write-Bad $_.Exception.Message
 } finally {
-    # 치운다 — 랩의 꾸러미 · 일회용 키 · 앵커 바이너리. 공유 산출물은 한 번 더 되돌린다.
+    # 치운다 — 랩의 꾸러미 · 일회용 키 · 앵커 바이너리. 공유 산출물은 빌드 바로 뒤의 finally 가 되돌렸다.
     if ($session) {
         try {
             Invoke-Command -Session $session -ArgumentList $LabRoot -ScriptBlock {
@@ -239,7 +246,6 @@ try {
         } catch { Write-Warn "랩의 벤치 폴더를 치우지 못했다: $($_.Exception.Message)" }
         Remove-PSSession $session -ErrorAction SilentlyContinue
     }
-    if ($hadBin -and (Test-Path $plainBak)) { Copy-Item $plainBak $binPath -Force }
     $env:REMEDY_SIGN_PASSWORD = $savedPw
     # 지우는 자리는 이 스크립트가 지은 임시 폴더뿐이다 — 뿌리를 확인한 뒤에만 지운다.
     if ($benchStage -like (Join-Path $env:TEMP "remedy-bench-*")) {
