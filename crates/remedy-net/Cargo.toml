@@ -54,6 +54,9 @@ base64.workspace = true
 # 크레이트를 링크하지 않는다(금지 줄) — 같은 값을 같은 자리에서 읽기만 한다. 새 의존이 아니다.
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true
+# 실행 중에 싣는 DLL 을 System32 에서만 찾게 하는 호출 하나(`main` 첫 줄 · 본체와 같은 호출). 그 크레이트는
+# `windows-sys` 말고 의존이 없어 OS 원시 연산(`remedy-platform`)도 통신도 들이지 않는다(설계-04 §1 의 금지 표).
+remedy-winmods = { path = "../remedy-winmods" }
 
 [dev-dependencies]
 rcgen.workspace = true

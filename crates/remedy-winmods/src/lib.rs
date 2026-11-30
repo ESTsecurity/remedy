@@ -1,10 +1,13 @@
 //! remedy-winmods — Windows 프로세스에 실린 모듈 (목표 기준 7 의 마지막 항목), 그리고 권한을 올려 이 프로그램을
-//! 다시 여는 호출 하나([`relaunch_elevated`]).
+//! 다시 여는 호출 하나([`relaunch_elevated`]), 그리고 실행 파일이 무엇을 어디서 싣고 부르는지 정하는 호출
+//! 둘 — 시스템 폴더([`system_windows_dir`])와 DLL 을 찾는 자리([`restrict_dll_search_to_system32`]).
 //!
 //! # 저장소에서 `unsafe` 를 쓰는 둘째 크레이트다
 //!
 //! 권한을 올려 다시 여는 `ShellExecuteExW`(`runas`)도 안전 래퍼가 없는 Windows 호출이라 여기 둔다 — 그
-//! 함수 하나 때문에 `unsafe` 예외 크레이트를 하나 더 세우지 않는다.
+//! 함수 하나 때문에 `unsafe` 예외 크레이트를 하나 더 세우지 않는다. 시스템 폴더를 묻는
+//! `GetSystemWindowsDirectoryW` 와 DLL 을 찾는 자리를 정하는 `SetDefaultDllDirectories` 도 같은 까닭으로 여기
+//! 둔다 — 본체(`remedy`)와 동반 모듈(`remedy-net`)이 함께 쓴다.
 //!
 //! 모듈 목록은 Toolhelp 스냅숏(`CreateToolhelp32Snapshot` · `Module32FirstW/NextW`)으로 얻고, 260 글자를
 //! 넘는 경로만 `K32GetModuleFileNameExW` 로 다시 묻는다. 모두 안전 래퍼가 없다 — `sysinfo` 는 실행 파일
@@ -131,6 +134,77 @@ pub fn relaunch_elevated(exe: &std::path::Path, dir: &std::path::Path) -> Result
     {
         let _ = (exe, dir);
         Err(0)
+    }
+}
+
+/// Windows 시스템 폴더(`C:\Windows`) — **OS 에 묻는다**(`GetSystemWindowsDirectoryW`). 프로세스 환경 변수는 보지
+/// 않는다. 묻지 못하면 `None` 이고, Windows 밖에서도 `None` 이다.
+///
+/// `GetWindowsDirectoryW` 가 아니라 이 함수인 까닭: 여러 사용자가 함께 쓰는 터미널 서비스에서 앞의 것은 사용자마다의
+/// 폴더를 줄 수 있다. 이것은 늘 기계 공용의 시스템 폴더다.
+pub fn system_windows_dir() -> Option<String> {
+    #[cfg(windows)]
+    {
+        loader::system_windows_dir()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// 실행 중에 싣는 DLL 을 **System32 에서만** 찾게 한다(`SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)`) —
+/// 프로세스 전체에 걸리므로 실행 파일의 `main` 이 맨 먼저 부른다. 시작할 때 싣는 DLL 은 링크 때 같은 범위를
+/// 선언한다(각 실행 파일의 `build.rs`).
+///
+/// 성공하면 참이다. Windows 밖에서는 할 일이 없어 늘 참이다.
+pub fn restrict_dll_search_to_system32() -> bool {
+    #[cfg(windows)]
+    {
+        loader::restrict_dll_search_to_system32()
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
+#[cfg(windows)]
+mod loader {
+    //! 호출부. 넘기는 버퍼는 이 함수의 지역 값이고, 넘기는 크기는 늘 그 버퍼의 칸 수다.
+
+    use windows_sys::Win32::System::LibraryLoader::{
+        SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    };
+    use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+
+    /// 처음 칸(UTF-16 글자). 시스템 폴더는 거의 늘 이 안에 든다.
+    const FIRST_CHARS: usize = 260;
+    /// 칸이 모자라면 OS 가 말한 크기로 늘려 다시 묻는다 — 그 사이에 값이 바뀌는 일은 없지만 끝없이 돌지 않게 센다.
+    const TRIES: usize = 3;
+
+    pub(super) fn system_windows_dir() -> Option<String> {
+        let mut chars = FIRST_CHARS;
+        for _ in 0..TRIES {
+            let mut buf = vec![0u16; chars];
+            // SAFETY: `buf` 는 `chars` 칸의 지역 값이고 그 수를 그대로 넘긴다. 쓰인 글자 수만 읽는다.
+            let n =
+                unsafe { GetSystemWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+            if n == 0 {
+                return None;
+            }
+            if n < buf.len() {
+                return Some(String::from_utf16_lossy(&buf[..n]));
+            }
+            // 칸이 모자랐다 — 답은 끝의 NUL 까지 센 필요한 칸 수다.
+            chars = n + 1;
+        }
+        None
+    }
+
+    pub(super) fn restrict_dll_search_to_system32() -> bool {
+        // SAFETY: 포인터를 받지 않는 호출이다.
+        unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) != 0 }
     }
 }
 
@@ -610,6 +684,24 @@ mod tests {
     fn the_idle_process_is_gone() {
         assert_eq!(modules_of(0), Modules::Gone);
     }
+
+    /// OS 가 알려 준 시스템 폴더는 절대 경로이고 그 아래 `System32\kernel32.dll` 이 있다.
+    #[test]
+    fn the_system_folder_comes_from_the_os() {
+        let root = system_windows_dir().expect("시스템 폴더를 묻지 못했다");
+        let path = std::path::Path::new(&root);
+        assert!(path.is_absolute(), "절대 경로가 아니다: {root}");
+        assert!(
+            path.join("System32").join("kernel32.dll").is_file(),
+            "{root} 아래에 System32\\kernel32.dll 이 없다"
+        );
+    }
+
+    /// DLL 을 찾는 자리를 System32 로 좁히는 호출이 성공한다 — 실행 파일의 `main` 이 맨 먼저 부르는 그 호출이다.
+    #[test]
+    fn dll_search_can_be_restricted_to_system32() {
+        assert!(restrict_dll_search_to_system32());
+    }
 }
 
 #[cfg(all(test, not(windows)))]
@@ -636,5 +728,12 @@ mod tests {
     fn outside_windows_relaunch_is_not_attempted() {
         let here = std::path::Path::new(".");
         assert_eq!(relaunch_elevated(here, here), Err(0));
+    }
+
+    /// Windows 밖에는 시스템 폴더가 없고, DLL 을 찾는 자리를 좁힐 일도 없다(늘 참).
+    #[test]
+    fn outside_windows_there_is_no_system_folder_and_nothing_to_restrict() {
+        assert_eq!(system_windows_dir(), None);
+        assert!(restrict_dll_search_to_system32());
     }
 }

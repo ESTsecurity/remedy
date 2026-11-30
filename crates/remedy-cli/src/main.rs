@@ -105,7 +105,25 @@ fn split_global(args: Vec<String>) -> (Vec<String>, Option<String>, Option<bool>
     (rest, lang, ascii, verbose)
 }
 
+/// 실행 중에 싣는 DLL 을 System32 로 좁히지 못했다 — 명령은 그대로 계속한다. 회차 로그마다 첫머리에 한 줄
+/// 남기고(`tee::note_in_every_log`), 화면에는 `--verbose` 일 때만 낸다.
+fn dll_search_note(lang: remedy_sdk::i18n::Lang, verbose: bool) {
+    let note = lang
+        .t(
+            "알림: 실행 중에 싣는 DLL 을 시스템 폴더(System32)에서만 찾도록 설정하지 못했습니다 — 그대로 계속합니다",
+            "Notice: could not set run-time DLL loading to the system folder (System32) only — continuing",
+        )
+        .to_string();
+    if verbose {
+        errln!("{note}");
+    }
+    tee::note_in_every_log(note);
+}
+
 fn main() -> ExitCode {
+    // 실행 중에 싣는 DLL 은 System32 에서만 찾는다 — 무엇보다 먼저(시작할 때 싣는 DLL 은 `build.rs` 가 링크 때
+    // 선언한다). 실패해도 계속하고, 그 사실은 회차 로그와 `--verbose` 화면에만 적는다(아래 `dll_search_note`).
+    let dll_search_restricted = remedy_core::platform::restrict_dll_search_to_system32();
     // UTF-8 이 아닌 인자는 사용법 오류다 — `std::env::args()` 는 그 자리에서 패닉하고 배포 빌드는 그대로 죽는다
     // (`remedy_sdk::cmdline::utf8_args` 의 주석).
     let raw = match remedy_sdk::cmdline::utf8_args() {
@@ -126,6 +144,9 @@ fn main() -> ExitCode {
     );
     let _ = UI.set(Ui { lang, verbose });
     tee::install_panic_hook();
+    if !dll_search_restricted {
+        dll_search_note(lang, verbose);
+    }
     if let Some(v) = unknown_lang {
         errln!(
             "--lang '{v}': 모르는 언어라 무시했습니다 (ko | en) / unknown language, ignored (ko | en)"

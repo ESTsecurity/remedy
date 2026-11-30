@@ -23,6 +23,7 @@ mod leaks;
 mod metrics;
 mod netcriteria;
 mod package;
+mod peflags;
 mod pluginlock;
 mod procdocs;
 mod products;
@@ -67,6 +68,12 @@ fn main() -> ExitCode {
                 .filter(|a| a != "--write")
                 .collect();
             staticlink::run(&root, &paths)
+        }
+        // 실행 파일이 시작할 때 싣는 DLL 을 System32 에서만 찾도록 선언했는가(로드 구성의 DependentLoadFlags).
+        // `static` 처럼 지은 산출물이 있어야 해 `all` 에 넣지 않는다.
+        Some("pe-flags") => {
+            let paths: Vec<String> = std::env::args().skip(2).collect();
+            peflags::run(&paths)
         }
         // 자립률. **출시를 막는 게이트가 아니라 추세 지표**라 `all` 에
         // 넣지 않는다 — 값이 낮다고 빌드를 멈추면 지표가 아니라 게이트다
@@ -247,6 +254,7 @@ fn main() -> ExitCode {
              cargo xtask views <--check|--write> [--releases <파일>]\n  \
              cargo xtask metrics [--state-dir <디렉터리>] [--lang ko|en]\n  \
              cargo xtask static <바이너리 경로>...\n  \
+             cargo xtask pe-flags <실행 파일>...\n  \
              cargo xtask codesign <서명 전 실행 파일> <서명본>\n  \
              cargo xtask exam --dir <플러그인 디렉터리>\n  \
              cargo xtask corpus --in <collect 결과> --label <이름> --out corpus/clean\n  \

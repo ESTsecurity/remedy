@@ -2392,6 +2392,7 @@ dependencies = [
  "remedy-rpmdb",
  "remedy-sdk",
  "remedy-trust",
+ "remedy-winmods",
  "rustls",
  "rustls-native-certs",
  "ruzstd",

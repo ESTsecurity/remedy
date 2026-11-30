@@ -59,6 +59,8 @@ pub mod report {
 pub mod platform {
     pub use remedy_platform::progress;
     pub use remedy_platform::read::{BootHealth, SafeBoot};
+    /// 실행 파일의 `main` 이 맨 먼저 부른다 — 실행 중에 싣는 DLL 을 System32 에서만 찾게 한다.
+    pub use remedy_platform::restrict_dll_search_to_system32;
     /// 복원 정보 폴더 잠금 — **CLI 가 플랫폼을 직접 의존하지 않게** 여기로 낸다
     /// (`remedy-cli` 는 `remedy-core`·`remedy-trust`·`remedy-sdk` 만 쓴다).
     pub use remedy_platform::statedir;

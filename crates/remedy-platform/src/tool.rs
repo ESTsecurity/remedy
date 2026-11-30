@@ -8,6 +8,8 @@
 //!
 //! # 무엇을 하는가
 //!
+//! - 실행 파일은 **부르는 쪽이 정한 전체 경로**로 받는다 — Windows 는 OS 가 알려 준 시스템 폴더 아래
+//!   (`windows::Live::tool_path`), 리눅스는 절대 경로 상수(`linux.rs` 의 `SYSTEM_TOOLS` · `SYSTEMCTL`).
 //! - stdin 은 `null`, stdout 은 `null`, **stderr 는 받는다** — 별도 스레드가
 //!   비워 주므로 자식이 파이프가 차서 멈추는 일은 없다.
 //! - 도는 동안 [`crate::progress`] 에 "지금 이 도구가 돌고 있다" 를 적어 둔다.

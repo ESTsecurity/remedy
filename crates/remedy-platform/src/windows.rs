@@ -27,6 +27,7 @@ use std::collections::BTreeSet;
 pub struct Live {
     /// 32비트 프로세스가 64비트 OS 에서 도는가.
     wow64: bool,
+    /// 시스템 폴더 — [`system_root`] 가 OS 에 물은 값.
     system_root: String,
 }
 
@@ -36,12 +37,27 @@ impl Default for Live {
     }
 }
 
+/// OS 에 묻지 못했을 때의 시스템 폴더. 프로세스 환경 변수는 보지 않는다.
+const SYSTEM_ROOT_FALLBACK: &str = r"C:\Windows";
+
+/// 시스템 폴더(`C:\Windows`) — **OS 가 알려 준 값**(`GetSystemWindowsDirectoryW`)이다. 묻지 못하면 상수
+/// [`SYSTEM_ROOT_FALLBACK`] 이고, 프로세스 환경 변수는 보지 않는다.
+///
+/// 시스템 도구의 경로([`Live::tool_path`]) · 예약 작업 정의 · `System32` ↔ `Sysnative` 대응 · 관리자 판정
+/// (`read::platform_elevated`)이 모두 이 값에서 나온다. 기록하는 경로의 표기(`\System32`)는 이 뿌리에 이어
+/// 붙여 지금과 같게 둔다.
+pub(crate) fn system_root() -> String {
+    remedy_winmods::system_windows_dir().unwrap_or_else(|| SYSTEM_ROOT_FALLBACK.to_string())
+}
+
 impl Live {
     pub fn new() -> Self {
         let wow64 = cfg!(target_pointer_width = "32")
             && std::env::var_os("PROCESSOR_ARCHITEW6432").is_some();
-        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
-        Self { wow64, system_root }
+        Self {
+            wow64,
+            system_root: system_root(),
+        }
     }
 
     fn system32(&self) -> String {
@@ -104,7 +120,7 @@ impl Live {
     ///
     /// # 어떻게 좁히는가
     ///
-    /// - **절대 경로**로 부른다. 이름으로 부르면 PATH 를 쥔 쪽이 이긴다.
+    /// - **시스템 폴더의 전체 경로로만** 부른다 — 그 폴더는 OS 가 알려 준 값이다([`Self::tool_path`]).
     /// - 셸을 거치지 않고 인자를 벡터로 넘긴다.
     /// - 출력은 **읽지 않는다.** 지역화되어 있어 파싱하면 언어별로 갈라진다.
     ///   판단은 종료 코드로만 한다.
@@ -141,29 +157,39 @@ impl Live {
     /// **종료 코드를 그대로 돌려준다.** 코드를 보는 부름이 따로 필요한
     /// 이유: Defender 예외 변경은 실패 이유가 둘 이상이고(cmdlet 자체가 없다 /
     /// 변경이 거부됐다) 자식의 출력을 읽지 않기로 했으므로, 그것을 가르는 통로가 코드뿐이다.
-    /// 도구 목록·IFEO 게이트를 지나 부르고 **끝날 때까지 기다린다**. 종료 코드와 stderr 를
-    /// 함께 돌려주므로 부르는 쪽이 사유를 잃지 않는다 (`crate::tool`).
+    /// 도구 목록·IFEO 게이트를 지나 시스템 폴더의 전체 경로([`Self::tool_path`])로 부르고 **끝날 때까지
+    /// 기다린다**. 종료 코드와 stderr 를 함께 돌려주므로 부르는 쪽이 사유를 잃지 않는다 (`crate::tool`).
     fn run_tool(
         &self,
         exe_name: &str,
         args: &[&str],
     ) -> Result<crate::tool::Outcome, PlatformError> {
+        let exe = self.tool_path(exe_name)?;
+        let image = exe_name.rsplit('\\').next().unwrap_or(exe_name);
+        if let Some(why) = ifeo_problem(image, &|k| self.registry_exists(k)) {
+            return Err(PlatformError::Refused(why));
+        }
+        let warn_after = warn_for(image);
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(args);
+        crate::tool::run_tool(cmd, &tool_label(exe_name, args), warn_after)
+            .map_err(|e| PlatformError::io(&exe, e))
+    }
+
+    /// 시스템 도구의 **전체 경로** — 시스템 폴더(OS 가 알려 준 값 · [`system_root`]) 아래 `System32\<도구>`.
+    /// 목록([`SYSTEM_TOOLS`]) 밖의 이름은 거부한다. 32비트 프로세스는 접근용 별칭(`Sysnative`)을 받는다
+    /// ([`Self::for_access`]).
+    ///
+    /// 경로만 만든다 — IFEO 확인은 [`Self::run_tool`] 의 몫이다. 복원 정보 폴더의 잠금(`statedir`)도 이것으로
+    /// `icacls.exe` 의 경로를 받는다.
+    pub(crate) fn tool_path(&self, exe_name: &str) -> Result<String, PlatformError> {
         if !SYSTEM_TOOLS.contains(&exe_name) {
             return Err(PlatformError::refused(
                 format!("'{exe_name}' 은 이 코어가 부르는 도구 목록에 없습니다"),
                 format!("'{exe_name}' is not in the list of tools this core invokes"),
             ));
         }
-        let image = exe_name.rsplit('\\').next().unwrap_or(exe_name);
-        if let Some(why) = ifeo_problem(image, &|k| self.registry_exists(k)) {
-            return Err(PlatformError::Refused(why));
-        }
-        let warn_after = warn_for(image);
-        let exe = self.for_access(&format!("{}\\System32\\{exe_name}", self.system_root));
-        let mut cmd = std::process::Command::new(&exe);
-        cmd.args(args);
-        crate::tool::run_tool(cmd, &tool_label(exe_name, args), warn_after)
-            .map_err(|e| PlatformError::io(&exe, e))
+        Ok(self.for_access(&format!("{}\\System32\\{exe_name}", self.system_root)))
     }
 
     /// 종료 코드를 돌려준다 — 부르는 쪽이 코드의 뜻을 아는 도구(`sc.exe` 1062 등).
@@ -770,11 +796,15 @@ fn tool_label(exe_name: &str, args: &[&str]) -> String {
     format!("{image} {}", args.first().copied().unwrap_or("?"))
 }
 
-const SYSTEM_TOOLS: [&str; 4] = [
+/// 이 코어가 부르는 시스템 도구 — 시스템 폴더의 `System32` 아래 상대 경로다([`Live::tool_path`]).
+const SYSTEM_TOOLS: [&str; 5] = [
     "schtasks.exe",
     "sc.exe",
     "taskkill.exe",
     r"WindowsPowerShell\v1.0\powershell.exe",
+    // 복원 정보 폴더의 잠금(`statedir`) — 경로만 받고 IFEO 문은 지나지 않는다(잠금은 실패해도 알리고 계속하는
+    // 더하는 안전장치다).
+    "icacls.exe",
 ];
 
 /// 서비스 정의가 사는 곳.
@@ -1452,12 +1482,11 @@ impl PlatformWrite for Live {
 
     /// # `sysinfo` 의 `kill()` 을 쓰지 않는다
     ///
-    /// 그것은 Windows 에서 `Command::new("taskkill.exe")` 를 띄운다 — **이름으로**
-    /// 부르므로 PATH 를 쥔 쪽이 이긴다. 설계-01 D12 가 `schtasks` 를 위해 만든
-    /// 문(절대 경로·허용 목록·IFEO 확인)을 프로세스 종료만 우회하고 있었고,
-    /// 그것이 이 도구에서 가장 나쁜 자리다 — **파괴 경로에 뚫린 실행 경로**다.
+    /// 그것은 Windows 에서 `taskkill.exe` 를 자기 방식으로 띄워, 설계-01 D12 가 `schtasks` 를 위해 만든
+    /// 문(시스템 폴더의 전체 경로 · 허용 목록 · IFEO 확인)을 지나지 않는다. 프로세스 종료는 파괴 경로라
+    /// **같은 문으로만** 부른다([`Self::run_tool`]).
     ///
-    /// 그래서 같은 문으로 되돌린다. 덤으로 `taskkill` 은 `/PID` 를 여러 번 받아
+    /// 덤으로 `taskkill` 은 `/PID` 를 여러 번 받아
     /// **집합을 한 번에** 끝낸다 — 프로세스를 하나마다 띄우던 것이 한 번이
     /// 되고, 그만큼 워치독이 끼어들 창이 좁아진다.
     fn process_kill(&self, pids: &[u32]) -> Result<(), PlatformError> {
@@ -2562,6 +2591,70 @@ mod tests {
             // 기대값도 같은 언어로 — 시험은 영어로 돈다(`i18n::current` 기본값).
             let want = remedy_sdk::i18n::t("도구 목록에 없습니다", "not in the list of tools");
             assert!(e.to_string().contains(want), "{bad}: {e}");
+        }
+    }
+
+    /// 도구의 경로는 시스템 폴더 아래 `System32` 의 전체 경로다 — 32비트 프로세스는 같은 자리의 접근용
+    /// 별칭(`Sysnative`)이고, 목록 밖의 이름에는 경로를 만들지 않는다.
+    #[test]
+    fn a_tool_path_is_the_full_path_under_the_system_folder() {
+        let live = Live {
+            wow64: false,
+            system_root: "C:\\Windows".into(),
+        };
+        assert_eq!(
+            live.tool_path("sc.exe").expect("목록 안"),
+            r"C:\Windows\System32\sc.exe"
+        );
+        assert_eq!(
+            live.tool_path(r"WindowsPowerShell\v1.0\powershell.exe")
+                .expect("목록 안"),
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        );
+        let wow = Live {
+            wow64: true,
+            system_root: "C:\\Windows".into(),
+        };
+        assert_eq!(
+            wow.tool_path("icacls.exe").expect("목록 안"),
+            r"C:\Windows\Sysnative\icacls.exe"
+        );
+        for bad in ["cmd.exe", "..\\..\\x.exe", "System32\\sc.exe", ""] {
+            assert!(live.tool_path(bad).is_err(), "경로를 만들었다: {bad}");
+        }
+    }
+
+    /// 이 기계에서 도구 전부가 **OS 가 알려 준 시스템 폴더**의 `System32` 아래 전체 경로이고, 그 자리에 파일이 있다.
+    #[test]
+    fn every_system_tool_resolves_under_the_os_system_folder() {
+        let root = remedy_winmods::system_windows_dir().expect("시스템 폴더를 묻지 못했다");
+        let live = Live::new();
+        let dir = if live.wow64 { "Sysnative" } else { "System32" };
+        let under = format!("{root}\\{dir}\\").to_ascii_lowercase();
+        for tool in SYSTEM_TOOLS {
+            let path = live.tool_path(tool).expect("목록 안");
+            assert!(
+                path.to_ascii_lowercase().starts_with(&under),
+                "{tool}: {path} 가 {under} 아래가 아니다"
+            );
+            let p = std::path::Path::new(&path);
+            assert!(p.is_absolute(), "{tool}: 절대 경로가 아니다 — {path}");
+            assert!(p.is_file(), "{tool}: 그 자리에 파일이 없다 — {path}");
+        }
+    }
+
+    /// 시스템 폴더는 OS 에 물은 값 그대로다. 기록하는 경로(`…\System32\…`)가 이 값에 이어 붙으므로, 정상 기계의
+    /// 환경 값과 대소문자를 빼고 같아야 기록이 전과 같다.
+    #[test]
+    fn the_system_root_is_the_value_the_os_reports() {
+        let os = remedy_winmods::system_windows_dir().expect("시스템 폴더를 묻지 못했다");
+        assert_eq!(Live::new().system_root, os);
+        assert_eq!(system_root(), os);
+        if let Ok(env) = std::env::var("SystemRoot") {
+            assert!(
+                env.eq_ignore_ascii_case(&os),
+                "환경 값 {env} 와 OS 의 값 {os} 가 다르다"
+            );
         }
     }
 

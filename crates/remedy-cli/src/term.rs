@@ -293,9 +293,22 @@ fn marked(line: &str, s: &str) -> String {
     format!("{indent}{ESC}[{s}m{mark} {body}{ESC}[0m")
 }
 
+/// 창 크기(열 · 줄). 리눅스는 터미널 장치에 묻기만 하고(`ioctl`), 묻지 못하면 다른 프로그램을 띄우지 않고 오류로
+/// 돌려준다 — 부르는 쪽이 기본값으로 물러난다. Windows 는 콘솔 API 다.
+fn window() -> std::io::Result<(u16, u16)> {
+    #[cfg(unix)]
+    {
+        crossterm::terminal::window_size().map(|w| (w.columns, w.rows))
+    }
+    #[cfg(not(unix))]
+    {
+        crossterm::terminal::size()
+    }
+}
+
 /// 제자리 진행 줄 — 창 폭에 맞춰 자르고(꺾이면 제자리가 아니다) 역할대로 칠한다.
 pub fn live_line(text: &str) -> String {
-    let cols = crossterm::terminal::size().map_or(80, |(c, _)| usize::from(c));
+    let cols = window().map_or(80, |(c, _)| usize::from(c));
     let cut = clip(text, cols.saturating_sub(1));
     paint(&cut, false).unwrap_or(cut)
 }
@@ -792,7 +805,7 @@ fn view(f: &Frame, top: &mut usize, max: usize) -> Vec<String> {
 
 /// 다시 그릴 수 있는 줄 수 — 창 높이에서 두 줄을 남긴다(커서가 선 줄 · 꺾임 여유).
 fn room() -> usize {
-    crossterm::terminal::size().map_or(usize::MAX, |(_, h)| usize::from(h).saturating_sub(2))
+    window().map_or(usize::MAX, |(_, h)| usize::from(h).saturating_sub(2))
 }
 
 /// 넘겨서 가린 번호 줄이 몇 개인가. 없으면 빈 줄이다.
@@ -860,7 +873,7 @@ fn digits(n: usize) -> usize {
 /// · 아래 줄에 번호 줄 셋도 못 담을 만큼 낮으면 넘겨 보일 자리가 없다 — 그러면
 /// 지금까지의 글자로 묻는다. 목록이 창보다 높은 것만으로는 물러나지 않는다([`view`]).
 fn fits(rows: &[Row], zero: Option<&str>) -> bool {
-    let Ok((cols, height)) = crossterm::terminal::size() else {
+    let Ok((cols, height)) = window() else {
         return false;
     };
     let f = lines(rows, zero, usize::MAX, Some(&hint("", None)));
