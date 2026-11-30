@@ -61,7 +61,7 @@
 
 .EXAMPLE
     .\Invoke-DemoVerify.ps1 -Build
-    .\Invoke-DemoVerify.ps1 -NoPrepare    # 이미 New-DemoMachine 을 돌렸다면
+    .\Invoke-DemoVerify.ps1 -NoPrepare    # 이미 New-DemoMachine 을 돌렸다면 — 1.29.0 이상의 -Bin 으로 세운 기계면 같은 -Bin 도
     .\Invoke-DemoVerify.ps1 -Bin <내려받아 푼 꾸러미>\remedy.exe   # 기준 5(c)
     .\Invoke-DemoVerify.ps1 -Bin <rc 꾸러미>\remedy.exe -DevPackage <New-DevPackage 의 -Out>   # 엔진 출시의 rc
 #>

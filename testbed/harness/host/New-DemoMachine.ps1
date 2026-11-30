@@ -49,6 +49,8 @@
 .PARAMETER ReinfectOnly
     도구·예외는 그대로 두고 **감염만 다시 세운다.** 시연을 두 번 돌릴 때
     쓴다 — 전체 준비는 3분 넘게 걸리고 감염만 다시 세우는 것은 몇 초다.
+    끝의 10단계 안내는 앞 배포가 남긴 자리(`<랩 뿌리>\demo-unsigned` · `demo-dev`)로
+    그 배포의 갈래를 따른다.
 
 .PARAMETER NoRevert
     스냅샷으로 되돌리지 않는다. 이미 준비된 기계에 감염만 다시 세울 때.
@@ -184,14 +186,20 @@ if (-not $ReinfectOnly) {
 
     # ── 2. 도구와 룰 ────────────────────────────────────────────────
     Write-Step "도구와 룰 배포"
-    if ($gate) {
-        # 서명된 폴더는 비운 자리에 통째로 놓는다 — 앞 회차(`-NoRevert`)의 파일이 남으면 서명한 것과 다른 폴더가 된다.
-        Invoke-Command -Session $session -ArgumentList $demo, $LabRoot, [bool]$DevPackage -ScriptBlock {
-            param($d, $lab, $dev)
-            Remove-Item "$d\evilai", "$lab\demo-unsigned" -Recurse -Force -ErrorAction SilentlyContinue
-            if ($dev) { Remove-Item "$d\newthreat", "$d\php2shell", "$lab\demo-dev" -Recurse -Force -ErrorAction SilentlyContinue }
+    # 시연 폴더 밖의 두 자리(음성 칸의 서명 없는 룰 · 개발 꾸러미의 실행 파일)는 판과 상관없이 비우고 그 갈래일 때만 놓는다 —
+    # 앞 회차(`-NoRevert`)가 남긴 것이 `-ReinfectOnly` 의 안내(맨 끝)를 어긋나게 하지 않게. 서명된 폴더는 비운 자리에 통째로
+    # 놓는다 — 앞 회차의 파일이 남으면 서명한 것과 다른 폴더가 된다. 형 변환은 괄호로 감싼다 — 명령 인자 자리의 `[bool]$x` 는
+    # 문자열('[bool]…')로 넘어가 늘 참이다.
+    Invoke-Command -Session $session -ArgumentList $demo, $LabRoot, $gate, ([bool]$DevPackage) -ScriptBlock {
+        param($d, $lab, $signed, $dev)
+        Remove-Item "$lab\demo-unsigned", "$lab\demo-dev" -Recurse -Force -ErrorAction SilentlyContinue
+        if ($signed) {
+            Remove-Item "$d\evilai" -Recurse -Force -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force "$lab\demo-unsigned\newthreat" | Out-Null
-            if ($dev) { New-Item -ItemType Directory -Force "$lab\demo-dev" | Out-Null }
+        }
+        if ($dev) {
+            Remove-Item "$d\newthreat", "$d\php2shell" -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force "$lab\demo-dev" | Out-Null
         }
     }
     Invoke-Command -Session $session -ArgumentList $demo -ScriptBlock {
@@ -370,12 +378,24 @@ Write-Host "    .\remedy.exe scan --plugin .\evilai\plugin.yaml --out-dir .\out 
 Write-Host ""
 Write-Host ""
 Write-Host "  10단계 (PHP2Shell):"
-if ($gate -and -not $DevPackage) {
+# 안내의 갈래 — 배포한 회차는 그 회차의 갈래 그대로다. `-ReinfectOnly` 는 룰을 놓지 않으므로 앞 배포가 시연 폴더 밖에 남긴
+# 두 자리로 고른다(배포마다 비우고 그 갈래일 때만 놓는다 — 위 2).
+$guideGate = $gate
+$guideDev = [bool]$DevPackage
+if ($ReinfectOnly) {
+    $seen = @(Invoke-Command -Session $session -ArgumentList $LabRoot -ScriptBlock {
+            param($lab)
+            (Test-Path -LiteralPath "$lab\demo-unsigned"), (Test-Path -LiteralPath "$lab\demo-dev\remedy.exe")
+        })
+    $guideGate = [bool]$seen[0]
+    $guideDev = [bool]$seen[1]
+}
+if ($guideGate -and -not $guideDev) {
     # 시연 폴더의 실행 파일(엔진 1.29.0 이상)은 저장소의 서명 없는 시연 룰을 받지 않는다(머리말 `-Bin`).
     Write-Host "    (이 실행 파일은 서명 없는 시연 룰을 받지 않는다 — 9 · 10단계는 -DevPackage 로 세운 기계에서)" -ForegroundColor DarkGray
 } else {
     # `-DevPackage` 면 9 · 10단계는 그 꾸러미의 실행 파일로 돈다 — 작업 폴더는 같다.
-    $p2Exe = if ($DevPackage) { "$LabRoot\demo-dev\remedy.exe" } else { ".\remedy.exe" }
+    $p2Exe = if ($guideDev) { "$LabRoot\demo-dev\remedy.exe" } else { ".\remedy.exe" }
     Write-Host "    $p2Exe scan --plugin .\php2shell\check-windows.yaml --out-dir .\out-php --state-dir .\state-php"
     Write-Host "    $p2Exe run  --plugin .\php2shell\aftermath.yaml     --out-dir .\out-php --state-dir .\state-php --yes"
     if (-not $PhpZip) {

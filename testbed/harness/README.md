@@ -1131,7 +1131,7 @@ v1.28.0 꾸러미 회차와 이름 · pass · detail 이 모두 같았다. 그�
 
 ```powershell
 .\testbed\harness\host\Invoke-DemoVerify.ps1 -Build
-.\testbed\harness\host\Invoke-DemoVerify.ps1 -NoPrepare   # 이미 준비된 기계에서
+.\testbed\harness\host\Invoke-DemoVerify.ps1 -NoPrepare   # 이미 준비된 기계에서 — 1.29.0 이상의 -Bin 으로 세운 기계면 같은 -Bin 도(-DevPackage 로 세웠으면 그것도) 준다
 .\testbed\harness\host\Invoke-DemoVerify.ps1 -Bin <꾸러미>\remedy.exe -DevPackage <New-DevPackage 의 -Out>   # 엔진 출시의 rc
 ```
 
@@ -1151,6 +1151,8 @@ v1.28.0 꾸러미 회차와 이름 · pass · detail 이 모두 같았다. 그�
 `run --yes` 로 준다 — 종료 5 · 그 룰 폴더의 서명 관문 문장 · 결과 폴더 없음 · 가짜 감염(Run 키 · 파일) 그대로를 함께 본다.
 개발 꾸러미는 `New-DevPackage.ps1 -Rule evilai-locust -Extra testbed\demo\newthreat, testbed\demo\php2shell` 로 짓고, 그
 실행 파일은 시연 폴더 밖(`<랩 뿌리>\demo-dev\remedy.exe`)에 둔다 — 시연 폴더의 `remedy.exe` 는 받은 그 파일 그대로다.
+`-NoPrepare` 로 부를 때도 준비에 쓴 `-Bin`(과 `-DevPackage`)을 주어야 판을 안다 — 주지 않으면 저장소 빌드 갈래로 돌아 9 ·
+10단계가 5 로 실패한다.
 
 같은 칸 확인(2026-11-30 · 랩 VM):
 
