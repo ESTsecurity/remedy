@@ -1,30 +1,39 @@
-//! 실행 파일 옆의 플러그인을 찾고, **쓸 수 있는지 확인한다** (Phase 4-2).
+//! 룰을 찾고, **쓸 수 있는지 확인하고, 확인한 그대로 읽는다** — 룰을 읽는 문은 이 모듈 하나다.
 //!
 //! # 왜 필요한가
 //!
 //! `run`·`scan` 은 `--plugin <경로>` 를 요구한다. 그것이 옳다 — 운영자가 무엇을
 //! 돌릴지 명시하는 자리다. 그러나 홈페이지에서 받아 더블클릭한 사람에게는 칠
-//! 자리가 없다. 지금 배포물의 정의상(`docs/operator.md` §0: 실행 파일 · plugin.yaml ·
-//! 그 옆 rules/) 그 사람은 압축을 풀고 YAML 경로를 타이핑해야 한다 —
-//! 할 수 없다.
-//!
-//! # 어디서도 부르지 않는다 — 아직은
-//!
-//! **이 모듈은 4-2 에서 시험으로만 선다.** 안내 모드 본체(4-3)가 이것을 부르고,
-//! 그 전까지 제품 동작은 한 글자도 바뀌지 않는다. `run --plugin` 없이 부르면
-//! 지금처럼 종료 코드 4 다.
-//!
-//! 순서를 그렇게 잡은 이유가 있다. 탐색은 **읽기 권한의 상한을 여는 일**이라,
-//! 검증 게이트가 서기 전에 로드 경로에 붙이면 실행 파일 옆에 `plugin.yaml` 을
-//! 놓을 수 있는 무엇이든 관리자 권한의 삭제 도구를 얻는다.
+//! 자리가 없다. 그래서 안내 모드(`guided`)는 실행 파일 옆의 룰 폴더를 찾아
+//! 고를 거리로 올린다([`beside`]).
 //!
 //! # 검증이 없으면 쓰지 않는다
 //!
 //! 찾은 것을 그냥 쓰지 않는다. `plugin verify` 와 **같은 사슬**을 지나야 한다 —
-//! 앵커 → 서명된 매니페스트 → 파일 목록 대조. 그 사슬의 첫 고리인 신뢰 앵커가
-//! 이 빌드에 없으면(지금이 그렇다) **거절한다.** 경고하고 진행하는 선택지도
+//! 앵커 → 서명된 매니페스트 → 파일 목록 대조([`usable`]). 그 사슬의 첫 고리인 신뢰 앵커가
+//! 이 빌드에 없으면 **거절한다.** 경고하고 진행하는 선택지도
 //! 있었지만, 그러면 검증 없는 자동 탐색이 제품에 들어간다 (결정 2026-09-08).
+//!
+//! # 명령줄도 같은 사슬이다 — [`open_rule`]
+//!
+//! `collect` · `evaluate` · `plan` · `scan` · `run` · `verify` 와 메뉴가 넘기는 모든 길은 룰을 [`open_rule`] 로만
+//! 읽는다. 디스크에서 룰을 읽는 함수(`load_manifest` · `load_rules`)는 이 모듈 밖에 보이지 않는다 — 관문을 건너뛰는
+//! 적재는 컴파일되지 않는다.
+//!
+//! - **앵커가 박힌 빌드(배포본)**: 룰 폴더의 서명을 메뉴와 같은 사슬로 확인하고, 확인할 때 읽은 **그 바이트**에서
+//!   `plugin.yaml` 과 `rules/*.yar` 을 꺼내 해석한다(`remedy_trust::SignedDir`). 확인한 뒤 디스크를 다시 읽지 않는다.
+//!   `--public-key` 는 쓰지 않는다 — 박힌 앵커만이다. 서명이 없거나 내용이 서명과 다른 룰 폴더는 종료 5 로 쓰지
+//!   않는다. 없는 `--plugin` 파일 · 해석 오류는 지금처럼 4 다.
+//! - **앵커가 없는 빌드(개발 빌드)**: 확인할 방법이 없으므로 지금까지처럼 디스크에서 읽는다 — 오류가 나는 차례까지
+//!   그대로다. 시험이 짓는 바이너리가 이것이다.
+//!
+//! 표시에만 쓰는 다시 읽기는 [`peek`] 하나다 — 고르는 화면의 이름 · 차례를 정할 뿐 무엇을 돌릴지는 정하지 않는다.
+//! 작성자 도구 `plugin lint` 는 룰을 실행하지 않고 진단만 내므로 이 문 밖이다(서명 전의 룰에 돈다).
 
+use crate::{ui, Code, Failure};
+use remedy_sdk::i18n::Lang;
+use remedy_sdk::manifest::{PluginKind, PluginManifest};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 /// 찾은 플러그인 하나.
@@ -45,6 +54,54 @@ pub enum Unusable {
     NotSigned(String),
     /// 서명이 맞지 않거나 파일 목록이 어긋난다.
     Tampered(String),
+}
+
+impl Unusable {
+    /// 받지 않은 까닭 — 고객 화면의 한 문장(합쇼체 · 두 언어). `folder` 는 그 룰 폴더다.
+    pub(crate) fn reason(&self, lang: Lang, folder: &Path) -> String {
+        let advice = match self {
+            Unusable::NoAnchor => lang.t("배포본으로 실행하십시오.", "run an official release."),
+            Unusable::NotSigned(_) => lang.t(
+                "배포처에서 받은 것이 맞는지 확인하십시오.",
+                "check that it came from the vendor.",
+            ),
+            Unusable::Tampered(_) => lang.t(
+                "배포처에서 다시 받으십시오.",
+                "download it again from the vendor.",
+            ),
+        };
+        format!("{} — {advice}", self.short(lang, folder))
+    }
+
+    /// [`Unusable::reason`] 의 앞 절 — 다른 문장 안에 넣을 때(재부팅 뒤 검사의 예약 안내) 쓴다.
+    fn short(&self, lang: Lang, folder: &Path) -> String {
+        let f = folder.display();
+        match self {
+            Unusable::NoAnchor => lang.pick(
+                format!("이 프로그램은 룰 폴더의 서명을 확인할 수 없어 쓰지 않았습니다: {f}"),
+                format!(
+                    "This program cannot verify the rule folder's signature, so it was not used: {f}"
+                ),
+            ),
+            Unusable::NotSigned(_) => lang.pick(
+                format!("이 룰 폴더에는 서명이 없어 쓰지 않았습니다: {f}"),
+                format!("This rule folder is not signed, so it was not used: {f}"),
+            ),
+            Unusable::Tampered(_) => lang.pick(
+                format!("이 룰 폴더의 내용이 서명한 것과 달라 쓰지 않았습니다: {f}"),
+                format!("This rule folder differs from what was signed, so it was not used: {f}"),
+            ),
+        }
+    }
+
+    /// 무엇이 어긋났는가(없는 서명 파일 · 다른 파일 목록) — 한국어만인 줄이 있어 화면에는 `--verbose` 일 때만,
+    /// 회차 로그에는 늘 적는다([`refuse`]).
+    fn detail(&self) -> Option<&str> {
+        match self {
+            Unusable::NoAnchor => None,
+            Unusable::NotSigned(d) | Unusable::Tampered(d) => Some(d),
+        }
+    }
 }
 
 /// 실행 파일 옆에서 플러그인을 찾는다. **읽기만 한다.**
@@ -118,12 +175,10 @@ pub fn rules_version_here() -> Option<String> {
 /// 악성코드 묶음에 들어 폴더 이름의 차례를 지킨다. 매니페스트를 읽지 못하면 악성코드 묶음 · 날 없음으로 둔다 — 고를
 /// 거리에서 빼는 판단은 서명 검증이 한다.
 fn menu_facts(path: &Path) -> (u8, Option<i64>) {
-    let m = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_yaml_ng::from_str::<remedy_sdk::manifest::PluginManifest>(&t).ok());
+    let m = peek(path);
     let group = match &m {
         Some(m) if m.network.is_some() => 2,
-        Some(m) if m.kind == Some(remedy_sdk::manifest::PluginKind::Check) => 1,
+        Some(m) if m.kind == Some(PluginKind::Check) => 1,
         _ => 0,
     };
     (group, m.and_then(|m| m.added_day()))
@@ -159,9 +214,14 @@ pub fn in_menu_order(found: &mut [Found]) {
 /// # 폐기 목록은 여기서 보지 않는다
 ///
 /// 그것은 상태 디렉터리를 읽는 일이고 부르는 쪽이 그 경로를 안다 — 검사 · 치료 ·
-/// 유지 확인이 룰을 읽기 전에 `revocation_gate` 로 본다. 여기는 **꾸러미 자체가
+/// 유지 확인이 룰을 해석한 뒤 · 적용하기 전에 `revocation_gate` 로 본다. 여기는 **꾸러미 자체가
 /// 우리 것인가** 만 답한다 — `plugin verify` 도 그 순서다.
 pub fn usable(dir: &Path, anchor_b64: Option<&str>) -> Result<(), Unusable> {
+    open_dir(dir, anchor_b64).map(drop)
+}
+
+/// [`usable`] 의 사슬 — 통과하면 확인한 바이트를 든 폴더다. [`open_rule`] 도 이것을 지난다(메뉴와 명령줄이 같은 판정).
+fn open_dir(dir: &Path, anchor_b64: Option<&str>) -> Result<remedy_trust::SignedDir, Unusable> {
     let Some(b64) = anchor_b64 else {
         return Err(Unusable::NoAnchor);
     };
@@ -171,20 +231,324 @@ pub fn usable(dir: &Path, anchor_b64: Option<&str>) -> Result<(), Unusable> {
     // **없는 것과 틀린 것을 나눈다.** 미서명 꾸러미는 "서명이 없다" 로 보고돼야
     // 하고, 그것을 "검증 실패" 와 뭉뚱그리면 받는 사람이 원인을 찾는 데 시간을
     // 쓴다 (`cmd_plugin_verify` 가 같은 이유로 같게 나눈다).
-    let manifest_path = dir.join(remedy_trust::MANIFEST_NAME);
-    let sig_path = dir.join(remedy_trust::SIGNATURE_NAME);
-    let manifest = std::fs::read(&manifest_path)
-        .map_err(|_| Unusable::NotSigned(manifest_path.display().to_string()))?;
-    let signature = std::fs::read_to_string(&sig_path)
-        .map_err(|_| Unusable::NotSigned(sig_path.display().to_string()))?;
+    remedy_trust::SignedDir::open(&anchor, dir).map_err(|e| match e {
+        remedy_trust::OpenError::Unsigned { path, .. } => {
+            Unusable::NotSigned(path.display().to_string())
+        }
+        other => Unusable::Tampered(other.to_string()),
+    })
+}
 
-    let verified = remedy_trust::verify_manifest(&anchor, &manifest, &signature)
-        .map_err(|e| Unusable::Tampered(e.to_string()))?;
-    let actual = remedy_trust::collect(dir).map_err(|e| Unusable::Tampered(e.to_string()))?;
-    verified
-        .check_tree(&actual)
-        .map_err(|e| Unusable::Tampered(e.to_string()))?;
-    Ok(())
+// ─────────────────────────────────────────────── 룰을 읽는 문
+
+/// 문을 지나 읽은 룰 — 명령줄과 메뉴의 모든 길이 [`open_rule`] 로만 이것을 얻는다.
+pub(crate) struct Rule {
+    /// 해석한 `plugin.yaml`. 배포 빌드에서는 서명을 확인한 바이트에서 왔다 — 폐기 판정의 신원(id · version)도 여기다.
+    pub(crate) manifest: PluginManifest,
+    rules: Rules,
+}
+
+/// 룰의 `rules/*.yar` — 개발 빌드는 부르는 쪽이 꺼낼 때 디스크에서 읽고(오류가 나는 차례가 지금까지와 같다), 배포
+/// 빌드는 서명을 확인할 때 읽은 바이트에서 이미 꺼내 두었다.
+enum Rules {
+    OnDisk(String),
+    Signed(Vec<(String, String)>),
+}
+
+impl Rule {
+    /// `(이름, 글)` 목록 — 이름은 `rules/<파일>`, 차례는 이름순이다(두 빌드가 같은 집합 · 같은 이름 · 같은 차례).
+    pub(crate) fn rules(&self) -> Result<Cow<'_, [(String, String)]>, Failure> {
+        match &self.rules {
+            Rules::OnDisk(path) => load_rules(path).map(Cow::Owned),
+            Rules::Signed(r) => Ok(Cow::Borrowed(r)),
+        }
+    }
+}
+
+/// 룰을 연다 — **룰을 읽는 유일한 문**(모듈 문서). `anchor` 는 빌드에 박힌 앵커(`EMBEDDED_ANCHOR`)다.
+///
+/// 박힌 빌드는 `path` 의 폴더를 [`usable`] 과 같은 사슬로 확인하고, 확인한 바이트에서 `plugin.yaml` 과 그 폴더의
+/// `rules/<이름>.yar`(직계 · 확장자 대소문자 무시)을 꺼내 해석한다. 받지 않으면 종료 5 와 까닭 한 문장이다
+/// ([`Unusable::reason`]). 없는 파일 · 해석 · 의미 검사의 오류는 두 빌드 모두 4 다.
+pub(crate) fn open_rule(path: &str, anchor: Option<&str>) -> Result<Rule, Failure> {
+    let Some(b64) = anchor else {
+        return Ok(Rule {
+            manifest: load_manifest(path)?,
+            rules: Rules::OnDisk(path.to_string()),
+        });
+    };
+    let (signed, text) = open_signed(path, b64).map_err(refuse)?;
+    let manifest = parse_manifest(path, &text)?;
+    let rules = signed_rules(&signed, path)?;
+    Ok(Rule {
+        manifest,
+        rules: Rules::Signed(rules),
+    })
+}
+
+/// **이 기계를 보는 룰**을 연다 — `collect` · `evaluate` · `plan` · `scan` · `run` · `verify` 가 쓴다.
+///
+/// 네트워크 점검 룰(`network`)은 이 기계에서 모으고 판정할 것이 없다. 그 룰로 이 명령들을 돌리면 빈
+/// 결과가 *깨끗함* 으로 읽히므로, 어떻게 돌리는지 말하고 멈춘다(`scan` · `run` 은 `main` 이 먼저
+/// 동반 프로그램 쪽으로 보낸다 — 여기 닿는 것은 그 길을 지나지 않은 호출이다).
+pub(crate) fn open_local(path: &str, anchor: Option<&str>) -> Result<Rule, Failure> {
+    let rule = open_rule(path, anchor)?;
+    let m = &rule.manifest;
+    // 데이터 룰(코어 1.12.0)은 판정 기준을 담을 뿐 이 기계에서 볼 것이 없다 — 빈 결과가 *깨끗함* 으로
+    // 읽히지 않게 무엇인지 말하고 멈춘다.
+    if m.kind == Some(PluginKind::Data) {
+        return Err(Failure::from(ui().lang.pick(
+            format!(
+                "이 룰은 동반 프로그램(remedy-net)이 읽는 판정 기준만 담았습니다 — 검사하는 룰이 아닙니다: {path}"
+            ),
+            format!(
+                "This rule only holds the criteria the companion program (remedy-net) reads — it is not a rule that checks anything: {path}"
+            ),
+        )));
+    }
+    if m.network.is_some() {
+        return Err(Failure::from(ui().lang.pick(
+            format!(
+                "이 룰은 네트워크로 점검합니다 — 이 명령으로는 돌릴 수 없습니다.\n  \
+                 remedy scan --plugin {path} --out-dir <폴더> --url <주소> 로 실행하거나, \
+                 인자 없이 띄워 메뉴에서 고르십시오."
+            ),
+            format!(
+                "This rule checks over the network — this command cannot run it.\n  \
+                 Use remedy scan --plugin {path} --out-dir <folder> --url <address>, \
+                 or start remedy without arguments and pick it from the menu."
+            ),
+        )));
+    }
+    Ok(rule)
+}
+
+/// `scan` · `run` 의 갈림길 — [`route`] 의 답.
+pub(crate) enum Route {
+    /// 네트워크 점검 룰 — 이 기계를 만지지 않으므로 관리자 문을 지나지 않고 동반 프로그램에 맡긴다.
+    Net,
+    /// 이 기계를 보는 룰. 읽지 못하는 것도 여기다 — 그 까닭은 명령 자신이 지금까지처럼 말한다(4).
+    Local,
+    /// 배포 빌드에서 서명 확인이 받지 않은 룰 — 관리자 문보다 먼저 까닭을 말하고 멈춘다(종료 5).
+    Refused(Failure),
+}
+
+/// 이 호출의 `--plugin` 이 네트워크 점검 룰인가 — `scan` · `run` 의 갈림길이다.
+///
+/// 인자 전체가 해석되지 않아도 룰이 무엇인지는 안다 — 마지막 `--plugin <값>` 만 읽는다(`Args` 의 '마지막이 이긴다' 와
+/// 같다). 해석 실패로 `Local` 을 돌려주면 인자가 틀린 네트워크 점검이 관리자 문(5)으로 떨어지고, 고칠 것을 말하는 해석
+/// 오류(4)가 가려진다. 박힌 빌드는 서명을 확인한 바이트로 가른다 — 받지 않은 룰은 권한이 모자란 것으로 읽히지 않게
+/// 관리자 문 앞에서 그 까닭을 말한다. 조용히 읽는다(주의 줄은 명령이 찍는다).
+pub(crate) fn route(raw: &[String], anchor: Option<&str>) -> Route {
+    let Some(plugin) = raw
+        .windows(2)
+        .rev()
+        .find(|w| w[0] == "--plugin")
+        .map(|w| w[1].as_str())
+    else {
+        return Route::Local;
+    };
+    let text = match anchor {
+        None => match std::fs::read_to_string(plugin) {
+            Ok(t) => t,
+            Err(_) => return Route::Local,
+        },
+        Some(b64) => match open_signed(plugin, b64) {
+            Ok((_, text)) => text,
+            Err(Shut::Usage(_)) => return Route::Local,
+            Err(shut) => return Route::Refused(refuse(shut)),
+        },
+    };
+    match serde_yaml_ng::from_str::<PluginManifest>(&text) {
+        Ok(m) if m.network.is_some() => Route::Net,
+        _ => Route::Local,
+    }
+}
+
+/// 재부팅 뒤 검사에 실을 수 있는 룰인가 — 박힌 빌드는 **서명을 확인한 룰 폴더만** 싣는다(받지 않을 폴더를 예약하면
+/// 재부팅 뒤 검사가 종료 5 로 끝나고 기록도 남지 않는다). 개발 빌드는 지금처럼 묻지 않는다. 화면에 적지 않는다 —
+/// 까닭은 부르는 쪽이 예약 안내에 싣는다.
+pub(crate) fn schedulable(path: &str, anchor: Option<&str>) -> Result<(), String> {
+    let Some(b64) = anchor else {
+        return Ok(());
+    };
+    match open_signed(path, b64) {
+        Ok(_) => Ok(()),
+        Err(Shut::Usage(m)) => Err(m),
+        Err(Shut::Refused { why, folder }) => Err(why.short(ui().lang, &folder)),
+    }
+}
+
+/// 표시 전용으로 `plugin.yaml` 을 다시 읽는다 — 고르는 화면의 이름 · 묶음 · 차례 · 줄 켜기만 정한다. **무엇을 돌릴지는
+/// 정하지 않는다**: 실행은 [`open_rule`] 이 (박힌 빌드는 서명을 확인한 바이트로) 다시 정한다. 조용히 읽는다(주의 줄은
+/// 실행이 찍는다). 못 읽으면 `None`.
+pub(crate) fn peek(path: &Path) -> Option<PluginManifest> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_yaml_ng::from_str(&text).ok()
+}
+
+/// 박힌 빌드가 룰 폴더를 열지 못한 까닭.
+enum Shut {
+    /// 준 파일을 읽을 수 없다 — 지금처럼 종료 4.
+    Usage(String),
+    /// 서명 사슬이 받지 않았다 — 종료 5. `folder` 는 화면에 적을 그 룰 폴더다.
+    Refused { why: Unusable, folder: PathBuf },
+}
+
+/// [`Shut`] 을 실패로 — 받지 않은 것이면 어긋난 자리를 `--verbose` 화면과 회차 로그에 적고 까닭 한 문장으로 멈춘다.
+fn refuse(s: Shut) -> Failure {
+    match s {
+        Shut::Usage(m) => Failure::from(m),
+        Shut::Refused { why, folder } => {
+            if let Some(d) = why.detail() {
+                let line = format!("  {d}");
+                if ui().verbose {
+                    errln!("{line}");
+                } else {
+                    crate::tee::log_only(|| errln!("{line}"));
+                }
+            }
+            Failure {
+                code: Code::GuardStop,
+                message: why.reason(ui().lang, &folder),
+            }
+        }
+    }
+}
+
+/// `path`(그 룰의 `plugin.yaml`)의 폴더를 박힌 앵커로 확인하고, 확인한 바이트의 `plugin.yaml` 글과 그 폴더를 돌려준다.
+fn open_signed(path: &str, b64: &str) -> Result<(remedy_trust::SignedDir, String), Shut> {
+    // 없는 입력 파일은 지금처럼 4 다 — 서명을 묻기 전에 가른다.
+    let meta = std::fs::metadata(path).map_err(|e| Shut::Usage(format!("{path}: {e}")))?;
+    if !meta.is_file() {
+        return Err(Shut::Usage(format!(
+            "{path}: {}",
+            ui().lang.t("파일이 아닙니다", "not a file")
+        )));
+    }
+    let p = Path::new(path);
+    let folder = rule_folder(p);
+    let shown = std::path::absolute(&folder).unwrap_or_else(|_| folder.clone());
+    let signed = open_dir(&folder, Some(b64)).map_err(|why| Shut::Refused {
+        why,
+        folder: shown.clone(),
+    })?;
+    let Some(bytes) = p
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| signed.file(n))
+    else {
+        return Err(Shut::Refused {
+            why: Unusable::Tampered(format!("{path}: 서명 목록에 없는 파일입니다")),
+            folder: shown,
+        });
+    };
+    let text = std::str::from_utf8(bytes)
+        .map_err(|e| Shut::Usage(format!("{path}: {e}")))?
+        .to_string();
+    Ok((signed, text))
+}
+
+/// 룰 파일이 놓인 폴더 — 이름만 준 파일이면 지금 폴더다.
+fn rule_folder(plugin: &Path) -> PathBuf {
+    match plugin.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
+/// 서명을 확인한 폴더의 `rules/<이름>.yar` — [`load_rules`] 와 같은 집합(직계 · 확장자 대소문자 무시) · 같은 이름 · 같은
+/// 차례(이름순 — 같은 폴더 안에서 경로의 이름순과 UTF-8 바이트 순서가 같다)다.
+fn signed_rules(
+    signed: &remedy_trust::SignedDir,
+    path: &str,
+) -> Result<Vec<(String, String)>, Failure> {
+    let folder = rule_folder(Path::new(path));
+    let mut out = Vec::new();
+    for (key, bytes) in signed.files() {
+        let Some(name) = key.strip_prefix("rules/") else {
+            continue;
+        };
+        if name.contains('/') || !is_yar(Path::new(name)) {
+            continue;
+        }
+        let text = std::str::from_utf8(bytes)
+            .map_err(|e| Failure::from(format!("{}: {e}", folder.join(key).display())))?;
+        out.push((key.clone(), text.to_string()));
+    }
+    Ok(out)
+}
+
+fn is_yar(p: &Path) -> bool {
+    p.extension()
+        .and_then(|x| x.to_str())
+        .is_some_and(|x| x.eq_ignore_ascii_case("yar"))
+}
+
+/// 디스크에서 `plugin.yaml` 을 읽는다 — 앵커가 없는 빌드의 길이다. **이 모듈 밖에서 부르지 않는다**(모듈 문서).
+fn load_manifest(path: &str) -> Result<PluginManifest, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    parse_manifest(path, &text)
+}
+
+/// `plugin.yaml` 의 글을 해석하고 의미 검사를 한다 — 두 빌드가 같은 코드를 쓴다.
+fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
+    let m: PluginManifest = serde_yaml_ng::from_str(text).map_err(|e| {
+        // 틀린 술어를 이름으로 짚는다 — serde 의 문구만으로는 모르는 연산자가 보이지 않는다.
+        let hints = remedy_sdk::lint::schema_hints(text);
+        if hints.is_empty() {
+            format!("{path}: {e}")
+        } else {
+            format!("{path}: {e}\n  {}", hints.join("\n  "))
+        }
+    })?;
+
+    // 스키마는 통과했지만 의미가 어긋난 것들. 여기서 막지 않으면 결과가 조용히
+    // 비어 있고, 작성자는 룰이 안 맞는 이유를 찾느라 시간을 버린다.
+    let issues = remedy_sdk::validate(&m);
+    let blocking: Vec<_> = issues.iter().filter(|i| i.available_in.is_none()).collect();
+    for i in &issues {
+        errln!("  주의 {i}");
+    }
+    if !blocking.is_empty() {
+        return Err(format!("매니페스트에 문제 {}건", blocking.len()));
+    }
+    Ok(m)
+}
+
+/// 플러그인 옆의 `rules/*.yar` 을 디스크에서 읽는다 — 앵커가 없는 빌드의 길이다. **이 모듈 밖에서 부르지 않는다.**
+///
+/// 이름은 **플러그인 디렉터리 기준 상대 경로**다. 룰이 `rules/x.yar:name` 으로
+/// 참조하므로 그 표기와 같아야 한다 — 절대 경로로 담으면 같은 플러그인이
+/// 기계마다 다른 이름을 갖게 되고, 참조가 통째로 어긋난다.
+fn load_rules(plugin_path: &str) -> Result<Vec<(String, String)>, Failure> {
+    let dir = Path::new(plugin_path)
+        .parent()
+        .map(|p| p.join("rules"))
+        .unwrap_or_else(|| PathBuf::from("rules"));
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    let mut entries: Vec<_> = std::fs::read_dir(&dir)
+        .map_err(|e| Failure::from(format!("{}: {e}", dir.display())))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| is_yar(p))
+        .collect();
+    // 이름 순으로 고정한다. 순서가 흔들리면 같은 플러그인이 실행마다 다른
+    // 컴파일 오류 순서를 낸다.
+    entries.sort();
+    for path in entries {
+        let name = format!(
+            "rules/{}",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        );
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| Failure::from(format!("{}: {e}", path.display())))?;
+        out.push((name, text));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -387,4 +751,304 @@ mod tests {
     /// 서명된 것은 없으므로 검증은 언제나 실패한다. 여기서 재는 것은 *"앵커가
     /// 있을 때 그다음 고리까지 가는가"* 뿐이다.
     const TEST_ANCHOR_B64: &str = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+
+    // ── 룰을 읽는 문(`open_rule`) — 시험이 만든 일회용 키로 서명한 룰 폴더 ──────────────────────
+    //
+    // 박힌 앵커 자리에 일회용 키의 공개키를 준다. 시험 빌드에는 앵커가 박혀 있지 않으므로(`guided.rs` 시험 머리)
+    // 두 갈래를 함수로 직접 부른다 — 박힌 빌드의 갈래(`Some`)와 개발 빌드의 갈래(`None`).
+
+    use minisign::KeyPair;
+
+    const LOCAL: &str = "schema_version: 1\nid: demo\nversion: 1.0.0\nmin_core: '1.0.0'\n\
+                         platforms: [windows, linux]\nname: { ko: '데모', en: 'demo' }\n\
+                         scan_roots: ['/opt/remedy-demo']\nsubjects: [file]\ndetect:\n  - id: j\n    subject: file\n    \
+                         where:\n      - { field: path, op: ends_with, value: '.evil' }\nverdict:\n  \
+                         require: 'j'\n";
+
+    const NETWORK: &str = "schema_version: 1\nid: demo-net\nversion: 1.0.0\nmin_core: '1.4.0'\n\
+                           platforms: [windows, linux]\nname: { ko: '원격 점검', en: 'remote check' }\n\
+                           kind: check\nnetwork: url\nscan_roots: []\nsubjects: []\ndetect: []\n";
+
+    /// `<이름>/plugins/demo/` 에 룰 폴더를 짓고 그 `plugin.yaml` 경로를 돌려준다 — 직계 `.yar` 둘(이름순과 확장자
+    /// 대소문자를 함께 본다) · 하위 폴더의 `.yar` 하나 · 룰이 아닌 파일 하나.
+    fn put_rule(name: &str, manifest: &str) -> PathBuf {
+        let d = lab(name).join("plugins").join("demo");
+        let rules = d.join("rules");
+        std::fs::create_dir_all(rules.join("sub")).expect("폴더");
+        std::fs::write(d.join("plugin.yaml"), manifest).expect("plugin.yaml");
+        std::fs::write(rules.join("b.yar"), "rule b { condition: false }\n").expect("룰");
+        std::fs::write(rules.join("A.YAR"), "rule a { condition: false }\n").expect("룰");
+        std::fs::write(
+            rules.join("sub").join("x.yar"),
+            "rule x { condition: false }\n",
+        )
+        .expect("하위 폴더의 룰");
+        std::fs::write(rules.join("notes.txt"), "not a rule\n").expect("룰이 아닌 파일");
+        d.join("plugin.yaml")
+    }
+
+    /// 폴더를 통째로 서명한다 — 서명 도구(`cargo xtask sign`)와 같은 형식이다(`tests/net_launch.rs` 의 `sign`).
+    fn sign(plugin: &Path, kp: &KeyPair) {
+        let dir = plugin.parent().expect("룰 폴더");
+        let manifest = remedy_trust::Manifest::render(&remedy_trust::collect(dir).expect("트리"));
+        let comment = remedy_trust::TrustedComment::render("demo", "1.0.0", "2026-11-30T00:00:00Z");
+        let sig = minisign::sign(
+            Some(&kp.pk),
+            &kp.sk,
+            manifest.as_bytes(),
+            Some(&comment),
+            Some("remedy plugin signature"),
+        )
+        .expect("서명");
+        std::fs::write(dir.join(remedy_trust::MANIFEST_NAME), manifest).expect("매니페스트");
+        std::fs::write(dir.join(remedy_trust::SIGNATURE_NAME), sig.to_string()).expect("서명 파일");
+    }
+
+    /// 공개키의 base64 한 줄 — 배포 빌드에 박는 값과 같은 꼴이다.
+    fn anchor(kp: &KeyPair) -> String {
+        let boxed = kp.pk.to_box().expect("공개키 상자").to_string();
+        boxed.lines().nth(1).expect("공개키 줄").trim().to_string()
+    }
+
+    fn keypair() -> KeyPair {
+        KeyPair::generate_unencrypted_keypair().expect("키쌍")
+    }
+
+    fn s(p: &Path) -> String {
+        p.to_string_lossy().to_string()
+    }
+
+    fn ok<T>(r: Result<T, Failure>) -> T {
+        r.unwrap_or_else(|f| panic!("실패: {}", f.message))
+    }
+
+    fn append(p: &Path, tail: &str) {
+        let mut text = std::fs::read_to_string(p).expect("읽기");
+        text.push_str(tail);
+        std::fs::write(p, text).expect("고쳐 쓰기");
+    }
+
+    /// 화면에 적히는 그 룰 폴더 — [`open_signed`] 와 같게 절대 경로다.
+    fn shown(plugin: &Path) -> PathBuf {
+        std::path::absolute(plugin.parent().expect("룰 폴더")).expect("절대 경로")
+    }
+
+    /// 두 문의 판정을 같은 말로 — 받음 · 서명 없음 · 서명과 다름(그 밖은 그대로 적어 시험이 실패하게 둔다).
+    fn of_usable(r: Result<(), Unusable>) -> String {
+        match r {
+            Ok(()) => "ok".into(),
+            Err(Unusable::NotSigned(_)) => "not-signed".into(),
+            Err(Unusable::Tampered(_)) => "tampered".into(),
+            Err(other) => format!("{other:?}"),
+        }
+    }
+
+    fn of_open(r: Result<Rule, Failure>, plugin: &Path) -> String {
+        let lang = ui().lang;
+        match r {
+            Ok(_) => "ok".into(),
+            Err(f) if f.code != Code::GuardStop => format!("종료 {}: {}", f.code.code(), f.message),
+            Err(f)
+                if f.message == Unusable::NotSigned(String::new()).reason(lang, &shown(plugin)) =>
+            {
+                "not-signed".into()
+            }
+            Err(f)
+                if f.message == Unusable::Tampered(String::new()).reason(lang, &shown(plugin)) =>
+            {
+                "tampered".into()
+            }
+            Err(f) => f.message,
+        }
+    }
+
+    /// 같은 판정을 두 문에 대 볼 룰 폴더들 — (이름, `plugin.yaml`, 박힌 앵커, 기대하는 판정).
+    fn fixtures(prefix: &str) -> Vec<(&'static str, PathBuf, String, &'static str)> {
+        let kp = keypair();
+        let key = anchor(&kp);
+        let signed = |name: &str| {
+            let p = put_rule(&format!("{prefix}-{name}"), LOCAL);
+            sign(&p, &kp);
+            p
+        };
+        let ok_dir = signed("signed");
+        let unsigned = put_rule(&format!("{prefix}-unsigned"), LOCAL);
+        let yaml = signed("yaml");
+        append(&yaml, "# changed after signing\n");
+        let yar = signed("yar");
+        append(
+            &yar.parent().unwrap().join("rules").join("b.yar"),
+            "// changed\n",
+        );
+        let added = signed("added");
+        std::fs::write(
+            added.parent().unwrap().join("rules").join("c.yar"),
+            "rule c { condition: false }\n",
+        )
+        .expect("더한 파일");
+        let other = put_rule(&format!("{prefix}-other-key"), LOCAL);
+        sign(&other, &keypair());
+        vec![
+            ("서명됨", ok_dir, key.clone(), "ok"),
+            ("서명 없음", unsigned, key.clone(), "not-signed"),
+            ("plugin.yaml 바뀜", yaml, key.clone(), "tampered"),
+            ("yar 바뀜", yar, key.clone(), "tampered"),
+            ("파일 더해짐", added, key.clone(), "tampered"),
+            ("다른 키", other, key, "tampered"),
+        ]
+    }
+
+    /// 박힌 빌드 — 서명한 룰 폴더는 열리고, 꺼낸 룰은 디스크에서 읽던 것과 같은 집합 · 이름 · 차례 · 글이다(하위 폴더의
+    /// `.yar` 과 룰이 아닌 파일은 빠진다).
+    #[test]
+    fn a_signed_rule_folder_opens_with_the_same_rules_as_before() {
+        let plugin = put_rule("open-signed", LOCAL);
+        let kp = keypair();
+        sign(&plugin, &kp);
+        let rule = ok(open_rule(&s(&plugin), Some(&anchor(&kp))));
+        assert_eq!(rule.manifest.id, "demo");
+        assert_eq!(rule.manifest.version, "1.0.0");
+        let got = ok(rule.rules()).into_owned();
+        let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["rules/A.YAR", "rules/b.yar"]);
+        assert_eq!(got, ok(load_rules(&s(&plugin))));
+    }
+
+    /// 서명이 없거나 내용이 서명과 다른 룰 폴더는 쓰지 않는다 — 종료 5 와 사유 둘 가운데 하나다.
+    #[test]
+    fn a_rule_folder_is_used_only_as_it_was_signed() {
+        for (what, plugin, key, want) in fixtures("fx-open") {
+            let r = open_rule(&s(&plugin), Some(&key));
+            assert_eq!(of_open(r, &plugin), want, "{what}");
+        }
+    }
+
+    /// 메뉴의 고르는 화면(`usable`)과 명령줄의 문(`open_rule`)은 같은 폴더에 같은 판정을 낸다.
+    #[test]
+    fn the_menu_and_the_command_line_judge_a_rule_folder_alike() {
+        for (what, plugin, key, want) in fixtures("fx-agree") {
+            let menu = of_usable(usable(plugin.parent().unwrap(), Some(&key)));
+            let line = of_open(open_rule(&s(&plugin), Some(&key)), &plugin);
+            assert_eq!((menu.as_str(), line.as_str()), (want, want), "{what}");
+        }
+    }
+
+    /// 없는 `--plugin` 파일은 두 빌드 모두 지금처럼 입력 오류(4)다 — 서명을 묻기 전에 가른다.
+    #[test]
+    fn a_missing_rule_file_is_still_a_usage_error() {
+        let missing = s(&lab("open-missing").join("plugin.yaml"));
+        let key = anchor(&keypair());
+        for anchor in [None, Some(key.as_str())] {
+            match open_rule(&missing, anchor) {
+                Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
+                Ok(_) => panic!("없는 파일을 열었다"),
+            }
+        }
+    }
+
+    /// 연 뒤에 디스크가 바뀌어도 룰은 확인한 그대로다 — 해석하는 바이트가 곧 확인한 바이트다.
+    #[test]
+    fn an_opened_rule_stays_as_it_was_checked() {
+        let plugin = put_rule("open-kept", LOCAL);
+        let kp = keypair();
+        sign(&plugin, &kp);
+        let rule = ok(open_rule(&s(&plugin), Some(&anchor(&kp))));
+        let before = ok(rule.rules()).into_owned();
+        std::fs::write(&plugin, LOCAL.replace("id: demo", "id: other")).expect("고쳐 쓰기");
+        std::fs::write(
+            plugin.parent().unwrap().join("rules").join("b.yar"),
+            "rule b2 { condition: false }\n",
+        )
+        .expect("고쳐 쓰기");
+        assert_eq!(rule.manifest.id, "demo");
+        assert_eq!(ok(rule.rules()).into_owned(), before);
+    }
+
+    /// 개발 빌드(앵커 없음) — 지금처럼 디스크에서 읽는다. 서명이 없어도 열리고 결과는 옮기기 전의 두 함수와 같다.
+    #[test]
+    fn without_an_anchor_a_rule_is_read_as_before() {
+        let plugin = put_rule("open-dev", LOCAL);
+        let rule = ok(open_rule(&s(&plugin), None));
+        let m = ok(load_manifest(&s(&plugin)).map_err(Failure::from));
+        assert_eq!(
+            serde_json::to_value(&rule.manifest).expect("직렬화"),
+            serde_json::to_value(&m).expect("직렬화")
+        );
+        assert_eq!(ok(rule.rules()).into_owned(), ok(load_rules(&s(&plugin))));
+        // 이 기계를 보는 룰의 문도 같다 — 네트워크 점검 룰은 지금처럼 4 로 말한다.
+        assert!(open_local(&s(&plugin), None).is_ok());
+        let net = put_rule("open-dev-net", NETWORK);
+        match open_local(&s(&net), None) {
+            Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
+            Ok(_) => panic!("네트워크 점검 룰을 이 기계의 룰로 열었다"),
+        }
+    }
+
+    /// 갈림길 — 박힌 빌드는 서명한 네트워크 점검 룰을 동반 프로그램 쪽으로 보내고, 받지 않는 룰은 관리자 문보다 먼저
+    /// 종료 5 와 그 사유로 멈춘다. 없는 파일은 명령이 4 를 말하도록 이 기계 쪽으로 보낸다.
+    #[test]
+    fn with_an_anchor_the_route_is_decided_by_the_signed_bytes() {
+        let kp = keypair();
+        let key = anchor(&kp);
+        let net = put_rule("route-net", NETWORK);
+        sign(&net, &kp);
+        let local = put_rule("route-local", LOCAL);
+        sign(&local, &kp);
+        let unsigned = put_rule("route-unsigned", NETWORK);
+        let missing = lab("route-missing").join("plugin.yaml");
+        let args = |p: &Path| vec!["--plugin".to_string(), s(p)];
+        assert!(matches!(route(&args(&net), Some(&key)), Route::Net));
+        assert!(matches!(route(&args(&local), Some(&key)), Route::Local));
+        assert!(matches!(route(&args(&missing), Some(&key)), Route::Local));
+        match route(&args(&unsigned), Some(&key)) {
+            Route::Refused(f) => {
+                assert_eq!(f.code, Code::GuardStop);
+                assert_eq!(
+                    f.message,
+                    Unusable::NotSigned(String::new()).reason(ui().lang, &shown(&unsigned))
+                );
+            }
+            _ => panic!("서명 없는 룰을 멈추지 않았다"),
+        }
+        // 재부팅 뒤 검사에도 서명을 확인한 룰 폴더만 싣는다.
+        assert!(schedulable(&s(&local), Some(&key)).is_ok());
+        assert!(schedulable(&s(&unsigned), Some(&key)).is_err());
+        assert!(schedulable(&s(&missing), Some(&key)).is_err());
+    }
+
+    /// 개발 빌드의 갈림길은 지금 그대로다 — 서명을 보지 않고 `plugin.yaml` 의 `network` 로 가른다.
+    #[test]
+    fn without_an_anchor_the_route_is_as_before() {
+        let net = put_rule("route-dev", NETWORK);
+        let local = put_rule("route-dev-local", LOCAL);
+        let args = |p: &Path| vec!["--out-dir".to_string(), "x".into(), "--plugin".into(), s(p)];
+        assert!(matches!(route(&args(&net), None), Route::Net));
+        assert!(matches!(route(&args(&local), None), Route::Local));
+        assert!(matches!(
+            route(&["--out-dir".to_string()], None),
+            Route::Local
+        ));
+        assert!(schedulable(&s(&net), None).is_ok());
+    }
+
+    /// 쓰지 않은 까닭은 두 언어의 한 문장이고, 그 룰 폴더를 적는다.
+    #[test]
+    fn every_refusal_reason_is_one_sentence_in_both_languages() {
+        let folder = Path::new("plugins").join("demo");
+        let shown = folder.display().to_string();
+        let hangul = |t: &str| t.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c));
+        for why in [
+            Unusable::NoAnchor,
+            Unusable::NotSigned("x".into()),
+            Unusable::Tampered("x".into()),
+        ] {
+            let ko = why.reason(Lang::Ko, &folder);
+            let en = why.reason(Lang::En, &folder);
+            assert!(ko.ends_with("십시오.") && ko.contains(&shown), "{ko}");
+            assert!(
+                en.ends_with('.') && en.contains(&shown) && !hangul(&en),
+                "{en}"
+            );
+        }
+    }
 }

@@ -9,7 +9,8 @@
 //!
 //! 디렉터리를 훑는 편의 함수(`collect`)는 따로 있다. 서명하는 쪽과 검증하는
 //! 쪽이 트리를 **같은 규칙으로** 읽어야 하기 때문에 같은 크레이트에 둔다
-//! (`tree` 모듈 문서).
+//! (`tree` 모듈 문서). 폴더를 확인하고 **확인한 그 바이트**를 쓰는 쪽은
+//! `SignedDir::open` 이다 — 읽기와 판정을 한 번에 하되, 판정은 위 순수 함수 그대로다.
 //!
 //! # 무엇을 서명하는가
 //!
@@ -46,7 +47,7 @@ pub mod version;
 
 pub use manifest::{Manifest, ManifestEntry};
 pub use revocation::{RevocationList, TrustState};
-pub use tree::{collect, TreeError, MANIFEST_NAME, SIGNATURE_NAME};
+pub use tree::{collect, OpenError, SignedDir, TreeError, MANIFEST_NAME, SIGNATURE_NAME};
 pub use version::Version;
 
 /// 검증에 쓰는 신뢰 앵커. minisign 공개키 하나다.

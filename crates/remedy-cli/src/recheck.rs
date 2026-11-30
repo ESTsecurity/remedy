@@ -39,11 +39,12 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             .unwrap_or_else(|| format!("verify-{}", std::process::id())),
     );
     banner(None);
-    let m = load_local(a.need("plugin")?)?;
-    warn_unsupported(&m);
+    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let m = &rule.manifest;
+    warn_unsupported(m);
     // 폐기된 룰로는 다시 판정하지 않는다 — 회차 로그는 이미 열려 거부 사유가 거기에도 남는다.
-    revocation_gate(&a, &m)?;
-    let rules = load_rules(a.need("plugin")?)?;
+    revocation_gate(&a, m)?;
+    let rules = rule.rules()?;
 
     // 치료 전 증거. 있으면 "일부만 잔존" 을 가려낼 수 있고, 없으면 재발 여부와
     // 관측 완전성까지만 답한다 — **없는 것을 있는 척하지 않는다.**
@@ -75,11 +76,11 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
     scan_started();
     let (_artifacts, scan, unresolved, outcome) =
         tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
-            remedy_core::pipeline::verify(&m, &meta, &rules, &baseline)
+            remedy_core::pipeline::verify(m, &meta, &rules, &baseline)
         })?;
     // `scan` · `run` 과 같은 자리에서 말한다 — 재검사가 6 이면 **왜 못 봤는지**(본문
     // 상한 등)가 이 블록에 있다. 재부팅 회차에는 회차 로그가 유일한 화면이다.
-    warn_unresolved_extra(&unresolved, &m, Some(&scan.body.observation));
+    warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     if let Some(out) = a.get("out") {
         write_json(out, &scan)?;
         outln!("{} -> {out}", ui().lang.t("재평가", "Re-evaluation"));
@@ -100,7 +101,7 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
         VerifyOutcome::Recurred => Code::FoundNotRemediated,
         VerifyOutcome::Incomplete => Code::IncompleteObservation,
     };
-    record_verify(recording.as_ref(), &m, &scan, &outcome, code, &baseline);
+    record_verify(recording.as_ref(), m, &scan, &outcome, code, &baseline);
 
     match outcome {
         VerifyOutcome::Clean => {

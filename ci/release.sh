@@ -180,27 +180,28 @@ verify_engine() {
     expect_rejected "$exe" "$KEYS/other/$name" "다른 키로 서명한 룰($name)"
 }
 
+# 꾸러미 안의 서명된 네트워크 점검 룰 폴더를 NET_RULE 에 둔다 — `plugins/` 아래 `network:` 를 적은 첫 룰(이름순 ·
+# 지금은 php2shell-url-check). 배포 빌드는 명령줄로 준 룰도 서명을 확인하고 서명이 없거나 바뀐 룰 폴더를 종료 5 로
+# 쓰지 않으므로, 동반 프로그램을 띄워 보는 룰은 그 자리에서 만들지 않고 꾸러미의 것을 폴더째 쓴다. 없으면 멈춘다.
+find_net_rule() {
+    local f
+    NET_RULE=
+    for f in "${1:?꾸러미 폴더}"/plugins/*/plugin.yaml; do
+        if [ -f "$f" ] && tr -d '\r' <"$f" | grep -qE '^network:'; then
+            NET_RULE=$(dirname "$f")
+            return 0
+        fi
+    done
+    echo "::error::$1/plugins 에 네트워크 점검 룰(network:)이 없다 — 동반 프로그램을 띄워 볼 서명된 룰이 있어야 한다"
+    exit 1
+}
+
 # 네트워크 점검 룰 하나로 본체를 띄워 종료 코드를 받는다 — 주소는 이 기계의 닫힌 포트다(밖으로 나가는
-# 요청이 없다). 룰은 그 자리에서 만든다: 명령줄은 룰의 서명을 묻지 않고, 여기서 재는 것은 **동반
-# 프로그램의 서명**이다.
+# 요청이 없다). 룰은 꾸러미 안의 서명된 룰 폴더다(`find_net_rule`). 여기서 재는 것은 **동반 프로그램의 서명**이다.
 net_check() {
-    local exe=$1 out=$2 rc=0
-    mkdir -p "$KEYS/netrule"
-    cat >"$KEYS/netrule/plugin.yaml" <<'EOF'
-schema_version: 1
-id: release-net-probe
-version: 0.0.1
-min_core: "1.4.0"
-platforms: [windows, linux]
-name: { ko: "배포 확인", en: "release probe" }
-kind: check
-network: url
-scan_roots: []
-subjects: []
-detect: []
-EOF
+    local exe=$1 rule=$2 out=$3 rc=0
     rm -rf "$out"
-    "$exe" scan --plugin "$KEYS/netrule/plugin.yaml" --out-dir "$out" \
+    "$exe" scan --plugin "$rule/plugin.yaml" --out-dir "$out" \
         --url http://127.0.0.1:9/ --consent y >"$KEYS/net.txt" 2>&1 || rc=$?
     tr -d '\r' <"$KEYS/net.txt" | tail -n 6
     return "$rc"
@@ -209,14 +210,16 @@ EOF
 # 받는 사람이 푸는 그 폴더에서 — 본체가 **서명이 맞는 동반 프로그램을 띄우고, 다른 것은 띄우지 않는가.**
 verify_companion() {
     local exe=${1:?꾸러미 안의 remedy 실행 파일}
-    local pkg name rc
+    local pkg name rc rule
     pkg=$(dirname "$exe")
     name=$(basename "$exe")
+    find_net_rule "$pkg"
+    rule=$(basename "$NET_RULE")
 
     # 1) 띄운다 — 닫힌 포트라 '연결 거부 → 확인 필요(6)' 가 정상이다. 6 은 동반 프로그램이 낸 코드를
     #    본체가 그대로 돌려준 것이다(띄우지 못했으면 5 다). 결과 파일도 그 프로그램이 쓴다.
     rc=0
-    net_check "$exe" "$KEYS/netout" || rc=$?
+    net_check "$exe" "$NET_RULE" "$KEYS/netout" || rc=$?
     if [ "$rc" -ne 6 ]; then
         echo "::error::네트워크 점검: 종료 $rc — 6(확인 필요)이어야 한다"
         exit 1
@@ -227,13 +230,15 @@ verify_companion() {
     fi
     echo "동반 프로그램: 띄웠다(종료 6 · 결과 파일)"
 
-    # 2) 반대 확인 — 꾸러미의 사본에서 동반 프로그램만 바꾼다. 띄우지 않고 5 로 끝나야 한다.
+    # 2) 반대 확인 — 꾸러미의 사본에서 동반 프로그램만 바꾼다. 띄우지 않고 5 로 끝나야 한다. 룰 폴더는 서명 그대로
+    #    옮기고, 그 사본을 본체가 받는지(`plugin verify` 0) 먼저 본다 — 5 가 동반 프로그램 쪽에서만 나오게.
     local case
     for case in tampered otherkey absent; do
         rm -rf "$KEYS/pkg-$case"
-        mkdir -p "$KEYS/pkg-$case"
+        mkdir -p "$KEYS/pkg-$case/plugins"
         cp "$exe" "$KEYS/pkg-$case/$name"
         cp -R "$pkg/remedy-net" "$KEYS/pkg-$case/remedy-net"
+        cp -R "$NET_RULE" "$KEYS/pkg-$case/plugins/$rule"
     done
     printf 'x' >>"$KEYS/pkg-tampered/remedy-net/$(ls "$pkg/remedy-net" | grep -E '^remedy-net(\.exe)?$')"
     throwaway other
@@ -243,7 +248,15 @@ verify_companion() {
     rm -rf "$KEYS/pkg-absent/remedy-net"
     for case in tampered otherkey absent; do
         rc=0
-        net_check "$KEYS/pkg-$case/$name" "$KEYS/netout-$case" >/dev/null || rc=$?
+        "$KEYS/pkg-$case/$name" plugin verify --dir "$KEYS/pkg-$case/plugins/$rule" \
+            >"$KEYS/net-rule.txt" 2>&1 || rc=$?
+        if [ "$rc" -ne 0 ]; then
+            tr -d '\r' <"$KEYS/net-rule.txt" | tail -n 4
+            echo "::error::동반 프로그램($case): 옮긴 룰 폴더($rule)의 plugin verify 가 종료 $rc — 0 이어야 아래 5 가 동반 프로그램 쪽의 것이다"
+            exit 1
+        fi
+        rc=0
+        net_check "$KEYS/pkg-$case/$name" "$KEYS/pkg-$case/plugins/$rule" "$KEYS/netout-$case" >/dev/null || rc=$?
         if [ "$rc" -ne 5 ]; then
             echo "::error::동반 프로그램($case): 종료 $rc — 5(띄우지 않음)여야 한다"
             exit 1

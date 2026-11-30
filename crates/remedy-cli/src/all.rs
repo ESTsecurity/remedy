@@ -96,9 +96,8 @@ pub(super) fn scan_all(
             ),
             Err(f) => {
                 errln!("{}: {}", lang.t("실패", "Error"), f.message);
-                let kind = load_manifest(&path.to_string_lossy())
-                    .ok()
-                    .and_then(|m| m.kind);
+                // 표시 전용 — 요약 줄의 낱말(검사 · 점검)만 정한다.
+                let kind = discover::peek(path).and_then(|m| m.kind);
                 (f.code, kind, false, false, false, None, Vec::new())
             }
         };

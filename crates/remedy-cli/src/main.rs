@@ -16,11 +16,10 @@ use std::process::ExitCode;
 #[macro_use]
 mod tee;
 
-// **아직 아무 데서도 부르지 않는다** (Phase 4-2). 안내 모드 본체(4-3)가 이것을
-// 부르고, 그 전까지 제품 동작은 한 글자도 바뀌지 않는다 — 시험만 이 모듈을
-// 세운다. 탐색은 읽기 권한의 상한을 여는 일이라 검증 게이트보다 먼저 로드
-// 경로에 붙이면 안 된다.
+// 룰을 찾고 · 확인하고 · 읽는 문 하나 — 명령줄과 메뉴의 모든 길이 `discover::open_rule` 로만 룰을 읽는다. 배포
+// 빌드(앵커가 박힌 빌드)는 메뉴와 같은 서명 사슬로 확인한 바이트를 해석한다(그 모듈 문서).
 mod discover;
+use discover::Route;
 mod menu;
 
 // **인자가 하나도 없을 때만 열린다** (Phase 4-3). 그 조건은 `main` 의 `None`
@@ -193,21 +192,24 @@ fn main() -> ExitCode {
         Some("collect") => admin_gate().and_then(|()| cmd_collect(rest)),
         Some("evaluate") => cmd_evaluate(rest),
         Some("plan") => cmd_plan(rest),
-        // 네트워크 점검 룰이면 이 기계를 만지지 않는다 — 관리자 문을 지나지 않고 동반 프로그램에 맡긴다.
-        Some("scan") => match network_rule(rest) {
-            Some(kind) => cmd_net(kind, rest),
-            None => admin_gate().and_then(|()| cmd_scan(rest)),
+        // 네트워크 점검 룰이면 이 기계를 만지지 않는다 — 관리자 문을 지나지 않고 동반 프로그램에 맡긴다. 배포
+        // 빌드가 받지 않는 룰 폴더는 관리자 문보다 먼저 그 까닭으로 멈춘다(`discover::route`).
+        Some("scan") => match discover::route(rest, EMBEDDED_ANCHOR) {
+            Route::Net => cmd_net(rest),
+            Route::Local => admin_gate().and_then(|()| cmd_scan(rest)),
+            Route::Refused(f) => Err(f),
         },
         Some("restore") => admin_gate().and_then(|()| cmd_restore(rest)),
         Some("apply") => admin_gate()
             .and_then(|()| integrity_gate(&integrity))
             .and_then(|()| cmd_apply(rest, &integrity)),
         // 점검 룰의 `run` 은 점검이다 — 네트워크 점검 룰도 같은 자리로 간다(`scan` 과 같다).
-        Some("run") => match network_rule(rest) {
-            Some(kind) => cmd_net(kind, rest),
-            None => admin_gate()
+        Some("run") => match discover::route(rest, EMBEDDED_ANCHOR) {
+            Route::Net => cmd_net(rest),
+            Route::Local => admin_gate()
                 .and_then(|()| integrity_gate(&integrity))
                 .and_then(|()| cmd_run(rest, &integrity)),
+            Route::Refused(f) => Err(f),
         },
         Some("verify") => admin_gate().and_then(|()| cmd_verify(rest)),
         Some("resume") => admin_gate()
@@ -410,12 +412,12 @@ fn main() -> ExitCode {
                     guided::Outcome::RunWith(plugin) => {
                         let args =
                             vec!["--plugin".to_string(), plugin.to_string_lossy().to_string()];
-                        match network_rule(&args) {
+                        match discover::route(&args, EMBEDDED_ANCHOR) {
                             // **네트워크 점검 룰은 이 길에서 돌지 않는다.** 여기는 물어볼 수 없는
                             // 자리(터미널이 아니다)인데 그 점검은 주소를 받아야 돈다. 관리자 문을
                             // 먼저 세우지 않는다 — 그 문에 막히면 권한이 모자란 것으로 읽히는데
                             // 이 점검에는 권한이 필요 없다. 명령줄에서 `--url` 을 빠뜨린 것과 같은 4 다.
-                            Some(_) => Err(Failure::from(ui().lang.pick(
+                            Route::Net => Err(Failure::from(ui().lang.pick(
                                 format!(
                                     "이 점검은 네트워크로 합니다 — 점검할 주소를 받아야 해서 여기서는 \
                                      돌리지 않았습니다 (터미널이 아닙니다).\n  \
@@ -431,9 +433,10 @@ fn main() -> ExitCode {
                                     args[1]
                                 ),
                             ))),
-                            None => admin_gate()
+                            Route::Local => admin_gate()
                                 .and_then(|()| integrity_gate(&integrity))
                                 .and_then(|()| cmd_run(&args, &integrity)),
+                            Route::Refused(f) => Err(f),
                         }
                     }
                     // **모두 검사만** — 관리자 문을 한 번 지나고, 룰마다 메뉴의 *검사만 하기* 와
@@ -569,19 +572,18 @@ fn main() -> ExitCode {
                         // **네트워크 점검 — 관리자 문을 지나지 않는다.** 이 기계를 만지지 않고, 본체가
                         // 하는 일은 서명을 확인한 동반 프로그램을 띄우고 그 종료 코드를 받는 것이다.
                         // 주소는 그 프로그램이 묻는다. 결과 폴더는 다른 메뉴 작업과 같은 자리다.
-                        menu::WithPlugin::NetCheck(p) => load_manifest(&p.to_string_lossy())
-                            .map_err(Failure::from)
-                            .and_then(|m| {
-                                m.network.ok_or_else(|| {
-                                    Failure::from(ui().lang.t(
-                                        "이 룰은 네트워크 점검 룰이 아닙니다",
-                                        "this rule is not a network check",
-                                    ))
+                        menu::WithPlugin::NetCheck(p) => {
+                            discover::open_rule(&p.to_string_lossy(), EMBEDDED_ANCHOR)
+                                .and_then(|rule| net_kind(&rule.manifest))
+                                .and_then(|kind| {
+                                    net::check(
+                                        kind,
+                                        &menu_out(),
+                                        net::Targets::Ask,
+                                        EMBEDDED_ANCHOR,
+                                    )
                                 })
-                            })
-                            .and_then(|kind| {
-                                net::check(kind, &menu_out(), net::Targets::Ask, EMBEDDED_ANCHOR)
-                            }),
+                        }
                     },
                     // **수집만** — 입력이 없고 결과 파일은 여기서 정한다.
                     // `collect` 는 `--out <파일>` 이 필수다(폴더가 아니다). 무엇을 볼지는
@@ -1229,88 +1231,26 @@ fn scan_started() {
     outln!("{}", ui().lang.t("검사를 시작합니다.", "Starting scan."));
 }
 
-fn load_manifest(path: &str) -> Result<PluginManifest, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let m: PluginManifest = serde_yaml_ng::from_str(&text).map_err(|e| {
-        // 틀린 술어를 이름으로 짚는다 — serde 의 문구만으로는 모르는 연산자가 보이지 않는다.
-        let hints = remedy_sdk::lint::schema_hints(&text);
-        if hints.is_empty() {
-            format!("{path}: {e}")
-        } else {
-            format!("{path}: {e}\n  {}", hints.join("\n  "))
-        }
-    })?;
-
-    // 스키마는 통과했지만 의미가 어긋난 것들. 여기서 막지 않으면 결과가 조용히
-    // 비어 있고, 작성자는 룰이 안 맞는 이유를 찾느라 시간을 버린다.
-    let issues = remedy_sdk::validate(&m);
-    let blocking: Vec<_> = issues.iter().filter(|i| i.available_in.is_none()).collect();
-    for i in &issues {
-        errln!("  주의 {i}");
-    }
-    if !blocking.is_empty() {
-        return Err(format!("매니페스트에 문제 {}건", blocking.len()));
-    }
-    Ok(m)
-}
-
-/// **이 기계를 보는 룰**을 읽는다 — `collect` · `evaluate` · `plan` · `scan` · `run` · `verify` 가 쓴다.
-///
-/// 네트워크 점검 룰(`network`)은 이 기계에서 모으고 판정할 것이 없다. 그 룰로 이 명령들을 돌리면 빈
-/// 결과가 *깨끗함* 으로 읽히므로, 어떻게 돌리는지 말하고 멈춘다(`scan` · `run` 은 `main` 이 먼저
-/// 동반 프로그램 쪽으로 보낸다 — 여기 닿는 것은 그 길을 지나지 않은 호출이다).
-fn load_local(path: &str) -> Result<PluginManifest, String> {
-    let m = load_manifest(path)?;
-    // 데이터 룰(코어 1.12.0)은 판정 기준을 담을 뿐 이 기계에서 볼 것이 없다 — 빈 결과가 *깨끗함* 으로
-    // 읽히지 않게 무엇인지 말하고 멈춘다.
-    if m.kind == Some(PluginKind::Data) {
-        return Err(ui().lang.pick(
-            format!(
-                "이 룰은 동반 프로그램(remedy-net)이 읽는 판정 기준만 담았습니다 — 검사하는 룰이 아닙니다: {path}"
-            ),
-            format!(
-                "This rule only holds the criteria the companion program (remedy-net) reads — it is not a rule that checks anything: {path}"
-            ),
-        ));
-    }
-    if m.network.is_some() {
-        return Err(ui().lang.pick(
-            format!(
-                "이 룰은 네트워크로 점검합니다 — 이 명령으로는 돌릴 수 없습니다.\n  \
-                 remedy scan --plugin {path} --out-dir <폴더> --url <주소> 로 실행하거나, \
-                 인자 없이 띄워 메뉴에서 고르십시오."
-            ),
-            format!(
-                "This rule checks over the network — this command cannot run it.\n  \
-                 Use remedy scan --plugin {path} --out-dir <folder> --url <address>, \
-                 or start remedy without arguments and pick it from the menu."
-            ),
-        ));
-    }
-    Ok(m)
-}
-
-/// 이 호출의 `--plugin` 이 네트워크 점검 룰이면 그 종류 — `scan` · `run` 의 갈림길이다.
-///
-/// 읽지 못하는 것은 여기서 말하지 않는다. 그 까닭은 명령 자신이 지금까지처럼 말한다.
-fn network_rule(raw: &[String]) -> Option<remedy_sdk::manifest::NetworkCheck> {
-    // 인자 전체가 해석되지 않아도 룰이 무엇인지는 안다 — 마지막 `--plugin <값>` 만 읽는다(`Args` 의 '마지막이
-    // 이긴다' 와 같다). 해석 실패로 `None` 을 돌려주면 인자가 틀린 네트워크 점검이 관리자 문(5)으로 떨어지고,
-    // 고칠 것을 말하는 해석 오류(4)가 가려진다.
-    let plugin = raw.windows(2).rev().find(|w| w[0] == "--plugin")?[1].as_str();
-    let text = std::fs::read_to_string(plugin).ok()?;
-    serde_yaml_ng::from_str::<PluginManifest>(&text)
-        .ok()?
-        .network
+/// 네트워크 점검의 종류 — 그 룰이 네트워크 점검 룰이 아니면 입력 오류(4)다.
+fn net_kind(m: &PluginManifest) -> Result<remedy_sdk::manifest::NetworkCheck, Failure> {
+    m.network.ok_or_else(|| {
+        Failure::from(ui().lang.t(
+            "이 룰은 네트워크 점검 룰이 아닙니다",
+            "this rule is not a network check",
+        ))
+    })
 }
 
 /// 네트워크 점검 룰을 명령줄로 — `scan --plugin <룰> --out-dir <폴더> --url <주소> [--url …]`.
 ///
 /// **관리자 문을 지나지 않는다** — 이 기계를 만지지 않는다. 주소 · 동의(`--consent y|n`) · CA 파일
-/// (`--cacert`)은 풀이하지 않고 동반 프로그램에 그대로 넘긴다: 그 꼴을 보는 것은 그 프로그램이다.
-fn cmd_net(kind: remedy_sdk::manifest::NetworkCheck, raw: &[String]) -> Result<Code, Failure> {
+/// (`--cacert`)은 풀이하지 않고 동반 프로그램에 그대로 넘긴다: 그 꼴을 보는 것은 그 프로그램이다. 점검의 종류는
+/// 문을 지나 연 룰에서 다시 꺼낸다(배포 빌드는 서명을 확인한 바이트다).
+fn cmd_net(raw: &[String]) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
-    let m = load_manifest(a.need("plugin")?)?;
+    let rule = discover::open_rule(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let m = &rule.manifest;
+    let kind = net_kind(m)?;
     let dir = a.need("out-dir")?;
     // 빈 `--url` 은 해석 단계가 거절한다 — 여기 오는 값은 비어 있지 않다.
     let urls = a.list("url");
@@ -1320,7 +1260,7 @@ fn cmd_net(kind: remedy_sdk::manifest::NetworkCheck, raw: &[String]) -> Result<C
             "an address to check is required — give --url <address> at least once (it can be repeated).",
         )));
     }
-    banner(Some(&m));
+    banner(Some(m));
     net::check(
         kind,
         std::path::Path::new(dir),
@@ -1360,45 +1300,6 @@ fn warn_unsupported(m: &PluginManifest) {
             )
         );
     }
-}
-
-/// 플러그인 옆의 `rules/*.yar` 을 읽는다.
-///
-/// 이름은 **플러그인 디렉터리 기준 상대 경로**다. 룰이 `rules/x.yar:name` 으로
-/// 참조하므로 그 표기와 같아야 한다 — 절대 경로로 담으면 같은 플러그인이
-/// 기계마다 다른 이름을 갖게 되고, 참조가 통째로 어긋난다.
-fn load_rules(plugin_path: &str) -> Result<Vec<(String, String)>, Failure> {
-    let dir = std::path::Path::new(plugin_path)
-        .parent()
-        .map(|p| p.join("rules"))
-        .unwrap_or_else(|| std::path::PathBuf::from("rules"));
-    if !dir.is_dir() {
-        return Ok(Vec::new());
-    }
-    let mut out = Vec::new();
-    let mut entries: Vec<_> = std::fs::read_dir(&dir)
-        .map_err(|e| Failure::from(format!("{}: {e}", dir.display())))?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.extension()
-                .and_then(|x| x.to_str())
-                .is_some_and(|x| x.eq_ignore_ascii_case("yar"))
-        })
-        .collect();
-    // 이름 순으로 고정한다. 순서가 흔들리면 같은 플러그인이 실행마다 다른
-    // 컴파일 오류 순서를 낸다.
-    entries.sort();
-    for path in entries {
-        let name = format!(
-            "rules/{}",
-            path.file_name().unwrap_or_default().to_string_lossy()
-        );
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| Failure::from(format!("{}: {e}", path.display())))?;
-        out.push((name, text));
-    }
-    Ok(out)
 }
 
 /// 선언했지만 해소하지 못한 것을 사람에게 말한다.
@@ -1476,7 +1377,7 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
     let mut kind = None;
     let env = match a.single.get("plugin") {
         Some(p) => {
-            let m = load_local(p)?;
+            let m = discover::open_local(p, EMBEDDED_ANCHOR)?.manifest;
             kind = m.kind;
             warn_unsupported(&m);
             // `collect` 단독에는 증거가 없다. `ref` 형은 여기서 풀리지 않으므로
@@ -1533,11 +1434,12 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
 fn cmd_evaluate(raw: &[String]) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
     let artifacts = read_json(a.need("artifacts")?)?;
-    let m = load_local(a.need("plugin")?)?;
+    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let m = &rule.manifest;
     let out = a.need("out")?;
 
-    let rules = load_rules(a.need("plugin")?)?;
-    let scan = remedy_core::pipeline::evaluate_with_rules(&artifacts, &m, &rules)?;
+    let rules = rule.rules()?;
+    let scan = remedy_core::pipeline::evaluate_with_rules(&artifacts, m, &rules)?;
     write_json(out, &scan)?;
     report_scan(&scan, m.kind, m.remediate.is_none());
     Ok(outcome(&scan.body.verdicts, &scan.body.observation, m.kind))
@@ -1565,7 +1467,7 @@ fn cmd_plan(raw: &[String]) -> Result<Code, Failure> {
     // `remediate` 는 매니페스트에 있고 scan.json 에는 없다 (설계-03 §2).
     // 주지 않으면 가드만 돌고 Action 은 도출되지 않는다 — 그 사실을 말한다.
     let m = match a.get("plugin") {
-        Some(p) => Some(load_local(p)?),
+        Some(p) => Some(discover::open_local(p, EMBEDDED_ANCHOR)?.manifest),
         None => {
             errln!("  주의 --plugin 이 없습니다. remediate 를 읽을 수 없어 Action 을 도출하지 않습니다");
             None
@@ -1631,13 +1533,15 @@ fn report_plan(
         .body
         .verify_after_reboot
         .then(remedy_core::restart::verify_after_reboot_support);
-    let after_reboot = match &support {
-        Some(Err(why)) => AfterReboot::Unavailable(why),
-        // 기계는 걸 수 있다 — 이 실행이 요청을 만들 수 있는가 (`verify_request`).
-        Some(Ok(())) if a.get("plugin").is_none() => {
-            AfterReboot::Unavailable(no_plugin_reason(lang))
-        }
-        None | Some(Ok(())) => AfterReboot::Schedulable,
+    // 기계는 걸 수 있다 — 이 실행이 요청을 만들 수 있는가 (`verify_request` 와 같은 판단).
+    let unplanned = match &support {
+        Some(Ok(())) => reboot_plugin(a).err(),
+        _ => None,
+    };
+    let after_reboot = match (&support, &unplanned) {
+        (Some(Err(why)), _) => AfterReboot::Unavailable(why),
+        (Some(Ok(())), Some(why)) => AfterReboot::Unavailable(why),
+        _ => AfterReboot::Schedulable,
     };
     out!(
         "{}",
@@ -1687,7 +1591,8 @@ fn scan_one(raw: &[String], keep: Keep) -> Result<ScanOne, Failure> {
     // 설정 검증을 **가장 먼저** 한다. 수집을 다 끝낸 뒤 설정이 틀렸다고
     // 말하면 그 시간이 통째로 버려진다.
     let limits = load_limits(&a)?;
-    let m = load_local(a.need("plugin")?)?;
+    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let m = &rule.manifest;
     let dir = a.need("out-dir")?;
     // 거부한 검사가 치울 것은 **이번에 만든 폴더**뿐이다 — 운영자가 미리 만든 빈 폴더나 Windows 정션 ·
     // 디렉터리 링크(`remove_dir` 는 대상과 상관없이 링크째 지운다)는 그대로 둔다.
@@ -1695,27 +1600,27 @@ fn scan_one(raw: &[String], keep: Keep) -> Result<ScanOne, Failure> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
     let meta = RunMeta::now();
     tee::open(&state_dir(&a), &meta.run_id);
-    banner(Some(&m));
-    warn_unsupported(&m);
+    banner(Some(m));
+    warn_unsupported(m);
     // 폐기된 룰로는 검사하지 않는다(설계-03 §6). 거부 사유는 회차 로그에도 남는다.
-    if let Err(f) = revocation_gate(&a, &m) {
+    if let Err(f) = revocation_gate(&a, m) {
         if made_here {
             let _ = std::fs::remove_dir(dir);
         }
         return Err(f);
     }
 
-    let rules = load_rules(a.need("plugin")?)?;
+    let rules = rule.rules()?;
     scan_started();
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
-        remedy_core::pipeline::scan_with_rules(&m, &meta, &rules)
+        remedy_core::pipeline::scan_with_rules(m, &meta, &rules)
     })?;
-    warn_unresolved_extra(&unresolved, &m, Some(&scan.body.observation));
+    warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     let allow = load_allowed(
         |k| a.get(k.trim_start_matches("--")).map(str::to_string),
         &state_dir(&a),
     )?;
-    let plan = remedy_core::plan_with(&scan, Some(&m), &allow, &limits, run_mode(&a))?;
+    let plan = remedy_core::plan_with(&scan, Some(m), &allow, &limits, run_mode(&a))?;
 
     let obs = &scan.body.observation;
     let code = outcome(&scan.body.verdicts, obs, m.kind);
@@ -2111,31 +2016,32 @@ struct Prepared {
 fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     let a = parse_args(raw)?;
     let limits = load_limits(&a)?;
-    let m = load_local(a.need("plugin")?)?;
+    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let m = &rule.manifest;
     let started = std::time::Instant::now();
     if own_log {
         tee::open(&state_dir(&a), &format!("run-{}", std::process::id()));
     }
-    banner(Some(&m));
-    warn_unsupported(&m);
+    banner(Some(m));
+    warn_unsupported(m);
 
     let meta = RunMeta::now();
     if own_log {
         tee::rename(&meta.run_id);
     }
     // 폐기된 룰로는 치료하지 않는다 — 검사 · 계획 · 승인보다 앞이다(설계-03 §6). `--yes` 든 아니든 같다.
-    revocation_gate(&a, &m)?;
-    let rules = load_rules(a.need("plugin")?)?;
+    revocation_gate(&a, m)?;
+    let rules = rule.rules()?;
     scan_started();
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
-        remedy_core::pipeline::scan_with_rules(&m, &meta, &rules)
+        remedy_core::pipeline::scan_with_rules(m, &meta, &rules)
     })?;
-    warn_unresolved_extra(&unresolved, &m, Some(&scan.body.observation));
+    warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     let allow = load_allowed(
         |k| a.get(k.trim_start_matches("--")).map(str::to_string),
         &state_dir(&a),
     )?;
-    let plan = remedy_core::plan_with(&scan, Some(&m), &allow, &limits, run_mode(&a))?;
+    let plan = remedy_core::plan_with(&scan, Some(m), &allow, &limits, run_mode(&a))?;
 
     if let Some(dir) = a.get("out-dir") {
         std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
@@ -2433,9 +2339,7 @@ fn execute(
 ///    도구가 정체불명의 자동실행을 남기면 그 자체가 타 백신의 탐지 대상이 된다
 fn verify_request(a: &Args) -> Result<remedy_core::apply::VerifyRequest, String> {
     let lang = ui().lang;
-    let Some(plugin) = a.get("plugin") else {
-        return Err(no_plugin_reason(lang).to_string());
-    };
+    let plugin = reboot_plugin(a)?;
     let Ok(exe) = std::env::current_exe() else {
         return Err(lang
             .t(
@@ -2452,6 +2356,17 @@ fn verify_request(a: &Args) -> Result<remedy_core::apply::VerifyRequest, String>
         // 못한다 (실측 2026-09-07: 한 로그가 앞은 한국어 뒤는 영어였다).
         lang: remedy_sdk::i18n::current(),
     })
+}
+
+/// 재부팅 뒤 검사에 실을 룰 — 없으면 그 까닭. 배포 빌드는 그 룰 폴더의 서명을 예약하기 전에 확인해, 쓰지 않을 룰을
+/// 예약하지 않는다(`discover::schedulable` — `apply --plan` · `resume` 에 준 `--plugin` 은 그 전에 읽은 적이 없다).
+/// 승인 전 화면(`report_plan`)과 요청(`verify_request`)이 같은 판단을 쓴다.
+fn reboot_plugin(a: &Args) -> Result<&str, String> {
+    let Some(plugin) = a.get("plugin") else {
+        return Err(no_plugin_reason(ui().lang).to_string());
+    };
+    discover::schedulable(plugin, EMBEDDED_ANCHOR)?;
+    Ok(plugin)
 }
 
 /// 예약에 실을 경로 — 재부팅 회차는 다른 현재 폴더에서 돈다.
@@ -2844,8 +2759,8 @@ fn state_dir(a: &Args) -> std::path::PathBuf {
     // 잠금이 지키려는 것은 **기계 공용 자리**(`%PROGRAMDATA%\remedy` ·
     // `/var/lib/remedy`)다. 거기에는 계획·저널·봉인 키가 모이고 아무나 쓸 수
     // 있어서는 안 된다. 반면 `--state-dir` 로 이름을 준 것은 운영자의 선택이고,
-    // 이 저장소의 모델은 **운영자가 준 것을 믿는다**(`run` 이 `--plugin` 의
-    // 서명을 보지 않는 것과 같은 선).
+    // 그 폴더의 잠금은 운영자에게 맡긴다. (룰은 다르다 — 배포 빌드는 `--plugin` 으로
+    // 준 룰 폴더도 서명을 확인해 쓴다: `discover::open_rule`.)
     let is_default = given.is_none();
     let dir = given.unwrap_or_else(remedy_core::restore::default_state_dir);
     static LOCKED: std::sync::OnceLock<()> = std::sync::OnceLock::new();

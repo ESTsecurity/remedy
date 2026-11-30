@@ -255,6 +255,13 @@ jobs:
         run: |
           cargo build --release --locked --target "$TARGET" -p remedy-net
           echo "BIN_DIR=target/$TARGET/release" >>"$GITHUB_ENV"
+      # 이번 실행이 지은 실행 파일 둘이 시작할 때 싣는 DLL 을 System32 에서만 찾는다고 선언했는가(`build.rs` 의 링크
+      # 플래그 · `cargo xtask pe-flags`). 위 두 빌드 걸음과 같은 조건이다 — 엔진 출시의 첫 걸음과 시험 실행. 둘째 걸음의
+      # 서명본은 첫 걸음이 잰 그 파일에 코드서명만 더한 것이고(`fetch-signed` 가 바이트로 잰다), 룰만 바뀐 출시가 받은
+      # 지난 공개본은 이 실행이 짓지 않았다.
+      - name: load flags
+        if: github.event_name != 'workflow_dispatch' && env.REUSE != 'true'
+        run: cargo xtask pe-flags "target/$TARGET/release/remedy.exe" "target/$TARGET/release/remedy-net.exe"
       # 룰만 바뀐 출시 — 지난 공개본의 꾸러미를 받아 체크섬을 재고 실행 파일 둘을 꺼낸다. 코드서명 · 정적 링크 · 버전
       # 줄은 아래 걸음들이 그 파일로 잰다.
       - name: reuse previous executables

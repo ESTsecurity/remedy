@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use minisign::KeyPair;
-use remedy_trust::{Anchor, Manifest, TreeDiff, TrustError};
+use remedy_trust::{Anchor, Manifest, OpenError, SignedDir, TreeDiff, TrustError};
 
 /// 서명할 트리. 경로 → 내용.
 fn tree() -> BTreeMap<String, Vec<u8>> {
@@ -244,4 +244,195 @@ fn 대소문자가_달라도_같은_해시로_본다() {
         .map(|(p, h)| (p, h.to_ascii_uppercase()))
         .collect();
     v.check_tree(&upper).expect("대문자 hex 를 거부했다");
+}
+
+// ────────────────────────────────────────────── 폴더를 한 번 읽기 (`SignedDir`)
+//
+// 확인한 바이트를 그대로 돌려주는가, 그리고 받지 않아야 하는 폴더를 위의 판정과 같은 까닭으로 받지 않는가.
+
+/// 시험마다 따로 쓰는 빈 폴더.
+fn folder(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir()
+        .join("remedy-trust-signed-dir")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("rules")).expect("폴더");
+    d
+}
+
+/// `tree()` 를 폴더에 쓰고 그 폴더를 서명한다 — 서명 도구(`cargo xtask sign`)와 같은 차례(걷기 → 목록 → 서명)다.
+fn signed_folder(name: &str, kp: &KeyPair) -> (std::path::PathBuf, Anchor) {
+    let d = folder(name);
+    for (p, b) in tree() {
+        std::fs::write(d.join(&p), b).expect("파일");
+    }
+    let manifest = Manifest::render(&remedy_trust::collect(&d).expect("트리"));
+    let sig = minisign::sign(
+        Some(&kp.pk),
+        &kp.sk,
+        manifest.as_bytes(),
+        Some(COMMENT),
+        Some("remedy plugin signature"),
+    )
+    .expect("서명");
+    std::fs::write(d.join(remedy_trust::MANIFEST_NAME), manifest).expect("매니페스트");
+    std::fs::write(d.join(remedy_trust::SIGNATURE_NAME), sig.to_string()).expect("서명 파일");
+    let pk = kp.pk.to_box().expect("공개키 상자").to_string();
+    (d, Anchor::from_public_key_file(&pk).expect("앵커"))
+}
+
+fn keypair() -> KeyPair {
+    KeyPair::generate_unencrypted_keypair().expect("키쌍")
+}
+
+/// 받지 않았다면 그 판정의 어긋난 자리들.
+fn diffs_of(r: Result<SignedDir, OpenError>) -> Vec<TreeDiff> {
+    match r {
+        Err(OpenError::Invalid(TrustError::TreeMismatch(d))) => d,
+        Err(other) => panic!("다른 까닭으로 받지 않았다: {other}"),
+        Ok(_) => panic!("받지 않아야 할 폴더를 받았다"),
+    }
+}
+
+#[test]
+fn 서명한_폴더는_확인한_바이트를_그대로_돌려준다() {
+    let (d, anchor) = signed_folder("ok", &keypair());
+    let s = SignedDir::open(&anchor, &d).expect("서명한 폴더");
+    assert_eq!(s.comment().id, "evilai-locust");
+    assert_eq!(s.comment().version, "0.1.0");
+    // 담는 것은 서명 목록의 파일뿐이다 — 목록 파일과 그 서명 파일은 담지 않는다.
+    let t = tree();
+    let keys: Vec<&String> = s.files().keys().collect();
+    assert_eq!(keys, t.keys().collect::<Vec<_>>());
+    for (p, b) in &t {
+        assert_eq!(s.file(p), Some(b.as_slice()), "{p}");
+    }
+    assert_eq!(s.file(remedy_trust::MANIFEST_NAME), None);
+    assert_eq!(s.file(remedy_trust::SIGNATURE_NAME), None);
+}
+
+#[test]
+fn 연_뒤에_디스크가_바뀌어도_돌려준_바이트는_그대로다() {
+    // 확인한 뒤에는 다시 읽지 않는다 — 쓰는 바이트가 곧 확인한 바이트다.
+    let (d, anchor) = signed_folder("kept", &keypair());
+    let s = SignedDir::open(&anchor, &d).expect("서명한 폴더");
+    std::fs::write(
+        d.join("rules/evilai.yar"),
+        b"rule changed { condition: true }\n",
+    )
+    .expect("고쳐 쓰기");
+    std::fs::write(d.join("plugin.yaml"), b"id: something-else\n").expect("고쳐 쓰기");
+    let t = tree();
+    assert_eq!(
+        s.file("rules/evilai.yar"),
+        Some(t["rules/evilai.yar"].as_slice())
+    );
+    assert_eq!(s.file("plugin.yaml"), Some(t["plugin.yaml"].as_slice()));
+}
+
+#[test]
+fn 서명_파일이_없는_폴더는_서명_없음으로_말한다() {
+    let d = folder("unsigned");
+    for (p, b) in tree() {
+        std::fs::write(d.join(&p), b).expect("파일");
+    }
+    let anchor = signed_folder("unsigned-key", &keypair()).1;
+    match SignedDir::open(&anchor, &d) {
+        Err(OpenError::Unsigned { path, .. }) => {
+            assert!(path.ends_with(remedy_trust::MANIFEST_NAME), "{path:?}")
+        }
+        other => panic!("서명 없음으로 말하지 않았다: {other:?}"),
+    }
+    // 목록만 있고 서명 파일이 없어도 서명 없음이다.
+    std::fs::write(
+        d.join(remedy_trust::MANIFEST_NAME),
+        "# remedy plugin manifest v1\n",
+    )
+    .expect("목록");
+    match SignedDir::open(&anchor, &d) {
+        Err(OpenError::Unsigned { path, .. }) => {
+            assert!(path.ends_with(remedy_trust::SIGNATURE_NAME), "{path:?}")
+        }
+        other => panic!("서명 없음으로 말하지 않았다: {other:?}"),
+    }
+}
+
+#[test]
+fn 서명한_뒤_바뀐_파일이_있으면_받지_않는다() {
+    let (d, anchor) = signed_folder("modified", &keypair());
+    std::fs::write(
+        d.join("rules/evilai.yar"),
+        b"rule changed { condition: true }\n",
+    )
+    .expect("고쳐 쓰기");
+    let diffs = diffs_of(SignedDir::open(&anchor, &d));
+    assert!(
+        matches!(&diffs[..], [TreeDiff::Modified { path, .. }] if path == "rules/evilai.yar"),
+        "{diffs:?}"
+    );
+}
+
+#[test]
+fn 서명_목록_밖의_파일이_있으면_받지_않는다() {
+    let (d, anchor) = signed_folder("extra", &keypair());
+    std::fs::write(
+        d.join("rules/extra.yar"),
+        b"rule extra { condition: true }\n",
+    )
+    .expect("파일");
+    let diffs = diffs_of(SignedDir::open(&anchor, &d));
+    assert!(
+        matches!(&diffs[..], [TreeDiff::Extra { path }] if path == "rules/extra.yar"),
+        "{diffs:?}"
+    );
+}
+
+#[test]
+fn 서명_목록의_파일이_빠지면_받지_않는다() {
+    let (d, anchor) = signed_folder("missing", &keypair());
+    std::fs::remove_file(d.join("rules/evilai.yar")).expect("지우기");
+    let diffs = diffs_of(SignedDir::open(&anchor, &d));
+    assert!(
+        matches!(&diffs[..], [TreeDiff::Missing { path }] if path == "rules/evilai.yar"),
+        "{diffs:?}"
+    );
+}
+
+#[test]
+fn 다른_키의_앵커로는_받지_않는다() {
+    let (d, _) = signed_folder("other-key", &keypair());
+    let other = signed_folder("other-key-anchor", &keypair()).1;
+    match SignedDir::open(&other, &d) {
+        Err(OpenError::Invalid(TrustError::Signature(_))) => {}
+        other => panic!("서명 검증 실패로 받지 않아야 한다: {other:?}"),
+    }
+}
+
+/// 걷는 규칙은 `collect` 와 같다 — 심볼릭 링크와 UTF-8 이 아닌 이름은 서명이 맞아도 받지 않는다.
+#[cfg(unix)]
+#[test]
+fn 걷는_규칙이_collect_와_같다() {
+    use std::os::unix::ffi::OsStrExt;
+    let (d, anchor) = signed_folder("walk-link", &keypair());
+    std::os::unix::fs::symlink(d.join("plugin.yaml"), d.join("rules/link.yar")).expect("링크");
+    assert!(matches!(
+        remedy_trust::collect(&d),
+        Err(remedy_trust::TreeError::Symlink(_))
+    ));
+    assert!(matches!(
+        SignedDir::open(&anchor, &d),
+        Err(OpenError::Walk(remedy_trust::TreeError::Symlink(_)))
+    ));
+
+    let (d, anchor) = signed_folder("walk-name", &keypair());
+    let name = std::ffi::OsStr::from_bytes(b"rules/bad\xff.yar");
+    std::fs::write(d.join(name), b"x").expect("파일");
+    assert!(matches!(
+        remedy_trust::collect(&d),
+        Err(remedy_trust::TreeError::NonUtf8(_))
+    ));
+    assert!(matches!(
+        SignedDir::open(&anchor, &d),
+        Err(OpenError::Walk(remedy_trust::TreeError::NonUtf8(_)))
+    ));
 }
