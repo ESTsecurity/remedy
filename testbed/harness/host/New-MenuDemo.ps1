@@ -29,8 +29,9 @@
     # 공유 릴리스 산출물은 되돌린다
 
     앵커가 박힌 채로 남으면 **명령줄 시연 1단계의 "사용법 다섯 줄" 이 메뉴로
-    바뀐다.** 백업 -> 앵커 빌드 -> 곧바로 복구하고, 어디서 죽어도 `finally` 가
-    한 번 더 되돌린다 (`Capture-Console.ps1` A8 과 같은 규율).
+    바뀐다.** 백업 -> 앵커 빌드 -> 그 빌드를 감싼 `finally` 에서 곧바로 복구하고,
+    그것이 실패하면 끝의 `finally` 가 한 번 더 해 보고 못 하면 백업을 남긴다
+    (`VmSession.ps1` 의 `Restore-SharedBin` · `Capture-Console.ps1` A8 과 같은 규율).
 
 .PARAMETER PhpZip
     주면 게스트의 `C:\php` 에 풀어 PHP 점검 장면이 선다. 이미 깔려 있으면
@@ -87,6 +88,8 @@ $unanchoredHash = (Get-FileHash $binPath -Algorithm SHA256).Hash
 Write-Step "서명된 꾸러미 조립 — 임시 키 · 앵커 박은 빌드 · 룰 3벌"
 $stage   = Join-Path $env:TEMP ("remedy-menudemo-" + (Get-Date -Format "yyyyMMddHHmmss"))
 $relBak  = "$stage\remedy-unanchored.exe"
+# 공유 산출물을 되돌렸는가 — 앵커 빌드를 시작할 때 거짓이 되고, 빌드를 감싼 `finally` 가 다시 정한다.
+$restored = $true
 $savedPw = $env:REMEDY_SIGN_PASSWORD
 $session = $null
 try {
@@ -101,14 +104,20 @@ try {
         $anchor = (Get-Content "$stage\pub.key")[1].Trim()
         Write-Ok "임시 키쌍"
 
+        $hadBin = Test-Path -LiteralPath $binPath
         Copy-Item $binPath $relBak -Force
+        $restored = $false
         $env:REMEDY_TRUST_ANCHOR = $anchor
         try {
             Invoke-CargoBuild "앵커 박은 remedy.exe" @("build", "-q", "--release",
                 "--target", $triple, "-p", "remedy-cli")
-        } finally { $env:REMEDY_TRUST_ANCHOR = $null }
-        Copy-Item $binPath "$stage\pkg\remedy.exe" -Force
-        Copy-Item $relBak $binPath -Force      # **곧바로 되돌린다**
+            Copy-Item $binPath "$stage\pkg\remedy.exe" -Force
+        } finally {
+            $env:REMEDY_TRUST_ANCHOR = $null
+            # **곧바로 되돌린다 — 실패해도**(`VmSession.ps1` 의 `Restore-SharedBin`).
+            $restored = Restore-SharedBin -Bin $binPath -Backup $relBak -HadBin $hadBin -RepoRoot $repoRoot
+        }
+        if (-not $restored) { throw "공유 release 실행 파일을 되돌리지 못했다 — 앵커 박은 판이 남았을 수 있다: $binPath" }
         $nowHash = (Get-FileHash $binPath -Algorithm SHA256).Hash
         if ($nowHash -ne $unanchoredHash) { throw "공유 산출물이 앵커 빌드로 오염됐다" }
         Write-Ok "앵커 박은 바이너리 (공유 산출물 해시 그대로: $($nowHash.Substring(0,12)))"
@@ -205,10 +214,15 @@ try {
     Write-Host ""
     Write-Host "  명령줄 시연은 그대로다: $LabRoot\demo (그 폴더는 메뉴가 열리지 않는다)" -ForegroundColor DarkGray
 } finally {
-    if (Test-Path $relBak) { Copy-Item $relBak $binPath -Force }
+    # 빌드 뒤 되돌리기가 실패했으면 한 번 더 — 그래도 못 하면 백업이 든 임시 폴더를 남긴다(일회용 비밀키는 지운다).
+    if (-not $restored) {
+        $restored = Restore-SharedBin -Bin $binPath -Backup $relBak -HadBin $hadBin -RepoRoot $repoRoot
+        if (-not $restored) { Write-Bad "공유 release 실행 파일의 백업을 남긴다 — 그 자리에 되돌린다: $relBak" }
+    }
     $env:REMEDY_TRUST_ANCHOR = $null
     $env:REMEDY_SIGN_PASSWORD = $savedPw
-    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+    if ($restored) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    else { Remove-Item "$stage\sec.key" -Force -ErrorAction SilentlyContinue }
     if ($session) { Remove-PSSession $session }
 }
 exit 0

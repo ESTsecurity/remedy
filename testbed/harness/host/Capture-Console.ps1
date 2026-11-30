@@ -453,11 +453,14 @@ verdict:
     #
     # **공유 릴리스 산출물을 앵커로 오염시키면 안 된다.** 다른 하네스가 전부 그
     # 파일을 배포한다 — 앵커가 박힌 채로 남으면 A6 이 다음 회차부터 거절 대신
-    # 통과를 내고 아무도 이유를 모른다. 그래서 백업 → 앵커 빌드 → **곧바로**
-    # 복구하고, 어디서 죽어도 `finally` 가 한 번 더 되돌린다.
+    # 통과를 내고 아무도 이유를 모른다. 그래서 백업 → 앵커 빌드 → 그 빌드를 감싼
+    # `finally` 에서 **곧바로** 복구하고, 그것이 실패하면 끝의 `finally` 가 한 번 더
+    # 해 보고 못 하면 백업을 남긴다.
     Sep "A8. 안내 모드 — 서명된 꾸러미 (비관리자 · 관리자)"
     $gStage = Join-Path $env:TEMP ("remedy-guided-" + (Get-Date -Format "yyyyMMddHHmmss"))
     $relBak = "$gStage\remedy-unanchored.exe"
+    # 공유 산출물을 되돌렸는가 — 앵커 빌드를 시작할 때 거짓이 되고, 빌드를 감싼 `finally` 가 다시 정한다.
+    $restored = $true
     $savedPw = $env:REMEDY_SIGN_PASSWORD
     try {
         New-Item -ItemType Directory -Force $gStage | Out-Null
@@ -470,7 +473,9 @@ verdict:
             # 앵커는 공개키 파일의 base64 줄이다. 첫 줄은 주석이다.
             $anchor = (Get-Content "$gStage\pub.key")[1].Trim()
 
+            $hadBin = Test-Path -LiteralPath $binPath
             Copy-Item $binPath $relBak -Force
+            $restored = $false
             $env:REMEDY_TRUST_ANCHOR = $anchor
             # **`2>&1` 이 문제가 아니라 그것을 흘려보내는 것이 문제였다.**
             # 이 주석은 *"2>&1 을 쓰지 않는다"* 고 적고 있었는데, 진짜 원인은
@@ -478,14 +483,17 @@ verdict:
             # `Invoke-CargoBuild` 는 출력을 변수로 받아 그 stream 을 지나지
             # 않으므로 `Stop` 아래에서도 안전하다 (2026-09-13).
             #
-            # **`finally` 로 감싼다** — 앵커를 비우는 일은 빌드가 실패해도
-            # 끝나 있어야 한다.
+            # **`finally` 로 감싼다** — 앵커를 비우고 공유 산출물을 되돌리는 일은
+            # 빌드가 실패해도 끝나 있어야 한다(`VmSession.ps1` 의 `Restore-SharedBin`).
             try {
                 Invoke-CargoBuild "앵커 박은 remedy.exe" @("build", "-q", "--release",
                     "--target", $triple, "-p", "remedy-cli")
-            } finally { $env:REMEDY_TRUST_ANCHOR = $null }
-            Copy-Item $binPath "$gStage\remedy.exe" -Force
-            Copy-Item $relBak $binPath -Force
+                Copy-Item $binPath "$gStage\remedy.exe" -Force
+            } finally {
+                $env:REMEDY_TRUST_ANCHOR = $null
+                $restored = Restore-SharedBin -Bin $binPath -Backup $relBak -HadBin $hadBin -RepoRoot $repoRoot
+            }
+            if (-not $restored) { throw "공유 release 실행 파일을 되돌리지 못했다 — 앵커 박은 판이 남았을 수 있다: $binPath" }
 
             Copy-Item (Join-Path $repoRoot "plugins\evilai-locust") "$gStage\evilai-locust" -Recurse -Force
             & cargo run -q -p xtask -- sign plugin --dir "$gStage\evilai-locust" `
@@ -585,11 +593,15 @@ verdict:
     } catch {
         Emit "[안내 모드 조립을 만들지 못했다: $($_.Exception.Message)]"
     } finally {
-        # **어디서 죽어도 공유 산출물은 되돌린다.**
-        if (Test-Path $relBak) { Copy-Item $relBak $binPath -Force }
+        # 빌드 뒤 되돌리기가 실패했으면 한 번 더 — 그래도 못 하면 백업이 든 임시 폴더를 남긴다(일회용 비밀키는 지운다).
+        if (-not $restored) {
+            $restored = Restore-SharedBin -Bin $binPath -Backup $relBak -HadBin $hadBin -RepoRoot $repoRoot
+            if (-not $restored) { Write-Bad "공유 release 실행 파일의 백업을 남긴다 — 그 자리에 되돌린다: $relBak" }
+        }
         $env:REMEDY_TRUST_ANCHOR = $null
         $env:REMEDY_SIGN_PASSWORD = $savedPw
-        Remove-Item $gStage -Recurse -Force -ErrorAction SilentlyContinue
+        if ($restored) { Remove-Item $gStage -Recurse -Force -ErrorAction SilentlyContinue }
+        else { Remove-Item "$gStage\sec.key" -Force -ErrorAction SilentlyContinue }
     }
 
     # ── 작업 메뉴 — **터미널일 때만 나오는 화면** (2026-10-30 에 더한 절) ──
