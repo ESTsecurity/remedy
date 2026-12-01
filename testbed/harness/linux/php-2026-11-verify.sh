@@ -1,6 +1,6 @@
 #!/bin/bash
 # 룰: php-2026-11-check-linux — 묶어 낸 출시(ci/batch.sh)가 바뀐 룰의 필수 점검 ① 로 이 하네스를 찾는다(--bin · --plugins · --out)
-# 이미지: debian:12 ubuntu:24.04 rockylinux:9 alpine:3.22 php:8.3.36-cli php:8.3.36-fpm php:8.2.35-apache
+# 이미지: debian:12 ubuntu:24.04 rockylinux:9 alpine:3.22 php:8.3.36-cli php:8.3.36-fpm php:8.2.35-apache almalinux@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
 # PHP 11월 보안 업데이트 점검 룰(php-2026-11-check-linux)을 배포판 · 공식 이미지 컨테이너에서 잰다.
 #
 # 호스트(WSL)에서, 저장소 루트:
@@ -10,7 +10,8 @@
 #
 # `--bin` 은 **musl 정적** remedy 다(Alpine 에서도 돈다 — 개발 빌드는 `musl-dev-build.sh`). `--plugins` 는
 # `php-2026-11-check-linux/` 를 담은 폴더다(저장소의 `plugins/` 나 내려받아 푼 꾸러미의 `plugins/`). 처음 한 번은 배포판
-# 저장소에 닿아야 한다 — PHP 를 깐 이미지를 지어 두고(`remedy-harness/php2611:*`), 다음부터는 그 이미지를 쓴다. 공식 이미지
+# 저장소(AlmaLinux 10 은 그 미러와 vault.almalinux.org 의 10.2)에 닿아야 한다 — PHP 를 깐 이미지를 지어
+# 두고(`remedy-harness/php2611:*`), 다음부터는 그 이미지를 쓴다. 공식 이미지
 # `php:8.3.36-cli` · `php:8.3.36-fpm` · `php:8.2.35-apache` 는 미리 받아 둔다(머리의 `# 이미지:` 줄 — 출시 전 필수 점검의
 # 러너가 그 줄대로 받는다).
 #
@@ -22,6 +23,13 @@
 # Alpine 의 깐 그대로 칸(b04)은 판 줄을 8.3.36-r0 으로 채운다(Alpine 저장소는 옛 판을 두지 않는다). Ubuntu 24.04 · Rocky 9 는
 # 판 줄의 위 갈래가 올라가지 않는다(8.3.6-0ubuntu… · 8.0.30 지원 끝).
 #
+# AlmaLinux 10(2026-12-02 · EL10 바탕 칸)은 세 가지로 고정한다:
+# - 바탕은 다이제스트로(2026-12-01 조회 · almalinux:10 = 10.3 · almalinux-release 10.3-15.el10 · 정상 설치 표와 같은 이미지).
+#   올리면 공개본 1.25.3 의 음성 회차(n03 · b18 6 · D1 실패)를 다시 잰다.
+# - 취약 판은 vault 10.2 의 NEVRA(php-cli-8.3.36-1.el10_2)로.
+# - 고친 판은 AppStream 의 가장 새 판으로 — 8.3 갈래가 올라가도 0 은 뒤집히지 않고, A6 가 8.3 갈래 · 8.3.37 이상 · epoch 없음 ·
+#   공급사 AlmaLinux 를 단언한다.
+#
 # # 무해한가
 #
 # **실검체는 없다.** 이미지는 배포판 저장소의 PHP 와 공식 Docker 이미지를 그대로 쓴다. 그 밖의 경우는 **자리 채우기**다 —
@@ -31,15 +39,17 @@
 #
 # # 무엇을 재나
 #
-#   A  이미지 5 — 깐 PHP 의 판이 그 갈래의 고친 판 아래다(Debian 12 의 8.2(2026-11-18 스냅숏) · Ubuntu 24.04 의 8.3 · Rocky 9
+#   A  이미지 7 — 깐 PHP 의 판이 그 갈래의 고친 판 아래다(Debian 12 의 8.2(2026-11-18 스냅숏) · Ubuntu 24.04 의 8.3 · Rocky 9
 #      의 8.0(지원 끝)) · Alpine 3.22 는 php83 칸이 있다(b04 가 그 판 줄을 채울 자리 — 깐 판은 기록만 한다) · rocky9-rpmbuild
-#      에 rpmbuild 가 있고 PHP 패키지는 없다(0.1.4 — 빈 rpm 을 짓는 자리)
-#   B  패키지 17 — 배포판 셋 깐 그대로 2 · Alpine 판 줄 8.3.36-r0 2 · Debian 의 8.2.36 꼴 0 · 8.1 꼴(지원 끝) 2 · Alpine 8.3.37-r0
+#      에 rpmbuild 가 있고 PHP 패키지는 없다(0.1.4 — 빈 rpm 을 짓는 자리) · AlmaLinux 10.3 의 AppStream php-cli 가 8.3 갈래의
+#      8.3.37 이상(epoch 없음 · 공급사 AlmaLinux) · vault 10.2 의 php-cli 가 8.3.36-1.el10_2
+#   B  패키지 19 — 배포판 셋 깐 그대로 2 · Alpine 판 줄 8.3.36-r0 2 · Debian 의 8.2.36 꼴 0 · 8.1 꼴(지원 끝) 2 · Alpine 8.3.37-r0
 #      0 · 8.3.36-r1 2 · 한 자리 이름 `php8` 8.0.30-r0(지원 끝 · Alpine 3.16 의 이름 꼴 · 0.1.1) 2 · epoch 붙은 판 줄(0.1.4 —
 #      고친 판과 견주지 못한다) 1:8.2.35 6 · 1:8.1.31(지원 끝이 앞선다) 2 · 8.2.36 꼴 + php8.2-cli 의 .md5sums 지움(0.1.4 —
 #      /usr/bin/php8.2 가 패키지 기록에 없다) 6 · 빈 rpm php-cli(0.1.4) 8.2.35-1.el9 2 · 8.2.36-1.el9 0 · epoch 붙은
 #      1:8.2.35-1.el9 6 · 합친 bin 의 메아리(0.1.4 — 고친 php-fpm 8.2.36 이 깐 /usr/bin/php-fpm 의 /usr/sbin 사본 · 거꾸로
-#      /usr/sbin/php-fpm 의 /usr/bin 사본) 둘 다 0
+#      /usr/sbin/php-fpm 의 /usr/bin 사본) 둘 다 0 · AlmaLinux 10 의 저장소 php-cli(EL10 의 패키지 DB — 헤더마다 SOURCERPM 이
+#      두 번 든다) 10.3 AppStream 0 · 10.2 vault 8.3.36-1.el10_2 2
 #   O  공식 이미지 3 — php:8.3.36-cli · php:8.3.36-fpm · php:8.2.35-apache 모두 2
 #   X  직접 빌드 17 — /usr/local/php 의 8.4.27 2 · 8.4.28 0 · 판 없음 6 · /opt/php 의 7.4.33(지원 끝) 2 · /usr/local/bin 의 8.5.13
 #      0 · 8.5.12 2 · 판마다 하위 폴더(/opt/php/8.3/bin — 룰이 내용을 담지 않는 자리) 6 · 정식 출시 전 버전(0.1.1) — 시험판
@@ -49,9 +59,13 @@
 #      않은 /usr/bin/php-fpm(0.1.4) 6 · 점 없는 판 이름 /usr/local/bin/php83 8.3.36 6 · 어느 패키지도 깔지 않은 Apache 모듈
 #      /usr/lib/apache2/modules/libphp7.so 7.4.33(apxs 로 지은 PHP 7 · 0.1.4) 6
 #   P  프로세스 · 서비스 3 — 자리 밖에서 도는 PHP 6 · 자리 밖을 띄우는 서비스 6 · 지워진 실행 파일로 도는 PHP 6
-#   N  PHP 없음 2 — Debian · Alpine 0
+#   N  PHP 없음 3 — Debian · Alpine · AlmaLinux 10.3 바탕 0
 #   S  화면 5 — 취약 줄의 올릴 버전 문구 · 버전 못 읽음 까닭 · 미해소 경고 0 · 내부 낱말(판 · 갈래) 0 · 판 붙은 이름 · epoch ·
 #      /usr/bin/php-fpm 의 확인 필요 까닭
+#   D  결과 파일 1 — EL10 패키지 DB 를 끝까지 읽었다(PHP 없는 AlmaLinux 바탕의 0 은 DB 를 못 찾아도 0 이다 — 그 바탕에서 소유
+#      대조가 맞은 파일이 있고, b18 · b19 의 /usr/bin/php 가 php-cli 의 것이며 기록과 같다)
+#
+# 합 58칸.
 #
 # 준비 셸이 실패하면(판 줄을 바꾸지 못함 등) 그 경우의 종료 코드를 97 로 적는다 — 기대와 달라 실패로 센다. 판 줄을 바꾸는
 # 셸은 바꾼 뒤 그 판이 실제로 읽히는지 확인한다(sed 는 맞는 줄이 없어도 0 이다).
@@ -73,7 +87,9 @@ RULE=php-2026-11-check-linux
 [ -n "$BIN" ] && [ -x "$BIN" ] || { echo "--bin <remedy 실행 파일 · musl 정적> 이 필요하다" >&2; exit 2; }
 [ -f "$PLUGINS/$RULE/plugin.yaml" ] || { echo "--plugins 에 $RULE 이 없다: $PLUGINS" >&2; exit 2; }
 command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
-for base in debian:12 ubuntu:24.04 rockylinux:9 alpine:3.22 php:8.3.36-cli php:8.3.36-fpm php:8.2.35-apache; do
+# AlmaLinux 10.3 바탕(머리의 `# 이미지:` 줄과 같은 값 — 위 '상류를 고정한다').
+ALMA10=almalinux@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
+for base in debian:12 ubuntu:24.04 rockylinux:9 alpine:3.22 php:8.3.36-cli php:8.3.36-fpm php:8.2.35-apache "$ALMA10"; do
     docker image inspect "$base" >/dev/null 2>&1 || { echo "$base 이미지가 없다 — docker pull $base" >&2; exit 2; }
 done
 [ -n "$OUT" ] || OUT="$(pwd)/testbed/harness/results/php2611-$(date +%Y%m%d-%H%M%S)"
@@ -110,6 +126,11 @@ DEB_SNAP="rm -f /etc/apt/sources.list.d/debian.sources && printf '%s\n' \
 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/$SNAP bookworm-security main' \
 >/etc/apt/sources.list && apt-get update -qq -o Acquire::Retries=3 \
 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends"
+# AlmaLinux 10 — 꼬리표에 바탕 다이제스트의 앞 12자를 넣어 다른 바탕으로 지은 옛 이미지와 섞이지 않게 한다. 취약 판은 vault 의
+# 10.2 에서 깐다(AppStream 은 끄고 · 서명 확인은 켠 채 바탕에 든 AlmaLinux 10 키로).
+ALMA10_ID=alma10-$(printf '%.12s' "${ALMA10##*:}")
+ALMA_VAULT=https://vault.almalinux.org/10.2/AppStream/x86_64/os/
+ALMA_KEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
 echo "── 이미지 ──"
 prepare "$DEB12" debian:12 "$DEB_SNAP php8.2-cli php8.2-fpm >/dev/null && dpkg-query -W php8.2-cli" \
     || { echo "$DEB12 이미지를 짓지 못했다(snapshot.debian.org)" >&2; exit 9; }
@@ -121,6 +142,18 @@ prepare alpine322 alpine:3.22 'apk add --no-cache -q php83 && apk info -v php83'
     || { echo "alpine322 이미지를 짓지 못했다" >&2; exit 9; }
 prepare rocky9-rpmbuild rockylinux:9 'dnf -y -q install rpm-build >/dev/null && rpm -q rpm-build' \
     || { echo "rocky9-rpmbuild 이미지를 짓지 못했다" >&2; exit 9; }
+# 미러와 vault(서버 하나)는 흔들릴 수 있어 AlmaLinux 의 두 이미지는 실패하면 20초 쉬고 한 번 더 짓는다(첫 기록은 .try1 로 둔다).
+prepare_again() { # prepare 와 같은 인자
+    prepare "$@" && return 0
+    cp "$OUT/prepare-$1.log" "$OUT/prepare-$1.try1.log" 2>/dev/null
+    sleep 20
+    prepare "$@"
+}
+prepare_again "$ALMA10_ID" "$ALMA10" 'dnf -y -q install php-cli >/dev/null && rpm -q php-cli' \
+    || { echo "$ALMA10_ID 이미지를 짓지 못했다(AlmaLinux 10 미러)" >&2; exit 9; }
+prepare_again "$ALMA10_ID-php8336" "$ALMA10" "dnf -y -q --disablerepo=appstream --repofrompath=alma102,$ALMA_VAULT \
+--setopt=alma102.gpgcheck=1 --setopt=alma102.gpgkey=$ALMA_KEY install php-cli-8.3.36-1.el10_2 >/dev/null && rpm -q php-cli" \
+    || { echo "$ALMA10_ID-php8336 이미지를 짓지 못했다(vault.almalinux.org 10.2)" >&2; exit 9; }
 
 # 깐 판을 잰다 — 그 갈래의 고친 판 아래인지(배포판 자신의 비교로).
 in_image() { docker run --rm --network none "$IMG:$1" sh -c "$2" 2>/dev/null; }
@@ -139,6 +172,17 @@ check "A4 Alpine 3.22 에 php83 칸이 있다(b04 가 판 줄을 채운다)" "$a
 v=$(in_image rocky9-rpmbuild "command -v rpmbuild >/dev/null && rpm -qa --qf '%{NAME}\n' | grep -c '^php'")
 [ "$v" = 0 ] && a=1 || a=0
 check "A5 rocky9-rpmbuild 에 rpmbuild 가 있고 PHP 패키지는 없다" "$a" "PHP 이름의 rpm ${v:-?}개"
+v=$(in_image "$ALMA10_ID" "rpm -q --qf '%{EPOCH}|%{VERSION}|%{RELEASE}|%{VENDOR}' php-cli"); printf '%s' "$v" >"$OUT/installed-alma10.txt"
+IFS='|' read -r ep ver rel vend <<<"$v"
+a=0
+case "$ver" in 8.3.*)
+    [ "$(printf '%s\n' 8.3.37 "$ver" | sort -V | head -1)" = 8.3.37 ] && [ "$ep" = '(none)' ] && [ "$vend" = AlmaLinux ] && a=1 ;;
+esac
+check "A6 AlmaLinux 10.3 의 php-cli 가 8.3.37 이상(8.3 · epoch 없음)" "$a" "$v"
+v=$(in_image "$ALMA10_ID-php8336" "rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}|%{VENDOR}' php-cli")
+printf '%s' "$v" >"$OUT/installed-alma10-php8336.txt"
+[ "$v" = 'php-cli-8.3.36-1.el10_2|AlmaLinux' ] && a=1 || a=0
+check "A7 AlmaLinux 10.2 vault 의 php-cli 가 8.3.36-1.el10_2" "$a" "$v"
 
 # ── 경우 — 네트워크 없는 일회용 컨테이너 · 판 줄과 파일만 바꾼다 ─────────────────────────────────────
 W=$(mktemp -d /tmp/remedy-php2611-verify.XXXXXX)
@@ -255,6 +299,11 @@ run_case b16-rpm-merged-bin-echo rocky9-rpmbuild 0 \
 run_case b17-rpm-sbin-record-echo rocky9-rpmbuild 0 \
     "sh /b/rpm-put.sh php-fpm 8.2.36 1.el9 $RH /usr/sbin/php-fpm && cp /usr/sbin/php-fpm /usr/bin/php-fpm" \
     "고친 php-fpm 이 /usr/sbin/php-fpm 으로 적은 파일의 메아리 /usr/bin/php-fpm(옛 꼴 기록 · 0.1.4) — 세지 않는다"
+# AlmaLinux 10 의 저장소 php-cli — EL10 의 rpm 은 헤더마다 SOURCERPM 을 두 번 적어, 공개본 1.25.3 의 소유 대조는 DB 전체를 버리고
+# 다 보지 못함(6)이었다(#166 · 엔진 1.25.4 에서 고침). 소유를 실제로 읽었는지는 D1 이 결과 파일로 본다.
+run_case b18-alma10-default "$ALMA10_ID" 0 ":" \
+    "AlmaLinux 10.3 의 AppStream php-cli(ALSA-2026:102300 · 8.3.37-1.el10_3 이상) — EL10 패키지 DB 의 소유 대조"
+run_case b19-alma10-8336 "$ALMA10_ID-php8336" 2 ":" "AlmaLinux 10.2 vault 의 php-cli 8.3.36-1.el10_2"
 
 echo "── O. 공식 이미지 ──"
 run_case o01-official-cli php:8.3.36-cli 2 ":" "php:8.3.36-cli — /usr/local/bin/php"
@@ -304,6 +353,7 @@ run_case p03-stale-deleted debian:12 6 \
 echo "── N. PHP 없음 ──"
 run_case n01-none-debian debian:12 0 ":" "PHP 없음"
 run_case n02-none-alpine alpine:3.22 0 ":" "PHP 없음"
+run_case n03-none-alma10 "$ALMA10" 0 ":" "PHP 없음 — AlmaLinux 10.3 바탕(다이제스트 · 소유 대조가 DB 전체를 읽는다)"
 
 echo "── S. 화면 ──"
 grep -q '8.2 계열은 8.2.36 이상으로 올리십시오' "$OUT/cases/b01-deb12-default/screen.txt" 2>/dev/null \
@@ -325,6 +375,23 @@ grep -q '패키지 기록에 없는 PHP 실행 파일 · 모듈이 있습니다'
     && grep -q '어느 패키지도 깔지 않은 /usr/bin/php-fpm 이 있습니다' "$OUT/cases/x15-rocky-bin-fpm-unowned/screen.txt" \
         2>/dev/null && a=1 || a=0
 check "S5 확인 필요 까닭 — 판 붙은 이름 · epoch · /usr/bin/php-fpm" "$a" "x13 · b10 · x15 화면"
+
+echo "── D. 결과 파일 ──"
+# EL10 패키지 DB 를 끝까지 읽었다 — 읽기 실패 · 상한은 잘림(6)이지만 DB 를 아예 찾지 못하면 잘림도 소유도 없어, PHP 없는
+# 바탕(n03)은 그 꼴이어도 0 이다. 그래서 n03 에서 소유 대조가 맞은 파일이 하나 이상인지 보고, b18 · b19 는 /usr/bin/php 의
+# 레코드 한 덩이(차례: path · size · mtime · sha256 · package · package_match)에 php-cli 와 same 이 함께 있는지 본다.
+php_same() { # 경우 이름
+    local blk
+    blk=$(grep -m1 -A6 '"path": "/usr/bin/php",' "$OUT/cases/$1/artifacts.json" 2>/dev/null)
+    printf '%s\n' "$blk" | grep -q '"package": "php-cli"' && printf '%s\n' "$blk" | grep -q '"package_match": "same"' \
+        && echo 맞음 || echo 아님
+}
+n=$(grep -c '"package_match": "same"' "$OUT/cases/n03-none-alma10/artifacts.json" 2>/dev/null)
+r18=$(php_same b18-alma10-default)
+r19=$(php_same b19-alma10-8336)
+[ "${n:-0}" -ge 1 ] && [ "$r18" = 맞음 ] && [ "$r19" = 맞음 ] && a=1 || a=0
+check "D1 EL10 패키지 DB 를 끝까지 읽었다(소유 대조)" "$a" \
+    "n03 의 same ${n:-0}개 · b18 /usr/bin/php 의 php-cli · same $r18 · b19 $r19"
 
 pass=$(awk -F'\t' '$2 == 1' "$OUT/checks.tsv" | wc -l)
 total=$(wc -l <"$OUT/checks.tsv")
