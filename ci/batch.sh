@@ -9,7 +9,8 @@
 #   bash ci/batch.sh publish <태그> [--local]  이미 올라온 초안을 이어 낸다 — 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh approve <태그>      승인 대기(종료 3)에서 잇는다 — 점검한 그 파일로 공개(카드로 받은 승인 뒤 · 어느 PC 든)
 #   bash ci/batch.sh clean <태그>        실패한 초안을 지운다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)
-#   bash ci/batch.sh views               하루 한 번 — 생성물(README 두 표 · 업데이트 내역 · 하네스 표)을 PR 하나로 갈아 끼운다
+#   bash ci/batch.sh views               생성물(README 두 표 · 업데이트 내역 · 하네스 표)을 PR 하나로 갈아 끼운다 — 공개한 셸이
+#                                        공개 뒤에 스스로 부른다(아래 *공개 뒤 생성물*) · 그 걸음이 실패했을 때 손으로
 #   bash ci/batch.sh engine-tag <v태그>  엔진 출시의 주석 태그(메시지 '프로그램 <엔진> · 룰 <룰 버전>')를 짓고 민다
 #   bash ci/batch.sh harnesses <지난 공개본 | all> <커밋> <linux | windows>
 #                                        바뀐 룰의 하네스(필수 점검 ①) — 점검 잡(checks.yml)이 스스로 셈한다
@@ -21,7 +22,8 @@
 #                                        그 트리에서 그 OS 를 보는 룰 폴더(배포 잡의 threats --dirs 와 같다) — 필수 점검 ② ·
 #                                        최종 확인이 꾸러미 · 서명 확인한 폴더와 견줄 기대 목록
 #   bash ci/batch.sh selftest            다음 룰 버전 · 시험판 번호 · 자산 목록 · 하네스 찾기 · 게이트 룰 찾기 · 룰 폴더 목록 · 요약 덩이 · status 의
-#                                        세 줄과 멈추는 자리(G9 대조 · 도구 최신 · 멈춤 이슈)를 망 없이 시험한다(CI)
+#                                        세 줄과 멈추는 자리(G9 대조 · 도구 최신 · 멈춤 이슈) · 공개 뒤 생성물 걸음의 갈래를 망 없이
+#                                        시험한다(CI)
 #
 # 누가 · 어디서 — 조직 Owner 가 저장소 루트에서. git · gh(로그인) · bash · cargo 가 있으면 어느 PC 든 묶음 · 태그 · 필수 점검 ·
 # 공개까지 간다(차례 3 · 2026-11-22). 필수 점검 ①②③ 은 GitHub 호스팅 러너가 돈다 — `.github/workflows/checks.yml` 을 그 태그와
@@ -33,7 +35,8 @@
 # 사람이 하는 것은 이 명령과 마지막의 승인(y) 하나다(결정 D — 출시마다 사람 한 번). 작업자가 터미널 없이 돌리면 점검까지 하고
 # 승인 대기(종료 3)로 멈춘다 — 사람이 결과를 보고 승인하면(카드) 작업자가 `approve <태그>` 로 잇는다. 공개 자체는 GitHub 의
 # `.github/workflows/publish.yml` 이 한 번에 하나씩 한다 — 최종 확인(자산 = 점검한 파일 · Latest 가 조상 · 엔진 역행 없음) ·
-# 공개 · 180초 뒤 익명 확인 · 룰마다 보인 시간(PR 을 연 때 → 공개 · 60분을 넘으면 '모아 내기 멈춤' 이슈).
+# 공개 · 180초 뒤 익명 확인 · 룰마다 보인 시간(PR 을 연 때 → 공개 · 60분을 넘으면 '모아 내기 멈춤' 이슈). 공개가 끝나면 같은
+# 셸이 생성물 PR 을 짓고 CI 를 기다려 병합한다(약 10분 · 2026-12-02 — 실패해도 종료 코드는 공개의 결과다).
 #
 # 묶음 = 그때의 origin/main 머리다. 바뀐 내용은 지금 Latest 의 트리에 없고 그 커밋에 있는 업데이트 내역 조각이고, 룰 버전은
 # 한국 날짜(같은 날 둘째부터 꼬리 .N)다. 셋이 같은 이름을 노려도 태그 만들기가 원자적이라 하나만 서고, 진 쪽은 다음 이름으로
@@ -299,6 +302,10 @@ selftest() {
     t "생성물 — 최신" "$( (views_check() { echo 'views OK'; }; views_line aa aa "$d/rels.tsv") )" "생성물: 최신"
     t "생성물 — 낡음" "$( (views_check() { echo '실패: 생성물이 낡았다: README.md — bash ci/batch.sh views 가 갈아 끼운다' >&2; return 1; }
         views_line aa aa "$d/rels.tsv") )" "생성물: 낡음 — bash ci/batch.sh views 로 생성물 PR 을 짓는다"
+    t "생성물 — 업데이트 내역이 낡았으면 가장 새 공개 뒤 지난 시간을 붙인다" "$( (views_check() {
+        echo '실패: 생성물이 낡았다: README.md · docs/업데이트-내역.md — bash ci/batch.sh views 가 갈아 끼운다' >&2; return 1; }
+        views_line aa aa "$d/rels.tsv" '' "$(date -u -d 2026-11-29T02:30:34Z +%s)") )" \
+        "생성물: 낡음 — 업데이트 내역이 공개 목록과 다르다(가장 새 공개 rules-B 뒤 3시간 12분 · 공개 → 생성물 병합은 24시간 안) — bash ci/batch.sh views 로 생성물 PR 을 짓는다"
     t "생성물 — 그 밖의 실패는 xtask 의 '실패:' 줄을 까닭으로 적고 끝까지 간다" "$( (views_check() {
         printf "Running xtask\n실패: README.md: 없다\nerror: process didn't exit successfully\n" >&2; return 1; }
         views_line aa aa "$d/rels.tsv"; echo 다음) | tr '\n' '|')" "생성물: 재지 못했다 — README.md: 없다|다음|"
@@ -457,8 +464,199 @@ selftest() {
         "$(grep -cF 'echo "정상 설치 · B=$NEW · 종료 $rc"' .github/workflows/deferred-linux.yml)" 1
     t "한국 시각" "$(kst 2026-11-28T22:37:00Z)" "2026-11-29 07:37 KST"
     rm -rf "$d"
+    selftest_views
     echo "--- 통과 $pass · 실패 $bad"
     [ "$bad" = 0 ]
+}
+
+# 공개 뒤 생성물 걸음의 갈래(2026-12-02) — selftest 가 부른다(t · pass · bad 를 함께 쓴다). 맨 origin 과 그 사본(가지 work)에서
+# cmd_views · approve_and_publish 를 gh · views_write · sleep 대역으로 돈다. 대역 gh 는 부른 명령을 calls 에 적는다. VW 는 생성기의
+# 갈래(ok — 내역을 고치고 조각을 지운다 · same — 그대로 · bad — README 를 고치다 실패 · outside — 생성물 자리 밖도 고친다), CI 는
+# 생성물 PR 의 검사(CHK 는 붙은 검사 수 — 비면 붙지 않음), CREATE · MERGE 는 PR 열기 · 병합, PUB 는 공개 실행의 결과, DRAFT 는 그
+# 뒤 Release 가 초안인가, OPEN 은 열린 생성물 PR 줄이다. 대역 셸은 errexit 를 켠다 — 명령 치환 안의 하위 셸은 errexit 가 꺼진다.
+selftest_views() {
+    local v VW=ok CI=ok CHK=2 CREATE=ok MERGE=ok PUB=ok DRAFT=true OPEN='' out rc br sha
+    v=$(mktemp -d)
+    (
+        git -c init.defaultBranch=main init -q --bare "$v/origin.git"
+        git clone -q "$v/origin.git" "$v/w"
+        cd "$v/w"
+        mkdir -p ci docs/changes testbed/harness
+        printf 'x\n' >ci/tool.sh
+        printf '표\n' >README.md
+        printf '내역\n' >docs/history.md
+        printf '조각\n' >docs/changes/r-0.1.0.md
+        printf '하네스\n' >testbed/harness/README.md
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm one && git push -q origin HEAD:main
+        git switch -q -c work
+    ) >/dev/null 2>&1
+    mkdir -p "$v/assets"
+    printf a >"$v/assets/remedy-linux-x64.tar.gz"
+    printf b >"$v/assets/remedy-windows-x64.zip"
+    printf c >"$v/assets/SHA256SUMS"
+    vw() {
+        (
+            set -e
+            cd "$v/w"
+            export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+            sleep() { :; }
+            gh() {
+                echo "gh $*" >>"$v/calls"
+                case "$1 $2" in
+                "run list") case " $* " in *" --event "*) echo 77 ;; esac ;;
+                "run watch") [ "$PUB" = ok ] ;;
+                "run view") echo success ;;
+                "release view") echo "$DRAFT" ;;
+                "release list") printf 'rules-B\t프로그램 1.0.0 · 룰 B\t2026-12-02T01:00:00Z\n' ;;
+                "pr list") printf '%b' "$OPEN" ;;
+                "pr create") [ "$CREATE" = ok ] && echo https://example.invalid/pull/9 ;;
+                "pr checks") case " $* " in *" --json "*) [ -n "$CHK" ] && echo "$CHK" ;; *) [ "$CI" = ok ] ;; esac ;;
+                "pr merge") [ "$MERGE" = ok ] ;;
+                esac
+            }
+            views_write() {
+                case "$VW" in
+                same) ;;
+                bad) echo 반쯤 >>README.md && return 1 ;;
+                outside) echo 'rules-B 칸' >>docs/history.md && echo 밖 >>ci/tool.sh ;;
+                *) echo 'rules-B 칸' >>docs/history.md && rm docs/changes/r-0.1.0.md ;;
+                esac
+            }
+            "$@"
+        )
+    }
+    # 결과를 묻는 자리(`out=$(…) || rc=$?`)에 두지 않는다 — 그러면 bash 가 그 안의 errexit 를 꺼 실제 부르는 자리와 달라진다.
+    vrun() {
+        : >"$v/calls"
+        set +e
+        out=$(vw "$@" 2>&1)
+        rc=$?
+        set -e
+    }
+    # 부른 gh 의 차례 — '<명령> <갈래>' 를 | 로 잇는다(pr checks 의 --watch 는 (watch) · pr close 는 번호를 붙인다).
+    vcalls() { awk '{ w = $2 " " $3; if ($0 ~ / --watch /) w = w "(watch)"; if ($3 == "close") w = w " " $4; printf "%s|", w }' "$v/calls"; }
+    # 사본의 자리 — 지금 가지 | 이 사본의 views/ 가지 | 커밋하지 않은 변경(늘 'work||' 여야 한다 — 처음 자리로 돌아왔다).
+    vstate() { (cd "$v/w" && printf '%s|%s|%s' "$(git symbolic-ref --short HEAD)" \
+        "$(git for-each-ref --format='%(refname:short)' refs/heads/views | tr '\n' ' ')" "$(git status --porcelain | tr '\n' ' ')"); }
+
+    OPEN='7\tviews/20261201-1701\n'
+    (cd "$v/w" && git push -q origin work:refs/heads/views/20261201-1701) >/dev/null 2>&1
+    vrun cmd_views rules-B
+    t "생성물 — 성공: 종료 0 · 병합" "$rc|$(grep -c '생성물 PR 을 병합했다 — https://example.invalid/pull/9' <<<"$out")" "0|1"
+    t "생성물 — 성공: 짓기 → PR → 더 옛 생성물 PR 닫기 → CI → 병합의 차례" "$(vcalls)" \
+        "release list|pr create|pr list|pr close 7|pr checks|pr checks(watch)|pr merge|"
+    t "생성물 — 성공: 닫은 생성물 PR 의 가지를 origin 에서 지운다" \
+        "$(grep -c '더 옛 생성물 PR #7(views/20261201-1701)을 닫고 그 가지를 지웠다' <<<"$out")|$(git -C "$v/origin.git" rev-parse -q --verify refs/heads/views/20261201-1701 || echo 없음)" \
+        "1|없음"
+    t "생성물 — 열린 생성물 PR 은 이 저장소의 가지만 고른다(포크 PR 을 닫지 않는다)" \
+        "$(grep -c '^gh pr list .*select(.isCrossRepository | not)' "$v/calls")" 1
+    t "생성물 — 짓기 전에 강제 종료 뒤 되돌리는 명령(처음 가지 · 지은 가지)을 찍는다" \
+        "$(grep -c '생성물 가지 views/[0-9-]* 에서 짓는다 — .*git switch --discard-changes work · git branch -D views/[0-9-]* 뒤 bash ci/batch.sh views' <<<"$out")" 1
+    br=$(sed -n 's/^gh pr merge \([^ ]*\) .*/\1/p' "$v/calls")
+    sha=$(sed -n 's/^gh pr merge .*--match-head-commit \([0-9a-f]*\).*/\1/p' "$v/calls")
+    t "생성물 — 성공: 민 가지의 머리로 고정해 병합한다" "$(git -C "$v/origin.git" rev-parse "refs/heads/$br" 2>/dev/null)" "$sha"
+    t "생성물 — 성공: 민 커밋이 생성기의 출력(고친 내역 · 지운 조각)이다" \
+        "$(git -C "$v/origin.git" show "$br:docs/history.md" | tail -1)|$(git -C "$v/origin.git" cat-file -e "$br:docs/changes/r-0.1.0.md" 2>/dev/null && echo 있음 || echo 없음)" \
+        "rules-B 칸|없음"
+    t "생성물 — 성공: PR 제목에 공개한 태그" "$(grep -cF '· rules-B 공개 뒤 --body' "$v/calls")" 1
+    t "생성물 — 성공: 처음 가지로 돌아오고 지은 가지를 지운다" "$(vstate)" "work||"
+    OPEN='' CI=fail
+    vrun cmd_views rules-B
+    t "생성물 — CI 실패: 종료 1 · PR 주소를 남기고 병합하지 않는다" \
+        "$rc|$(grep -c '생성물 PR 의 CI 가 실패했거나 붙지 않았다 — https://example.invalid/pull/9' <<<"$out")|$(grep -c '^gh pr merge' "$v/calls")" "1|1|0"
+    t "생성물 — CI 실패: 처음 가지로 돌아온다" "$(vstate)" "work||"
+    CI=ok VW=same
+    vrun cmd_views rules-B
+    t "생성물 — 바뀐 것 없음: PR 없이 종료 0(빈 커밋을 짓지 않는다)" "$rc|$(grep -c '생성물이 이미 같다 — PR 없음' <<<"$out")|$(vcalls)" \
+        "0|1|release list|"
+    t "생성물 — 바뀐 것 없음: 처음 가지로 돌아온다" "$(vstate)" "work||"
+    VW=bad
+    vrun cmd_views rules-B
+    t "생성물 — 생성기 실패: 종료 1 · PR 없음 · 반쯤 쓴 파일을 버린다" "$rc|$(grep -c '^gh pr create' "$v/calls")|$(vstate)" "1|0|work||"
+    VW=outside
+    vrun cmd_views rules-B
+    t "생성물 — 생성물 자리 밖이 바뀌면 커밋 · PR 없이 종료 1 · 그 변경을 버린다" \
+        "$rc|$(grep -c '생성물 자리 밖이 바뀌었다 — .*M ci/tool.sh' <<<"$out")|$(vcalls)|$(vstate)" "1|1|release list||work||"
+    VW=ok CREATE=fail
+    vrun cmd_views rules-B
+    br=$(sed -n 's/.*생성물 PR 을 열지 못했다(가지 \(views\/[0-9-]*\) 는 origin 에서 지웠다.*/\1/p' <<<"$out")
+    t "생성물 — PR 을 열지 못하면 종료 1 · 민 가지를 origin 에서 지운다" \
+        "$rc|${br:+가지}|$(git -C "$v/origin.git" rev-parse -q --verify "refs/heads/${br:-없는}" || echo 없음)|$(vcalls)|$(vstate)" \
+        "1|가지|없음|release list|pr create||work||"
+    CREATE=ok CHK='' CI=fail
+    vrun cmd_views rules-B
+    t "생성물 — 검사가 끝내 붙지 않으면 18번 묻고 종료 1 · 병합하지 않는다" \
+        "$rc|$(grep -c '^gh pr checks .*--json' "$v/calls")|$(grep -c '^gh pr merge' "$v/calls")|$(grep -c '생성물 PR 의 CI 가 실패했거나 붙지 않았다' <<<"$out")|$(vstate)" \
+        "1|18|0|1|work||"
+    CHK=2 CI=ok MERGE=fail
+    vrun cmd_views rules-B
+    t "생성물 — 병합이 실패하면 종료 1 · PR 주소를 남기고 처음 가지로" \
+        "$rc|$(grep -c '생성물 PR 을 병합하지 못했다 — https://example.invalid/pull/9' <<<"$out")|$(vstate)" "1|1|work||"
+    MERGE=ok
+    sha=$(git -C "$v/w" rev-parse work)
+    git -C "$v/w" switch -q --detach work
+    vrun cmd_views rules-B
+    t "생성물 — 떨어진 머리에서 부르면 같은 커밋의 떨어진 머리로 돌아온다 · 되돌리는 명령도 --detach" \
+        "$rc|$(git -C "$v/w" symbolic-ref -q HEAD || echo 떨어짐)|$(git -C "$v/w" rev-parse HEAD)|$(git -C "$v/w" for-each-ref refs/heads/views | wc -l | tr -d ' ')|$(grep -c "git switch --discard-changes --detach $sha · git branch -D" <<<"$out")" \
+        "0|떨어짐|$sha|0|1"
+    git -C "$v/w" switch -q work
+    # 강제 종료(덫이 돌지 않음)로 views/ 가지에 남은 사본 — 그 자리에서 부르면 아무것도 하지 않고 되돌리는 명령으로 멈춘다.
+    git -C "$v/w" switch -q -c views/20261202-0000
+    vrun cmd_views rules-B
+    t "생성물 — 남은 views/ 가지에서 부르면 gh · 짓기 없이 종료 1 · 되돌리는 명령" \
+        "$rc|$(grep -c '지금 가지 views/20261202-0000 는 끊긴 생성물 걸음이 남긴 가지다 — .*git branch -D views/20261202-0000 뒤 다시 부른다' <<<"$out")|$(vcalls)" "1|1|"
+    git -C "$v/w" switch -q work
+    git -C "$v/w" branch -q -D views/20261202-0000
+    # 공개 뒤 걸음 — approve_and_publish 의 끝. 생성물 걸음이 실패해도 종료는 공개의 결과(0)이고, 공개가 실패하거나 시험판이면
+    # 생성물 걸음으로 가지 않는다.
+    VW=ok
+    vrun approve_and_publish rules-B "$v/assets" false runner approved
+    t "공개 뒤 — 공개 → 생성물 PR 병합의 차례 · 종료 0" "$rc|$(vcalls)" \
+        "0|run list|workflow run|run list|run watch|run view|release list|pr create|pr list|pr checks|pr checks(watch)|pr merge|"
+    CI=fail
+    vrun approve_and_publish rules-B "$v/assets" false runner approved
+    t "공개 뒤 — 생성물 PR 의 CI 가 실패해도 종료는 공개의 결과(0) · 다시 부를 명령을 남긴다" \
+        "$rc|$(grep -c '생성물 PR 을 끝내지 못했다(종료 1 — 까닭은 위 줄) — rules-B 의 공개는 끝났다.*bash ci/batch.sh views 를 다시 부른다' <<<"$out")|$(vstate)" \
+        "0|1|work||"
+    # 민 가지를 origin 이 거부하면(git push 실패) 그 자리에서 멈추고 PR 을 열지 않는다 — 종료는 공개의 결과다.
+    CI=ok
+    printf '#!/bin/sh\nexit 1\n' >"$v/origin.git/hooks/pre-receive"
+    chmod +x "$v/origin.git/hooks/pre-receive"
+    vrun approve_and_publish rules-B "$v/assets" false runner approved
+    t "공개 뒤 — git push 가 실패하면 PR 을 열지 않고 멈춘다 · 종료는 공개의 결과(0)" \
+        "$rc|$(grep -c '^gh pr create' "$v/calls")|$(grep -c '생성물 PR 을 끝내지 못했다' <<<"$out")|$(vstate)" "0|0|1|work||"
+    # 결과를 묻는 자리에서 불러도(bash 가 그 안의 errexit 를 끈다) 같은 자리에서 멈춘다 — cmd_views 는 errexit 에 기대지 않는다.
+    : >"$v/calls"
+    rc=0
+    out=$(vw cmd_views rules-B 2>&1) || rc=$?
+    t "생성물 — 결과를 묻는 자리(errexit 꺼짐)에서도 git push 실패에서 멈춘다" \
+        "$rc|$(grep -c '^gh pr create' "$v/calls")|$(grep -c '생성물 가지 views/.* 를 밀지 못했다(PR 은 열지 않았다)' <<<"$out")|$(vstate)" "1|0|1|work||"
+    rm -f "$v/origin.git/hooks/pre-receive"
+    PUB=fail
+    vrun approve_and_publish rules-B "$v/assets" false runner approved
+    t "공개 뒤 — 공개가 실패하면 종료 1 · 생성물 걸음으로 가지 않는다" "$rc|$(vcalls)|$(grep -c '이미 초안이 아니다' <<<"$out")" \
+        "1|run list|workflow run|run list|run watch|release view||0"
+    # 공개 걸음 뒤(익명 확인 · 노출)에서 실패하면 Release 는 이미 초안이 아니다 — 종료는 그대로 1 이고 할 일을 한 줄 남긴다.
+    DRAFT=false
+    vrun approve_and_publish rules-B "$v/assets" false runner approved
+    t "공개 뒤 — 공개 실행이 공개 걸음 뒤에서 실패하면 종료 1 · 초안이 아님과 할 일(⑤ · views)을 남긴다" \
+        "$rc|$(grep -c 'rules-B 는 이미 초안이 아니다 — 공개 걸음 뒤에서 실패했다.*출시 전 필수 점검 ⑤.*bash ci/batch.sh views' <<<"$out")|$(grep -c '^gh pr create' "$v/calls")" \
+        "1|1|0"
+    PUB=ok DRAFT=true
+    vrun approve_and_publish rules-B "$v/assets" true runner approved
+    t "공개 뒤 — 시험판(공개하지 않음)은 생성물 걸음으로 가지 않는다" "$rc|$(vcalls)" "0|run list|workflow run|run list|run watch|run view|"
+    # 이미 있는 가지 · 열린 생성물 PR — 같은 이름이 이 사본이나 origin 에 있으면 꼬리를 붙이고, 방금 연 PR 의 가지는 닫지 않는다.
+    OPEN='8\tviews/x\n7\tviews/old\n6\tviews/gone\n'
+    (cd "$v/w" && git push -q origin work:refs/heads/views/x work:refs/heads/views/old) >/dev/null 2>&1
+    vrun views_close_older views/x https://example.invalid/pull/9
+    t "열린 생성물 PR — 더 옛 것만 닫는다(방금 연 PR 의 가지는 두고)" "$(vcalls)" "pr list|pr close 7|pr close 6|"
+    t "열린 생성물 PR — 닫은 것의 가지만 origin 에서 지운다 · 없는 가지는 알리고 이어 간다" \
+        "$(git -C "$v/origin.git" for-each-ref --format='%(refname:short)' refs/heads/views/x refs/heads/views/old refs/heads/views/gone | tr '\n' ' ')|$(grep -c '#6(views/gone)을 닫았다 — .*가지는 지우지 못했다 — git push origin --delete views/gone' <<<"$out")" \
+        "views/x |1"
+    (cd "$v/w" && git branch -q views/20261202-1530 && git push -q origin work:refs/heads/views/20261202-1530-2) >/dev/null 2>&1
+    t "생성물 가지 — 이 사본 · origin 에 있는 이름은 꼬리를 붙여 건너뛴다" "$(cd "$v/w" && views_branch 20261202-1530)" views/20261202-1530-3
+    t "생성물 가지 — 없는 이름은 그대로" "$(cd "$v/w" && views_branch 20261202-1531)" views/20261202-1531
+    rm -rf "$v"
 }
 
 # ── GitHub · 저장소 ───────────────────────────────────────────────────────────────────────────────
@@ -509,9 +707,10 @@ views_check() { cargo xtask views --check --releases "$1"; }
 # status 의 생성물 줄 — 이 사본이 고친 파일 없는 origin/main 일 때만 잰다(생성물 PR 은 origin/main 에서 짓는다 · 다른 가지나
 # 고친 파일로 재면 그 차이를 낡음으로 읽는다 · 넷째 인자는 `git status --porcelain`). 낡음은 views 의 '생성물이 낡았다' 로 가리고,
 # 그 밖의 실패는 xtask 의 '실패:' 줄(없으면 — 빌드 실패 — 출력의 끝 줄)을 까닭으로 적는다. cargo 가 끝에 붙이는 'process didn't
-# exit successfully' 는 까닭이 아니다. 어느 쪽이든 status 는 끝까지 간다.
+# exit successfully' 는 까닭이 아니다. 어느 쪽이든 status 는 끝까지 간다. 낡은 것에 업데이트 내역이 들면 공개가 아직 생성물에
+# 들지 않은 것이라 가장 새 공개 뒤 지난 시간을 붙인다(공개 → 생성물 병합 24시간 안 · 다섯째 인자는 지금 시각의 초 — selftest 용).
 views_line() {
-    local head=$1 main=$2 rels=$3 dirty=${4:-} out why
+    local head=$1 main=$2 rels=$3 dirty=${4:-} now=${5:-$(date -u +%s)} out why tag name at s late=""
     if [ "$head" != "$main" ]; then
         echo "생성물: 이 작업 사본이 origin/main 이 아니라 재지 않았다 — main 에서 git pull --ff-only 뒤 다시(생성물 PR 은 bash ci/batch.sh views 가 origin/main 에서 짓는다)"
     elif [ -n "$dirty" ]; then
@@ -521,7 +720,13 @@ views_line() {
     elif out=$(views_check "$rels" 2>&1); then
         echo "생성물: 최신"
     elif grep -q '생성물이 낡았다' <<<"$out"; then
-        echo "생성물: 낡음 — bash ci/batch.sh views 로 생성물 PR 을 짓는다"
+        if grep -q '생성물이 낡았다:.*docs/업데이트-내역\.md' <<<"$out"; then
+            IFS=$'\t' read -r tag name at <"$rels" || true
+            if [ -n "$at" ] && s=$(date -u -d "$at" +%s 2>/dev/null); then
+                late=" — 업데이트 내역이 공개 목록과 다르다(가장 새 공개 $tag 뒤 $(((now - s) / 3600))시간 $(((now - s) % 3600 / 60))분 · 공개 → 생성물 병합은 24시간 안)"
+            fi
+        fi
+        echo "생성물: 낡음$late — bash ci/batch.sh views 로 생성물 PR 을 짓는다"
     else
         why=$(sed -n 's/^실패: //p' <<<"$out" | head -1)
         [ -n "$why" ] || why=$(sed '/^[[:space:]]*$/d' <<<"$out" | tail -1)
@@ -1047,7 +1252,8 @@ mark_checked() { { echo "$1"; assets_arg "$2"; echo "$3"; } >"$2/checked.txt"; }
 
 # 승인 한 번(결정 D). 터미널이면 y/N 을 묻는다. 터미널이 아니면(작업자가 돌린 셸) 승인을 기다리며 종료 3 으로 멈춘다 —
 # 사람이 결과를 보고 승인하면(카드) 작업자가 `bash ci/batch.sh approve <태그>` 로 잇는다. 그 뒤 공개 워크플로를 부르고 끝까지 본다.
-# 점검 자리(runner | local)를 함께 넘긴다 — runner 면 공개 확인 i 가 그 자산 셋으로 돈 러너 점검의 성공을 다시 본다.
+# 점검 자리(runner | local)를 함께 넘긴다 — runner 면 공개 확인 i 가 그 자산 셋으로 돈 러너 점검의 성공을 다시 본다. 공개했으면
+# (시험판이 아니면) 같은 셸이 생성물 걸음으로 간다 — 룰 묶음 · 엔진 출시(publish v*)의 y 와 approve 가 모두 이 함수로 공개한다.
 approve_and_publish() {
     local tag=$1 d=$2 dry=$3 mode=$4 approved=${5:-} assets ans id i x
     assets=$(assets_arg "$d") || die "점검한 자산 셋이 없다($d)"
@@ -1076,8 +1282,20 @@ approve_and_publish() {
     done
     [ -n "$id" ] || die "공개 실행을 찾지 못했다 — gh run list --workflow publish.yml"
     say "공개 실행 $id 를 기다린다($( [ "$dry" = true ] && echo '시험 — 공개하지 않는다' || echo '공개 · 180초 뒤 익명 확인'))"
-    gh run watch "$id" --exit-status --interval 15 >/dev/null || die "공개 실행 $id 가 실패했다 — gh run view $id --log"
+    gh run watch "$id" --exit-status --interval 15 >/dev/null || publish_failed "$tag" "$id" "$dry"
     say "공개 실행 $id 끝 — $(gh run view "$id" --json conclusion --jq .conclusion)"
+    if [ "$dry" != true ]; then views_after_publish "$tag"; fi
+}
+
+# 공개 실행이 실패했다 — 종료는 늘 1 이다. 시험판이 아니고 그 Release 가 이미 초안이 아니면 공개 걸음 뒤(익명 확인 · 노출 · 기다리기)
+# 에서 실패한 것이라 할 일을 한 줄 남긴다. 생성물 걸음은 스스로 돌지 않는다 — 익명 확인이 실패했으면(Latest 를 지난 판으로
+# 되돌렸다) 그 출시를 업데이트 내역에 넣을지부터 사람이 정한다.
+publish_failed() {
+    local tag=$1 id=$2 dry=$3
+    if [ "$dry" != true ] && [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" = false ]; then
+        say "$tag 는 이미 초안이 아니다 — 공개 걸음 뒤에서 실패했다(어느 걸음인지는 gh run view $id). 익명 확인이면 Latest 는 지난 판으로 돌아갔다 — docs/긴급-대응.md 의 출시 전 필수 점검 ⑤ 대로 보고한다. 그 밖이면 공개는 그대로다 — 공개 뒤 24시간 안에 bash ci/batch.sh views 로 생성물을 낸다"
+    fi
+    die "공개 실행 $id 가 실패했다 — gh run view $id --log"
 }
 
 # ── 명령 ──────────────────────────────────────────────────────────────────────────────────────────
@@ -1211,37 +1429,156 @@ cmd_clean() {
     say "초안 $tag 를 지웠다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)"
 }
 
+# ── 생성물(views) ────────────────────────────────────────────────────────────────────────────────────
+# README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표를 origin/main 과 공개한 출시 목록으로 다시 지어 PR 하나로 병합한다(`cargo
+# xtask views --write` · 룰 폴더를 건드리지 않아 CI 는 가벼운 길). 2026-11-21 부터 하루 한 번 손으로 불렀는데 공개 → 그 공개가 든
+# 생성물 병합이 v1.29.0 에서 7시간 54분 걸려, 2026-12-02 부터 공개한 셸이 공개 뒤에 스스로 부른다(아래 views_after_publish — 사람의
+# gh 로그인으로 연 PR 이라 CI 가 돌고 조직 설정을 바꾸지 않는다). 손으로는 그 걸음이 실패했을 때 부른다. views/ 가지는 이 명령만 짓는다.
+
+# 생성물을 지금 자료와 출시 목록으로 다시 쓴다 — cargo xtask views 의 종료 코드와 출력 그대로(selftest 가 덮는다).
+views_write() { cargo xtask views --write --releases "$1"; }
+
+# 열린 생성물 PR — 이 저장소의 가지 가운데 views/ 로 시작하는 것을 '<번호>\t<가지>' 줄로. 포크의 PR 은 가지 이름이 같아도
+# 고르지 않는다(공개 저장소 — 남의 PR 을 닫지 않는다).
+views_open_prs() {
+    gh pr list --state open --limit 100 --json number,headRefName,isCrossRepository \
+        --jq '.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("views/")) | "\(.number)\t\(.headRefName)"'
+}
+
+# 생성물 가지의 이름 — views/<한국 시각 YYYYMMDD-HHMM>. 같은 이름의 가지가 이 사본이나 origin 에 있으면(같은 분에 다시 부름 ·
+# 앞 걸음이 가지를 민 채 멈춤) 꼬리 -2 · -3 … 을 붙인다.
+views_branch() {
+    local base="views/$1" br remote n=1
+    remote=$(git ls-remote --heads origin 'refs/heads/views/*' | cut -f2) || die "origin 의 views/ 가지를 읽지 못했다(git ls-remote)"
+    br=$base
+    while git show-ref -q --verify "refs/heads/$br" || grep -qxF "refs/heads/$br" <<<"$remote"; do
+        n=$((n + 1))
+        br="$base-$n"
+    done
+    echo "$br"
+}
+
+# 생성물 가지를 떠난다 — 처음 가지(떨어진 머리면 그 커밋)로 돌아오고 지은 가지를 이 사본에서 지운다. 그 가지의 변경은 생성기의
+# 출력뿐이라(깨끗한 트리에서 origin/main 으로 새로 땄다) 커밋하지 않은 것은 버린다. 민 가지 · 연 PR 은 원격에 남는다 — 다음 생성물
+# PR 이 갈음해 닫고 그 가지를 지운다. 걸음이 중간에 멈추면(실패 · 셸이 받은 TERM 같은 신호) EXIT 덫이 부른다. 강제 종료(셸 시한 ·
+# taskkill /F)는 덫이 돌지 않아 사본이 views/ 가지에 남는다 — cmd_views 가 짓기 전에 되돌리는 명령을 찍고, 그 가지에서 다시 부르면 멈춘다.
+VIEWS_BR="" VIEWS_BACK=""
+views_leave() {
+    [ -n "$VIEWS_BR" ] || return 0
+    if [ "$(git symbolic-ref -q --short HEAD || true)" = "$VIEWS_BR" ]; then
+        git switch -q --discard-changes "$VIEWS_BACK" 2>/dev/null || git switch -q --discard-changes --detach "$VIEWS_BACK" || return 0
+    fi
+    git branch -q -D "$VIEWS_BR" >/dev/null 2>&1 || true
+    VIEWS_BR=""
+}
+
+# 생성물 PR 의 CI 를 끝까지 본다 — 검사가 붙기 전에 보면 gh 가 '검사 없음' 으로 실패하므로 붙을 때까지(10초씩 3분) 기다린다.
+views_wait_ci() {
+    local pr=$1 i n
+    for i in $(seq 1 18); do
+        sleep 10
+        n=$(gh pr checks "$pr" --json name --jq length 2>/dev/null || true)
+        [[ $n =~ ^[1-9][0-9]*$ ]] && break
+    done
+    gh pr checks "$pr" --watch --interval 30 >/dev/null
+}
+
+# 더 옛 열린 생성물 PR 을 닫고 그 가지를 origin 에서 지운다 — 방금 연 PR(가지 · 주소)이 더 새 main 과 출시 목록으로 같은 자리를
+# 지었다(열린 생성물 PR 은 늘 가장 새것 하나 — 둘을 차례로 병합하면 뒤의 것이 충돌한다 · 닫은 PR 의 가지는 병합 때처럼 저절로
+# 지워지지 않는다). 닫거나 지우지 못해도 걸음은 이어 간다.
+views_close_older() {
+    local br=$1 url=$2 prs n b
+    prs=$(views_open_prs) || { say "열린 생성물 PR 을 읽지 못했다(gh pr list) — 더 옛 것이 있으면 손으로 닫는다"; return 0; }
+    while IFS=$'\t' read -r n b; do
+        [ -n "$n" ] && [ "$b" != "$br" ] || continue
+        if gh pr close "$n" --comment "생성물 PR $url 이 더 새 main 과 출시 목록으로 같은 자리를 지어 이 PR 을 갈음한다(bash ci/batch.sh views)." >/dev/null; then
+            if git push -q origin --delete "$b" 2>/dev/null; then
+                say "더 옛 생성물 PR #$n($b)을 닫고 그 가지를 지웠다 — $url 이 갈음한다"
+            else
+                say "더 옛 생성물 PR #$n($b)을 닫았다 — $url 이 갈음한다(가지는 지우지 못했다 — git push origin --delete $b)"
+            fi
+        else
+            say "더 옛 생성물 PR #$n($b)을 닫지 못했다 — gh pr close $n"
+        fi
+    done <<<"$prs"
+}
+
+# 생성물 PR 을 짓고 CI 를 본 뒤 머리를 고정해 병합한다. 인자는 방금 공개한 태그(공개 뒤 걸음 — PR 제목 · 본문에 적는다 · 없으면
+# 손으로 부른 것). 바뀐 것이 없으면 PR 없이 끝난다. 실패하거나 셸이 신호로 끝나면 처음 가지로 돌아온다(views_leave — EXIT 덫).
+# 강제 종료(셸 시한 · taskkill /F)는 덫이 돌지 않아 views/ 가지에 남는다 — 짓기 전에 되돌리는 명령을 찍고, 그 가지에서 다시 부르면
+# 처음에 멈춘다(남은 가지에서 다음 가지를 따면 생성물 커밋이 따라간다). 걸음마다 실패를 스스로 보고 멈춘다 — errexit 에 기대지
+# 않는다(결과를 묻는 자리 — if · || — 에서 부르면 bash 가 그 안의 errexit 를 끈다 · selftest 가 잰다).
 cmd_views() {
+    local tag=${1:-} br tsv left head url cur back gone
+    cur=$(git symbolic-ref -q --short HEAD || true)
+    case "$cur" in
+    views/*) die "지금 가지 $cur 는 끊긴 생성물 걸음이 남긴 가지다 — 그 걸음이 찍은 줄대로 git switch --discard-changes <처음 가지> · git branch -D $cur 뒤 다시 부른다(민 가지 · 연 PR 은 다음 생성물 PR 이 갈음한다)" ;;
+    esac
     [ -z "$(git status --porcelain)" ] || die "작업 트리가 깨끗해야 한다(생성물 PR 을 짓는다)"
     fresh_tools
-    local back br tsv
-    back=$(git rev-parse --abbrev-ref HEAD)
-    br="views/$(date -u -d '+9 hours' +%Y%m%d-%H%M)"
-    git switch -q -c "$br" origin/main
+    br=$(views_branch "$(date -u -d '+9 hours' +%Y%m%d-%H%M)") || exit 1
+    VIEWS_BACK=${cur:-$(git rev-parse HEAD)}
+    back="git switch --discard-changes $VIEWS_BACK"
+    [ -n "$cur" ] || back="git switch --discard-changes --detach $VIEWS_BACK"
+    git switch -q -c "$br" origin/main || die "생성물 가지 $br 를 origin/main 에서 따지 못했다"
+    VIEWS_BR=$br
+    trap views_leave EXIT
+    say "생성물 가지 $br 에서 짓는다 — 셸이 강제로 끝나면(시한 · taskkill /F) 이 사본이 그 가지에 남는다: $back · git branch -D $br 뒤 bash ci/batch.sh views"
     tsv=$(mktemp)
     # 공개한 출시 전부를 준다 — 생성 구간은 조각을 쓴 출시마다 그 앞 출시와 견줘 짓는다. 목록이 조각을 쓴 첫 출시보다 앞까지
     # 닿지 않으면 views 가 멈춘다(잘린 목록의 가장 옛 칸이 조용히 빠지지 않게).
-    releases_tsv >"$tsv"
-    cargo xtask views --write --releases "$tsv"
+    if ! releases_tsv >"$tsv" || ! views_write "$tsv"; then
+        rm -f "$tsv"
+        die "생성물을 짓지 못했다(위 줄 — gh release list · cargo xtask views --write)"
+    fi
     rm -f "$tsv"
     if [ -z "$(git status --porcelain)" ]; then
-        git switch -q "$back"
-        git branch -q -D "$br"
+        views_leave
+        trap - EXIT
         say "생성물이 이미 같다 — PR 없음"
         return 0
     fi
-    git add -A README.md docs testbed/harness/README.md
-    git commit -q -m "하루 생성물을 갈아 끼운다 — README 두 표 · 업데이트 내역 · 하네스 표(cargo xtask views --write)"
-    git push -q -u origin "$br"
-    gh pr create --base main --head "$br" --title "하루 생성물 — $(date -u -d '+9 hours' +%Y-%m-%d)" \
-        --body "cargo xtask views --write 가 지은 생성물이다(README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표). 공개한 조각은 업데이트 내역에 옮겨 지웠다."
-    local head
-    head=$(git rev-parse HEAD)
-    sleep 20
-    gh pr checks "$br" --watch --interval 30 >/dev/null || die "생성물 PR 의 CI 가 실패했다"
-    gh pr merge "$br" --merge --match-head-commit "$head"
-    git switch -q "$back"
-    say "생성물 PR 을 병합했다"
+    git add -A README.md docs testbed/harness/README.md || die "생성물을 스테이징하지 못했다"
+    # 생성기가 쓰는 자리는 그 셋뿐이다 — 밖이 바뀌었으면 PR 에 싣지 않고 멈춘다(가지를 떠나며 버린다).
+    left=$(git status --porcelain | grep -v '^[MADRC] ' || true)
+    [ -z "$left" ] || die "생성물 자리 밖이 바뀌었다 — $(tr '\n' ' ' <<<"$left")"
+    git commit -q -m "생성물을 갈아 끼운다 — README 두 표 · 업데이트 내역 · 하네스 표(cargo xtask views --write)${tag:+ · $tag 공개 뒤}" ||
+        die "생성물을 커밋하지 못했다"
+    head=$(git rev-parse HEAD) || die "생성물 커밋을 읽지 못했다"
+    git push -q origin "$br" || die "생성물 가지 $br 를 밀지 못했다(PR 은 열지 않았다)"
+    if ! url=$(gh pr create --base main --head "$br" --title "생성물 — $(date -u -d '+9 hours' +%Y-%m-%d)${tag:+ · $tag 공개 뒤}" \
+        --body "cargo xtask views --write 가 지은 생성물이다(README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표). 공개한 조각은 업데이트 내역에 옮겨 지웠다.${tag:+ $tag 를 공개한 셸이 공개 뒤에 지었다(bash ci/batch.sh).}"); then
+        # PR 없는 가지는 갈음할 PR 이 없어 다음 생성물 걸음이 지우지 않는다 — 그 자리에서 지운다.
+        gone="origin 에 남았다 — git push origin --delete $br"
+        if git push -q origin --delete "$br" 2>/dev/null; then gone="origin 에서 지웠다"; fi
+        die "생성물 PR 을 열지 못했다(가지 $br 는 $gone · 다음 bash ci/batch.sh views 가 다시 짓는다)"
+    fi
+    say "생성물 PR $url — CI 를 기다려 머리를 고정해 병합한다(약 10분)"
+    views_close_older "$br" "$url"
+    views_wait_ci "$br" || die "생성물 PR 의 CI 가 실패했거나 붙지 않았다 — $url(PR 은 열어 둔다 · 다음 bash ci/batch.sh views 가 새 PR 로 갈음한다)"
+    gh pr merge "$br" --merge --match-head-commit "$head" >/dev/null || die "생성물 PR 을 병합하지 못했다 — $url"
+    views_leave
+    trap - EXIT
+    say "생성물 PR 을 병합했다 — $url"
+}
+
+# 공개 뒤 생성물 — 공개한 셸이 곧바로 생성물 PR 을 짓고 CI 를 본 뒤 병합한다(약 10분 — 지난 생성물 PR 넷의 연 때 → 병합 7분 36초 ~
+# 9분 36초에 짓기 · push 가 붙는다). 공개는 이미 끝났으므로 이 걸음은 종료 코드를 바꾸지 않는다 — 실패하면 까닭과 다시 부를 명령을
+# 남긴다(status 의 '생성물:' 줄이 낡음과 지난 시간을 보인다). 하위 셸에서 부른다 — 그 안의 die 는 하위 셸만 끝내 공개의 종료
+# 코드를 지킨다. 결과는 `( … ) || …` 로 묻지 않고 errexit 를 잠시 꺼 받는다 — 결과를 묻는 자리에 두면 bash 가 그 안의 errexit
+# 를 끈다(cmd_views 는 걸음마다 스스로 멈추지만 그 밖의 실패도 하위 셸을 멈추게).
+views_after_publish() {
+    local tag=$1 rc
+    say "생성물 — $tag 의 공개를 README 표 · 업데이트 내역에 넣는 PR 을 짓고 CI 를 기다려 병합한다(약 10분 · 공개는 끝났다 — 이 걸음이 실패하거나 끊어도 공개는 그대로다)"
+    set +e
+    (
+        set -e
+        cmd_views "$tag"
+    )
+    rc=$?
+    set -e
+    [ "$rc" = 0 ] || say "생성물 PR 을 끝내지 못했다(종료 $rc — 까닭은 위 줄) — $tag 의 공개는 끝났다. 공개 뒤 24시간 안에 bash ci/batch.sh views 를 다시 부른다(그동안 bash ci/batch.sh status 의 '생성물:' 줄이 낡음으로 보인다)"
+    return 0
 }
 
 cmd_engine_tag() {
