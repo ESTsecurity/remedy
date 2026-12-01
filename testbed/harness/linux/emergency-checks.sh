@@ -215,10 +215,18 @@ verdict_of() { # 화면 → `검사 완료 :` 뒤 | 마지막 빈칸 아닌 줄(
          NF { last = $0; sub(/^[[:space:]]+/, "", last); sub(/[[:space:]]+$/, "", last) }
          END { printf "%s | %s\n", (v == "" ? "-" : v), (last == "" ? "-" : last) }' "$1" 2>/dev/null | tr '\t\r' '  '
 }
+# 이 회차의 종료 코드만 읽는다 — 같은 --out 을 다시 쓰는 회차(같은 태그의 다시 하기)에서 컨테이너가 rc 를 비우기 전에 실패해도
+# 지난 회차의 rc 로 견주지 않게 폴더를 비우고 짓는다.
+rm -rf "$OUT/rules3"
 mkdir -p "$OUT/rules3"
 t0=$(date +%s)
 mapfile -t ALL3 < <(linux_rules "$W/new")
 mapfile -t PREV3 < <(linux_rules "$W/prev")
+# 새 파일에서 리눅스 룰을 하나도 고르지 못하면(꾸러미 꼴 · platforms 적는 법이 바뀌었다) 룰마다를 재지 못한 것이다 — 통과로 두지 않는다.
+if [ ${#ALL3[@]} = 0 ]; then
+    fail=1
+    note "3 어긋남 · 새 파일에서 리눅스 룰을 하나도 고르지 못했다 — 룰마다를 재지 못했다"
+fi
 SAME3=()
 CHG3=()
 for id in "${ALL3[@]}"; do

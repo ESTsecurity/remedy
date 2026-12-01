@@ -415,7 +415,10 @@ selftest() {
     CRUNS='33\t2026-11-30T03:00:00Z\tcompleted\tcancelled\n32\t2026-11-30T02:00:00Z\tcompleted\tsuccess\n30\t2026-11-29T22:00:00Z\tcompleted\tsuccess\n'
     CSTEP='32=skipped 30=success'
     t "정상 설치 — 취소된 실행 · 걸음을 건너뛴 실행은 넘어간다" "$(cl rules-B)" "$C: 통과 — 실행 30(2026-11-30 07:00 KST · B=rules-B)"
-    CSTEP=''
+    CSTEP='33=failure 32=skipped 30=success' CB='33=rules-B 30=rules-B'
+    t "정상 설치 — 그 걸음이 끝난 뒤 취소된 실행(잡 시한)도 그 걸음의 결론을 센다" "$(cl rules-B | sed 's/ · 기록의 .*//')" \
+        "$C: 실패 — 실행 33(2026-11-30 12:00 KST · B=rules-B)"
+    CSTEP='' CB='30=rules-B'
     t "정상 설치 — 그 걸음이 든 실행이 없으면 재지 못했다" "$(cl rules-B)" "$C: 재지 못했다 — 그 걸음이 든 main 실행이 아직 없다"
     CSTEP='30=success' CB=''
     t "정상 설치 — 기록에 B 줄이 없으면(명령 메아리 줄만) 재지 못했다" "$(cl rules-B)" \
@@ -674,10 +677,12 @@ deferred_line() {
 
 # ── status 의 정상 설치 줄(clean_line) ──────────────────────────────────────────────────────────────────
 # 매일 미룬 검증(deferred-linux.yml)의 'clean install' 걸음 — B(그 실행이 받은 공개본)의 리눅스 룰 전부 × 정상 설치 이미지 7 을
-# main 의 기대값 표로 strict 판정한다. 그 걸음은 A 와 B 가 같은 날에도 · 엔진 출시를 가로지른 날에도 돌므로, rc 묶음 줄과 따로
-# 가장 새 결론 하나를 읽는다: 도는 실행이 있으면 도는 중 · 그 걸음이 끝난(성공 · 실패) 가장 새 main 실행의 결론과 그 기록의
-# '정상 설치 · B=<태그> · 종료' 줄. 실패를 막는 것은 사람이다 — 까닭을 갈라 룰 결함 · 2 면 멈춤 이슈를 열고(그러면 묶음 ·
-# 공개 확인 j 가 막는다) · 표가 낡았으면 표 PR · 이미지 짓기 실패(망)면 다시 부른다. gh 가 실패해도 status 는 끝까지 간다.
+# B 태그의 기대값 표(태그에 표가 없으면 main 의 표)로 strict 판정한다. 그 걸음은 A 와 B 가 같은 날에도 · 엔진 출시를 가로지른
+# 날에도 돌므로, rc 묶음 줄과 따로 가장 새 결론 하나를 읽는다: 도는 실행이 있으면 도는 중 · 그 걸음이 끝난(성공 · 실패) 가장 새
+# main 실행의 그 걸음 결론과 그 기록의 '정상 설치 · B=<태그> · 종료' 줄. 실행 전체의 결론은 보지 않는다 — 그 걸음이 끝난 뒤
+# rc 묶음이 잡 시한에 걸려 실행이 취소돼도 그 걸음의 결론은 남는다. 실패를 막는 것은 사람이다 — 까닭을 갈라 룰 결함 · 2 면 멈춤
+# 이슈를 열고(그러면 묶음 · 공개 확인 j 가 막는다) · 표가 낡았으면 표 PR · 이미지 짓기 실패(망)면 다시 부른다. gh 가 실패해도
+# status 는 끝까지 간다.
 CLEAN_HEAD="정상 설치 표(러너)"
 clean_line() {
     local latest=$1 runs id at st co c log re='정상 설치 · B=([^ $]+) · 종료'
@@ -693,7 +698,6 @@ clean_line() {
     done <<<"$runs"
     while IFS=$'\t' read -r id at st co; do
         [ -n "$id" ] || continue
-        [ "$co" = success ] || [ "$co" = failure ] || continue
         if ! c=$(gh run view "$id" --json jobs --jq '.jobs[].steps[] | select(.name == "clean install") | .conclusion' </dev/null); then
             echo "$CLEAN_HEAD: 재지 못했다 — gh run view 가 실패했다(실행 $id)"
             return 0
@@ -821,17 +825,17 @@ cmd_pr_harnesses() {
 # 빠지며 stderr 에 '제외' 로 적는다. stdout 에 id 를 한 줄씩(정렬 · 겹침 없음).
 CLEAN_TABLE=testbed/harness/baseline/clean-install.tsv
 cmd_pr_rules() {
-    local base=${1:?PR 의 바탕} head=${2:?PR 의 머리} os=${3:?linux | windows} ids id plat y
+    local base=${1:?PR 의 바탕} head=${2:?PR 의 머리} os=${3:?linux | windows} ids id plat y chg tbl
     case "$os" in linux | windows) ;; *) die "pr-rules 의 OS 는 linux | windows 다: $os" ;; esac
     git rev-parse -q --verify "$base^{commit}" >/dev/null || die "바탕 $base 가 이 사본에 없다"
     git rev-parse -q --verify "$head^{commit}" >/dev/null || die "머리 $head 가 이 사본에 없다"
     LATEST=$base
-    ids=$( {
-        changed_rules "$head"
-        git diff -U0 "$base" "$head" -- "$CLEAN_TABLE" | awk '/^[+-][^+-]/ {
+    # 두 목록을 따로 받는다 — 한 명령 치환에 묶으면 묶음의 종료 코드가 마지막 명령의 것이라 앞 목록의 실패를 삼킨다.
+    chg=$(changed_rules "$head") || die "정상 설치 게이트 — 바뀐 룰을 셈하지 못했다($base..$head)"
+    tbl=$(git diff -U0 "$base" "$head" -- "$CLEAN_TABLE" | awk '/^[+-][^+-]/ {
             l = substr($0, 2); if (l ~ /^#/ || l ~ /^rule\t/ || l ~ /^[[:space:]]*$/) next
-            sub(/\t.*/, "", l); print l }'
-    } | LC_ALL=C sort -u)
+            sub(/\t.*/, "", l); print l }') || die "정상 설치 게이트 — 기대값 표의 바뀐 줄을 읽지 못했다($base..$head)"
+    ids=$(printf '%s\n%s\n' "$chg" "$tbl" | sed '/^$/d' | LC_ALL=C sort -u)
     while IFS= read -r id; do
         [ -n "$id" ] && git cat-file -e "$head:plugins/$id/plugin.yaml" 2>/dev/null || continue
         y=$(git show "$head:plugins/$id/plugin.yaml")
