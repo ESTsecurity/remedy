@@ -10,6 +10,13 @@
 //!   바탕의 기록에 아직 이 절이 없으면(옮겨 가는 동안) 견주지 않는다.
 //! - **린트 경고**(모든 룰) — `plugin lint` 가 낸 경고의 자리(`scan_roots[0]` · `verdict.require` …)마다 까닭 한 줄. 지금 경고가
 //!   아닌 자리의 줄도 실패다 — 표가 지금 룰을 말하게 한다.
+//! - **악성코드 룰(`kind` 없음)의 두 자리** — 흔적으로 두어 0 을 내는 꼴을 적는 자리 둘(`docs/긴급-대응.md` 의 *흔적만 남은
+//!   기계*): 기록의 `## 이 룰이 보지 않는 것…` 절(`###` 도 받는다 — 버전 절 안에 둔 기록)과 위협별 안내 그 위협 절의
+//!   `- **못 보는 것**` 줄. 그 절은 룰 id 와 같거나 id 가 `<주소>-` 로 시작하는 고정 주소 `<a id="<주소>"></a>` 가운데 가장 긴
+//!   것이다. 기계는 두 자리가 있고 비지 않았는지만 본다 — 꼴마다 이름으로 적었는지는 사람이 본다(0 갈래 표와 같은 분업).
+//! - **메뉴 줄 폭 경고**(데이터 룰 밖 · 실패 아님) — 고르는 화면의 룰 줄(`  10. <이름>` · 원격 룰은 네트워크 꼬리표)이 80칸
+//!   이상이면 80칸 창에서 그 화면을 다시 그리지 못하고 줄 입력으로 물러난다. 엔진의 폭 셈(ASCII 1 · 그 밖 2)과 꼬리표를
+//!   옮겨 적었다 — 메뉴 줄 꼴을 바꾸면 이 셈도 고친다.
 //!
 //! 두 표는 기록의 맨 앞(버전 절보다 위)에 두는 살아 있는 절이다 — 머리 `## 0 을 내는 갈래` · `## 린트 경고` 와 표 머리
 //! `| 갈래 | 근거 | 하네스 칸 |` · `| 자리 | 까닭 |` 를 그대로 쓴다.
@@ -17,18 +24,33 @@
 use std::path::{Path, PathBuf};
 
 use remedy_sdk::lint::Severity;
-use remedy_sdk::manifest::{PluginKind, PluginManifest};
+use remedy_sdk::manifest::{LocalizedText, PluginKind, PluginManifest};
 
 const ZERO: &str = "## 0 을 내는 갈래";
 const ZERO_HEAD: [&str; 3] = ["갈래", "근거", "하네스 칸"];
 const LINT: &str = "## 린트 경고";
 const LINT_HEAD: [&str; 2] = ["자리", "까닭"];
+/// 악성코드 룰 기록의 절 머리(`## ` · `### ` 뒤 글의 앞부분 — 꼬리는 자유).
+const UNSEEN: &str = "이 룰이 보지 않는 것";
+const GUIDE: &str = "docs/위협별-안내.md";
+/// 위협별 안내 그 위협 절의 줄 머리.
+const CANNOT: &str = "- **못 보는 것**";
+/// 고르는 화면의 룰 줄 앞(`  {n}. ` — 번호는 두 자리로 센다: 한 화면을 넘는 룰 수가 20).
+const MENU_INDENT: &str = "  10. ";
+/// 이 폭 이상이면 80칸 창이 그 줄을 담지 못한다(엔진은 줄 폭이 창 폭보다 작아야 다시 그린다).
+const MENU_COLS: usize = 80;
+/// 원격 룰 이름 뒤의 꼬리표(엔진의 고르는 화면과 같다).
+const NETWORK_TAG: [(&str, &str); 2] = [("ko", " [네트워크 사용]"), ("en", " [uses the network]")];
 
 pub fn run(root: &Path) -> Result<(), String> {
     let harnesses = harness_texts(root)?;
     let base = crate::gitbase::resolve(root, &[]).map_err(|e| format!("rule-records: {e}"))?;
+    let guide = std::fs::read_to_string(root.join(GUIDE))
+        .map_err(|e| format!("rule-records: {GUIDE}: {e}"))?;
+    let marks = anchors(&guide);
     let mut bad = Vec::new();
-    let (mut checks, mut zero_rows, mut gaps, mut warnings) = (0, 0, 0, 0);
+    let mut wide = Vec::new();
+    let (mut checks, mut zero_rows, mut gaps, mut warnings, mut malware) = (0, 0, 0, 0, 0);
     for dir in rule_dirs(root)? {
         let id = dir
             .file_name()
@@ -66,7 +88,22 @@ pub fn run(root: &Path) -> Result<(), String> {
                 bad.push(format!("{id}: {p}"));
             }
         }
+        let (is_malware, in_menu) = new_checks(manifest.kind.as_ref());
+        if is_malware {
+            malware += 1;
+            let problems = check_malware(&id, &record, &guide, &marks);
+            bad.extend(problems.into_iter().map(|p| format!("{id}: {p}")));
+        }
+        if in_menu {
+            wide.extend(menu_overflow(
+                &id,
+                &manifest.name,
+                manifest.network.is_some(),
+            ));
+        }
     }
+    // 경고는 실패 갈래에서도 찍는다 — 실패를 고치는 사람이 함께 본다.
+    print_wide(&wide);
     if !bad.is_empty() {
         let mut msg = format!(
             "rule-records: 출시 기록의 표가 지금 룰과 맞지 않는다 — {}건(바탕 {base})\n",
@@ -76,12 +113,26 @@ pub fn run(root: &Path) -> Result<(), String> {
             msg.push_str(&format!("  {b}\n"));
         }
         msg.push_str("  꼴: 기록 맨 앞의 '## 0 을 내는 갈래'(| 갈래 | 근거 | 하네스 칸 |) · '## 린트 경고'(| 자리 | 까닭 |)\n");
+        msg.push_str("  악성코드 룰: 기록의 '## 이 룰이 보지 않는 것…'(### 도) · 위협별 안내 그 위협 절의 '- **못 보는 것** …'\n");
         return Err(msg);
     }
     println!(
-        "rule-records OK — 점검 룰 {checks}개의 0 을 내는 갈래 {zero_rows}줄(빈틈 {gaps} — 바탕보다 늘지 않았다) · 린트 경고 {warnings}개에 까닭이 있다"
+        "rule-records OK — 점검 룰 {checks}개의 0 을 내는 갈래 {zero_rows}줄(빈틈 {gaps} — 바탕보다 늘지 않았다) · 린트 경고 {warnings}개에 까닭이 있다 · 악성코드 룰 {malware}개의 두 자리(이 룰이 보지 않는 것 · 못 보는 것)가 있다 · 메뉴 줄 80칸 이상 {}줄(경고)",
+        wide.len()
     );
     Ok(())
+}
+
+/// 메뉴 줄 폭 경고 — 줄마다 하나, 있으면 끝에 뜻 한 줄.
+fn print_wide(wide: &[(String, &'static str, usize)]) {
+    for (id, lang, w) in wide {
+        println!("rule-records 경고 · 메뉴 줄 {MENU_COLS}칸 이상 · {id} {lang} {w}칸");
+    }
+    if !wide.is_empty() {
+        println!(
+            "rule-records 경고 — 위 줄은 {MENU_COLS}칸 창에서 고르는 화면을 다시 그리지 못하고 줄 입력으로 물러난다(실패 아님 · 이름은 'CVE 를 모두 넣는다' 규칙대로 둔다)"
+        );
+    }
 }
 
 /// 점검 룰 하나의 0 갈래 표 — 줄 수 · 빈틈 줄 수 · 꼴의 문제(빈틈은 문제가 아니다 — 수는 래칫이 본다).
@@ -211,6 +262,140 @@ fn check_lint(record: &str, at: &[String]) -> Vec<String> {
         ));
     }
     bad
+}
+
+/// 이 룰이 받는 검사 둘 — (악성코드 룰의 두 자리 · 메뉴 줄 폭). 악성코드 룰은 `kind` 가 없는 룰이고(점검 룰은 0 갈래 표가
+/// 본다), 데이터 룰은 메뉴에 서지 않는다.
+fn new_checks(kind: Option<&PluginKind>) -> (bool, bool) {
+    (kind.is_none(), kind != Some(&PluginKind::Data))
+}
+
+/// 악성코드 룰 하나의 두 자리 — 기록의 *이 룰이 보지 않는 것* 절과 위협별 안내 그 위협 절의 *못 보는 것* 줄.
+fn check_malware(id: &str, record: &str, guide: &str, marks: &[String]) -> Vec<String> {
+    let mut bad = Vec::new();
+    match unseen_section(record) {
+        None => bad.push(format!(
+            "'## {UNSEEN}' 절(### 도 받는다)이 없다 — 악성코드 룰은 흔적으로 두어 0 을 내는 꼴을 이 절과 위협별 안내의 '못 보는 것' 두 자리에 적는다(docs/긴급-대응.md *흔적만 남은 기계*)"
+        )),
+        Some(false) => bad.push(format!("'{UNSEEN}' 절이 비었다")),
+        Some(true) => {}
+    }
+    let Some(mark) = anchor_for(id, marks) else {
+        bad.push(format!(
+            "{GUIDE} 에 이 룰의 절이 없다 — 룰 id 와 같거나 id 가 '<주소>-' 로 시작하는 <a id=\"<주소>\"></a>(보기 winwyvern-1-check → #winwyvern)"
+        ));
+        return bad;
+    };
+    if cannot_line(guide_section(guide, mark)) != Some(true) {
+        bad.push(format!(
+            "{GUIDE} 의 #{mark} 절에 '{CANNOT}' 줄이 없다(또는 비었다) — 흔적으로 두어 0 을 내는 꼴을 고객 글로"
+        ));
+    }
+    bad
+}
+
+/// 머리 줄의 급(`#` 수) — 머리가 아니면 `None`.
+fn heading_level(line: &str) -> Option<usize> {
+    let n = line.chars().take_while(|&c| c == '#').count();
+    ((1..=6).contains(&n) && line[n..].starts_with(' ')).then_some(n)
+}
+
+/// 기록의 *이 룰이 보지 않는 것* 절 — 없으면 `None` · 빈칸 아닌 줄이 있으면 `Some(true)`. 울타리(```) 밖의 `## ` · `### `
+/// 머리만 받고(울타리 안의 `# ` 줄은 셸 주석이다), 절은 같은 급 이상의 다음 머리 전까지다.
+fn unseen_section(md: &str) -> Option<bool> {
+    let (mut fenced, mut level, mut filled) = (false, None, false);
+    for l in md.lines() {
+        let t = l.trim_end();
+        let head = if fenced { None } else { heading_level(t) };
+        if t.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        match (level, head) {
+            (None, Some(n)) if (2..=3).contains(&n) && t[n + 1..].starts_with(UNSEEN) => {
+                level = Some(n)
+            }
+            (Some(lv), Some(n)) if n <= lv => return Some(filled),
+            (Some(_), _) if !t.trim().is_empty() => filled = true,
+            _ => {}
+        }
+    }
+    level.map(|_| filled)
+}
+
+/// 위협별 안내의 고정 주소들(`<a id="…"></a>` 줄의 `…`).
+fn anchors(guide: &str) -> Vec<String> {
+    guide
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("<a id=\"")?.split('"').next())
+        .filter(|a| !a.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// 그 룰의 절 주소 — 룰 id 와 같거나 id 가 `<주소>-` 로 시작하는 주소 가운데 가장 긴 것.
+fn anchor_for<'a>(id: &str, marks: &'a [String]) -> Option<&'a str> {
+    marks
+        .iter()
+        .filter(|a| {
+            id == a.as_str()
+                || id
+                    .strip_prefix(a.as_str())
+                    .is_some_and(|r| r.starts_with('-'))
+        })
+        .max_by_key(|a| a.len())
+        .map(String::as_str)
+}
+
+/// 그 고정 주소 줄부터 다음 고정 주소 전까지(없으면 빈 글).
+fn guide_section<'a>(guide: &'a str, mark: &str) -> &'a str {
+    let open = format!("<a id=\"{mark}\"");
+    let Some(start) = guide.find(&open) else {
+        return "";
+    };
+    let body = &guide[start + open.len()..];
+    &body[..body.find("<a id=").unwrap_or(body.len())]
+}
+
+/// 절 안의 `- **못 보는 것**` 줄 — 없으면 `None`. 그 줄의 남은 글(줄표 · 빈칸을 뗀 것)이나 바로 다음 들여쓴 줄이 있으면
+/// `Some(true)`.
+fn cannot_line(section: &str) -> Option<bool> {
+    let mut lines = section.lines();
+    while let Some(l) = lines.next() {
+        let Some(rest) = l.trim().strip_prefix(CANNOT) else {
+            continue;
+        };
+        let rest = rest.trim_matches(|c: char| c.is_whitespace() || c == '—' || c == '-');
+        let next = lines.next().unwrap_or("");
+        let more = next.starts_with(char::is_whitespace) && !next.trim().is_empty();
+        return Some(!rest.is_empty() || more);
+    }
+    None
+}
+
+/// 화면 폭 — 엔진의 셈과 같다(ASCII 1 · 그 밖 2 — `·` `—` 도 두 칸).
+fn cols(s: &str) -> usize {
+    s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum()
+}
+
+/// 고르는 화면의 그 룰 줄이 80칸 이상인 언어마다 (id · 언어 · 폭). 이름은 그 언어 → en → 첫 값 → 룰 id 차례로 고르고
+/// (엔진과 같다), 원격 룰은 그 언어의 네트워크 꼬리표를 붙인다.
+fn menu_overflow(
+    id: &str,
+    name: &LocalizedText,
+    network: bool,
+) -> Vec<(String, &'static str, usize)> {
+    NETWORK_TAG
+        .iter()
+        .filter_map(|&(lang, tag)| {
+            let label = name
+                .get(lang)
+                .or_else(|| name.get("en"))
+                .or_else(|| name.values().next())
+                .map_or(id, String::as_str);
+            let w = cols(MENU_INDENT) + cols(label) + if network { cols(tag) } else { 0 };
+            (w >= MENU_COLS).then(|| (id.to_string(), lang, w))
+        })
+        .collect()
 }
 
 /// 머리 줄 `heading` 아래 첫 표의 줄들(칸은 다듬은 글). 머리가 없으면 `None`. 표 머리의 칸 이름이 `head` 와 다르면 `None` 이다 —
@@ -504,6 +689,159 @@ mod tests {
             check_lint(&record("", ""), &[]).is_empty(),
             "경고가 없는 룰은 절이 없어도 된다"
         );
+    }
+
+    const GUIDE_OK: &str = "# 위협별 안내\n\n<a id=\"demo\"></a>\n<!-- 안내 표 -->\n\n## 데모\n\n- **치료하면** 지운다.\n- **못 보는 것** 페이로드만 남은 PC\n  (흔적으로만 적습니다).\n\n<a id=\"demo-x\"></a>\n\n## 데모 X\n\n- **치료하면** 지운다.\n";
+    const UNSEEN_OK: &str = "# demo — 릴리스 기록\n\n## 이 룰이 보지 않는 것 — 종료 0 이 뜻하는 것\n\n- 페이로드만 남은 PC → 흔적 · 0\n\n## 0.1.0 — 1차\n\n본문\n";
+
+    fn malware(id: &str, record: &str, guide: &str) -> Vec<String> {
+        check_malware(id, record, guide, &anchors(guide))
+    }
+
+    #[test]
+    fn a_malware_rule_with_both_places_passes() {
+        assert_eq!(
+            malware("demo-1-check", UNSEEN_OK, GUIDE_OK),
+            Vec::<String>::new()
+        );
+        assert_eq!(malware("demo", UNSEEN_OK, GUIDE_OK), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_record_section_must_be_there_and_filled() {
+        let none = UNSEEN_OK.replace("## 이 룰이 보지 않는 것", "## 결과 읽기");
+        assert!(malware("demo", &none, GUIDE_OK)[0].contains("절(### 도 받는다)이 없다"));
+        let empty = "# demo\n\n## 이 룰이 보지 않는 것\n\n\n## 0.1.0\n\n본문\n";
+        assert!(malware("demo", empty, GUIDE_OK)[0].contains("절이 비었다"));
+        // 끝에 둔 빈 절도 빈 절이다.
+        assert_eq!(
+            unseen_section("# d\n\n## 이 룰이 보지 않는 것\n\n"),
+            Some(false)
+        );
+        // `#` 한 개 · `####` 머리는 받지 않는다.
+        assert_eq!(unseen_section("# 이 룰이 보지 않는 것\n\n글\n"), None);
+        assert_eq!(unseen_section("#### 이 룰이 보지 않는 것\n\n글\n"), None);
+    }
+
+    #[test]
+    fn a_section_inside_a_version_section_is_taken() {
+        // 버전 절(##) 안의 ### 절 — 더 깊은 머리는 그 절 안이고, 같은 급(###) 머리에서 끝난다.
+        let t = "# d\n\n## 0.1.0 — 1차\n\n### 이 룰이 보지 않는 것 — 종료 0\n\n#### 꼴 하나\n\n### 게이트\n";
+        assert_eq!(unseen_section(t), Some(true));
+        let only_next = "# d\n\n## 0.1.0\n\n### 이 룰이 보지 않는 것\n\n### 게이트\n\n글\n";
+        assert_eq!(unseen_section(only_next), Some(false));
+    }
+
+    #[test]
+    fn a_hash_line_inside_a_fence_is_not_a_heading() {
+        // 울타리 안의 `# …` 는 셸 주석이다 — 절을 끝내지도 열지도 않는다.
+        let t = "# d\n\n## 이 룰이 보지 않는 것\n\n```sh\n# 주석\n## 이 룰이 보지 않는 것\n```\n\n## 다음\n";
+        assert_eq!(unseen_section(t), Some(true));
+        let fenced_only = "# d\n\n```\n## 이 룰이 보지 않는 것\n글\n```\n";
+        assert_eq!(unseen_section(fenced_only), None);
+    }
+
+    #[test]
+    fn the_guide_section_is_found_by_the_longest_anchor() {
+        let marks = anchors(GUIDE_OK);
+        assert_eq!(marks, vec!["demo".to_string(), "demo-x".to_string()]);
+        assert_eq!(anchor_for("demo-x-check", &marks), Some("demo-x"));
+        assert_eq!(anchor_for("demo-1-check", &marks), Some("demo"));
+        assert_eq!(anchor_for("demo", &marks), Some("demo"));
+        // 앞부분이 낱말 경계에서 끊기지 않으면 그 절이 아니다.
+        assert_eq!(anchor_for("demox-check", &marks), None);
+        // demo-x 절에는 못 보는 것 줄이 없다 — 더 짧은 demo 절로 지나가지 않는다.
+        let p = malware("demo-x-check", UNSEEN_OK, GUIDE_OK);
+        assert!(p[0].contains("#demo-x 절에"), "{p:?}");
+        let p = malware("other-check", UNSEEN_OK, GUIDE_OK);
+        assert!(p[0].contains("이 룰의 절이 없다"), "{p:?}");
+    }
+
+    #[test]
+    fn the_cannot_line_must_be_there_and_filled() {
+        assert_eq!(cannot_line("- **못 보는 것** 글"), Some(true));
+        assert_eq!(cannot_line("- **못 보는 것** — 글"), Some(true));
+        // 남은 글이 없어도 바로 다음 들여쓴 줄이 있으면 찼다.
+        assert_eq!(cannot_line("- **못 보는 것** —\n  글\n"), Some(true));
+        assert_eq!(
+            cannot_line("- **못 보는 것** —\n\n- **꼭 할 일**\n"),
+            Some(false)
+        );
+        assert_eq!(
+            cannot_line("- **못 보는 것**\n- **꼭 할 일** 글\n"),
+            Some(false)
+        );
+        assert_eq!(cannot_line("- **꼭 할 일** 글\n"), None);
+        let gone = GUIDE_OK.replace(
+            "- **못 보는 것** 페이로드만 남은 PC\n  (흔적으로만 적습니다).\n",
+            "",
+        );
+        assert!(malware("demo", UNSEEN_OK, &gone)[0].contains("'- **못 보는 것**' 줄이 없다"));
+    }
+
+    #[test]
+    fn check_and_data_rules_are_outside_the_malware_check() {
+        assert_eq!(new_checks(None), (true, true));
+        assert_eq!(new_checks(Some(&PluginKind::Check)), (false, true));
+        assert_eq!(new_checks(Some(&PluginKind::Data)), (false, false));
+    }
+
+    fn names(ko: Option<&str>, en: &str) -> LocalizedText {
+        let mut n = LocalizedText::new();
+        if let Some(k) = ko {
+            n.insert("ko".into(), k.into());
+        }
+        n.insert("en".into(), en.into());
+        n
+    }
+
+    #[test]
+    fn columns_count_ascii_one_and_the_rest_two() {
+        assert_eq!(cols("abc"), 3);
+        assert_eq!(cols("점검"), 4);
+        assert_eq!(cols("·—"), 4);
+        assert_eq!(cols(MENU_INDENT), 6);
+    }
+
+    #[test]
+    fn menu_lines_of_80_columns_or_more_are_warned() {
+        // 6(`  10. `) + 73 = 79 — 경고 아님 · 74 면 80 — 경고.
+        let n79 = "a".repeat(73);
+        assert!(menu_overflow("r", &names(None, &n79), false).is_empty());
+        let n80 = "a".repeat(74);
+        assert_eq!(
+            menu_overflow("r", &names(None, &n80), false),
+            vec![("r".to_string(), "ko", 80), ("r".to_string(), "en", 80)]
+        );
+    }
+
+    #[test]
+    fn menu_widths_match_the_published_names() {
+        let nginx = names(
+            Some("nginx2root 점검 (CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633 · CVE-2026-121810 · CVE-2026-113425)"),
+            "nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)",
+        );
+        assert_eq!(
+            menu_overflow("n", &nginx, false),
+            vec![("n".to_string(), "ko", 115), ("n".to_string(), "en", 108)]
+        );
+        // 원격 룰은 꼬리표까지 — en 85 는 경고 · ko 77 은 아니다.
+        let url = names(
+            Some("PHP2Shell · Apache HTTP/2 원격 점검 (웹서버 응답 헤더)"),
+            "PHP2Shell · Apache HTTP/2 remote check (web server headers)",
+        );
+        assert_eq!(
+            menu_overflow("u", &url, true),
+            vec![("u".to_string(), "en", 85)]
+        );
+        assert!(menu_overflow("u", &url, false).is_empty());
+    }
+
+    #[test]
+    fn a_missing_korean_name_falls_back_to_english() {
+        let n = names(None, &"a".repeat(74));
+        let w = menu_overflow("r", &n, false);
+        assert_eq!(w[0], ("r".to_string(), "ko", 80));
     }
 
     #[test]
