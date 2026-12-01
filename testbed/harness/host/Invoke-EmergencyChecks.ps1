@@ -10,7 +10,9 @@
          기준을 알아보는가(`url` · `image` · `container` 도움말의 기준 줄), 실행 파일 둘의 코드서명(유효 · Authenticode ·
          주체가 배포 워크플로의 `CODESIGN_SUBJECT` · 타임스탬프 — `VmSession.ps1` 의 `Get-CodeSignLine`). `-Prev` 를
          주면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**도 본다 — 룰만 바뀐 출시는 지난 공개본의 서명된 실행
-         파일을 그대로 싣는다(`.github/workflows/release.yml`). 엔진 버전이 같은데 다르면 실패다
+         파일을 그대로 싣는다(`.github/workflows/release.yml`). 엔진 버전이 같은데 다르면 실패다. **꾸러미의 룰 폴더 =
+         기대 목록(`-RuleDirs`) = 서명을 확인한 폴더**인가(이름 집합 — `VmSession.ps1` 의 `Get-RuleDirsLine`)와, 따로 센
+         서명 확인 수가 기대 목록의 줄 수와 같은가를 함께 본다. 서명 없는 룰을 받지 않는지는 2 의 음성 칸이 잰다
       2  시연 게이트(`Invoke-DemoVerify.ps1 -Bin`) — 그 꾸러미의 remedy.exe 를 랩의 시연 폴더에 세우고 잰다. 그 실행 파일의
          엔진이 1.29.0 이상이면(명령줄 룰의 서명 관문) 1~8단계는 그 꾸러미의 서명된 evilai 룰로 서고, 9 · 10단계(testbed 의
          서명 없는 시연 룰) 대신 '서명 없는 룰을 받지 않는다' 음성 칸 하나를 잰다 — 두 장은 엔진 출시의 rc 묶음이 잰다
@@ -42,12 +44,18 @@
     그렇게 적는다. 실행 파일을 다시 짓는 옛 워크플로(2026-11-21 전의 커밋 · 그 커밋에서 낸 긴급 가지)의 출시에는 주지
     않는다 — Windows 실행 파일은 다시 지으면 빌드 칸이 달라 같은 바이트가 아니다.
 
+.PARAMETER RuleDirs
+    기대 룰 폴더 목록 — 그 태그 트리에서 Windows 를 보는 룰 id 를 한 줄씩(`bash ci/batch.sh rule-dirs <태그> windows` 의
+    출력 · 배포 잡의 `cargo xtask threats --dirs windows` 와 같은 고르기). 1 이 꾸러미의 룰 폴더 · 서명을 확인한 폴더와
+    견준다.
+
 .EXAMPLE
-    .\testbed\harness\host\Invoke-EmergencyChecks.ps1 -Package D:\dl\x\remedy-windows-x64 -Prev D:\dl\prev\remedy-windows-x64 -LogDir D:\dl\emergency-win
+    .\testbed\harness\host\Invoke-EmergencyChecks.ps1 -Package D:\dl\x\remedy-windows-x64 -Prev D:\dl\prev\remedy-windows-x64 -RuleDirs D:\dl\rule-dirs-windows.txt -LogDir D:\dl\emergency-win
 #>
 param(
     [Parameter(Mandatory = $true)][string] $Package,
     [Parameter(Mandatory = $true)][string] $LogDir,
+    [Parameter(Mandatory = $true)][string] $RuleDirs,
     [string] $Prev,
     # GitHub 호스팅 Windows 러너가 자기 자신을 랩으로 쓴다(머리말). 호스팅 러너가 아니면 멈춘다.
     [switch] $Runner
@@ -61,6 +69,9 @@ $repo = (Resolve-Path (Join-Path $h '..\..\..')).Path
 $exe = Join-Path $Package 'remedy.exe'
 $net = Join-Path $Package 'remedy-net\remedy-net.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "remedy.exe 가 없다: $exe" }
+if (-not (Test-Path -LiteralPath $RuleDirs)) { throw "기대 룰 폴더 목록이 없다: $RuleDirs — bash ci/batch.sh rule-dirs <태그> windows" }
+# 목록은 저장소 뿌리로 옮긴 뒤(Set-Location $repo) 읽는다 — 상대 경로를 부른 자리 기준의 절대 경로로 둔다(param 이름 그대로).
+$RuleDirs = (Resolve-Path -LiteralPath $RuleDirs).ProviderPath
 # 지난 공개본의 실행 파일 둘 — `-Prev` 를 줬을 때만. 이름을 param 과 겹치지 않게 둔다(PowerShell 변수는 대소문자를 안 가린다).
 $oldExe = $null
 $oldNet = $null
@@ -107,10 +118,14 @@ Step 'package' {
         $code = $LASTEXITCODE
         '{0} -> {1} (exit={2})' -f (Split-Path $p -Leaf), "$($out | Select-Object -First 1)", $code
     }
+    $okDirs = @()
     foreach ($d in Get-ChildItem -LiteralPath (Join-Path $Package 'plugins') -Directory) {
         $null = & $exe plugin verify --dir $d.FullName 2>&1
-        '{0} verify exit={1}' -f $d.Name, $LASTEXITCODE
+        $vcode = $LASTEXITCODE
+        '{0} verify exit={1}' -f $d.Name, $vcode
+        if ($vcode -eq 0) { $okDirs += $d.Name }
     }
+    Get-RuleDirsLine -Plugins (Join-Path $Package 'plugins') -Expect $RuleDirs -Verified $okDirs
     foreach ($c in @('url', 'image', 'container')) {
         $out = & $net $c --help 2>&1
         $rc = $LASTEXITCODE
@@ -152,11 +167,17 @@ Step 'package' {
                 elseif ($prev -match '^prevbytes=skip') { '엔진 버전이 지난 공개본과 달라 견주지 않음' }
                 elseif ($prev -match '^prevbytes=none') { '지난 공개본 대조 없음(-Prev 를 주지 않았다)' }
                 else { '지난 공개본과 다른 바이트 — ' + ($prev -replace '^prevbytes=differ ', '') }
+    # 룰 폴더 — 함수가 낸 이름 집합 대조(ruledirs=same)와, 따로 센 서명 확인 수 = 기대 목록의 줄 수를 함께 요구한다(함수가
+    # 늘 '같다' 를 내는 퇴행이 와도 폴더가 빠지면 수에서 걸린다).
+    $dirsLine = @($lines | Where-Object { $_ -match '^ruledirs=' }) | Select-Object -Last 1
+    $expectN = @(Get-Content -LiteralPath $RuleDirs -Encoding UTF8 | Where-Object { $_.Trim() }).Count
+    $dirsOk = [bool]($dirsLine -and $dirsLine -match '^ruledirs=same ' -and $good.Count -eq $expectN -and $expectN -gt 0)
+    $dirsWhat = if ($dirsLine) { '룰 폴더 ' + ($dirsLine -replace '^ruledirs=\w+ ', '') } else { '룰 폴더 대조 줄 없음' }
     $ok = ($verify.Count -gt 0) -and ($good.Count -eq $verify.Count) -and ($help.Count -eq 3) -and
-          ($helpGood.Count -eq 3) -and ($ver.Count -eq 2) -and ($codesign.Count -eq 2) -and $prevOk
+          ($helpGood.Count -eq 3) -and ($ver.Count -eq 2) -and ($codesign.Count -eq 2) -and $prevOk -and $dirsOk
     $ok
-    '버전 {0}/2 · 룰 서명 {1}/{2} · 판정 기준 도움말 {3}/3 · 코드서명 {4}/2 · {5}' -f $ver.Count, $good.Count, $verify.Count,
-        $helpGood.Count, $codesign.Count, $prevWhat
+    '버전 {0}/2 · 룰 서명 {1}/{2} · 판정 기준 도움말 {3}/3 · 코드서명 {4}/2 · {5} · {6}' -f $ver.Count, $good.Count, $verify.Count,
+        $helpGood.Count, $codesign.Count, $prevWhat, $dirsWhat
 }
 if ($Runner) {
     # 러너 — 되돌리지 않고 시연 기계를 세운 뒤 준비 없이 잰다(아침 실험의 조각 그대로 · 75/75). 판정은 마지막 '판정' 줄이다.

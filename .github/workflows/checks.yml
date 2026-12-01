@@ -5,12 +5,16 @@
 #   gh workflow run checks.yml --ref <태그> -f tag=<태그> -f assets='<ASSETS>' -f key=<KEY>
 # 실행 제목이 '점검 <태그> <KEY>' 다. 공개 워크플로의 확인 i 가 그 제목 · 그 실행의 커밋(= 태그 커밋) · 잡 linux · windows 의
 # 성공으로 '공개한 바이트 = 점검한 바이트' 를 묶는다(ci/publish-check.sh). harnesses=all 은 견주기다 — `# 룰:` 줄을 단 하네스
-# 전부를 돌고, 제목이 '견주기 <태그>' 라 i 를 채우지 못한다(태그가 아닌 가지에서도 부른다 · 공개본도 받는다).
+# 전부를 돌고, 제목이 '견주기 <태그>' 라 i 를 채우지 못한다(태그가 아닌 가지에서도 부른다 · 공개본도 받는다). 견주기는 엔진
+# 1.29.0 이상을 실은 태그에만 쓴다 — 그 전 엔진은 명령줄 룰의 서명 관문이 없어 리눅스 ② 의 서명 없는 룰 칸이 실패한다.
 #
 # 잡 둘(이름은 확인 i 가 본다 — 바꾸면 ci/publish-check.sh 도):
 #   linux    ubuntu-24.04 — ① 바뀐 리눅스 룰의 하네스 · ② 정식 파일 · ③ 기존 동작(testbed/harness/linux/emergency-checks.sh)
 #   windows  windows-2025 — 러너가 자기 자신을 랩으로 세운 뒤(testbed/harness/host/Initialize-RunnerLab.ps1) ②③ 정식 파일 ·
 #            시연 게이트 · 메뉴 하네스(Invoke-EmergencyChecks.ps1 -Runner)와 ① 바뀐 Windows 룰의 하네스(Invoke-RuleHarness.ps1)
+# ② 는 꾸러미의 룰 폴더 = 그 태그 트리에서 그 OS 를 보는 룰(`bash ci/batch.sh rule-dirs <태그> <os>` — 배포 잡의 threats --dirs 와
+# 같은 고르기) = 서명을 확인한 폴더인지 이름으로 견주고, 리눅스는 서명을 뗀 룰 사본을 종료 5 로 거부하는지도 잰다(Windows 는
+# 시연 게이트의 음성 칸).
 # 하네스 목록은 잡이 스스로 셈한다(`bash ci/batch.sh harnesses` — 입력으로 받지 않아 뺄 수 없다). 결과는 잡마다 기록의
 # '<<<summary <os>' 와 '>>>summary <os>' 사이에 찍는다 — `ci/batch.sh` 가 그 덩이를 승인 전에 보인다.
 #
@@ -119,6 +123,9 @@ jobs:
             { cat "$RUNNER_TEMP/harness-notes.txt"; exit 1; }
           echo "하네스 $(wc -l <"$RUNNER_TEMP/harnesses.txt")개"
           cat "$RUNNER_TEMP/harnesses.txt" "$RUNNER_TEMP/harness-notes.txt"
+          # ② 의 기대 룰 폴더 — 점검하는 꾸러미의 태그 트리에서(견주기는 가지에서 돌아도 그 태그의 꾸러미를 잰다).
+          bash ci/batch.sh rule-dirs "$TAG" linux >"$RUNNER_TEMP/rule-dirs.txt"
+          echo "기대 룰 폴더 $(wc -l <"$RUNNER_TEMP/rule-dirs.txt")개($TAG · linux)"
           imgs=$( { cat "$RUNNER_TEMP/harnesses.txt"; echo testbed/harness/linux/emergency-checks.sh; } |
             while IFS= read -r h; do sed -n '1,10{s/^# 이미지: //p}' "$h"; done | tr ' ' '\n' | sed '/^$/d' | sort -u)
           for i in $imgs; do
@@ -131,7 +138,8 @@ jobs:
           while IFS= read -r h; do hargs+=(--harness "$h"); done <"$RUNNER_TEMP/harnesses.txt"
           [ ${#hargs[@]} -gt 0 ] || hargs=(--harness none)
           bash testbed/harness/linux/emergency-checks.sh --new "$RUNNER_TEMP/new/remedy-linux-x64.tar.gz" \
-            --prev "$RUNNER_TEMP/prev/remedy-linux-x64.tar.gz" --out "$RUNNER_TEMP/out" "${hargs[@]}"
+            --prev "$RUNNER_TEMP/prev/remedy-linux-x64.tar.gz" --out "$RUNNER_TEMP/out" \
+            --rule-dirs "$RUNNER_TEMP/rule-dirs.txt" "${hargs[@]}"
       # 요약 — ci/batch.sh 가 이 덩이를 승인 전에 보인다(앞 걸음이 실패해도 찍는다).
       - name: summary
         if: ${{ !cancelled() }}
@@ -223,6 +231,9 @@ jobs:
             { cat "$RUNNER_TEMP/harness-notes.txt"; exit 1; }
           echo "하네스 $(wc -l <"$RUNNER_TEMP/harnesses.txt")개"
           cat "$RUNNER_TEMP/harnesses.txt" "$RUNNER_TEMP/harness-notes.txt"
+          # ② 의 기대 룰 폴더 — 리눅스 잡과 같다.
+          bash ci/batch.sh rule-dirs "$TAG" windows >"$RUNNER_TEMP/rule-dirs.txt"
+          echo "기대 룰 폴더 $(wc -l <"$RUNNER_TEMP/rule-dirs.txt")개($TAG · windows)"
       # ASCII only from here in the PowerShell steps (see the header).
       - name: unpack
         run: |
@@ -246,7 +257,8 @@ jobs:
       - name: checks
         run: |
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed\harness\host\Invoke-EmergencyChecks.ps1 -Runner `
-            -Package $env:PKG -Prev $env:PREVPKG -LogDir (Join-Path $env:RUNNER_TEMP 'wchecks')
+            -Package $env:PKG -Prev $env:PREVPKG -RuleDirs (Join-Path $env:RUNNER_TEMP 'rule-dirs.txt') `
+            -LogDir (Join-Path $env:RUNNER_TEMP 'wchecks')
           exit $LASTEXITCODE
       # 1 - the Windows rule harnesses of the changed rules, inputs from each harness header.
       # Runs even when step 2 3 failed, but only on a runner lab that came up.

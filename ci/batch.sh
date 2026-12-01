@@ -17,7 +17,10 @@
 #                                        PR 의 하네스(바뀐 룰 · 고친 하네스) — PR CI(ci.yml)가 러너에서 돈다
 #   bash ci/batch.sh pr-rules <바탕> <머리> <linux | windows>
 #                                        PR 의 정상 설치 게이트 룰(바뀐 룰 · 기대값 표의 줄을 바꾼 룰) — PR CI 가 러너에서 잰다
-#   bash ci/batch.sh selftest            다음 룰 버전 · 시험판 번호 · 자산 목록 · 하네스 찾기 · 게이트 룰 찾기 · 요약 덩이 · status 의
+#   bash ci/batch.sh rule-dirs <리비전> <linux | windows>
+#                                        그 트리에서 그 OS 를 보는 룰 폴더(배포 잡의 threats --dirs 와 같다) — 필수 점검 ② ·
+#                                        최종 확인이 꾸러미 · 서명 확인한 폴더와 견줄 기대 목록
+#   bash ci/batch.sh selftest            다음 룰 버전 · 시험판 번호 · 자산 목록 · 하네스 찾기 · 게이트 룰 찾기 · 룰 폴더 목록 · 요약 덩이 · status 의
 #                                        세 줄과 멈추는 자리(G9 대조 · 도구 최신 · 멈춤 이슈)를 망 없이 시험한다(CI)
 #
 # 누가 · 어디서 — 조직 Owner 가 저장소 루트에서. git · gh(로그인) · bash · cargo 가 있으면 어느 PC 든 묶음 · 태그 · 필수 점검 ·
@@ -197,6 +200,28 @@ selftest() {
     t "게이트 룰 — Windows 는 그 OS 를 보는 룰만" "$(cd "$d" && cmd_pr_rules HEAD^ HEAD windows 2>/dev/null | tr '\n' ' ')" "r2 "
     t "게이트 룰 — 데이터 룰은 '제외' 로 적는다" \
         "$( (cd "$d" && cmd_pr_rules HEAD^ HEAD windows) 2>&1 >/dev/null | grep -c 'r5 는 제외')" 1
+    # 룰 폴더 목록(rule-dirs) — 그 OS 를 보는 룰 전부(데이터 룰도 · 이름순) · 없는 리비전 · 빈 목록 · 한 줄 흐름꼴이 아닌
+    # platforms 는 멈춘다(빈 목록으로 지나가면 필수 점검 ② 의 대조가 빈다).
+    t "룰 폴더 — 리눅스는 그 OS 를 보는 룰 전부(데이터 룰도)" "$(cd "$d" && cmd_rule_dirs HEAD linux 2>/dev/null | tr '\n' ' ')" \
+        "r1 r2 r3 r4 r5 "
+    t "룰 폴더 — Windows 는 그 OS 를 보는 룰만" "$(cd "$d" && cmd_rule_dirs HEAD windows 2>/dev/null | tr '\n' ' ')" "r2 r5 "
+    t "룰 폴더 — 없는 리비전은 멈춘다" "$( (cd "$d" && cmd_rule_dirs no-such-rev linux) >/dev/null 2>&1; echo $?)" 1
+    rm -rf "$d"
+    d=$(mktemp -d)
+    (
+        cd "$d"
+        git -c init.defaultBranch=main init -q .
+        mkdir -p plugins/b1 plugins/b2
+        printf 'platforms: [linux]\n' >plugins/b1/plugin.yaml
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm one
+        printf 'platforms:\n  - linux\n' >plugins/b2/plugin.yaml
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm block
+    ) >/dev/null 2>&1
+    t "룰 폴더 — 그 OS 를 보는 룰이 없으면 멈춘다" \
+        "$( (cd "$d" && cmd_rule_dirs HEAD^ windows) 2>&1 >/dev/null | grep -c 'windows 를 보는 룰이 없다')" 1
+    t "룰 폴더 — 한 줄 흐름꼴이 아닌 platforms 는 멈춘다" \
+        "$( (cd "$d" && cmd_rule_dirs HEAD linux) 2>&1 >/dev/null | grep -c 'b2 의 platforms 를 읽지 못했다')" 1
+    t "룰 폴더 — 멈출 때 종료 1" "$( (cd "$d" && cmd_rule_dirs HEAD linux) >/dev/null 2>&1; echo $?)" 1
     rm -rf "$d"
     # ④ G9 대조 — 기록 없음 · 기록의 sha256 이 다름 · 초안에 .yar 없음은 멈추고, 맞는 sha256 · YARA 가 그대로인 바뀐 룰은 지난다
     # (2026-11-22 f2e6d14 의 손 시험 네 경우 + 맞는 기록 · 임시 저장소와 가짜 초안 폴더). y2 는 plugin.yaml 만, y1 은 .yar 를 고친다.
@@ -851,6 +876,28 @@ cmd_pr_rules() {
     done <<<"$ids"
 }
 
+# 그 트리에서 그 OS 를 보는 룰 폴더 — 배포 잡의 `cargo xtask threats --dirs <os>` 와 같은 고르기(plugin.yaml 이 있는 폴더 ·
+# platforms 에 그 OS · 데이터 룰과 원격 룰도 든다)를 git 만으로 한다(점검 잡은 cargo 를 짓지 않는다). 필수 점검 ② 와 최종
+# 확인이 꾸러미의 룰 폴더 · 서명을 확인한 폴더와 견주는 기대 목록이다. stdout 에 id 를 한 줄씩(이름순). 목록을 다 모은 뒤 비면
+# 멈춘다 — 프로세스 치환이 조용히 실패해 빈 목록으로 지나가면 대조가 빈다.
+cmd_rule_dirs() {
+    local rev=${1:?리비전} os=${2:?linux | windows} paths y id plat list=""
+    case "$os" in linux | windows) ;; *) die "rule-dirs 의 OS 는 linux | windows 다: $os" ;; esac
+    git rev-parse -q --verify "$rev^{commit}" >/dev/null || die "리비전 $rev 가 이 사본에 없다(git fetch --tags)"
+    paths=$(git ls-tree -r --name-only "$rev" -- plugins) || die "rule-dirs — $rev 의 plugins/ 를 읽지 못했다"
+    while IFS= read -r y; do
+        [ -n "$y" ] || continue
+        id=${y#plugins/}
+        id=${id%/plugin.yaml}
+        plat=$(git show "$rev:$y" | sed -n 's/^platforms: *\[\(.*\)\].*/\1/p')
+        [ -n "$plat" ] || die "rule-dirs — $id 의 platforms 를 읽지 못했다 — 'platforms: [linux, windows]' 처럼 한 줄로 적는다"
+        [[ "$plat" == *"$os"* ]] || continue
+        list+="$id"$'\n'
+    done < <(grep -E '^plugins/[^/]+/plugin\.yaml$' <<<"$paths" || true)
+    [ -n "$list" ] || die "rule-dirs — $rev 에 $os 를 보는 룰이 없다"
+    printf '%s' "$list" | LC_ALL=C sort
+}
+
 # ④ G9 — YARA 가 바뀐 룰(지금 Latest 와 견준다)이 있으면 코퍼스를 잰 기록(G9_DONE)이 있어야 하고, 그 기록에 초안 꾸러미의
 # 그 .yar 의 sha256 이 적혀 있어야 한다 — 잰 .yar 와 공개할 .yar 가 같은 바이트인지 견준다(docs/긴급-대응.md ④). 묶음의 점검과
 # 점검 기록이 없는 PC 의 승인(approve)이 이 함수를 함께 쓴다 — 승인이 러너 점검만 찾고 G9 를 건너뛰지 않게(2026-11-22 · 공개
@@ -945,25 +992,29 @@ checks_local() {
         echo "① $h — Windows 룰 하네스는 --local 에서 돌리지 않는다(러너 점검만 돈다) — 그 룰의 PR 전 하네스 기록을 승인 전에 본다" \
             >>"$d/harness-notes.txt"
     done <"$d/harnesses-windows.txt"
+    # ② 의 기대 룰 폴더 — 그 커밋 트리에서 그 OS 를 보는 룰(배포 잡이 서명 · 꾸린 목록과 같은 고르기).
+    (cmd_rule_dirs "$commit" linux) >"$d/rule-dirs-linux.txt" || die "리눅스 기대 룰 폴더 목록을 셈하지 못했다"
+    (cmd_rule_dirs "$commit" windows) >"$d/rule-dirs-windows.txt" || die "Windows 기대 룰 폴더 목록을 셈하지 못했다"
 
     # ①②③ 리눅스 — docker(Windows 면 WSL).
     local hargs=()
     if [ ${#harness[@]} -eq 0 ]; then hargs=(--harness none); else for h in "${harness[@]}"; do hargs+=(--harness "$h"); done; fi
     say "필수 점검 — 리눅스(하네스 ${#harness[@]}개 · 정식 파일 · 기존 동작)"
-    local rel_new rel_prev rel_out
+    local rel_new rel_prev rel_out rel_dirs
     rel_new=${d#"$PWD"/}/remedy-linux-x64.tar.gz
     rel_prev=${d#"$PWD"/}/prev/remedy-linux-x64.tar.gz
     rel_out=${d#"$PWD"/}/linux-checks
+    rel_dirs=${d#"$PWD"/}/rule-dirs-linux.txt
     if on_windows; then
         command -v wsl.exe >/dev/null || die "리눅스 필수 점검에 WSL(docker)이 필요하다"
         MSYS_NO_PATHCONV=1 wsl.exe --cd "$(to_wsl "$PWD")" -e bash testbed/harness/linux/emergency-checks.sh \
-            --new "$rel_new" --prev "$rel_prev" --out "$rel_out" "${hargs[@]}" ||
+            --new "$rel_new" --prev "$rel_prev" --out "$rel_out" --rule-dirs "$rel_dirs" "${hargs[@]}" ||
             die "리눅스 필수 점검이 실패했다 — $rel_out/summary.txt"
         # 무거운 WSL 일 뒤에는 다음 일을 띄우기 전에 캐시를 비운다(랩과 겹치면 메모리가 모자랐다).
         wsl.exe -u root -e sh -c 'echo 3 > /proc/sys/vm/drop_caches' || true
     else
-        bash testbed/harness/linux/emergency-checks.sh --new "$rel_new" --prev "$rel_prev" --out "$rel_out" "${hargs[@]}" ||
-            die "리눅스 필수 점검이 실패했다 — $rel_out/summary.txt"
+        bash testbed/harness/linux/emergency-checks.sh --new "$rel_new" --prev "$rel_prev" --out "$rel_out" \
+            --rule-dirs "$rel_dirs" "${hargs[@]}" || die "리눅스 필수 점검이 실패했다 — $rel_out/summary.txt"
     fi
 
     # ②③ Windows — 랩 VM(차례 3 전까지 이 PC).
@@ -971,7 +1022,7 @@ checks_local() {
         say "필수 점검 — Windows(정식 파일 · 시연 게이트 · 메뉴 하네스 · 되돌리기 · 약 7분)"
         powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed/harness/host/Invoke-EmergencyChecks.ps1 \
             -Package "$(cd "$d/win/remedy-windows-x64" && pwd -W)" -Prev "$(cd "$d/prev/win/remedy-windows-x64" && pwd -W)" \
-            -LogDir "$(mkdir -p "$d/windows-checks" && cd "$d/windows-checks" && pwd -W)" >"$d/windows-checks.log" 2>&1 ||
+            -RuleDirs "$(cd "$d" && pwd -W)/rule-dirs-windows.txt" -LogDir "$(mkdir -p "$d/windows-checks" && cd "$d/windows-checks" && pwd -W)" >"$d/windows-checks.log" 2>&1 ||
             die "Windows 필수 점검이 실패했다 — ${d#"$PWD"/}/windows-checks/summary.txt"
     else
         die "Windows 필수 점검을 돌릴 랩이 이 PC 에 없다(.cargo/windows_lab.yml) — 러너 점검(--local 없이) 이나 랩이 있는 PC 에서 bash ci/batch.sh publish $tag --local"
@@ -1248,7 +1299,8 @@ case "${1:-}" in
     harnesses) cmd_harnesses "${2:-}" "${3:-}" "${4:-}" ;;
     pr-harnesses) cmd_pr_harnesses "${2:-}" "${3:-}" "${4:-}" ;;
     pr-rules) cmd_pr_rules "${2:-}" "${3:-}" "${4:-}" ;;
+    rule-dirs) cmd_rule_dirs "${2:-}" "${3:-}" ;;
     --rc) cmd_batch 1 ;;
     "") cmd_batch 0 ;;
-    *) echo "쓰는 법: bash ci/batch.sh [--rc] [--local] | status | publish <태그> [--local] | approve <태그> | clean <태그> | views | engine-tag <v태그> | harnesses <지난 공개본 | all> <커밋> <linux | windows> | pr-harnesses <바탕> <머리> <linux | windows> | pr-rules <바탕> <머리> <linux | windows> | selftest" >&2; exit 2 ;;
+    *) echo "쓰는 법: bash ci/batch.sh [--rc] [--local] | status | publish <태그> [--local] | approve <태그> | clean <태그> | views | engine-tag <v태그> | harnesses <지난 공개본 | all> <커밋> <linux | windows> | pr-harnesses <바탕> <머리> <linux | windows> | pr-rules <바탕> <머리> <linux | windows> | rule-dirs <리비전> <linux | windows> | selftest" >&2; exit 2 ;;
 esac

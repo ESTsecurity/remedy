@@ -12,7 +12,9 @@
       2  정식 파일 — 엔진 · 동반 프로그램의 버전, 꾸러미에 든 룰 전부와 동반 프로그램 폴더의 서명(`plugin verify`), 동반
          프로그램이 판정 기준을 알아보는가(`url` · `image` · `container` 도움말마다 확인한 기준 줄이 있고 '확인하지
          못했다' 는 줄이 없다 — url 은 1.19.0 부터 PHP · Apache 두 줄), 실행 파일 둘의 코드서명(유효 · Authenticode ·
-         주체가 배포 워크플로의 `CODESIGN_SUBJECT` · 타임스탬프 — `VmSession.ps1` 의 `Get-CodeSignLine`)
+         주체가 배포 워크플로의 `CODESIGN_SUBJECT` · 타임스탬프 — `VmSession.ps1` 의 `Get-CodeSignLine`), **꾸러미의 룰
+         폴더 = 기대 목록(`-RuleDirs`) = 서명을 확인한 룰 폴더**인가(이름 집합 — `Get-RuleDirsLine`)와 따로 센 룰 서명
+         확인 수(동반 프로그램 줄은 빼고)가 기대 목록의 줄 수와 같은가
       3  rc 와 같은가 — 파일마다 SHA-256 대조. 빌드마다 새로 쓰이는 칸은 둘이다(v1.16.0 에서 처음 쟀다):
          서명 파일(`MANIFEST.minisig`)은 minisign 이 서명마다 난수를 섞어 서명 값이 다르므로 서명 주석이 같은지 보고(그
          서명이 맞는지는 2 가 잰다), 실행 파일(`.exe`)은 MSVC 링크가 시각과 PDB 의 GUID 를 새로 쓰므로 그 칸만 가리고
@@ -22,15 +24,20 @@
 
     `-LogDir` 에 summary.txt 를 남긴다. 종료 코드: 0 = 모두 통과 · 1 = 하나라도 실패.
 
+.PARAMETER RuleDirs
+    기대 룰 폴더 목록 — 그 태그 트리에서 Windows 를 보는 룰 id 를 한 줄씩(`bash ci/batch.sh rule-dirs <태그> windows`).
+
 .EXAMPLE
     .\testbed\harness\host\Invoke-ReleaseFinalCheck.ps1 -Final D:\dl\final\x\remedy-windows-x64 `
-        -Rc D:\dl\rc\x\remedy-windows-x64 -Zip D:\dl\final\remedy-windows-x64.zip -Sums D:\dl\final\SHA256SUMS -LogDir D:\dl\final-check
+        -Rc D:\dl\rc\x\remedy-windows-x64 -Zip D:\dl\final\remedy-windows-x64.zip -Sums D:\dl\final\SHA256SUMS `
+        -RuleDirs D:\dl\rule-dirs-windows.txt -LogDir D:\dl\final-check
 #>
 param(
     [Parameter(Mandatory = $true)][string] $Final,
     [Parameter(Mandatory = $true)][string] $Rc,
     [Parameter(Mandatory = $true)][string] $Zip,
     [Parameter(Mandatory = $true)][string] $Sums,
+    [Parameter(Mandatory = $true)][string] $RuleDirs,
     [Parameter(Mandatory = $true)][string] $LogDir
 )
 $ErrorActionPreference = 'Continue'
@@ -40,6 +47,7 @@ $exe = Join-Path $Final 'remedy.exe'
 $net = Join-Path $Final 'remedy-net\remedy-net.exe'
 foreach ($p in @($exe, $net, $Zip, $Sums)) { if (-not (Test-Path -LiteralPath $p)) { throw "없다: $p" } }
 if (-not (Test-Path -LiteralPath (Join-Path $Rc 'remedy.exe'))) { throw "rc 폴더에 remedy.exe 가 없다: $Rc" }
+if (-not (Test-Path -LiteralPath $RuleDirs)) { throw "기대 룰 폴더 목록이 없다: $RuleDirs — bash ci/batch.sh rule-dirs <태그> windows" }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 $summary = Join-Path $LogDir 'summary.txt'
 [IO.File]::WriteAllText($summary, '')
@@ -68,11 +76,16 @@ foreach ($p in @($exe, $net)) {
     $lines.Add(('{0} -> {1} (exit={2})' -f (Split-Path $p -Leaf), "$($out | Select-Object -First 1)", $code))
 }
 # 서명 폴더는 룰 폴더들과 동반 프로그램 폴더가 전부다 — 3 은 서명 값이 다른 것을 여기서 잰 서명으로 받아들인다.
-$signed = @(Get-ChildItem -LiteralPath (Join-Path $Final 'plugins') -Directory) + @(Get-Item -LiteralPath (Join-Path $Final 'remedy-net'))
+$netDir = Get-Item -LiteralPath (Join-Path $Final 'remedy-net')
+$signed = @(Get-ChildItem -LiteralPath (Join-Path $Final 'plugins') -Directory) + @($netDir)
+$verifiedRules = New-Object System.Collections.Generic.List[string]
 foreach ($d in $signed) {
     $null = & $exe plugin verify --dir $d.FullName 2>&1
-    $lines.Add(('{0} verify exit={1}' -f $d.Name, $LASTEXITCODE))
+    $vcode = $LASTEXITCODE
+    $lines.Add(('{0} verify exit={1}' -f $d.Name, $vcode))
+    if ($vcode -eq 0 -and $d.FullName -ne $netDir.FullName) { $verifiedRules.Add($d.Name) }
 }
+$lines.Add((Get-RuleDirsLine -Plugins (Join-Path $Final 'plugins') -Expect $RuleDirs -Verified $verifiedRules.ToArray()))
 foreach ($c in @('url', 'image', 'container')) {
     $out = & $net $c --help 2>&1
     $code = $LASTEXITCODE
@@ -94,11 +107,18 @@ $helpGood = @($lines | Where-Object { $_ -match ' help exit=0$' })
 $crit = @($lines | Where-Object { $_ -match ' criteria ok$' })
 $ver = @($lines | Where-Object { $_ -match '\(exit=0\)$' })
 $codesign = @($lines | Where-Object { $_ -match ' codesign=ok ' })
-$pkgOk = ($verify.Count -gt 0) -and ($good.Count -eq $verify.Count) -and ($helpGood.Count -eq 3) -and ($crit.Count -eq 3) -and
+# 룰 폴더 — 함수가 낸 이름 집합 대조(ruledirs=same)와, 따로 센 룰 서명 확인 수(동반 프로그램 줄은 뺀다) = 기대 목록의 줄 수를
+# 함께 요구한다. 전에는 서명 줄이 하나라도 있으면 지났다 — 동반 프로그램 줄 하나로도.
+$ruleGood = @($good | Where-Object { $_ -notmatch '^remedy-net verify ' })
+$dirsLine = @($lines | Where-Object { $_ -match '^ruledirs=' }) | Select-Object -Last 1
+$expectN = @(Get-Content -LiteralPath $RuleDirs -Encoding UTF8 | Where-Object { $_.Trim() }).Count
+$dirsOk = [bool]($dirsLine -and $dirsLine -match '^ruledirs=same ' -and $ruleGood.Count -eq $expectN -and $expectN -gt 0)
+$pkgOk = $dirsOk -and ($good.Count -eq $verify.Count) -and ($helpGood.Count -eq 3) -and ($crit.Count -eq 3) -and
     ($ver.Count -eq 2) -and ($codesign.Count -eq 2)
 if (-not $pkgOk) { $failed += 'package' }
-Note ('2 정식 파일  {0}  버전 {1}/2 · 서명(룰 · 동반 프로그램) {2}/{3} · 판정 기준 도움말 {4}/3 · 기준을 알아본 명령 {5}/3 · 코드서명 {6}/2' -f $(if ($pkgOk) { '통과' } else { '실패' }),
-    $ver.Count, $good.Count, $verify.Count, $helpGood.Count, $crit.Count, $codesign.Count)
+Note ('2 정식 파일  {0}  버전 {1}/2 · 서명(룰 · 동반 프로그램) {2}/{3} · 판정 기준 도움말 {4}/3 · 기준을 알아본 명령 {5}/3 · 코드서명 {6}/2 · 룰 폴더 {7}' -f $(if ($pkgOk) { '통과' } else { '실패' }),
+    $ver.Count, $good.Count, $verify.Count, $helpGood.Count, $crit.Count, $codesign.Count,
+    $(if ($dirsLine) { $dirsLine -replace '^ruledirs=\w+ ', '' } else { '대조 줄 없음' }))
 
 # ── 3. rc 와 같은가 ──
 function Get-Tree([string] $root) {
