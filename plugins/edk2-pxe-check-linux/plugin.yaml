@@ -1,0 +1,208 @@
+# EDK II PXE 네트워크 부팅 드라이버 점검 — 리눅스의 가상 머신 펌웨어(OVMF) 패키지
+#
+# TianoCore 가 2026-10-22 에 알린 CVE-2026-97631(GHSA-99cj-7hg9-mp4m · CVSS 4.0 9.5)은 EDK II 의 PXE 드라이버
+# (NetworkPkg/UefiPxeBcDxe)가 네트워크 부팅 중 받은 ICMP 오류를 고정 크기 칸(Mode.IcmpError)에 옮기다 넘치는 결함이다 —
+# 네트워크 부팅 중인 기계에 같은 망에서 꾸민 ICMP 오류를 보내면 운영체제가 뜨기 전 펌웨어에서 코드를 실행할 수 있다.
+# 상류는 edk2-stable202611 에 고쳤고, 서버 제조사의 고친 펌웨어는 아직 없다(2026-12-02). **고치지 않는다** — 패키지를
+# 올리는 것은 배포판의 일이다.
+#
+# # 판정 (1차 — 가상 머신 펌웨어 패키지만)
+#
+# | 무엇 | 결과 |
+# |---|---|
+# | RHEL · AlmaLinux · Rocky 9 의 `edk2-ovmf` · `edk2-aarch64` 가 RHSA-2026:100717 의 판(20241117-9.el9_9.2) 아래 | 취약(2) |
+# | RHEL · AlmaLinux · Rocky 10 이 RHSA-2026:100687 의 판(20260221-7.el10_3.2) 아래 · RHEL 10.2 EUS(`el10_2`)가 RHSA-2026:96240 의 판(20251114-5.el10_2.3) 아래 | 취약(2) |
+# | Amazon Linux 2 의 `edk2-ovmf` · `edk2-aarch64` 가 ALAS2-2026-4047 의 판(20240813-315.amzn2) 아래 | 취약(2) |
+# | 그 밖의 OVMF 패키지 — Debian · Ubuntu · SUSE · Fedora · CentOS Stream · Oracle Linux · RHEL 8 · RHEL 의 EUS 갈래(9.2 · 9.4 · 9.6 · 9.8 · 10.0) | 확인 필요(6) |
+# | 위 판 이상 · Amazon Linux 2023(ALAS — Not Affected) · OVMF 패키지 없음 | 0 |
+#
+# 배포판의 OVMF 패키지는 상류 판 번호에 고침만 얹어 고친다(백포트 — RHEL 의 `el9_9.2` · Debian 의 `+deb12u2` · Ubuntu 의
+# `ubuntu0.N`). 그래서 배포판이 낸 고친 패키지의 판과 견주고, 그 공지가 아직 없는 배포판은 확인 필요다(2026-12-02 —
+# Debian · Ubuntu · SUSE 추적기 모두 vulnerable · Needs evaluation · Affected · Fedora 는 받지 못함). 공급사는 RHEL 과 같은
+# 판을 적는 재빌드(AlmaLinux · Rocky)를 `vendor` 로 가른다 — CentOS Stream · Oracle 은 판 꼴이 달라 확인 필요다.
+#
+# # 이 룰이 보지 않는 것
+#
+# - **서버 자신의 펌웨어(BIOS · UEFI)** — 엔진이 펌웨어의 판과 네트워크 부팅 설정을 읽지 못한다. 제조사의 고친 펌웨어도
+#   아직 없다. 0 은 '서버 펌웨어가 안전하다' 가 아니다 — 위협별 안내의 꼭 할 일(쓰지 않는 네트워크 부팅 끄기 · 설치망 분리)
+# - 패키지 밖 OVMF 파일(직접 빌드 · 하이퍼바이저 제품이 함께 싣는 펌웨어 · 컨테이너 안) · Alpine 의 `ovmf`
+# - 떠 있는 가상 머신이 옛 펌웨어를 실었는가 — 패키지를 올린 뒤 가상 머신을 다시 켜야 새 펌웨어를 싣는다
+# - Windows(Hyper-V 2세대 가상 머신 펌웨어 · 서버 펌웨어) — 다음 차수 후보
+schema_version: 1
+id: edk2-pxe-check-linux
+version: 0.1.0
+min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · rpm_version_lt 는 1.3.0
+platforms: [linux]
+
+kind: check
+product: EDK II
+added: "2026-12-02"
+
+name:
+  ko: "EDK II PXE 점검 — 가상 머신 펌웨어 OVMF (CVE-2026-97631)"
+  en: "EDK II PXE check - OVMF VM firmware (CVE-2026-97631)"
+
+references:
+  - "https://github.com/tianocore/edk2/security/advisories/GHSA-99cj-7hg9-mp4m"
+  - "https://access.redhat.com/errata/RHSA-2026:100717"
+  - "https://access.redhat.com/errata/RHSA-2026:100687"
+  - "https://access.redhat.com/errata/RHSA-2026:96240"
+  - "https://alas.aws.amazon.com/AL2/ALAS2-2026-4047.html"
+  - "CVE-2026-97631"
+
+# 패키지 DB 는 자리가 정해져 있어 `scan_roots` 를 보지 않는다. `subjects` 에 file 이 없어 아래 자리도 걷지 않는다 — 비울 수
+# 없는 칸(읽기 권한의 상한)이라 이 룰이 읽는 패키지 DB 의 자리(dpkg · rpm 의 옛 자리와 새 자리)를 적는다(NFS2ROOT 룰과 같은 꼴).
+scan_roots: ["/var/lib/dpkg", "/var/lib/rpm", "/usr/lib/sysimage/rpm"]
+subjects: [package]
+
+detect:
+  # ── 취약(2) — 배포판이 고친 패키지를 낸 갈래 ──────────────────────────────────────────────────────
+  # RHEL 9 — RHSA-2026:100717. EUS 갈래(el9_2 · el9_4 · el9_6 · el9_8)는 그 공지가 다루지 않아 아래 rhel_eus 가 확인 필요로 낸다.
+  - id: rhel9_vuln
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - { field: revision, op: matches, value: '\.el9([._]|$)' }
+        - { field: version, op: rpm_version_lt, value: "0:20241117-9.el9_9.2" }
+    exclude:
+      - { field: revision, op: matches, value: '\.el9_[2468](\.|$)' }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지가 RHSA-2026:100717 의 고친 버전(20241117-9.el9_9.2)보다 낮습니다"
+      en: "the OVMF virtual machine firmware package is older than the RHSA-2026:100717 fix (20241117-9.el9_9.2)"
+  # RHEL 10.2 EUS — RHSA-2026:96240.
+  - id: rhel10_2_vuln
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - { field: revision, op: matches, value: '\.el10_2(\.|$)' }
+        - { field: version, op: rpm_version_lt, value: "0:20251114-5.el10_2.3" }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지가 RHSA-2026:96240 의 고친 버전(20251114-5.el10_2.3)보다 낮습니다"
+      en: "the OVMF virtual machine firmware package is older than the RHSA-2026:96240 fix (20251114-5.el10_2.3)"
+  # RHEL 10 — RHSA-2026:100687(10.3). 10.2 EUS 는 위 줄, 10.0 EUS 는 공지가 없어 rhel_eus 가 본다.
+  - id: rhel10_vuln
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - { field: revision, op: matches, value: '\.el10([._]|$)' }
+        - { field: version, op: rpm_version_lt, value: "0:20260221-7.el10_3.2" }
+    exclude:
+      - { field: revision, op: matches, value: '\.el10_[02](\.|$)' }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지가 RHSA-2026:100687 의 고친 버전(20260221-7.el10_3.2)보다 낮습니다"
+      en: "the OVMF virtual machine firmware package is older than the RHSA-2026:100687 fix (20260221-7.el10_3.2)"
+  # AlmaLinux · Rocky 9 — RHEL 과 같은 판을 낸다(ALSA-2026:100717 · 실측 Rocky 9.9 20241117-9.el9_9.2). EUS 가 없어 모든 el9 를 견준다.
+  - id: rebuild9_vuln
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: in, value: ["AlmaLinux", "Rocky Enterprise Software Foundation"] }
+        - { field: revision, op: matches, value: '\.el9([._]|$)' }
+        - { field: version, op: rpm_version_lt, value: "0:20241117-9.el9_9.2" }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지가 고친 버전(20241117-9.el9_9.2 — RHSA-2026:100717 과 같은 판)보다 낮습니다"
+      en: "the OVMF virtual machine firmware package is older than the fix (20241117-9.el9_9.2, same as RHSA-2026:100717)"
+  # AlmaLinux · Rocky 10 — ALSA-2026:100687 은 판 끝에 `.alma.1` 을 단다(20260221-7.el10_3.2.alma.1 — 이 판보다 높게 견준다).
+  - id: rebuild10_vuln
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: in, value: ["AlmaLinux", "Rocky Enterprise Software Foundation"] }
+        - { field: revision, op: matches, value: '\.el10([._]|$)' }
+        - { field: version, op: rpm_version_lt, value: "0:20260221-7.el10_3.2" }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지가 고친 버전(20260221-7.el10_3.2 — RHSA-2026:100687 과 같은 판)보다 낮습니다"
+      en: "the OVMF virtual machine firmware package is older than the fix (20260221-7.el10_3.2, same as RHSA-2026:100687)"
+  # Amazon Linux 2 — ALAS2-2026-4047. Amazon Linux 2023 은 그 공지가 Not Affected 라 0 이다.
+  - id: al2_vuln
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: equals, value: "Amazon Linux" }
+        - { field: revision, op: matches, value: '\.amzn2(\.|$)' }
+        - { field: version, op: rpm_version_lt, value: "0:20240813-315.amzn2" }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지가 ALAS2-2026-4047 의 고친 버전(20240813-315.amzn2)보다 낮습니다"
+      en: "the OVMF virtual machine firmware package is older than the ALAS2-2026-4047 fix (20240813-315.amzn2)"
+
+  # ── 확인 필요(6) — 고친 패키지 공지가 없거나 이 룰이 그 판 꼴을 모른다 ─────────────────────────────
+  # 위 공급사가 아닌 OVMF 패키지 — Debian · Ubuntu(dpkg) · SUSE · Fedora · CentOS Stream · Oracle 등(rpm).
+  - id: other_ovmf
+    subject: package
+    where:
+      any:
+        - all:
+            - { field: manager, op: equals, value: dpkg }
+            - { field: name, op: in, value: ["ovmf", "ovmf-ia32", "qemu-efi-aarch64"] }
+        - all:
+            - { field: manager, op: equals, value: rpm }
+            - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64", "qemu-ovmf-x86_64", "qemu-uefi-aarch64"] }
+    exclude:
+      - { field: vendor, op: in, value: ["Red Hat, Inc.", "AlmaLinux", "Rocky Enterprise Software Foundation", "Amazon Linux"] }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지 — 이 배포판의 고친 패키지 공지를 이 룰이 아직 견주지 않습니다"
+      en: "OVMF virtual machine firmware package - this rule does not yet compare it with a fixed package from this distribution"
+  # RHEL · AlmaLinux · Rocky 의 9 · 10 이 아닌 판(8 등) — 고친 패키지 공지가 없다.
+  - id: rhel_other
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: in, value: ["Red Hat, Inc.", "AlmaLinux", "Rocky Enterprise Software Foundation"] }
+    exclude:
+      - { field: revision, op: matches, value: '\.el(9|10)([._]|$)' }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지 — 이 버전(9 · 10 이 아님)에는 고친 패키지 공지가 없습니다"
+      en: "OVMF virtual machine firmware package - no fixed package advisory exists for this release (not 9 or 10)"
+  # RHEL 의 EUS 갈래(9.2 · 9.4 · 9.6 · 9.8 · 10.0) — 고친 패키지 공지가 없다.
+  - id: rhel_eus
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - any:
+            - { field: revision, op: matches, value: '\.el9_[2468](\.|$)' }
+            - { field: revision, op: matches, value: '\.el10_0(\.|$)' }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지 — 이 RHEL 갈래(EUS)에는 고친 패키지 공지가 없습니다"
+      en: "OVMF virtual machine firmware package - no fixed package advisory exists for this RHEL stream (EUS)"
+  # Amazon Linux 의 2 · 2023 이 아닌 판.
+  - id: amazon_other
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["edk2-ovmf", "edk2-aarch64"] }
+        - { field: vendor, op: equals, value: "Amazon Linux" }
+    exclude:
+      - { field: revision, op: matches, value: '\.amzn2(\.|$)' }
+      - { field: revision, op: matches, value: '\.amzn2023(\.|$)' }
+    label:
+      ko: "가상 머신 펌웨어(OVMF) 패키지 — 이 Amazon Linux 버전(2 · 2023 이 아님)의 공지를 견주지 않습니다"
+      en: "OVMF virtual machine firmware package - this rule does not compare advisories for this Amazon Linux release (not 2 or 2023)"
+
+verdict:
+  require: "rhel9_vuln or rhel10_2_vuln or rhel10_vuln or rebuild9_vuln or rebuild10_vuln or al2_vuln"
+  unconfirmed:
+    - when: "other_ovmf or rhel_other or rhel_eus or amazon_other"
+      why:
+        ko: "가상 머신 펌웨어(OVMF) 패키지(위)는 배포판이 CVE-2026-97631 을 고친 패키지를 아직 내지 않았거나 이 룰이 그 버전을 견주지 않습니다 — 배포판의 보안 공지로 확인하고, 고친 패키지가 나오면 올린 뒤 가상 머신을 다시 켜십시오. 그 전에는 가상 머신의 네트워크 부팅(PXE)을 끄는 것이 막는 길입니다"
+        en: "the OVMF virtual machine firmware package above has no fixed package for CVE-2026-97631 from its distribution yet, or this rule does not compare its version - check the distribution's security advisory, update when a fixed package is out and restart the virtual machines; until then, turning off network boot (PXE) in the virtual machines blocks it"
