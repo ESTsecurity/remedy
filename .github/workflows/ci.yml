@@ -644,6 +644,15 @@ jobs:
           bash testbed/harness/linux/clean-install.sh --judge "$o/latest/table.tsv" --rules "$(IFS=,; echo "${ids[*]}")" \
             --images "$img" --mode strict --out "$o/latest" || jrc=$?
           sed -n 's/^  실패 /::warning::정상 설치 표(Windows · Latest — 알림 · 막지 않음) · 어긋남 /p' "$o/latest/summary.txt" 2>/dev/null || true
+          # 0 이 아닌 짝은 그 화면(찾은 파일 · 판)을 접힌 묶음으로 남긴다 — 표에는 까닭(주의 줄)만 들어, 영향 판이 실제로 깔린 2 인지
+          # 룰 결함인지 가를 근거가 기록에 있어야 한다.
+          for id in "${ids[@]}"; do
+            rc=$(awk -F'\t' -v r="$id" '$1 == r { print $3; exit }' "$o/latest/table.tsv")
+            [ "$rc" = 0 ] && continue
+            echo "::group::화면 · $id · 종료 $rc"
+            tr -d '\r' <"$o/latest/$id/screen.txt" 2>/dev/null | head -n 80 || true
+            echo "::endgroup::"
+          done
           {
             echo "### 정상 설치 표 — Windows · 지금 Latest · $ver · 러너 ${ImageOS:-?}/${ImageVersion:-?} · 판정 종료 $jrc(알림 — 막지 않음)"
             echo '```'
