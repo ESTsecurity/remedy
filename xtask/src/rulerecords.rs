@@ -13,18 +13,21 @@
 //! - **악성코드 룰(`kind` 없음)의 두 자리** — 흔적으로 두어 0 을 내는 꼴을 적는 자리 둘(`docs/긴급-대응.md` 의 *흔적만 남은
 //!   기계*): 기록의 `## 이 룰이 보지 않는 것…` 절(`###` 도 받는다 — 버전 절 안에 둔 기록)과 위협별 안내 그 위협 절의
 //!   `- **못 보는 것**` 줄. 그 절은 룰 id 와 같거나 id 가 `<주소>-` 로 시작하는 고정 주소 `<a id="<주소>"></a>` 가운데 가장 긴
-//!   것이다. 기계는 두 자리가 있고 비지 않았는지만 본다 — 꼴마다 이름으로 적었는지는 사람이 본다(0 갈래 표와 같은 분업).
-//! - **메뉴 줄 폭 경고**(데이터 룰 밖 · 실패 아님) — 고르는 화면의 룰 줄(`  10. <이름>` · 원격 룰은 네트워크 꼬리표)이 80칸
-//!   이상이면 80칸 창에서 그 화면을 다시 그리지 못하고 줄 입력으로 물러난다. 엔진의 폭 셈(ASCII 1 · 그 밖 2)과 꼬리표를
-//!   옮겨 적었다 — 메뉴 줄 꼴을 바꾸면 이 셈도 고친다.
+//!   것이다. 점검 룰(`kind: check`)이 짝지어진 주소면 실패다 — 그 절의 *못 보는 것* 은 점검 범위의 글이다. 기계는 두 자리가
+//!   있고 비지 않았는지(주석 · 하위 머리 · 꾸밈표만 있으면 빈 것)만 본다 — 꼴마다 이름으로 적었는지는 사람이 본다(0 갈래 표와
+//!   같은 분업).
+//! - **메뉴 줄 폭 경고**(데이터 룰 밖 · 실패 아님) — 고르는 화면의 룰 줄(`  10. <이름>` · 원격 룰은 네트워크 꼬리표 · 새로
+//!   추가된 항목은 더한 날의 꼬리표)이 80칸 이상이면 80칸 창에서 그 화면을 다시 그리지 못하고 줄 입력으로 물러난다. 엔진의 폭
+//!   셈(ASCII 1 · 그 밖 2)과 꼬리표 · 새 항목 가리기를 옮겨 적었다 — 메뉴 줄 꼴을 바꾸면 이 셈도 고친다.
 //!
 //! 두 표는 기록의 맨 앞(버전 절보다 위)에 두는 살아 있는 절이다 — 머리 `## 0 을 내는 갈래` · `## 린트 경고` 와 표 머리
 //! `| 갈래 | 근거 | 하네스 칸 |` · `| 자리 | 까닭 |` 를 그대로 쓴다.
 
 use std::path::{Path, PathBuf};
 
+use remedy_sdk::catalog::Platform;
 use remedy_sdk::lint::Severity;
-use remedy_sdk::manifest::{LocalizedText, PluginKind, PluginManifest};
+use remedy_sdk::manifest::{is_recent, LocalizedText, PluginKind, PluginManifest};
 
 const ZERO: &str = "## 0 을 내는 갈래";
 const ZERO_HEAD: [&str; 3] = ["갈래", "근거", "하네스 칸"];
@@ -49,7 +52,9 @@ pub fn run(root: &Path) -> Result<(), String> {
         .map_err(|e| format!("rule-records: {GUIDE}: {e}"))?;
     let marks = anchors(&guide);
     let mut bad = Vec::new();
-    let mut wide = Vec::new();
+    let mut menu = Vec::new();
+    // 고정 주소에 짝지어진 룰 — (룰 id · 주소) · 악성코드 룰과 점검 룰을 따로 모아 끝에 견준다.
+    let (mut malware_marks, mut check_marks) = (Vec::new(), Vec::new());
     let (mut checks, mut zero_rows, mut gaps, mut warnings, mut malware) = (0, 0, 0, 0, 0);
     for dir in rule_dirs(root)? {
         let id = dir
@@ -87,21 +92,27 @@ pub fn run(root: &Path) -> Result<(), String> {
             if let Some(p) = ratchet(z.gaps, base_gaps(at_base.as_deref())) {
                 bad.push(format!("{id}: {p}"));
             }
+            check_marks.extend(anchor_for(&id, &marks).map(|m| (id.clone(), m)));
         }
         let (is_malware, in_menu) = new_checks(manifest.kind.as_ref());
         if is_malware {
             malware += 1;
             let problems = check_malware(&id, &record, &guide, &marks);
             bad.extend(problems.into_iter().map(|p| format!("{id}: {p}")));
+            malware_marks.extend(anchor_for(&id, &marks).map(|m| (id.clone(), m)));
         }
         if in_menu {
-            wide.extend(menu_overflow(
-                &id,
-                &manifest.name,
-                manifest.network.is_some(),
-            ));
+            menu.push(MenuRule {
+                network: manifest.network.is_some(),
+                added: manifest.added_day(),
+                platforms: manifest.platforms,
+                name: manifest.name,
+                id,
+            });
         }
     }
+    bad.extend(shared_marks(&malware_marks, &check_marks));
+    let wide = menu_warnings(&menu);
     // 경고는 실패 갈래에서도 찍는다 — 실패를 고치는 사람이 함께 본다.
     print_wide(&wide);
     if !bad.is_empty() {
@@ -294,14 +305,49 @@ fn check_malware(id: &str, record: &str, guide: &str, marks: &[String]) -> Vec<S
     bad
 }
 
+/// 점검 룰의 절에 짝지어진 악성코드 룰 — 그 절의 *못 보는 것* 은 점검 범위의 글이라 이 위협의 흔적 0 을 말하지 않는다(보기
+/// `nginx2root-miner-clean` 이 `#nginx2root` 로 지나가지 않게).
+fn shared_marks(malware: &[(String, &str)], checks: &[(String, &str)]) -> Vec<String> {
+    malware
+        .iter()
+        .filter_map(|(id, mark)| {
+            let with: Vec<&str> = checks
+                .iter()
+                .filter(|(_, m)| m == mark)
+                .map(|(c, _)| c.as_str())
+                .collect();
+            (!with.is_empty()).then(|| {
+                format!(
+                    "{id}: {GUIDE} 의 #{mark} 는 점검 룰({})의 절이기도 하다 — 악성코드 룰의 '못 보는 것' 은 그 위협의 고정 주소(<a id=\"{mark}-…\"></a> 처럼 더 긴 주소)를 따로 두고 그 절에 적는다",
+                    with.join(" · ")
+                )
+            })
+        })
+        .collect()
+}
+
+/// 글이 있는가 — 한 줄 안의 HTML 주석(`<!-- … -->`)을 뗀 뒤 글자나 숫자가 하나라도 있어야 한다(줄표 · 쌍점 같은 꾸밈만 있거나
+/// 자리 채우기 주석만 있으면 빈 것).
+fn says_something(line: &str) -> bool {
+    let (mut kept, mut rest) = (String::new(), line);
+    while let Some(i) = rest.find("<!--") {
+        kept.push_str(&rest[..i]);
+        // 닫히지 않은 주석이면 그 뒤는 모두 주석이다.
+        rest = rest[i..].find("-->").map_or("", |j| &rest[i + j + 3..]);
+    }
+    kept.push_str(rest);
+    kept.chars().any(char::is_alphanumeric)
+}
+
 /// 머리 줄의 급(`#` 수) — 머리가 아니면 `None`.
 fn heading_level(line: &str) -> Option<usize> {
     let n = line.chars().take_while(|&c| c == '#').count();
     ((1..=6).contains(&n) && line[n..].starts_with(' ')).then_some(n)
 }
 
-/// 기록의 *이 룰이 보지 않는 것* 절 — 없으면 `None` · 빈칸 아닌 줄이 있으면 `Some(true)`. 울타리(```) 밖의 `## ` · `### `
-/// 머리만 받고(울타리 안의 `# ` 줄은 셸 주석이다), 절은 같은 급 이상의 다음 머리 전까지다.
+/// 기록의 *이 룰이 보지 않는 것* 절 — 없으면 `None` · 글이 있는 줄([`says_something`] — 더 깊은 머리 줄은 세지 않는다)이
+/// 있으면 `Some(true)`. 울타리(```) 밖의 `## ` · `### ` 머리만 받고(울타리 안의 `# ` 줄은 셸 주석이다), 절은 같은 급 이상의
+/// 다음 머리 전까지다.
 fn unseen_section(md: &str) -> Option<bool> {
     let (mut fenced, mut level, mut filled) = (false, None, false);
     for l in md.lines() {
@@ -315,7 +361,7 @@ fn unseen_section(md: &str) -> Option<bool> {
                 level = Some(n)
             }
             (Some(lv), Some(n)) if n <= lv => return Some(filled),
-            (Some(_), _) if !t.trim().is_empty() => filled = true,
+            (Some(_), None) if says_something(t) => filled = true,
             _ => {}
         }
     }
@@ -356,18 +402,17 @@ fn guide_section<'a>(guide: &'a str, mark: &str) -> &'a str {
     &body[..body.find("<a id=").unwrap_or(body.len())]
 }
 
-/// 절 안의 `- **못 보는 것**` 줄 — 없으면 `None`. 그 줄의 남은 글(줄표 · 빈칸을 뗀 것)이나 바로 다음 들여쓴 줄이 있으면
-/// `Some(true)`.
+/// 절 안의 `- **못 보는 것**` 줄 — 없으면 `None`. 그 줄의 남은 글이나 바로 다음 들여쓴 줄에 글이 있으면([`says_something`]
+/// — 줄표 · 쌍점만 있으면 없다) `Some(true)`.
 fn cannot_line(section: &str) -> Option<bool> {
     let mut lines = section.lines();
     while let Some(l) = lines.next() {
         let Some(rest) = l.trim().strip_prefix(CANNOT) else {
             continue;
         };
-        let rest = rest.trim_matches(|c: char| c.is_whitespace() || c == '—' || c == '-');
         let next = lines.next().unwrap_or("");
-        let more = next.starts_with(char::is_whitespace) && !next.trim().is_empty();
-        return Some(!rest.is_empty() || more);
+        let more = next.starts_with(char::is_whitespace) && says_something(next);
+        return Some(says_something(rest) || more);
     }
     None
 }
@@ -377,12 +422,57 @@ fn cols(s: &str) -> usize {
     s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum()
 }
 
+/// 고르는 화면에 서는 룰 하나(데이터 룰 밖) — 폭 경고가 쓰는 것만.
+struct MenuRule {
+    id: String,
+    name: LocalizedText,
+    network: bool,
+    platforms: Vec<Platform>,
+    /// 더한 날(`added` — 1970-01-01 부터 센 날 수).
+    added: Option<i64>,
+}
+
+/// 메뉴 줄 폭 경고 전부. 새로 추가된 항목인지는 엔진처럼 그 OS 꾸러미(그 OS 를 보는 메뉴 룰)의 가장 새 날로 가리고
+/// ([`is_recent`]), 어느 한 OS 에서라도 새 항목이면 더한 날의 꼬리표까지 센다 — 새 룰은 자기 PR 에서 늘 가장 새 날이라
+/// 경고가 그때 선다.
+fn menu_warnings(rules: &[MenuRule]) -> Vec<(String, &'static str, usize)> {
+    let newest = |p: &Platform| {
+        rules
+            .iter()
+            .filter(|r| r.platforms.contains(p))
+            .filter_map(|r| r.added)
+            .max()
+    };
+    rules
+        .iter()
+        .flat_map(|r| {
+            let recent = r.platforms.iter().any(|p| is_recent(r.added, newest(p)));
+            menu_overflow(&r.id, &r.name, r.network, r.added.filter(|_| recent))
+        })
+        .collect()
+}
+
+/// 새로 추가된 항목의 꼬리표(엔진의 고르는 화면과 같다) — ` [11월 19일 추가]` · ` [added Nov 19]`.
+fn added_tag(lang: &str, day: i64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (m, d) = remedy_sdk::utc::month_day(day);
+    if lang == "ko" {
+        return format!(" [{m}월 {d}일 추가]");
+    }
+    let mon = (m as usize).checked_sub(1).and_then(|i| MONTHS.get(i));
+    format!(" [added {} {d}]", mon.copied().unwrap_or(""))
+}
+
 /// 고르는 화면의 그 룰 줄이 80칸 이상인 언어마다 (id · 언어 · 폭). 이름은 그 언어 → en → 첫 값 → 룰 id 차례로 고르고
-/// (엔진과 같다), 원격 룰은 그 언어의 네트워크 꼬리표를 붙인다.
+/// (엔진과 같다), 원격 룰은 그 언어의 네트워크 꼬리표를, 새로 추가된 항목(`added` — 새 항목일 때만 받는다)은 더한 날의
+/// 꼬리표를 그 뒤에 붙인다.
 fn menu_overflow(
     id: &str,
     name: &LocalizedText,
     network: bool,
+    added: Option<i64>,
 ) -> Vec<(String, &'static str, usize)> {
     NETWORK_TAG
         .iter()
@@ -392,7 +482,10 @@ fn menu_overflow(
                 .or_else(|| name.get("en"))
                 .or_else(|| name.values().next())
                 .map_or(id, String::as_str);
-            let w = cols(MENU_INDENT) + cols(label) + if network { cols(tag) } else { 0 };
+            let w = cols(MENU_INDENT)
+                + cols(label)
+                + if network { cols(tag) } else { 0 }
+                + added.map_or(0, |d| cols(&added_tag(lang, d)));
             (w >= MENU_COLS).then(|| (id.to_string(), lang, w))
         })
         .collect()
@@ -726,10 +819,28 @@ mod tests {
     #[test]
     fn a_section_inside_a_version_section_is_taken() {
         // 버전 절(##) 안의 ### 절 — 더 깊은 머리는 그 절 안이고, 같은 급(###) 머리에서 끝난다.
-        let t = "# d\n\n## 0.1.0 — 1차\n\n### 이 룰이 보지 않는 것 — 종료 0\n\n#### 꼴 하나\n\n### 게이트\n";
+        let t = "# d\n\n## 0.1.0 — 1차\n\n### 이 룰이 보지 않는 것 — 종료 0\n\n#### 꼴 하나\n\n글\n\n### 게이트\n";
         assert_eq!(unseen_section(t), Some(true));
         let only_next = "# d\n\n## 0.1.0\n\n### 이 룰이 보지 않는 것\n\n### 게이트\n\n글\n";
         assert_eq!(unseen_section(only_next), Some(false));
+    }
+
+    #[test]
+    fn a_placeholder_does_not_fill_the_record_section() {
+        // 더 깊은 머리만 · 자리 채우기 주석만 · 꾸밈표만 있는 절은 빈 절이다.
+        let heads = "# d\n\n### 이 룰이 보지 않는 것\n\n#### 꼴 하나\n\n### 게이트\n";
+        assert_eq!(unseen_section(heads), Some(false));
+        let comment = "# d\n\n## 이 룰이 보지 않는 것\n\n<!-- 채울 것 -->\n\n## 0.1.0\n";
+        assert_eq!(unseen_section(comment), Some(false));
+        assert_eq!(
+            unseen_section("# d\n\n## 이 룰이 보지 않는 것\n\n- —\n"),
+            Some(false)
+        );
+        // 주석 옆에 글이 있으면 찼다.
+        let both = "# d\n\n## 이 룰이 보지 않는 것\n\n<!-- 근거 -->페이로드만 남은 PC\n";
+        assert_eq!(unseen_section(both), Some(true));
+        assert!(!says_something("<!-- 열린 주석"));
+        assert!(says_something("글 <!-- 열린 주석"));
     }
 
     #[test]
@@ -772,11 +883,43 @@ mod tests {
             Some(false)
         );
         assert_eq!(cannot_line("- **꼭 할 일** 글\n"), None);
+        // 쌍점 · 가운뎃점 · 주석만 남은 줄은 빈 줄이다.
+        assert_eq!(cannot_line("- **못 보는 것** :\n"), Some(false));
+        assert_eq!(cannot_line("- **못 보는 것** ·\n"), Some(false));
+        assert_eq!(
+            cannot_line("- **못 보는 것** <!-- 채울 것 -->\n"),
+            Some(false)
+        );
+        assert_eq!(
+            cannot_line("- **못 보는 것** :\n  <!-- 채울 것 -->\n"),
+            Some(false)
+        );
         let gone = GUIDE_OK.replace(
             "- **못 보는 것** 페이로드만 남은 PC\n  (흔적으로만 적습니다).\n",
             "",
         );
         assert!(malware("demo", UNSEEN_OK, &gone)[0].contains("'- **못 보는 것**' 줄이 없다"));
+    }
+
+    #[test]
+    fn a_malware_rule_on_a_check_rule_section_fails() {
+        // 점검 위협 이름으로 시작하는 악성코드 룰 — 그 점검 절의 '못 보는 것' 으로 지나가지 않는다.
+        let m = vec![("demo-miner-clean".to_string(), "demo")];
+        let c = vec![
+            ("demo-check".to_string(), "demo"),
+            ("demo-check-linux".to_string(), "demo"),
+        ];
+        let p = shared_marks(&m, &c);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            p[0].starts_with("demo-miner-clean: ")
+                && p[0].contains("demo-check · demo-check-linux"),
+            "{p:?}"
+        );
+        // 더 긴 주소를 따로 두면 지난다.
+        let own = vec![("demo-miner-clean".to_string(), "demo-miner")];
+        assert!(shared_marks(&own, &c).is_empty());
+        assert!(shared_marks(&m, &[]).is_empty());
     }
 
     #[test]
@@ -807,12 +950,71 @@ mod tests {
     fn menu_lines_of_80_columns_or_more_are_warned() {
         // 6(`  10. `) + 73 = 79 — 경고 아님 · 74 면 80 — 경고.
         let n79 = "a".repeat(73);
-        assert!(menu_overflow("r", &names(None, &n79), false).is_empty());
+        assert!(menu_overflow("r", &names(None, &n79), false, None).is_empty());
         let n80 = "a".repeat(74);
         assert_eq!(
-            menu_overflow("r", &names(None, &n80), false),
+            menu_overflow("r", &names(None, &n80), false, None),
             vec![("r".to_string(), "ko", 80), ("r".to_string(), "en", 80)]
         );
+    }
+
+    fn day(s: &str) -> i64 {
+        remedy_sdk::utc::day_number(s).unwrap()
+    }
+
+    #[test]
+    fn the_added_tag_is_counted_like_the_engine() {
+        assert_eq!(added_tag("ko", day("2026-12-02")), " [12월 2일 추가]");
+        assert_eq!(added_tag("en", day("2026-12-02")), " [added Dec 2]");
+        assert_eq!(cols(&added_tag("ko", day("2026-12-31"))), 17);
+        assert_eq!(cols(&added_tag("en", day("2026-12-31"))), 15);
+        // 64칸 이름 — 꼬리표 없이 70 · 새 항목이면 ko 70 + 16 = 86 · en 70 + 14 = 84.
+        let n = names(Some(&"a".repeat(64)), &"a".repeat(64));
+        assert!(menu_overflow("r", &n, false, None).is_empty());
+        assert_eq!(
+            menu_overflow("r", &n, false, Some(day("2026-12-02"))),
+            vec![("r".to_string(), "ko", 86), ("r".to_string(), "en", 84)]
+        );
+    }
+
+    fn menu_rule(id: &str, cols_of_name: usize, os: &[Platform], added: Option<&str>) -> MenuRule {
+        MenuRule {
+            id: id.into(),
+            name: names(None, &"a".repeat(cols_of_name)),
+            network: false,
+            platforms: os.to_vec(),
+            added: added.map(day),
+        }
+    }
+
+    #[test]
+    fn only_recent_rules_of_each_package_get_the_added_tag() {
+        // 새 룰(70칸 줄)은 자기 꾸러미의 가장 새 날이라 꼬리표까지 80칸을 넘는다. 사흘보다 오래된 룰 · 날이 없는 룰은
+        // 꼬리표가 없다. 다른 OS 의 더 새 룰은 그 꾸러미의 날을 바꾸지 않는다.
+        let rules = vec![
+            menu_rule("new", 64, &[Platform::Linux], Some("2026-12-02")),
+            menu_rule("old", 64, &[Platform::Linux], Some("2026-11-29")),
+            menu_rule("none", 64, &[Platform::Linux], None),
+            menu_rule("win", 64, &[Platform::Windows], Some("2026-11-20")),
+            menu_rule("win-newer", 10, &[Platform::Windows], Some("2026-11-21")),
+            menu_rule("lin-newest", 10, &[Platform::Linux], Some("2026-12-03")),
+        ];
+        let got: Vec<String> = menu_warnings(&rules)
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        assert_eq!(got, vec!["new", "new", "win", "win"], "{got:?}");
+        // 두 OS 에 서는 룰은 어느 한 꾸러미에서라도 새 항목이면 센다.
+        let both = vec![
+            menu_rule(
+                "both",
+                64,
+                &[Platform::Linux, Platform::Windows],
+                Some("2026-11-20"),
+            ),
+            menu_rule("lin", 10, &[Platform::Linux], Some("2026-12-02")),
+        ];
+        assert_eq!(menu_warnings(&both).len(), 2);
     }
 
     #[test]
@@ -822,7 +1024,7 @@ mod tests {
             "nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)",
         );
         assert_eq!(
-            menu_overflow("n", &nginx, false),
+            menu_overflow("n", &nginx, false, None),
             vec![("n".to_string(), "ko", 115), ("n".to_string(), "en", 108)]
         );
         // 원격 룰은 꼬리표까지 — en 85 는 경고 · ko 77 은 아니다.
@@ -831,16 +1033,16 @@ mod tests {
             "PHP2Shell · Apache HTTP/2 remote check (web server headers)",
         );
         assert_eq!(
-            menu_overflow("u", &url, true),
+            menu_overflow("u", &url, true, None),
             vec![("u".to_string(), "en", 85)]
         );
-        assert!(menu_overflow("u", &url, false).is_empty());
+        assert!(menu_overflow("u", &url, false, None).is_empty());
     }
 
     #[test]
     fn a_missing_korean_name_falls_back_to_english() {
         let n = names(None, &"a".repeat(74));
-        let w = menu_overflow("r", &n, false);
+        let w = menu_overflow("r", &n, false, None);
         assert_eq!(w[0], ("r".to_string(), "ko", 80));
     }
 

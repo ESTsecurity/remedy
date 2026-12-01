@@ -5,7 +5,8 @@
 #   gh workflow run checks.yml --ref <태그> -f tag=<태그> -f assets='<ASSETS>' -f key=<KEY>
 # 실행 제목이 '점검 <태그> <KEY>' 다. 공개 워크플로의 확인 i 가 그 제목 · 그 실행의 커밋(= 태그 커밋) · 잡 linux · windows 의
 # 성공으로 '공개한 바이트 = 점검한 바이트' 를 묶는다(ci/publish-check.sh). harnesses=all 은 견주기다 — `# 룰:` 줄을 단 하네스
-# 전부를 돌고, 제목이 '견주기 <태그>' 라 i 를 채우지 못한다(태그가 아닌 가지에서도 부른다 · 공개본도 받는다).
+# 전부를 돌고, 제목이 '견주기 <태그>' 라 i 를 채우지 못한다(태그가 아닌 가지에서도 부른다 · 공개본도 받는다). 견주기는 엔진
+# 1.29.0 이상을 실은 태그에만 쓴다 — 그 전 엔진은 명령줄 룰의 서명 관문이 없어 리눅스 ② 의 서명 없는 룰 칸이 실패한다.
 #
 # 잡 둘(이름은 확인 i 가 본다 — 바꾸면 ci/publish-check.sh 도):
 #   linux    ubuntu-24.04 — ① 바뀐 리눅스 룰의 하네스 · ② 정식 파일 · ③ 기존 동작(testbed/harness/linux/emergency-checks.sh)

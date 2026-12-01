@@ -2630,7 +2630,7 @@ churn 은 작다. 남겨 두는 이유는 THREAT.md 가 *"`C:\ProgramData` 는 �
 | ⑤ 넘길 파일 = 시험한 파일 | `ci/publish-check.sh` 의 d · i · `testbed/harness/linux/release-anon-check.sh` | 공개 전 — 자산 해시 · 받은 바이트 · 올린 이(d) · 점검 실행의 열쇠 · 커밋 · 잡(i)(`bash ci/publish-check-test.sh`). 공개 뒤 익명 확인 — 한도에 걸린 latest(403 · 429 · 상태와 상관없이 remaining 0) → 기다렸다 다시 물어 지남 · 끝까지 막힘 → 토큰 길로 지남(한 줄 JSON 이어도 자산 셋) · 토큰 없이 막힘 · 받은 latest 가 다른 태그 · 불변 아님 · 초안 · 시험판 · 자산 둘 · 받은 바이트 다름 → 실패(같은 시험의 익명 칸 — 가짜 `curl` · `sleep` · 2026-11-25) | 예 — 익명 확인 스크립트를 고친 PR 은 가벼운 길이어도 돈다(`ci.yml` `scope` 의 anon) |
 | ⑥ 치료 룰 | 그 룰의 하네스 칸뿐 | 없음 | 아니다 |
 | G1 청정 코퍼스 | `crates/remedy-core/tests/corpus.rs` · `cargo xtask g1`(저장소의 룰 전부) | 반드시 맞는 룰을 지어 게이트가 무는지(두 자리 모두 시험) | 예 |
-| 점검 룰의 0 을 내는 갈래 · 린트 경고의 까닭 · 악성코드 룰의 두 자리 | `cargo xtask rule-records` | 표 없음 · 칸 이름 바꿈 · 하네스에 없는 칸 id · 앞부분만 같은 id · 하네스 없는 룰의 칸 id · 빈틈이 바탕보다 늘었다 · 지금 경고가 아닌 자리 · 까닭 없는 경고 · 악성코드 룰 — *이 룰이 보지 않는 것* 절 없음 · 빈 절 · 위협별 안내에 그 룰의 절 없음 · *못 보는 것* 줄 없음 · 빈 줄(`xtask/src/rulerecords.rs` 의 시험 · 2026-12-02 실제 기록의 절 · 안내 줄을 지운 사본에서 `xtask all` 실패). 메뉴 줄 80칸 이상은 경고만(79 · 80칸 경계 시험) | 예 |
+| 점검 룰의 0 을 내는 갈래 · 린트 경고의 까닭 · 악성코드 룰의 두 자리 | `cargo xtask rule-records` | 표 없음 · 칸 이름 바꿈 · 하네스에 없는 칸 id · 앞부분만 같은 id · 하네스 없는 룰의 칸 id · 빈틈이 바탕보다 늘었다 · 지금 경고가 아닌 자리 · 까닭 없는 경고 · 악성코드 룰 — *이 룰이 보지 않는 것* 절 없음 · 빈 절(주석 · 하위 머리만인 절도) · 위협별 안내에 그 룰의 절 없음 · *못 보는 것* 줄 없음 · 빈 줄(쌍점 · 주석만인 줄도) · 점검 룰의 절에 짝지어진 악성코드 룰(`xtask/src/rulerecords.rs` 의 시험 · 2026-12-02 실제 기록의 절 · 안내 줄을 지우거나 비운 사본 · 점검 위협 이름의 악성코드 룰 사본에서 `xtask all` 실패). 메뉴 줄 80칸 이상은 경고만(79 · 80칸 경계 · 새로 추가된 항목의 날 꼬리표 시험) | 예 |
 | 룰 서명 확인 | `ci/release.sh` · `ci/sign-check.sh` | 고친 사본 · 다른 키 · 동반 프로그램 셋 → 종료 5 | 예 |
 | 공개 확인 a ~ j | `ci/publish-check.sh` · `.github/workflows/publish.yml` | 칸마다 하나 이상 — 태그 꼴 · 초안 · 배포 실행 · 자산 · 본문 · 버전 검사와 싣는 엔진 · 엔진 출시 진행 · main CI · 러너 점검 · 멈춤 이슈(`bash ci/publish-check-test.sh`) | 예 |
 | 60분 상한 · 멈춤 이슈 | `ci/publish-check.sh --exposure` · 공개 확인 j · `ci/batch.sh` 의 멈춤 이슈 확인 | 61분 · 59분 · PR 을 못 찾음(노출 셋) · 열린 멈춤 이슈(j · 묶음 시작) | 예 |
@@ -2644,7 +2644,8 @@ churn 은 작다. 남겨 두는 이유는 THREAT.md 가 *"`C:\ProgramData` 는 �
 `bash ci/publish-check-test.sh` 는 jq 가 드는 곳에서, `bash ci/emergency-checks-test.sh <지금 Latest 의 remedy-linux-x64.tar.gz>` 는
 docker 가 드는 곳에서 저장소 루트로 돈다(CI 는 리눅스 잡 — 앞의 것은 `ci/` 나 익명 확인 스크립트를 고친 PR, 뒤의 것은 그 점검
 스크립트 · 그 판정을 하는 `clean-install.sh` · 그 시험 · CI 워크플로를 고친 PR 과 main 에서). 출시 길(`checks.yml` ·
-`emergency-checks.sh`(와 그 ③ 의 판정을 하는 `clean-install.sh`) · `batch.sh` · `publish-check.sh`)을 고친 PR 이 병합되면 그 뒤
+`emergency-checks.sh`(와 그 ③ 의 판정을 하는 `clean-install.sh`) · Windows 몫 `host/Invoke-EmergencyChecks.ps1`(과 그 ② 의
+`VmSession.ps1` `Get-RuleDirsLine`) · `batch.sh` · `publish-check.sh`)을 고친 PR 이 병합되면 그 뒤
 첫 실제 룰 묶음은 `bash ci/batch.sh --rc` 리허설 뒤에 낸다 — ③ 의 표 판정 길은 리허설 묶음에 지난 공개본과 다른 리눅스 룰이
 있을 때만 돈다(`docs/개발-안내.md` *모아 내기*).
 

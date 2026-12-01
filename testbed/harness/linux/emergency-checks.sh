@@ -27,7 +27,8 @@
 #      공개본과 같으면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**(룰만 바뀐 출시는 그 파일을 그대로 싣는다),
 #      **꾸러미의 룰 폴더 = 기대 목록(`--rule-dirs` — 그 태그 트리에서 리눅스를 보는 룰) = 서명을 확인한 폴더**인가(이름
 #      집합으로 견준다 · 기대가 비면 실패), **서명을 뗀 룰 사본을 쓰지 않는가**(`scan --plugin` → 종료 5 · 서명이 없다는
-#      사유 · 결과 폴더 없음 — network: · kind: data 밖의 첫 룰을 컨테이너 안에서 복사해 MANIFEST · 서명을 지운다)
+#      사유 · 결과 폴더 없음 — network: · kind: data 밖의 첫 룰을 컨테이너 안에서 복사해 MANIFEST · 서명을 지운다 · 명령줄
+#      룰의 서명 관문은 엔진 1.29.0 부터라 그 전 엔진을 실은 꾸러미에서는 이 칸이 실패한다 — 엔진 판으로 가르지 않는다)
 #   3  기존 동작 — 깨끗한 컨테이너(Debian 12 · Ubuntu 24.04)에서 지난 공개본과 이 파일의 메뉴 '모두 검사' 를 돌려
 #      **종료 코드가 같아야 한다**. 다르면 그 바뀜을 새 룰 · 고친 룰이나 거둔 룰(지난 공개본에만 있는 룰)이 설명하고 그
 #      바탕의 룰마다 판정(아래)이 통과했을 때만 알림 줄(`3 모두 검사 · <바탕> · 합친 코드가 바뀌었다(…)`)로 지나고, 그 밖은
@@ -155,12 +156,12 @@ rc=$?
 [ "$rc" = 0 ] || fail=1
 rules=$(grep -c 'verify exit=' "$OUT/package.log")
 note "2 정식 파일 · 종료 $rc · 룰 서명 $(grep -c 'verify exit=0' "$OUT/package.log")/$rules · $(( $(date +%s) - t0 ))초"
-# 룰 폴더 — 꾸러미(plugins/ 아래 폴더) · 기대(--rule-dirs · CR 과 빈 줄을 뗀다) · 서명 확인(package.log 의
-# 'plugins/<id>/ verify exit=0')이 같은 이름 집합이고 기대가 비지 않아야 같다. 수만 견주지 않는다 — 하나 빠지고 하나 는 꾸러미가
-# 같은 수로 지나가지 않게.
+# 룰 폴더 — 꾸러미(plugins/ 아래 폴더) · 기대(--rule-dirs · 첫 줄의 UTF-8 BOM · CR 과 빈 줄을 뗀다 — UTF-16 으로 쓴 목록은
+# 이름이 어긋나 '다르다' 로 멈춘다) · 서명 확인(package.log 의 'plugins/<id>/ verify exit=0')이 같은 이름 집합이고 기대가 비지
+# 않아야 같다. 수만 견주지 않는다 — 하나 빠지고 하나 는 꾸러미가 같은 수로 지나가지 않게.
 lines_of() { [ -z "$1" ] && echo 0 || printf '%s\n' "$1" | wc -l | tr -d ' '; }
 names_or_dash() { local s; s=$(printf '%s\n' "$1" | sed '/^$/d' | tr '\n' ' '); s=${s% }; echo "${s:--}"; }
-d_exp=$(tr -d '\r' <"$RULE_DIRS" | sed 's/[[:space:]]*$//; /^$/d' | LC_ALL=C sort -u)
+d_exp=$(tr -d '\r' <"$RULE_DIRS" | sed '1s/^\xEF\xBB\xBF//; s/[[:space:]]*$//; /^$/d' | LC_ALL=C sort -u)
 d_pkg=$(for p in "$W/new/plugins"/*/; do [ -d "$p" ] && basename "$p"; done | LC_ALL=C sort -u)
 d_ver=$(sed -n 's#^plugins/\([^/]*\)/ verify exit=0$#\1#p' "$OUT/package.log" | LC_ALL=C sort -u)
 d_miss=$(LC_ALL=C comm -23 <(printf '%s\n' "$d_exp") <(printf '%s\n' "$d_pkg") | sed '/^$/d')

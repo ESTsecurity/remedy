@@ -70,6 +70,8 @@ $exe = Join-Path $Package 'remedy.exe'
 $net = Join-Path $Package 'remedy-net\remedy-net.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "remedy.exe 가 없다: $exe" }
 if (-not (Test-Path -LiteralPath $RuleDirs)) { throw "기대 룰 폴더 목록이 없다: $RuleDirs — bash ci/batch.sh rule-dirs <태그> windows" }
+# 목록은 저장소 뿌리로 옮긴 뒤(Set-Location $repo) 읽는다 — 상대 경로를 부른 자리 기준의 절대 경로로 둔다(param 이름 그대로).
+$RuleDirs = (Resolve-Path -LiteralPath $RuleDirs).ProviderPath
 # 지난 공개본의 실행 파일 둘 — `-Prev` 를 줬을 때만. 이름을 param 과 겹치지 않게 둔다(PowerShell 변수는 대소문자를 안 가린다).
 $oldExe = $null
 $oldNet = $null

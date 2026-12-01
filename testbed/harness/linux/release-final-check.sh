@@ -94,13 +94,13 @@ signed=$(grep -c 'verify exit=' "$OUT/package.log")
 crit=$(grep -c ' criteria ok$' "$OUT/package.log")
 { [ "$rc" = 0 ] && [ "$crit" = 3 ]; } || fail=1
 note "2 정식 파일 · 종료 $rc · 서명(룰 · 동반 프로그램) $(grep -c 'verify exit=0' "$OUT/package.log")/$signed · 기준을 알아본 명령 $crit/3"
-# 룰 폴더 — 꾸러미(plugins/ 아래 폴더) · 기대(--rule-dirs · CR 과 빈 줄을 뗀다) · 서명 확인(package.log 의
+# 룰 폴더 — 꾸러미(plugins/ 아래 폴더) · 기대(--rule-dirs · 첫 줄의 UTF-8 BOM · CR 과 빈 줄을 뗀다) · 서명 확인(package.log 의
 # 'plugins/<id>/ verify exit=0' — 동반 프로그램 줄은 세지 않는다)이 같은 이름 집합이고 기대가 비지 않아야 같다
 # (testbed/harness/linux/emergency-checks.sh 의 ② 와 같은 판정). 전에는 서명 줄이 하나라도 있으면 지났다 — 동반 프로그램 줄
 # 하나로도.
 lines_of() { [ -z "$1" ] && echo 0 || printf '%s\n' "$1" | wc -l | tr -d ' '; }
 names_or_dash() { local s; s=$(printf '%s\n' "$1" | sed '/^$/d' | tr '\n' ' '); s=${s% }; echo "${s:--}"; }
-d_exp=$(tr -d '\r' <"$RULE_DIRS" | sed 's/[[:space:]]*$//; /^$/d' | LC_ALL=C sort -u)
+d_exp=$(tr -d '\r' <"$RULE_DIRS" | sed '1s/^\xEF\xBB\xBF//; s/[[:space:]]*$//; /^$/d' | LC_ALL=C sort -u)
 d_pkg=$(for p in "$W/final/plugins"/*/; do [ -d "$p" ] && basename "$p"; done | LC_ALL=C sort -u)
 d_ver=$(sed -n 's#^plugins/\([^/]*\)/ verify exit=0$#\1#p' "$OUT/package.log" | LC_ALL=C sort -u)
 d_miss=$(LC_ALL=C comm -23 <(printf '%s\n' "$d_exp") <(printf '%s\n' "$d_pkg") | sed '/^$/d')
