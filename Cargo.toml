@@ -4,7 +4,8 @@ members = ["crates/*", "xtask"]
 # 실험 픽스처는 제품이 아니다. 워크스페이스에 넣으면 `cargo xtask arch` 의
 # 크레이트 수와 금지 의존 검사에 섞이고, `cargo test --workspace` 가 워치독
 # 쌍을 빌드하게 된다. 하네스가 `--manifest-path` 로 따로 빌드한다.
-exclude = ["testbed/fixtures/watchdog", "testbed/fixtures/labsvc"]
+# `crates/third_party` 는 남의 크레이트 사본이다 — 멤버가 아니라 아래 [patch.crates-io] 로 쓴다.
+exclude = ["testbed/fixtures/watchdog", "testbed/fixtures/labsvc", "crates/third_party"]
 
 [workspace.package]
 # **v1 이다** (설계-09 v1 마감 = P0~P11). 이 값이 `min_core` 비교의 좌변이고,
@@ -151,6 +152,13 @@ md-5 = "0.11"
 # runtime-scanner(Go 의 archive/tar)와 달라 같은 레이어를 다르게 읽는다. 판독은 remedy-net 이 Go 의 규칙을 옮겨
 # 직접 한다.
 tar = { version = "0.4.46", default-features = false }
+
+# crossterm 0.29.0 의 사본(`crates/third_party/crossterm` · MIT)을 쓴다. 바꾼 것은 하나다 — 유닉스의 창 크기를
+# 터미널에만 묻고, 묻지 못하면 오류를 돌려준다(상류 crossterm-rs/crossterm#1136 의 고침 · 0.29.0 뒤 판은 아직 없다).
+# 사본은 경로 패키지라 `cargo deny` 가 crossterm 의 보안 권고(RustSec)를 대조하지 않는다 — 그동안은 엔진 출시마다
+# crates.io 의 crossterm 새 판과 권고를 손으로 본다. 상류가 이 고침을 담은 판을 내면 이 절과 사본을 지우고 판을 올린다.
+[patch.crates-io]
+crossterm = { path = "crates/third_party/crossterm" }
 
 [profile.release]
 # 배포 바이너리는 단일 정적 산출물이다 (설계-01 D3).
