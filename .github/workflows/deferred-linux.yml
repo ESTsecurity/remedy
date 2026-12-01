@@ -17,7 +17,15 @@
 # 두지 않는다**: 엔진 출시는 공개 전에 rc 묶음을 돌았고, 그 앞에 남은 룰 출시는 그 룰 출시까지를 따로 부른다(docs/긴급-대응.md
 # *미룬 검증이 겹치면*). 비운 A 는 24시간보다 오래 밀린 공개(일정 실행이 돌지 못한 날의 공개 등)를 건너뛰고 엔진 출시를 가로지를 수
 # 있다 — 가로지른 실행은 status 가 덮은 것으로도 · 실패로도 세지 않는다(그 다름 · 실패는 엔진에서 올 수 있다). 다름을 사이 공개본으로 가를 때도 A 를 준다. A 와 B 가 같으면(하루 동안
-# 새 공개가 없다) 묶음을 돌지 않고 성공으로 끝난다 — 그 실행은 검증이 아니다(status 의 줄도 세지 않는다).
+# 새 공개가 없다) rc 묶음을 건너뛴다 — 그 실행은 rc 묶음의 검증이 아니다(status 의 rc 묶음 줄도 세지 않는다). 정상 설치 표(아래)는 돈다.
+#
+# **정상 설치 표**(2026-12-01 · 'clean install' 걸음) — B 의 리눅스 룰 전부 × 정상 설치 이미지 7(systemd · cron · dbus 를 깐 다이제스트
+# 고정 바탕 · testbed/harness/linux/clean-install.sh)을 이 체크아웃(main)의 기대값 표(testbed/harness/baseline/clean-install.tsv)로
+# strict 판정한다 — 표에 없는 0 아닌 종료 · 낡은 줄이 모두 실패다. PR 의 정상 설치 게이트는 바뀐 룰만 재므로, 바꾸지 않은 룰이
+# 배포판의 움직임으로 어긋나는 것은 이 걸음이 잡는다. rc 묶음과 따로 돈다 — A 와 B 가 같은 날에도 · 엔진 출시를 가로지른 날에도
+# 재고, rc 묶음이 실패해도 돈다. `bash ci/batch.sh status` 의 '정상 설치 표(러너)' 줄이 이 걸음의 결론과 기록의 '정상 설치 ·
+# B=<태그> · 종료 <코드>' 줄을 읽는다(그 꼴 · 이름을 바꾸면 `bash ci/batch.sh selftest` 가 실패한다). 실패는 사람이 가른다 — 룰
+# 결함 · 2 면 모아 내기 멈춤 이슈, 표가 낡았으면 표 PR, 이미지 짓기 실패(배포판 저장소 · 망)면 다시 부른다.
 #
 # **한 번에 하나** — 아래 concurrency 그룹이 실행을 하나씩 돌린다. 도는 동안 기다리는 실행은 하나만 남고, 그 사이 또 부르면 앞에
 # 기다리던 실행이 취소된다 — 실행 목록(`gh run list --workflow deferred-linux.yml`)에서 cancelled 를 보고, 취소된 실행의 A · B 가
@@ -83,14 +91,15 @@ jobs:
           else
             echo "run=1" >>"$GITHUB_OUTPUT"
           fi
+      # A 와 B 가 같은 날에도 받는다 — 정상 설치 표가 B 를 잰다(겹치면 한 번).
       - name: download A and B (anonymous)
-        if: steps.pick.outputs.run == '1'
+        id: download
         env:
           PREV: ${{ steps.pick.outputs.prev }}
           NEW: ${{ steps.pick.outputs.new }}
         run: |
           set -eu
-          for t in "$PREV" "$NEW"; do
+          for t in $(printf '%s\n' "$PREV" "$NEW" | sort -u); do
             d="$RUNNER_TEMP/rel/$t"
             mkdir -p "$d"
             for f in remedy-linux-x64.tar.gz SHA256SUMS; do
@@ -99,7 +108,6 @@ jobs:
             (cd "$d" && grep ' remedy-linux-x64.tar.gz$' SHA256SUMS | sha256sum -c -)
           done
       - name: free disk
-        if: steps.pick.outputs.run == '1'
         run: |
           df -h / | tail -n 1
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -165,4 +173,23 @@ jobs:
             echo "── 기록의 끝"
             tail -n 40 "$RUNNER_TEMP/rc.log"
           fi
+          exit "$rc"
+      # 정상 설치 표(머리말) — B 의 리눅스 룰 전부 × 이미지 7 · main 의 기대값 표 · strict. 이 걸음 이름과 아래 '정상 설치 · B=' 줄은
+      # `bash ci/batch.sh status` 가 읽는다. 표 전체(table.tsv)는 스크립트가 기록에 찍는다.
+      - name: clean install
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        env:
+          NEW: ${{ steps.pick.outputs.new }}
+        run: |
+          set -u
+          rc=0
+          bash testbed/harness/linux/clean-install.sh --package "$RUNNER_TEMP/rel/$NEW/remedy-linux-x64.tar.gz" \
+            --mode strict --out "$RUNNER_TEMP/clean" || rc=$?
+          echo "정상 설치 · B=$NEW · 종료 $rc"
+          {
+            echo "### 정상 설치 표 — B $NEW · 종료 $rc"
+            echo '```'
+            cat "$RUNNER_TEMP/clean/summary.txt" 2>/dev/null || echo "summary 없음"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
           exit "$rc"

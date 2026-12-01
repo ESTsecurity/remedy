@@ -11,7 +11,8 @@
 #   - 룰 하네스 — `testbed/harness/{linux,host}/` 바로 아래의 파일 가운데 머리 10줄에 `# 룰:` 줄이 있는 것(지운 것은 바탕에서
 #     본다) · 하네스 픽스처(`testbed/harness/**/fixtures/`) · AI 시험 위협(`testbed/ai-exam/threats/`)
 #   - 조건에 따라 더하는 자리 — 판정 기준 대조(`xtask/src/netcriteria.rs` — 룰 id 가 박혀 있다) · AI 시험의 정답 목록
-#     (`xtask/src/exam.rs`) · 누출 검사의 예외(`xtask/leaks-except.txt`) · 표준 인자 밖의 하네스 단계(rc 묶음 두 스크립트)
+#     (`xtask/src/exam.rs`) · 누출 검사의 예외(`xtask/leaks-except.txt`) · 표준 인자 밖의 하네스 단계(rc 묶음 두 스크립트) ·
+#     정상 설치 기대값 표(`testbed/harness/baseline/clean-install.tsv` — 설계상 깨끗한 기계에서 0 이 아닌 룰의 줄 · 2026-12-01)
 # 그 밖(필수 점검 · 하네스 바탕 · 출시 스크립트 · 워크플로 · 엔진)은 따로 PR 로 낸다 — 필수 점검은 태그의 트리로 돌아, 룰 PR 이
 # 함께 고친 도구가 다음 묶음의 게이트가 된다.
 set -euo pipefail
@@ -22,6 +23,7 @@ EXTRA=(
     xtask/leaks-except.txt
     testbed/harness/linux/rc-bundle.sh
     testbed/harness/host/Invoke-RcBundle.ps1
+    testbed/harness/baseline/clean-install.tsv
 )
 
 # 그 리비전에서 머리 10줄에 `# 룰:` 줄이 있는 하네스인가.
@@ -96,7 +98,9 @@ selftest() {
         case_commit rule-and-ci plugins/a/plugin.yaml ci/batch.sh
         case_commit rule-and-gate plugins/a/plugin.yaml testbed/harness/linux/emergency-checks.sh
         case_commit tool-only ci/batch.sh testbed/harness/linux/emergency-checks.sh
-        case_commit rule-and-extra plugins/a/plugin.yaml xtask/src/netcriteria.rs testbed/harness/linux/fixtures/x/case.txt
+        case_commit rule-and-extra plugins/a/plugin.yaml xtask/src/netcriteria.rs testbed/harness/linux/fixtures/x/case.txt \
+            testbed/harness/baseline/clean-install.tsv
+        case_commit rule-and-fixture plugins/a/plugin.yaml testbed/fixtures/clean-install/x/plugin.yaml
         # 빈 폴더는 git 이 따라가지 않아 가지를 바꾸면 사라진다 — 쓰기 전에 만든다.
         git switch -q -c rule-and-new-harness base
         mkdir -p testbed/harness/host
@@ -114,7 +118,8 @@ selftest() {
     t "룰 + 출시 스크립트 — 멈춘다" "$(r rule-and-ci)" 1
     t "룰 + 필수 점검(# 룰: 줄 없는 하네스) — 멈춘다" "$(r rule-and-gate)" 1
     t "도구만(룰 PR 이 아니다) — 지난다" "$(r tool-only)" 0
-    t "룰 + 조건부 자리 · 하네스 픽스처 — 지난다" "$(r rule-and-extra)" 0
+    t "룰 + 조건부 자리(기대값 표 포함) · 하네스 픽스처 — 지난다" "$(r rule-and-extra)" 0
+    t "룰 + 정상 설치 게이트의 시험 픽스처 — 멈춘다" "$(r rule-and-fixture)" 1
     t "룰 + 새 룰 하네스(# 룰:) — 지난다" "$(r rule-and-new-harness)" 0
     t "룰 + 새 하네스 바탕 스크립트(# 룰: 없음) — 멈춘다" "$(r rule-and-plain-new)" 1
     t "멈출 때 어긋난 파일을 적는다" "$( (cd "$d" && check base rule-and-ci) 2>&1 >/dev/null | grep -c '^  ci/batch.sh$')" 1
