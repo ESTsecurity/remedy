@@ -1,0 +1,41 @@
+# 정상 설치 게이트의 음성 픽스처 — 실검체 없음 · 공개 룰 아님(testbed/fixtures/ 는 꾸러미에 들지 않고 룰 PR 이 고치지 못한다).
+#
+# 2026-11 모의 3 의 ZQAgent 룰 꼴만 흉내 낸 자리 채우기다: YARA 를 거는 경로식이 systemd 의 두 자리 바로 아래
+# (`/usr/lib/systemd/*` · `/etc/systemd/system/*`)를 덮는데 `{ field: sha256, op: exists }` 가 없다. 그 자리에는 패키지가 둔
+# 심볼릭 링크가 있고(정상 설치 이미지 일곱 모두 — clean-install.sh 결과의 images/<이름>.links.txt), 엔진은 링크의 본문을 담지
+# 않아 YARA 를 평가하지 못한다 — 깨끗한 기계에서 6(관측 불완전)이다(docs/긴급-대응.md *YARA 경로식과 링크*).
+#
+# PR CI 의 정상 설치 게이트(ci.yml 의 clean install 걸음)는 이 룰을 `--must-fail` 로 돌린다 — 모든 이미지에서 **정확히 6** 이어야
+# 지난다. 게이트가 그 꼴을 잡는 힘을 회차마다 잰다. 짝인 `remedy-lab-clean-link-pos` 는 가드 한 줄을 더한 것이고 0 이어야 한다.
+# YARA 규칙은 이 픽스처에만 있는 표지 문자열을 찾는다 — 정상 파일에 맞을 일이 없다.
+schema_version: 1
+id: remedy-lab-clean-link-neg
+version: 0.1.0
+min_core: "1.0.2"   # collect_extra 의 glob 형
+platforms: [linux]
+name:
+  ko: "실험 링크 꼴 (음성 — sha256 가드 없음)"
+  en: "Lab link shape (negative — no sha256 guard)"
+
+scan_roots:
+  - "/usr/lib/systemd"
+  - "/etc/systemd/system"
+subjects: [file]
+
+# 두 자리 바로 아래의 모든 레코드에 YARA 를 건다 — 링크도 덮는다(가드가 없다).
+detect:
+  - id: marker
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^(/usr/lib/systemd|/etc/systemd/system)/[^/]+$' }
+        - { yara: "rules/link.yar:remedy_lab_clean_link_marker" }
+
+verdict:
+  require: "marker"
+
+# 본문 — 경로식과 같은 범위(두 자리 바로 아래). 글롭은 해시한 정규 파일만 고른다(링크는 고르지 않는다). 일곱 이미지의 두
+# 자리 바로 아래 정규 파일은 가장 큰 것이 2.8 MB · 합이 8.1 MB 다(2026-12-01 · ubuntu2204).
+collect_extra:
+  - { glob: "/usr/lib/systemd/*", max_size: 8MB }
+  - { glob: "/etc/systemd/system/*", max_size: 8MB }

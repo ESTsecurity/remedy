@@ -1,0 +1,37 @@
+# 정상 설치 게이트의 양성 픽스처 — 실검체 없음 · 공개 룰 아님(testbed/fixtures/ 는 꾸러미에 들지 않고 룰 PR 이 고치지 못한다).
+#
+# 음성 픽스처 `remedy-lab-clean-link-neg` 와 id · 이름만 다르고, YARA 를 거는 근거에 `{ field: sha256, op: exists }` 한 줄을
+# 더했다 — 링크에는 sha256 이 없어 경로식이 링크를 덮지 않는다. 깨끗한 기계에서 0 이어야 한다(docs/긴급-대응.md *YARA 경로식과
+# 링크*). PR CI 의 정상 설치 게이트는 이 룰을 진짜 바뀐 룰과 같게 판정한다(기대값 표에 줄이 없어 기대값 0).
+schema_version: 1
+id: remedy-lab-clean-link-pos
+version: 0.1.0
+min_core: "1.0.2"   # collect_extra 의 glob 형
+platforms: [linux]
+name:
+  ko: "실험 링크 꼴 (양성 — sha256 가드)"
+  en: "Lab link shape (positive — sha256 guard)"
+
+scan_roots:
+  - "/usr/lib/systemd"
+  - "/etc/systemd/system"
+subjects: [file]
+
+# 두 자리 바로 아래의 정규 파일에만 YARA 를 건다 — sha256 이 있는 레코드(링크 · 해시 상한을 넘는 파일은 빠진다).
+detect:
+  - id: marker
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^(/usr/lib/systemd|/etc/systemd/system)/[^/]+$' }
+        - { field: sha256, op: exists }
+        - { yara: "rules/link.yar:remedy_lab_clean_link_marker" }
+
+verdict:
+  require: "marker"
+
+# 본문 — 경로식과 같은 범위(두 자리 바로 아래). 글롭은 해시한 정규 파일만 고른다(링크는 고르지 않는다). 일곱 이미지의 두
+# 자리 바로 아래 정규 파일은 가장 큰 것이 2.8 MB · 합이 8.1 MB 다(2026-12-01 · ubuntu2204).
+collect_extra:
+  - { glob: "/usr/lib/systemd/*", max_size: 8MB }
+  - { glob: "/etc/systemd/system/*", max_size: 8MB }

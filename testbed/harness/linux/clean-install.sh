@@ -1,22 +1,47 @@
 #!/bin/bash
-# 하네스 표: WSL · 러너 · docker(이미지를 지을 때만 망 · scan 은 네트워크 없는 컨테이너) | 정상 설치 표 — systemd · cron · dbus 를 깐 리눅스 이미지 7 에서 꾸러미의 리눅스 룰마다 scan 종료 코드(K1)
-# 정상 설치 표 — 대상 제품을 깔지 않은 깨끗한 리눅스 기계에서, 공개 꾸러미의 리눅스 룰이 저마다 어떤 종료 코드를 내는가.
+# 하네스 표: WSL · 러너 · docker(이미지를 지을 때만 망 · scan 은 네트워크 없는 컨테이너) | 정상 설치 표와 게이트 — systemd · cron · dbus 를 깐 리눅스 이미지 7 에서 룰마다 scan 종료 코드를 재고 기대값 표로 판정한다(K1 · K2)
+# 정상 설치 표 — 대상 제품을 깔지 않은 깨끗한 리눅스 기계에서, 꾸러미의 리눅스 룰이 저마다 어떤 종료 코드를 내는가. 그리고
+# 그 종료 코드가 기대값 표(`testbed/harness/baseline/clean-install.tsv`)와 맞는가 — PR CI 의 정상 설치 게이트 · 매일 미룬 검증 ·
+# 출시 전 필수 점검 ③ 이 이 판정을 쓴다.
 #
 # 호스트(WSL · GitHub 호스팅 리눅스 러너 — 이 PC 의 설정 파일을 읽지 않아 어디서나 같게 돈다)에서, 저장소 루트:
 #
 #   bash testbed/harness/linux/clean-install.sh --package <remedy-linux-x64.tar.gz> --out <결과 폴더> \
-#        [--images <이름,…>] [--rules <룰 id,…>]
+#        [--images <이름,…>] [--rules <룰 id,…>] [--expect <표> | none] [--mode pr | strict] [--must-fail <룰 id,…>]
+#   bash testbed/harness/linux/clean-install.sh --bin <remedy> --plugins <폴더>[,<폴더>…] --out <결과 폴더> [위와 같은 인자]
+#   bash testbed/harness/linux/clean-install.sh --judge <결과 표> --rules <룰 id,…> --images <이름,…> \
+#        [--expect <표>] [--mode pr | strict] [--must-fail <룰 id,…>] [--out <폴더>]
+#   bash testbed/harness/linux/clean-install.sh --selftest
 #
 # `--package` 는 공식 리눅스 꾸러미 그대로다(앵커를 박은 musl 정적 실행 파일 + 서명된 룰) — 짓지 않는다. 옆에 `SHA256SUMS`
-# 가 있으면 그 줄과 맞아야 한다. `--out` 은 없거나 빈 폴더여야 한다(회차를 섞지 않는다). `--images` · `--rules` 를 주지
-# 않으면 아래 이미지 표 전부 × 꾸러미의 리눅스 룰 전부다.
+# 가 있으면 그 줄과 맞아야 한다. `--bin` · `--plugins` 는 개발 꾸러미다 — 앵커 없는 개발 빌드(서명 없는 룰을 그대로 읽는다 ·
+# `musl-dev-build.sh` · PR CI 의 musl 개발 빌드)와 룰 폴더들(쉼표 — 같은 id 가 두 폴더에 있으면 멈춘다)에서 `--rules` 의
+# 룰(없으면 폴더들의 룰 전부)만 담아 `<결과>/package/remedy-linux-x64.tar.gz` 를 짓고 그것으로 잰다. `--out` 은 없거나 빈
+# 폴더여야 한다(회차를 섞지 않는다). `--images` · `--rules` 를 주지 않으면 아래 이미지 표 전부 × 꾸러미의 리눅스 룰 전부다.
 #
 # # 무엇을 재나
 #
 # 이미지 7(아래 표 — 공식 바탕 이미지를 다이제스트로 고정) 위에 systemd · cron(배포판 이름 cron/cronie) · dbus 를 깔고 켠
 # (enable — 링크가 선다) 꼴을 짓는다. 대상 제품(Apache · PHP · Java · Node · nginx · sshd 의 영향 제품 등)은 깔지 않는다 —
 # 룰이 훑는 자리를 다른 정상 패키지가 채운 깨끗한 기계다. 그 위에서 꾸러미의 리눅스 룰(`network:` · `kind: data` 룰은
-# 뺀다)마다 `scan` 의 종료 코드 · 판정 줄 · 주의 줄을 표로 남긴다. 기대 표와 견주는 관문이 아니라 측정이다.
+# 뺀다)마다 `scan` 의 종료 코드 · 판정 줄 · 주의 줄을 표로 남기고, 기대값 표로 판정한다(아래).
+#
+# # 판정 — 기대값 표
+#
+# `--expect` 의 기본은 저장소의 표 `testbed/harness/baseline/clean-install.tsv` 다(`none` 이면 재기만 한다 — 차례 3 의 꼴).
+# 줄은 `rule<탭>image<탭>exit<탭>why` 이고 표에 없는 짝의 기대값은 0 이다. 표는 짓기 전에 검사한다 — 머리 줄 · 칸 4 · exit 는
+# 2 나 6 만(1 · 3 · 4 · 5 · 7 은 면제하지 못한다) · why 가 비지 않는다 · 짝이 겹치지 않는다 · image 는 아래 이미지 표의 이름이나
+# TABLE_EXTRA_IMAGES · 룰은 저장소의 `plugins/<룰>/plugin.yaml` 이 있다(시험 픽스처는 표로 면제하지 못한다). 어기면 종료 2.
+# 기대 짝(고른 룰 × 고른 이미지)마다 결과 줄이 정확히 하나여야 하고 고르지 않은 짝이 없어야 한다. 그 뒤 짝마다:
+#
+#   받은 값 = 기대값                                   통과
+#   받은 0 · 기대 2 나 6(표의 줄이 낡았다)             `--mode pr` 이면 알림 · strict(기본 — 매일 · 공식 회차)면 실패
+#   그 밖 — 표에 없는 0 아닌 값 · none · timeout       실패
+#   `--must-fail` 의 룰(음성 픽스처)                   모든 이미지에서 정확히 6 이어야 '잡혔다' — 아니면 실패
+#
+# 판정 줄은 `  실패 …` · `  알림 …` · `  자가 시험 …` 이고 끝 줄은 `판정 <통과|실패> · 짝 N · …` 다(필수 점검 ③ · CI 가 그 꼴을
+# 읽는다). `--judge` 는 docker 없이 결과 표를 판정만 한다 — 머리 줄의 칸 이름(rule · image · exit · 있으면 verdict)으로 읽어
+# table.tsv 도, 필수 점검 ③ · Windows 러너 걸음이 쓰는 4칸 표도 받는다. `--selftest` 는 판정을 합성 표로 시험한다(망 · docker 없음).
 #
 # # 무해한가
 #
@@ -38,14 +63,17 @@
 #                      links_etc_systemd · links_total
 #   images/            <이름>.build.log · <이름>.packages.txt · <이름>.links.txt
 #   pairs/<이름>/<룰>/ screen.txt · rc · out/*.json · logs/(scan 이 쓴 /var/lib/remedy/logs) · harness.log(docker 오류가 있을 때)
-#   summary.txt        시각 · 체크섬 · 판 줄 · 수 · 이미지별 종료 코드 분포 · 0 이 아닌 짝
+#   summary.txt        시각 · 체크섬 · 판 줄 · 수 · 이미지별 종료 코드 분포 · 0 이 아닌 짝 · 판정의 실패 · 알림 줄과 끝 줄
+#   judge.tsv          rule · image · exit · expect · result(통과 · 실패 · 알림 · 잡힘 · 결과 없음 · 겹침 · 고르지 않음)
+#   package/           remedy-linux-x64.tar.gz(`--bin` · `--plugins` 로 지은 개발 꾸러미)
 #
 # exit 칸은 scan 의 종료 코드(0 없음 · 2 발견 · 3 부분 실패 · 4 사용법 · 5 안전 가드 · 6 관측 불완전 · 7 내부 오류) ·
 # timeout(짝마다 900초) · none(짓지 못한 이미지 · 컨테이너를 만들지 못함 · 꾸러미를 넣지 못함 · 종료 코드를 받지 못함)이다.
 # verdict 는 화면의 `검사 완료 :` 뒤와 마지막 빈칸 아닌 줄, notes 는 들여 쓴 `주의:` 줄과 `- ` 줄이다(400자에서 자른다).
 #
-# 종료 코드 — 0 모든 짝이 0 · 2 · 3 · 6 가운데 하나로 재어졌다 · 1 하나라도 none · timeout · 1 · 4 · 5 · 7 이거나 이미지를
-# 짓지 못했다(재고 목록을 남기지 못한 것도) · 2 입력 · 준비 모자람(아무것도 짓거나 쓰지 않는다).
+# 종료 코드 — 0 재기와 판정이 모두 통과(`--expect none` 이면 모든 짝이 0 · 2 · 3 · 6 가운데 하나로 재어졌다) · 1 하나라도
+# none · timeout · 1 · 4 · 5 · 7 이거나 이미지를 짓지 못했다(재고 목록을 남기지 못한 것도) · 판정이 실패했다 · 2 입력 · 준비 ·
+# 기대값 표가 틀렸다(아무것도 짓거나 쓰지 않는다).
 set -u
 
 PAIR_TIMEOUT=900
@@ -78,27 +106,276 @@ ZYP='set -e; zypper -n -q install systemd cron dbus-1 >/dev/null; systemctl enab
 # shellcheck disable=SC2016
 INNER='mkdir -p /tmp/remedy-o && "/tmp/$1/remedy" scan --plugin "/tmp/$1/plugins/$2/plugin.yaml" --out-dir /tmp/remedy-o/out >/tmp/remedy-o/screen.txt 2>&1; echo $? >/tmp/remedy-o/rc'
 
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../../.." && pwd)
+SELF="$HERE/$(basename "$0")"
+
+# 표의 image 칸이 받는 이름 — 위 이미지 표의 이름에 더해, 필수 점검 ③ 의 바탕(emergency-checks.sh 의 debian:12 ·
+# ubuntu:24.04)과 PR CI 의 Windows 러너(ci.yml 의 `runs-on: windows-2025`)다. 그 바탕 · 러너를 바꾸면 이 줄도 함께 바꾼다.
+TABLE_EXTRA_IMAGES="debian:12 ubuntu:24.04 windows-2025"
+table_images() { printf '%s\n' "$IMAGES" | awk '{ printf "%s ", $1 }'; echo "$TABLE_EXTRA_IMAGES"; }
+
+# 이 회차가 만든 임시 파일 · 폴더(기대값 표의 줄 · 개발 꾸러미를 묶는 자리) — 끝에 지운다.
+TMPS=()
+rm_tmps() { [ ${#TMPS[@]} = 0 ] || rm -rf "${TMPS[@]}"; }
+trap rm_tmps EXIT
+
+# ── 판정 ──────────────────────────────────────────────────────────────────────────────────────────
+# 기대값 표를 검사해 그 줄(rule · image · exit)을 $2 에 쓴다 — 어긋난 줄을 stderr 에 적고 1(부른 쪽이 종료 2 로 멈춘다).
+# 룰 id 는 꼴(영숫자 · `-` · `_`)을 먼저 본다 — `../` 로 저장소의 다른 자리(시험 픽스처)를 `plugins/` 아래처럼 보이게 하지 못한다.
+check_table() { # 표 · 쓸 파일
+    local f=$1 rows=$2 errs r
+    [ -f "$f" ] || { echo "기대값 표가 없다: $f" >&2; return 1; }
+    : >"$rows"
+    errs=$(awk -F'\t' -v imgs=" $(table_images) " -v rows="$rows" '
+        { sub(/\r$/, "") }
+        /^#/ || /^[[:space:]]*$/ { next }
+        !hdr { hdr = 1; if ($0 != "rule\timage\texit\twhy") print NR "행: 머리 줄이 rule<탭>image<탭>exit<탭>why 가 아니다"; next }
+        NF != 4 { print NR "행: 칸이 4개가 아니다(" NF "개)"; next }
+        $1 !~ /^[A-Za-z0-9][A-Za-z0-9_-]*$/ { print NR "행: 룰 id 의 꼴이 아니다: " $1; next }
+        $3 != "2" && $3 != "6" { print NR "행: exit 는 2 나 6 만 받는다(1 · 3 · 4 · 5 · 7 은 면제하지 못한다 · 0 은 적지 않는다): " $3; next }
+        $4 ~ /^[[:space:]]*$/ { print NR "행: why 가 비었다"; next }
+        index(imgs, " " $2 " ") == 0 { print NR "행: 모르는 이미지: " $2; next }
+        seen[$1 SUBSEP $2]++ { print NR "행: 겹친 줄: " $1 " · " $2; next }
+        { print $1 "\t" $2 "\t" $3 >rows }
+        END { if (!hdr) print "머리 줄이 없다" }' "$f")
+    for r in $(cut -f1 "$rows" | LC_ALL=C sort -u); do
+        [ -f "$ROOT/plugins/$r/plugin.yaml" ] ||
+            errs+="${errs:+$'\n'}룰이 저장소에 없다(plugins/$r/plugin.yaml — 시험 픽스처는 표로 면제하지 못한다): $r"
+    done
+    [ -n "$errs" ] || return 0
+    echo "기대값 표가 틀렸다 — $f:" >&2
+    printf '%s\n' "$errs" | sed 's/^/  /' >&2
+    return 1
+}
+
+# 판정 — 결과 표 · 기대 룰(쉼표) · 기대 이미지(쉼표) · 표의 줄(check_table 이 쓴 파일) · 모드 · 음성 픽스처(쉼표 · 비면
+# 없음) · 끝 줄에 적을 표 이름 · judge.tsv 를 쓸 폴더(비면 쓰지 않는다). 판정 줄과 끝 줄을 stdout 에 — 0 통과 · 1 실패 ·
+# 2 결과 표의 머리 줄에 rule · image · exit 칸이 없다. 통과한 짝은 줄을 내지 않는다(judge.tsv 에는 모든 짝이 든다).
+judge() {
+    awk -F'\t' -v rules="$2" -v images="$3" -v mode="$5" -v must="$6" -v label="$7" -v tsv="${8:+$8/judge.tsv}" '
+        function put(r, im, x, e, res) { if (tsv != "") print r "\t" im "\t" x "\t" e "\t" res >tsv }
+        BEGIN {
+            nr = split(rules, R, ","); ni = split(images, I, ",")
+            for (i = 1; i <= nr; i++) for (j = 1; j <= ni; j++) want[R[i] SUBSEP I[j]] = 1
+            nm = split(must, M, ","); for (i = 1; i <= nm; i++) neg[M[i]] = 1
+        }
+        { sub(/\r$/, "") }
+        FILENAME == ARGV[1] { expect[$1 SUBSEP $2] = $3; next }
+        FNR == 1 {
+            for (i = 1; i <= NF; i++) col[$i] = i
+            if (!("rule" in col) || !("image" in col) || !("exit" in col)) { badhdr = 1; exit }
+            next
+        }
+        !NF { next }
+        {
+            k = $(col["rule"]) SUBSEP $(col["image"])
+            n[k]++; got[k] = $(col["exit"]); vd[k] = ("verdict" in col) ? $(col["verdict"]) : "-"
+            if (!(k in want) && n[k] == 1) { nx++; xr[nx] = $(col["rule"]); xi[nx] = $(col["image"]) }
+        }
+        END {
+            if (badhdr) { print "결과 표의 머리 줄에 rule · image · exit 칸이 없다"; exit 2 }
+            if (tsv != "") print "rule\timage\texit\texpect\tresult" >tsv
+            for (i = 1; i <= nr; i++) for (j = 1; j <= ni; j++) {
+                r = R[i]; im = I[j]; k = r SUBSEP im; N++
+                e = (k in expect) ? expect[k] "" : "0"
+                if (!(k in n)) { F++; print "  실패 " r " · " im " · 결과 줄 없음"; put(r, im, "-", e, "결과 없음"); continue }
+                if (n[k] > 1) { F++; print "  실패 " r " · " im " · 결과 줄 겹침(" n[k] "줄)"; put(r, im, "-", e, "겹침"); continue }
+                x = got[k] ""
+                if (r in neg) {
+                    T++
+                    if (x == "6") { S++; print "  자가 시험 " r " · " im " · 종료 6 — 잡혔다"; put(r, im, x, "6", "잡힘") }
+                    else { F++; print "  실패 자가 시험 " r " · " im " · 종료 " x " — 음성 픽스처가 6 으로 잡히지 않았다"; put(r, im, x, "6", "실패") }
+                    continue
+                }
+                if (x == e) { P++; put(r, im, x, e, "통과"); continue }
+                if (x == "0" && (e == "2" || e == "6")) {
+                    if (mode == "pr") { A++; print "  알림 " r " · " im " · 종료 0(기대 " e ") — 표의 줄이 낡았다"; put(r, im, x, e, "알림") }
+                    else { F++; print "  실패 " r " · " im " · 종료 0(기대 " e ") — 표의 줄이 낡았다(strict)"; put(r, im, x, e, "실패") }
+                    continue
+                }
+                F++; print "  실패 " r " · " im " · 종료 " x "(기대 " e ") — " vd[k]; put(r, im, x, e, "실패")
+            }
+            for (i = 1; i <= nx; i++) { F++; print "  실패 고르지 않은 짝 " xr[i] " · " xi[i]; put(xr[i], xi[i], "-", "-", "고르지 않음") }
+            printf "판정 %s · 짝 %d · 통과 %d · 실패 %d · 알림 %d · 자가 시험 %d/%d(기대값 표 %s · %s)\n",
+                (F ? "실패" : "통과"), N, P, F, A, S, T, label, mode
+            exit (F ? 1 : 0)
+        }' "$4" "$1"
+}
+
+# 쉼표 목록 $1 의 id 가 모두 쉼표 목록 $2 에 있는가(음성 픽스처는 고른 룰이어야 한다).
+must_in() {
+    local m
+    for m in ${1//,/ }; do
+        case ",$2," in *",$m,"*) ;; *) echo "--must-fail 의 룰이 고른 룰(--rules)에 없다: $m" >&2; return 1 ;; esac
+    done
+}
+
+# 판정만 합성 표로 시험한다 — 임시 저장소 뿌리(plugins/r1 · r2 · 시험 픽스처 자리)에서 표 검사와 짝 판정의 갈래마다.
+selftest() {
+    local pass=0 bad=0 d
+    t() { if [ "$2" = "$3" ]; then pass=$((pass + 1)); echo "통과  $1"; else bad=$((bad + 1)); echo "실패  $1 — '$2'(기대 '$3')"; fi; }
+    d=$(mktemp -d)
+    TMPS+=("$d")
+    mkdir -p "$d/plugins/r1" "$d/plugins/r2" "$d/testbed/fixtures/clean-install/remedy-lab-clean-link-neg"
+    touch "$d/plugins/r1/plugin.yaml" "$d/plugins/r2/plugin.yaml" "$d/testbed/fixtures/clean-install/remedy-lab-clean-link-neg/plugin.yaml"
+    # 줄 짓기 — 결과는 '룰:이미지:종료' · 표는 '룰:이미지:종료:까닭' 토큰마다 한 줄.
+    rs() { local x; for x in "$@"; do IFS=: read -r a b c <<<"$x"; printf '%s\t%s\t%s\tv\n' "$a" "$b" "$c"; done; }
+    es() { local x; for x in "$@"; do IFS=: read -r a b c w <<<"$x"; printf '%s\t%s\t%s\t%s\n' "$a" "$b" "$c" "$w"; done; }
+    # 표(머리 뒤 줄) · 결과(머리 뒤 줄) · 모드 · 음성 픽스처 · 룰 · 이미지 → 종료 코드(표가 틀리면 2) · 판정 줄은 out.txt
+    jt() {
+        printf 'rule\timage\texit\twhy\n%s' "$1" >"$d/expect.tsv"
+        printf 'rule\timage\texit\tverdict\n%s' "$2" >"$d/res.tsv"
+        local rc=0
+        (ROOT=$d; check_table "$d/expect.tsv" "$d/rows.tsv") 2>"$d/err.txt" || { echo 2; return 0; }
+        judge "$d/res.tsv" "${5:-r1,r2}" "${6:-debian12,alma10}" "$d/rows.tsv" "${3:-pr}" "${4:-}" 표 "" >"$d/out.txt" || rc=$?
+        echo "$rc"
+    }
+    c() { grep -c -- "$1" "$d/out.txt" || true; }
+    local z1 z2
+    z1=$(rs r1:debian12:0 r1:alma10:0)
+    z2=$(rs r2:debian12:0 r2:alma10:0)
+    t "모두 0 · 빈 표 — 통과" "$(jt '' "$z1"$'\n'"$z2"$'\n')" 0
+    t "끝 줄의 꼴" "$(tail -n 1 "$d/out.txt")" "판정 통과 · 짝 4 · 통과 4 · 실패 0 · 알림 0 · 자가 시험 0/0(기대값 표 표 · pr)"
+    t "표에 없는 6 — 실패(pr 에서도)" "$(jt '' "$(rs r1:debian12:6 r1:alma10:0)"$'\n'"$z2"$'\n')" 1
+    t "표에 없는 6 — 실패 줄" "$(c '^  실패 r1 · debian12 · 종료 6(기대 0) — v$')" 1
+    t "표에 있는 6 — 통과" "$(jt "$(es 'r1:debian12:6:설계')"$'\n' "$(rs r1:debian12:6 r1:alma10:0)"$'\n'"$z2"$'\n')" 0
+    t "표에 있는 2 와 받은 6 — 실패" "$(jt "$(es 'r1:debian12:2:영향 판')"$'\n' "$(rs r1:debian12:6 r1:alma10:0)"$'\n'"$z2"$'\n')" 1
+    t "낡은 줄(기대 6 · 받은 0) — pr 은 알림으로 지난다" "$(jt "$(es 'r1:debian12:6:설계')"$'\n' "$z1"$'\n'"$z2"$'\n' pr)" 0
+    t "낡은 줄 — 알림 줄" "$(c '^  알림 r1 · debian12 · 종료 0(기대 6) — 표의 줄이 낡았다$')" 1
+    t "낡은 줄 — strict 는 실패" "$(jt "$(es 'r1:debian12:6:설계')"$'\n' "$z1"$'\n'"$z2"$'\n' strict)" 1
+    local x
+    for x in 3 7 none timeout 1 4 5; do
+        t "받은 $x — 실패" "$(jt '' "$(rs r1:debian12:"$x" r1:alma10:0)"$'\n'"$z2"$'\n')" 1
+    done
+    t "음성 픽스처 — 모든 이미지가 6 이면 잡혔다" "$(jt '' "$z1"$'\n'"$(rs n1:debian12:6 n1:alma10:6)"$'\n' pr n1 r1,n1)" 0
+    t "음성 픽스처 — 끝 줄의 자가 시험 2/2" "$(tail -n 1 "$d/out.txt" | grep -c '자가 시험 2/2(')" 1
+    t "음성 픽스처 — 한 이미지가 0 이면 실패" "$(jt '' "$z1"$'\n'"$(rs n1:debian12:6 n1:alma10:0)"$'\n' pr n1 r1,n1)" 1
+    t "음성 픽스처 — 실패 줄" "$(c '^  실패 자가 시험 n1 · alma10 · 종료 0 — ')" 1
+    t "음성 픽스처 — 한 이미지가 7 이면 실패" "$(jt '' "$z1"$'\n'"$(rs n1:debian12:6 n1:alma10:7)"$'\n' pr n1 r1,n1)" 1
+    t "음성 픽스처 — 결과 줄이 없으면 실패" "$(jt '' "$z1"$'\n'"$(rs n1:debian12:6)"$'\n' pr n1 r1,n1)" 1
+    t "짝이 빠지면 실패" "$(jt '' "$z1"$'\n'"$(rs r2:debian12:0)"$'\n')" 1
+    t "짝이 빠짐 — 실패 줄" "$(c '^  실패 r2 · alma10 · 결과 줄 없음$')" 1
+    t "짝이 겹치면 실패" "$(jt '' "$z1"$'\n'"$z2"$'\n'"$(rs r2:alma10:0)"$'\n')" 1
+    t "고르지 않은 짝이 있으면 실패" "$(jt '' "$z1"$'\n'"$z2"$'\n'"$(rs r9:debian12:0)"$'\n')" 1
+    t "고르지 않은 짝 — 실패 줄" "$(c '^  실패 고르지 않은 짝 r9 · debian12$')" 1
+    t "표의 exit 7 — 종료 2" "$(jt "$(es 'r1:debian12:7:x')"$'\n' "$z1"$'\n')" 2
+    t "표의 exit 0 — 종료 2" "$(jt "$(es 'r1:debian12:0:x')"$'\n' "$z1"$'\n')" 2
+    t "표에 시험 픽스처 줄 — 종료 2" "$(jt "$(es 'remedy-lab-clean-link-neg:debian12:6:x')"$'\n' "$z1"$'\n')" 2
+    t "표의 룰 id 에 ../ — 종료 2" \
+        "$(jt "$(printf '../testbed/fixtures/clean-install/remedy-lab-clean-link-neg\tdebian12\t6\tx')"$'\n' "$z1"$'\n')" 2
+    t "표의 모르는 이미지 — 종료 2" "$(jt "$(es 'r1:debian11:6:x')"$'\n' "$z1"$'\n')" 2
+    t "표의 why 빈칸 — 종료 2" "$(jt "$(printf 'r1\tdebian12\t6\t ')"$'\n' "$z1"$'\n')" 2
+    t "표의 겹친 줄 — 종료 2" "$(jt "$(es 'r1:debian12:6:a' 'r1:debian12:6:b')"$'\n' "$z1"$'\n')" 2
+    t "표의 칸 셋 — 종료 2" "$(jt "$(printf 'r1\tdebian12\t6')"$'\n' "$z1"$'\n')" 2
+    t "표의 ③ 바탕 · Windows 러너 이름은 받는다" \
+        "$(jt "$(printf 'r1\tdebian:12\t6\tx\nr2\twindows-2025\t6\tx')"$'\n' "$z1"$'\n'"$z2"$'\n')" 0
+    printf 'rule\timage\texit\n' >"$d/bad-head.tsv"
+    t "표의 머리 줄이 다르면 틀렸다" "$( (ROOT=$d; check_table "$d/bad-head.tsv" "$d/rows.tsv") 2>/dev/null; echo $?)" 1
+    printf 'rule\timage\texit\r\nr1\tdebian12\t0\r\nr1\talma10\t0\r\n' >"$d/crlf.tsv"
+    printf 'rule\timage\texit\twhy\n' >"$d/empty.tsv"
+    t "결과 표 — verdict 칸 없음 · CRLF 도 읽는다" "$(judge "$d/crlf.tsv" r1 debian12,alma10 "$d/empty.tsv" pr '' 표 '' >/dev/null; echo $?)" 0
+    printf 'rule\timage\n' >"$d/nocol.tsv"
+    t "결과 표에 exit 칸이 없으면 종료 2" "$(judge "$d/nocol.tsv" r1 debian12 "$d/empty.tsv" pr '' 표 '' >/dev/null; echo $?)" 2
+    # 인자 — 스크립트를 그대로 부른다(저장소 뿌리 · 머리 줄만 있는 표).
+    printf 'rule\timage\texit\tverdict\n%s\n%s\n' "$z1" "$z2" >"$d/res.tsv"
+    a() { bash "$SELF" --judge "$d/res.tsv" --expect "$d/empty.tsv" "$@" 2>"$d/err.txt" >"$d/out.txt"; echo $?; }
+    t "인자 — --judge 가 판정만 한다" "$(a --rules r1,r2 --images debian12,alma10 --out "$d/j")" 0
+    t "인자 — --out 에 judge.tsv(머리 + 짝 4)" "$(wc -l <"$d/j/judge.tsv" | tr -d ' ')" 5
+    t "인자 — --must-fail 이 고른 룰에 없으면 2" "$(a --rules r1,r2 --images debian12,alma10 --must-fail n1)" 2
+    t "인자 — 그 까닭" "$(grep -c '고른 룰(--rules)에 없다: n1' "$d/err.txt")" 1
+    t "인자 — --judge 에 --expect none 은 2" "$(a --rules r1 --images debian12 --expect none)" 2
+    t "인자 — 모르는 --mode 는 2" "$(a --rules r1 --images debian12 --mode loose)" 2
+    t "인자 — --judge 의 모르는 이미지는 2" "$(a --rules r1 --images debian11)" 2
+    t "인자 — --rules 의 겹친 룰은 2" "$(a --rules r1,r1 --images debian12)" 2
+    echo "--- 통과 $pass · 실패 $bad"
+    [ "$bad" = 0 ]
+}
+
+# ── 인자 ──────────────────────────────────────────────────────────────────────────────────────────
 PKG=""
+BIN=""
+PLUGIN_DIRS=""
 OUT=""
 SEL_IMAGES=""
 SEL_RULES=""
+EXPECT="$ROOT/testbed/harness/baseline/clean-install.tsv"
+MODE=strict
+MUST=""
+JUDGE=""
+SELFTEST=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --package | --out | --images | --rules)
+        --package | --bin | --plugins | --out | --images | --rules | --expect | --mode | --must-fail | --judge)
             [ $# -ge 2 ] || { echo "$1 에 값이 없다" >&2; exit 2; }
             case "$1" in
                 --package) PKG=$2 ;;
+                --bin) BIN=$2 ;;
+                --plugins) PLUGIN_DIRS=$2 ;;
                 --out) OUT=$2 ;;
                 --images) SEL_IMAGES=$2 ;;
                 --rules) SEL_RULES=$2 ;;
+                --expect) EXPECT=$2 ;;
+                --mode) MODE=$2 ;;
+                --must-fail) MUST=$2 ;;
+                --judge) JUDGE=$2 ;;
             esac
             shift 2 ;;
+        --selftest) SELFTEST=1; shift ;;
         *) echo "모르는 인자: $1" >&2; exit 2 ;;
     esac
 done
+if [ "$SELFTEST" = 1 ]; then
+    selftest
+    exit $?
+fi
 
 # ── 입력 확인 — 여기서 멈추면 아무것도 짓거나 쓰지 않는다 ─────────────────────────────────────────
-[ -n "$PKG" ] && [ -f "$PKG" ] || { echo "--package <remedy-linux-x64.tar.gz> 가 필요하다: ${PKG:-없음}" >&2; exit 2; }
+case "$MODE" in pr | strict) ;; *) echo "--mode 는 pr 이나 strict 다: $MODE" >&2; exit 2 ;; esac
+for sel in "$SEL_RULES" "$SEL_IMAGES"; do
+    if [ -n "$sel" ] && [ -n "$(tr ',' '\n' <<<"$sel" | sort | uniq -d)" ]; then
+        echo "--rules · --images 에 같은 이름이 두 번 있다(짝이 겹친다): $sel" >&2
+        exit 2
+    fi
+done
+ROWS=""
+LABEL=none
+if [ "$EXPECT" != none ]; then
+    ROWS=$(mktemp) || exit 2
+    TMPS+=("$ROWS")
+    check_table "$EXPECT" "$ROWS" || exit 2
+    LABEL=${EXPECT#"$ROOT/"}
+elif [ -n "$MUST" ]; then
+    echo "--must-fail 는 판정과 함께 쓴다(--expect none 이 아니어야 한다)" >&2
+    exit 2
+fi
+
+# 판정만 — docker 를 부르지 않는다(필수 점검 ③ · Windows 러너 걸음).
+if [ -n "$JUDGE" ]; then
+    [ -z "$PKG$BIN$PLUGIN_DIRS" ] || { echo "--judge 는 --package · --bin · --plugins 와 함께 쓰지 않는다" >&2; exit 2; }
+    [ "$EXPECT" != none ] || { echo "--judge 에는 기대값 표가 필요하다(--expect none 은 받지 않는다)" >&2; exit 2; }
+    [ -s "$JUDGE" ] || { echo "--judge 의 결과 표가 없거나 비었다: $JUDGE" >&2; exit 2; }
+    [ -n "$SEL_RULES" ] && [ -n "$SEL_IMAGES" ] || { echo "--judge 에는 --rules 와 --images 가 필요하다" >&2; exit 2; }
+    for n in ${SEL_IMAGES//,/ }; do
+        case " $(table_images) " in *" $n "*) ;; *) echo "모르는 이미지: $n (있는 것: $(table_images))" >&2; exit 2 ;; esac
+    done
+    must_in "$MUST" "$SEL_RULES" || exit 2
+    if [ -n "$OUT" ]; then mkdir -p "$OUT" || exit 2; fi
+    jrc=0
+    jout=$(judge "$JUDGE" "$SEL_RULES" "$SEL_IMAGES" "$ROWS" "$MODE" "$MUST" "$LABEL" "$OUT") || jrc=$?
+    printf '%s\n' "$jout"
+    [ -z "$OUT" ] || printf '%s\n' "$jout" >>"$OUT/summary.txt"
+    exit "$jrc"
+fi
+
+if [ -n "$BIN" ] || [ -n "$PLUGIN_DIRS" ]; then
+    [ -z "$PKG" ] || { echo "--package 와 --bin · --plugins 는 함께 쓰지 않는다" >&2; exit 2; }
+    [ -n "$BIN" ] && [ -f "$BIN" ] || { echo "--bin <remedy> 가 필요하다: ${BIN:-없음}" >&2; exit 2; }
+    [ -n "$PLUGIN_DIRS" ] || { echo "--plugins <폴더>[,<폴더>…] 가 필요하다" >&2; exit 2; }
+else
+    [ -n "$PKG" ] && [ -f "$PKG" ] ||
+        { echo "--package <remedy-linux-x64.tar.gz>(또는 --bin · --plugins)가 필요하다: ${PKG:-없음}" >&2; exit 2; }
+fi
 [ -n "$OUT" ] || { echo "--out <결과 폴더> 가 필요하다" >&2; exit 2; }
 if [ -e "$OUT" ]; then
     [ -d "$OUT" ] || { echo "--out 이 폴더가 아니다: $OUT" >&2; exit 2; }
@@ -106,6 +383,40 @@ if [ -e "$OUT" ]; then
 fi
 command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "docker 엔진에 닿지 못했다" >&2; exit 2; }
+
+# 개발 꾸러미 — 맨 위 remedy-linux-x64/ 에 remedy 와 고른 룰 폴더만 담아 임시 폴더에 묶는다(--out 을 만든 뒤 그 안
+# package/ 로 옮긴다). 같은 id 가 두 폴더에 있으면 어느 쪽을 쟀는지 흐려지므로 멈춘다.
+dev_package() {
+    local dir y id stage tmp pdirs=() ids=()
+    local -A from=()
+    IFS=, read -ra pdirs <<<"$PLUGIN_DIRS"
+    for dir in "${pdirs[@]}"; do
+        [ -d "$dir" ] || { echo "--plugins 의 폴더가 없다: $dir" >&2; return 1; }
+        for y in "$dir"/*/plugin.yaml; do
+            [ -f "$y" ] || continue
+            id=$(basename "$(dirname "$y")")
+            [ -z "${from[$id]+x}" ] || { echo "같은 룰 id 가 두 폴더에 있다: $id (${from[$id]} · $dir)" >&2; return 1; }
+            from[$id]=$dir
+        done
+    done
+    if [ -n "$SEL_RULES" ]; then
+        IFS=, read -ra ids <<<"$SEL_RULES"
+        for id in "${ids[@]}"; do
+            [ -n "${from[$id]+x}" ] || { echo "--plugins 의 폴더에 없는 룰이다: $id" >&2; return 1; }
+        done
+    else
+        ids=("${!from[@]}")
+    fi
+    tmp=$(mktemp -d) || return 1
+    TMPS+=("$tmp")
+    stage="$tmp/remedy-linux-x64"
+    mkdir -p "$stage/plugins" && cp "$BIN" "$stage/remedy" && chmod 755 "$stage/remedy" || return 1
+    for id in "${ids[@]}"; do cp -R "${from[$id]}/$id" "$stage/plugins/$id" || return 1; done
+    tar -czf "$tmp/remedy-linux-x64.tar.gz" -C "$tmp" remedy-linux-x64 || return 1
+    rm -rf "$stage"
+    PKG="$tmp/remedy-linux-x64.tar.gz"
+}
+if [ -n "$BIN" ]; then dev_package || exit 2; fi
 
 PKG="$(cd "$(dirname "$PKG")" && pwd)/$(basename "$PKG")"
 HASH=$(sha256sum "$PKG" | cut -d' ' -f1)
@@ -115,6 +426,8 @@ if [ -f "$SUMS" ]; then
     [ -n "$want" ] || { echo "SHA256SUMS 에 $(basename "$PKG") 의 줄이 없다: $SUMS" >&2; exit 2; }
     [ "$want" = "$HASH" ] || { echo "SHA256SUMS 와 맞지 않는다: $HASH ≠ $want" >&2; exit 2; }
     SUMNOTE="SHA256SUMS 일치"
+elif [ -n "$BIN" ]; then
+    SUMNOTE="개발 꾸러미(--bin · --plugins) — 체크섬 대조 없음"
 else
     SUMNOTE="옆에 SHA256SUMS 없음 — 대조하지 않음"
 fi
@@ -154,6 +467,7 @@ else
     RULES=("${ALL_RULES[@]}")
 fi
 [ "${#RULES[@]}" -gt 0 ] || { echo "고른 룰이 0개다" >&2; exit 2; }
+must_in "$MUST" "$(IFS=,; echo "${RULES[*]}")" || exit 2
 
 declare -A PIN KIND
 ALL_IMAGES=()
@@ -177,17 +491,23 @@ fi
 # ── 준비 ───────────────────────────────────────────────────────────────────────────────────────
 mkdir -p "$OUT/images" "$OUT/pairs" || { echo "--out 을 만들지 못했다: $OUT" >&2; exit 2; }
 OUT=$(cd "$OUT" && pwd)
+if [ -n "$BIN" ]; then
+    mkdir -p "$OUT/package" && mv "$PKG" "$OUT/package/" || { echo "개발 꾸러미를 --out 으로 옮기지 못했다" >&2; exit 2; }
+    PKG="$OUT/package/$(basename "$PKG")"
+fi
 RUN="$(date +%Y%m%d%H%M%S)-$$"
 cleanup() { # 이 회차가 만든 컨테이너(짓는 것 · 재고 · 짝)를 지운다 — 이미지는 남긴다
     local ids
     ids=$(docker ps -aq --filter "label=$LABEL=$RUN" 2>/dev/null)
     [ -z "$ids" ] || echo "$ids" | xargs docker rm -f >/dev/null 2>&1
+    rm_tmps
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 T_START=$(date '+%Y-%m-%d %H:%M:%S %z')
 fail=0
 echo "정상 설치 표 · 회차 $RUN · 룰 ${#RULES[@]} · 이미지 ${#IMGS[@]} · $(basename "$PKG") $HASH ($SUMNOTE)"
+echo "기대값 표: $LABEL · 판정 $MODE${MUST:+ · 음성 픽스처 $MUST}"
 
 tabclean() { tr '\t\r' '  '; }
 
@@ -379,6 +699,15 @@ T_SCAN=$(($(date +%s) - T_SCAN))
 rows=$(($(wc -l <"$OUT/table.tsv") - 1))
 bad=$(awk -F'\t' 'NR > 1 && $5 !~ /^(0|2|3|6)$/' "$OUT/table.tsv" | wc -l | tr -d ' ')
 [ "$bad" = 0 ] || fail=1
+measured=$fail
+# 판정 — 기대 짝은 고른 룰 × 고른 이미지(짓지 못한 이미지의 짝은 none 으로 표에 있다).
+jout=""
+if [ "$EXPECT" != none ]; then
+    jrc=0
+    jout=$(judge "$OUT/table.tsv" "$(IFS=,; echo "${RULES[*]}")" "$(IFS=,; echo "${IMGS[*]}")" "$ROWS" "$MODE" "$MUST" \
+        "$LABEL" "$OUT") || jrc=$?
+    [ "$jrc" = 0 ] || fail=1
+fi
 {
     echo "시작 $T_START · 끝 $(date '+%Y-%m-%d %H:%M:%S %z') · 회차 $RUN"
     echo "꾸러미 $(basename "$PKG") · sha256 $HASH · $SUMNOTE"
@@ -396,10 +725,19 @@ bad=$(awk -F'\t' 'NR > 1 && $5 !~ /^(0|2|3|6)$/' "$OUT/table.tsv" | wc -l | tr -
     echo "0 이 아닌 짝 $(awk -F'\t' 'NR > 1 && $5 != "0"' "$OUT/table.tsv" | wc -l | tr -d ' '):"
     awk -F'\t' 'NR > 1 && $5 != "0" { printf "  %-26s %-10s %-7s %s\n", $1, $3, $5, $7 }' "$OUT/table.tsv"
     echo
-    echo "기계 판정 $([ "$fail" = 0 ] && echo '모든 짝이 0 · 2 · 3 · 6 으로 재어졌다' || echo '재지 못한 짝 · 이미지가 있다')"
+    echo "기계 판정 $([ "$measured" = 0 ] && echo '모든 짝이 0 · 2 · 3 · 6 으로 재어졌다' || echo '재지 못한 짝 · 이미지가 있다')"
+    if [ -n "$jout" ]; then
+        echo
+        echo "기대값 표 판정:"
+        printf '%s\n' "$jout"
+    fi
 } >"$OUT/summary.txt"
 echo
 cat "$OUT/summary.txt"
 echo
 cat "$OUT/table.tsv"
+if [ -n "$jout" ]; then
+    echo
+    printf '%s\n' "$jout"
+fi
 exit "$fail"

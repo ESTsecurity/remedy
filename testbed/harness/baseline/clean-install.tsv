@@ -1,0 +1,28 @@
+# 정상 설치 기대값 표 — 깨끗한 기계(대상 제품을 깔지 않은 정상 설치)에서 0 이 아닌 종료 코드를 내도 되는 룰 × 이미지.
+# 표에 없는 짝의 기대값은 0 이다. 판정은 testbed/harness/linux/clean-install.sh(머리말 '판정 — 기대값 표')가 하고, PR CI 의
+# 정상 설치 게이트(ci.yml) · 매일 미룬 검증(deferred-linux.yml) · 출시 전 필수 점검 ③(emergency-checks.sh)이 이 표를 읽는다.
+#
+# - 칸은 탭으로 가른다 — rule · image · exit · why. exit 는 2 나 6 만 받는다(1 · 3 · 4 · 5 · 7 은 면제하지 못한다).
+# - image 는 clean-install.sh 의 이미지 이름 일곱(debian12 · ubuntu2404 · ubuntu2204 · rocky9 · al2023 · leap156 · alma10) ·
+#   필수 점검 ③ 의 바탕(debian:12 · ubuntu:24.04) · PR CI 의 Windows 러너(windows-2025)다. 이미지마다 줄을 따로 둔다.
+# - why 는 그 짝이 0 이 아닌 까닭과 근거(룰 RELEASE.md 의 절 등)다. 설계상 0 이 아닌 새 룰 · 고친 룰은 이 줄을 같은 PR 에 단다.
+# - 룰은 plugins/<룰>/plugin.yaml 이 있어야 한다 — 시험 픽스처(testbed/fixtures/clean-install/)는 이 표로 면제하지 못한다.
+rule	image	exit	why
+cwpdoor-1-check	debian12	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	ubuntu2404	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	ubuntu2204	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	rocky9	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	al2023	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	leap156	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	alma10	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	debian:12	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-1-check	ubuntu:24.04	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-1-check/RELEASE.md '결과 읽기'
+cwpdoor-2-clean	debian12	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	ubuntu2404	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	ubuntu2204	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	rocky9	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	al2023	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	leap156	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	alma10	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	debian:12	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
+cwpdoor-2-clean	ubuntu:24.04	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md 종료 코드 표
