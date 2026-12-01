@@ -4,7 +4,8 @@
 #   bash ci/batch.sh [--rc] [--local]    main 의 머리를 묶어 낸다 — 룰 버전 → 태그 → 초안 → 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh status              지금 Latest · 진행 중인 출시 · 다음 묶음에 들 조각 · 멈춤 이슈 · 생성물이 낡았는가 ·
 #                                        러너의 리눅스 rc 묶음(통과 · 남았다와 부를 명령 · 실패 · 도는 중 — 두 OS 의 콘솔
-#                                        재캡처와 Windows rc 묶음은 재지 못한다)
+#                                        재캡처와 Windows rc 묶음은 재지 못한다) · 러너의 정상 설치 표(매일 미룬 검증의 그
+#                                        걸음 — 통과 · 남았다 · 실패 · 도는 중)
 #   bash ci/batch.sh publish <태그> [--local]  이미 올라온 초안을 이어 낸다 — 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh approve <태그>      승인 대기(종료 3)에서 잇는다 — 점검한 그 파일로 공개(카드로 받은 승인 뒤 · 어느 PC 든)
 #   bash ci/batch.sh clean <태그>        실패한 초안을 지운다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)
@@ -14,8 +15,10 @@
 #                                        바뀐 룰의 하네스(필수 점검 ①) — 점검 잡(checks.yml)이 스스로 셈한다
 #   bash ci/batch.sh pr-harnesses <바탕> <머리> <linux | windows>
 #                                        PR 의 하네스(바뀐 룰 · 고친 하네스) — PR CI(ci.yml)가 러너에서 돈다
-#   bash ci/batch.sh selftest            다음 룰 버전 · 시험판 번호 · 자산 목록 · 하네스 찾기 · 요약 덩이 · status 의 두 줄과 멈추는
-#                                        자리(G9 대조 · 도구 최신 · 멈춤 이슈)를 망 없이 시험한다(CI)
+#   bash ci/batch.sh pr-rules <바탕> <머리> <linux | windows>
+#                                        PR 의 정상 설치 게이트 룰(바뀐 룰 · 기대값 표의 줄을 바꾼 룰) — PR CI 가 러너에서 잰다
+#   bash ci/batch.sh selftest            다음 룰 버전 · 시험판 번호 · 자산 목록 · 하네스 찾기 · 게이트 룰 찾기 · 요약 덩이 · status 의
+#                                        세 줄과 멈추는 자리(G9 대조 · 도구 최신 · 멈춤 이슈)를 망 없이 시험한다(CI)
 #
 # 누가 · 어디서 — 조직 Owner 가 저장소 루트에서. git · gh(로그인) · bash · cargo 가 있으면 어느 PC 든 묶음 · 태그 · 필수 점검 ·
 # 공개까지 간다(차례 3 · 2026-11-22). 필수 점검 ①②③ 은 GitHub 호스팅 러너가 돈다 — `.github/workflows/checks.yml` 을 그 태그와
@@ -175,6 +178,8 @@ selftest() {
         printf '#!/bin/bash\n# 룰: r1 — 시험 2\n' >testbed/harness/linux/r1-verify.sh
         printf '#!/bin/bash\n# 룰: r3 — 시험 2\n' >testbed/harness/linux/r3-verify.sh
         printf '#!/bin/bash\n# 도구 2\n' >testbed/harness/linux/tool.sh
+        mkdir -p testbed/harness/baseline
+        printf '# 주석\nrule\timage\texit\twhy\nr4\tdebian12\t6\t까닭\n' >testbed/harness/baseline/clean-install.tsv
         git add -A && git -c user.email=t@t -c user.name=t commit -qm head
     ) >/dev/null 2>&1
     t "PR 의 하네스 — 바뀐 룰 · 고친 하네스 · 둘 다면 한 번" "$(cd "$d" && cmd_pr_harnesses HEAD^ HEAD linux 2>/dev/null | sort | tr '\n' ' ')" \
@@ -186,6 +191,12 @@ selftest() {
     t "PR 의 하네스 — 데이터 룰은 하네스 없이 지난다(알림)" \
         "$( (cd "$d" && cmd_pr_harnesses HEAD^ HEAD linux) 2>&1 >/dev/null | grep -c 'r5 는 데이터 룰이다')" 1
     t "출시 ① 도 같다 — 하네스 없는 바뀐 룰에서 멈춘다" "$( (cd "$d" && cmd_harnesses HEAD^ HEAD windows) >/dev/null 2>&1; echo $?)" 1
+    # 정상 설치 게이트 룰 — 바뀐 룰(r1 · r2)에 기대값 표의 줄을 바꾼 룰(r4 — 룰 폴더는 그대로)을 더하고, 고친 하네스만 있는
+    # 룰(r3)은 빠진다 · Windows 는 그 OS 를 보는 룰만(r2) · 데이터 룰(r5)은 '제외'.
+    t "게이트 룰 — 바뀐 룰 · 표의 줄을 바꾼 룰(리눅스)" "$(cd "$d" && cmd_pr_rules HEAD^ HEAD linux 2>/dev/null | tr '\n' ' ')" "r1 r2 r4 "
+    t "게이트 룰 — Windows 는 그 OS 를 보는 룰만" "$(cd "$d" && cmd_pr_rules HEAD^ HEAD windows 2>/dev/null | tr '\n' ' ')" "r2 "
+    t "게이트 룰 — 데이터 룰은 '제외' 로 적는다" \
+        "$( (cd "$d" && cmd_pr_rules HEAD^ HEAD windows) 2>&1 >/dev/null | grep -c 'r5 는 제외')" 1
     rm -rf "$d"
     # ④ G9 대조 — 기록 없음 · 기록의 sha256 이 다름 · 초안에 .yar 없음은 멈추고, 맞는 sha256 · YARA 가 그대로인 바뀐 룰은 지난다
     # (2026-11-22 f2e6d14 의 손 시험 네 경우 + 맞는 기록 · 임시 저장소와 가짜 초안 폴더). y2 는 plugin.yaml 만, y1 은 .yar 를 고친다.
@@ -372,6 +383,53 @@ selftest() {
     t "rc 묶음 — deferred-linux.yml 에 그 걸음 이름이 있다" "$(grep -c '^      - name: rc bundle$' .github/workflows/deferred-linux.yml)" 1
     t "rc 묶음 — deferred-linux.yml 의 pick 걸음이 그 꼴로 A · B 를 찍는다" \
         "$(grep -cF 'echo "A=$prev · B=$new · 24시간 전=$cut"' .github/workflows/deferred-linux.yml)" 1
+    # status 의 정상 설치 줄 — gh 대역: 실행 목록은 CRUNS(위 RUNS 와 같은 꼴 · --branch main 일 때만), 'clean install' 걸음의
+    # 결론은 CSTEP('<번호>=<결론>' · 없으면 그 걸음이 없다), 기록의 B 는 CB('<번호>=<태그>' · 없으면 그 줄이 없다 — 명령 메아리
+    # 줄만 있다), CFAIL 의 번호는 gh run view 가 실패한다.
+    local CRUNS CSTEP CB CFAIL='' C="정상 설치 표(러너)"
+    cl() {
+        (gh() {
+            case "$1 $2" in
+            "run list") case " $* " in *" --branch main "*) printf '%b' "$CRUNS" ;; *) return 1 ;; esac ;;
+            "run view")
+                case " $CFAIL " in *" $3 "*) return 1 ;; esac
+                if [ "$4" = --log ]; then
+                    printf 'linux\tclean install\t2026-01-01T00:00:00.0Z \033[36;1mecho "정상 설치 · B=$NEW · 종료 $rc"\033[0m\n'
+                    pick "$3" "$CB" | sed 's/^\(.*\)$/linux\tclean install\t2026-01-01T00:00:01.0Z 정상 설치 · B=\1 · 종료 0/'
+                else
+                    pick "$3" "$CSTEP"
+                fi
+                ;;
+            esac
+        }
+            clean_line "$1")
+    }
+    CRUNS='31\t2026-11-30T00:00:00Z\tin_progress\t\n30\t2026-11-29T22:00:00Z\tcompleted\tsuccess\n' CSTEP='30=success' CB='30=rules-B'
+    t "정상 설치 — 도는 실행이 있으면 도는 중" "$(cl rules-B)" "$C: 도는 중 — 실행 31(2026-11-30 09:00 KST) · 끝나면 다시 status"
+    CRUNS='30\t2026-11-29T22:00:00Z\tcompleted\tsuccess\n'
+    t "정상 설치 — 걸음이 B=Latest 로 성공했으면 통과" "$(cl rules-B)" "$C: 통과 — 실행 30(2026-11-30 07:00 KST · B=rules-B)"
+    t "정상 설치 — 마지막 걸음의 B 가 Latest 가 아니면 남았다" "$(cl rules-C)" \
+        "$C: 남았다 — Latest rules-C 를 아직 재지 않았다(마지막 실행 30 · B=rules-B) — gh workflow run deferred-linux.yml"
+    CSTEP='30=failure'
+    t "정상 설치 — 걸음이 실패했으면 실패" "$(cl rules-B | sed 's/ · 기록의 .*//')" "$C: 실패 — 실행 30(2026-11-30 07:00 KST · B=rules-B)"
+    CRUNS='33\t2026-11-30T03:00:00Z\tcompleted\tcancelled\n32\t2026-11-30T02:00:00Z\tcompleted\tsuccess\n30\t2026-11-29T22:00:00Z\tcompleted\tsuccess\n'
+    CSTEP='32=skipped 30=success'
+    t "정상 설치 — 취소된 실행 · 걸음을 건너뛴 실행은 넘어간다" "$(cl rules-B)" "$C: 통과 — 실행 30(2026-11-30 07:00 KST · B=rules-B)"
+    CSTEP='33=failure 32=skipped 30=success' CB='33=rules-B 30=rules-B'
+    t "정상 설치 — 그 걸음이 끝난 뒤 취소된 실행(잡 시한)도 그 걸음의 결론을 센다" "$(cl rules-B | sed 's/ · 기록의 .*//')" \
+        "$C: 실패 — 실행 33(2026-11-30 12:00 KST · B=rules-B)"
+    CSTEP='' CB='30=rules-B'
+    t "정상 설치 — 그 걸음이 든 실행이 없으면 재지 못했다" "$(cl rules-B)" "$C: 재지 못했다 — 그 걸음이 든 main 실행이 아직 없다"
+    CSTEP='30=success' CB=''
+    t "정상 설치 — 기록에 B 줄이 없으면(명령 메아리 줄만) 재지 못했다" "$(cl rules-B)" \
+        "$C: 재지 못했다 — 실행 30 의 기록에 '정상 설치 · B=' 줄이 없다"
+    CB='30=rules-B' CFAIL=30
+    t "정상 설치 — gh run view 가 실패하면 재지 못했다" "$(cl rules-B)" "$C: 재지 못했다 — gh run view 가 실패했다(실행 30)"
+    t "정상 설치 — gh 가 실패해도 끝까지 간다" "$( (gh() { return 1; }; clean_line rules-B; echo 다음) | tr '\n' '|')" \
+        "$C: 재지 못했다 — gh run list 가 실패했다|다음|"
+    t "정상 설치 — deferred-linux.yml 에 그 걸음 이름이 있다" "$(grep -c '^      - name: clean install$' .github/workflows/deferred-linux.yml)" 1
+    t "정상 설치 — 그 걸음이 그 꼴로 B 를 찍는다" \
+        "$(grep -cF 'echo "정상 설치 · B=$NEW · 종료 $rc"' .github/workflows/deferred-linux.yml)" 1
     t "한국 시각" "$(kst 2026-11-28T22:37:00Z)" "2026-11-29 07:37 KST"
     rm -rf "$d"
     echo "--- 통과 $pass · 실패 $bad"
@@ -617,6 +675,55 @@ deferred_line() {
     done
 }
 
+# ── status 의 정상 설치 줄(clean_line) ──────────────────────────────────────────────────────────────────
+# 매일 미룬 검증(deferred-linux.yml)의 'clean install' 걸음 — B(그 실행이 받은 공개본)의 리눅스 룰 전부 × 정상 설치 이미지 7 을
+# B 태그의 기대값 표(태그에 표가 없으면 main 의 표)로 strict 판정한다. 그 걸음은 A 와 B 가 같은 날에도 · 엔진 출시를 가로지른
+# 날에도 돌므로, rc 묶음 줄과 따로 가장 새 결론 하나를 읽는다: 도는 실행이 있으면 도는 중 · 그 걸음이 끝난(성공 · 실패) 가장 새
+# main 실행의 그 걸음 결론과 그 기록의 '정상 설치 · B=<태그> · 종료' 줄. 실행 전체의 결론은 보지 않는다 — 그 걸음이 끝난 뒤
+# rc 묶음이 잡 시한에 걸려 실행이 취소돼도 그 걸음의 결론은 남는다. 실패를 막는 것은 사람이다 — 까닭을 갈라 룰 결함 · 2 면 멈춤
+# 이슈를 열고(그러면 묶음 · 공개 확인 j 가 막는다) · 표가 낡았으면 표 PR · 이미지 짓기 실패(망)면 다시 부른다. 표 PR 은 다음
+# 출시(rules-* 나 v*)의 태그부터 매일 걸음에 든다(그 걸음은 B 태그의 표를 꺼낸다) — 그때까지 그 짝의 실패는 남으니 병합한 표 PR 과
+# 실패 줄을 대조해 새 실패만 가른다. gh 가 실패해도 status 는 끝까지 간다.
+CLEAN_HEAD="정상 설치 표(러너)"
+clean_line() {
+    local latest=$1 runs id at st co c log re='정상 설치 · B=([^ $]+) · 종료'
+    if ! runs=$(gh run list --workflow deferred-linux.yml --branch main --limit 20 --json databaseId,createdAt,status,conclusion \
+        --jq '.[] | [.databaseId, .createdAt, .status, .conclusion] | @tsv' </dev/null); then
+        echo "$CLEAN_HEAD: 재지 못했다 — gh run list 가 실패했다"
+        return 0
+    fi
+    while IFS=$'\t' read -r id at st co; do
+        [ -n "$id" ] && [ "$st" != completed ] || continue
+        echo "$CLEAN_HEAD: 도는 중 — 실행 $id($(kst "$at")) · 끝나면 다시 status"
+        return 0
+    done <<<"$runs"
+    while IFS=$'\t' read -r id at st co; do
+        [ -n "$id" ] || continue
+        if ! c=$(gh run view "$id" --json jobs --jq '.jobs[].steps[] | select(.name == "clean install") | .conclusion' </dev/null); then
+            echo "$CLEAN_HEAD: 재지 못했다 — gh run view 가 실패했다(실행 $id)"
+            return 0
+        fi
+        [ "$c" = success ] || [ "$c" = failure ] || continue
+        if ! log=$(gh run view "$id" --log </dev/null); then
+            echo "$CLEAN_HEAD: 재지 못했다 — gh run view 가 실패했다(실행 $id)"
+            return 0
+        fi
+        if ! [[ $log =~ $re ]]; then
+            echo "$CLEAN_HEAD: 재지 못했다 — 실행 $id 의 기록에 '정상 설치 · B=' 줄이 없다"
+            return 0
+        fi
+        if [ "$c" = failure ]; then
+            echo "$CLEAN_HEAD: 실패 — 실행 $id($(kst "$at") · B=${BASH_REMATCH[1]}) · 기록의 '  실패' 줄을 가른다(룰 결함 · 2 면 모아 내기 멈춤 이슈 — 2 는 docs/긴급-대응.md *공개한 룰을 거둘 때* · 표가 낡았으면 표 PR — 다음 출시(rules-* 나 v*)의 태그부터 듣는다 · 그때까지는 병합한 표 PR 과 실패 줄을 대조해 새 실패만 가른다 · 이미지 짓기 실패(망)면 다시 부른다)"
+        elif [ "${BASH_REMATCH[1]}" != "$latest" ]; then
+            echo "$CLEAN_HEAD: 남았다 — Latest $latest 를 아직 재지 않았다(마지막 실행 $id · B=${BASH_REMATCH[1]}) — gh workflow run deferred-linux.yml"
+        else
+            echo "$CLEAN_HEAD: 통과 — 실행 $id($(kst "$at") · B=${BASH_REMATCH[1]})"
+        fi
+        return 0
+    done <<<"$runs"
+    echo "$CLEAN_HEAD: 재지 못했다 — 그 걸음이 든 main 실행이 아직 없다"
+}
+
 # 그 태그의 release.yml push 실행을 끝까지 본다.
 wait_release_run() {
     local tag=$1 id="" i
@@ -711,6 +818,37 @@ cmd_pr_harnesses() {
         case $'\n'"$list"$'\n' in *$'\n'"$f"$'\n'*) ;; *) list+=$'\n'"$f" ;; esac
     done
     printf '%s\n' "$list" | sed '/^$/d'
+}
+
+# PR 의 정상 설치 게이트 룰 — PR CI(ci.yml 의 clean install 걸음)가 그 OS 의 정상 설치 이미지(리눅스) · 러너 자신(Windows)에서
+# 잰다. 바뀐 룰(changed_rules — 바탕은 PR 의 바탕 · 서명 파일과 RELEASE.md 만 바뀐 룰은 빠진다)에, 기대값 표의 줄을 바꾼 룰을
+# 더한다(표만 고친 PR 도 그 룰을 잰다). 머리에 없는 룰(지운 룰) · 그 OS 를 보지 않는 룰은 빠지고, network: · kind: data 룰은
+# 빠지며 stderr 에 '제외' 로 적는다. stdout 에 id 를 한 줄씩(정렬 · 겹침 없음).
+CLEAN_TABLE=testbed/harness/baseline/clean-install.tsv
+cmd_pr_rules() {
+    local base=${1:?PR 의 바탕} head=${2:?PR 의 머리} os=${3:?linux | windows} ids id plat y chg tbl
+    case "$os" in linux | windows) ;; *) die "pr-rules 의 OS 는 linux | windows 다: $os" ;; esac
+    git rev-parse -q --verify "$base^{commit}" >/dev/null || die "바탕 $base 가 이 사본에 없다"
+    git rev-parse -q --verify "$head^{commit}" >/dev/null || die "머리 $head 가 이 사본에 없다"
+    LATEST=$base
+    # 두 목록을 따로 받는다 — 한 명령 치환에 묶으면 묶음의 종료 코드가 마지막 명령의 것이라 앞 목록의 실패를 삼킨다.
+    chg=$(changed_rules "$head") || die "정상 설치 게이트 — 바뀐 룰을 셈하지 못했다($base..$head)"
+    tbl=$(git diff -U0 "$base" "$head" -- "$CLEAN_TABLE" | awk '/^[+-][^+-]/ {
+            l = substr($0, 2); if (l ~ /^#/ || l ~ /^rule\t/ || l ~ /^[[:space:]]*$/) next
+            sub(/\t.*/, "", l); print l }') || die "정상 설치 게이트 — 기대값 표의 바뀐 줄을 읽지 못했다($base..$head)"
+    ids=$(printf '%s\n%s\n' "$chg" "$tbl" | sed '/^$/d' | LC_ALL=C sort -u)
+    while IFS= read -r id; do
+        [ -n "$id" ] && git cat-file -e "$head:plugins/$id/plugin.yaml" 2>/dev/null || continue
+        y=$(git show "$head:plugins/$id/plugin.yaml")
+        plat=$(sed -n 's/^platforms: *\[\(.*\)\].*/\1/p' <<<"$y")
+        [ -n "$plat" ] || die "정상 설치 게이트 — $id 의 platforms 를 읽지 못했다 — 'platforms: [linux, windows]' 처럼 한 줄로 적는다"
+        [[ "$plat" == *"$os"* ]] || continue
+        if grep -qE '^(network:|kind: data)' <<<"$y"; then
+            echo "정상 설치 게이트 — $id 는 제외(network: · kind: data — 이 기계를 scan 하지 않는다)" >&2
+            continue
+        fi
+        echo "$id"
+    done <<<"$ids"
 }
 
 # ④ G9 — YARA 가 바뀐 룰(지금 Latest 와 견준다)이 있으면 코퍼스를 잰 기록(G9_DONE)이 있어야 하고, 그 기록에 초안 꾸러미의
@@ -905,6 +1043,7 @@ cmd_status() {
     releases_tsv >"$rels" 2>/dev/null || : >"$rels"
     views_line "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "$rels" "$(git status --porcelain)"
     deferred_line "$LATEST" "$rels"
+    clean_line "$LATEST"
     rm -f "$rels"
     echo "── 다음 묶음에 들 것(Latest 뒤에 든 조각)"
     cargo xtask changes --since "$LATEST" --head origin/main 2>/dev/null || echo "(없다)"
@@ -1108,7 +1247,8 @@ case "${1:-}" in
     engine-tag) cmd_engine_tag "${2:-}" ;;
     harnesses) cmd_harnesses "${2:-}" "${3:-}" "${4:-}" ;;
     pr-harnesses) cmd_pr_harnesses "${2:-}" "${3:-}" "${4:-}" ;;
+    pr-rules) cmd_pr_rules "${2:-}" "${3:-}" "${4:-}" ;;
     --rc) cmd_batch 1 ;;
     "") cmd_batch 0 ;;
-    *) echo "쓰는 법: bash ci/batch.sh [--rc] [--local] | status | publish <태그> [--local] | approve <태그> | clean <태그> | views | engine-tag <v태그> | harnesses <지난 공개본 | all> <커밋> <linux | windows> | pr-harnesses <바탕> <머리> <linux | windows> | selftest" >&2; exit 2 ;;
+    *) echo "쓰는 법: bash ci/batch.sh [--rc] [--local] | status | publish <태그> [--local] | approve <태그> | clean <태그> | views | engine-tag <v태그> | harnesses <지난 공개본 | all> <커밋> <linux | windows> | pr-harnesses <바탕> <머리> <linux | windows> | pr-rules <바탕> <머리> <linux | windows> | selftest" >&2; exit 2 ;;
 esac

@@ -27,6 +27,20 @@
 # 일하는 규칙"). PR 에서만 돈다 — 병합 뒤에는 출시 전 필수 점검 ① 이 정식 파일로 다시 잰다(checks.yml). Windows 의 PowerShell
 # `run:` 안은 ASCII 만 쓴다(checks.yml 머리와 같은 까닭).
 #
+# **정상 설치 게이트**(2026-12-01 · 목표 remedy_하루30건_후속 K2) — PR 이 바꾼 룰(과 정상 설치 기대값 표
+# `testbed/harness/baseline/clean-install.tsv` 의 줄을 바꾼 룰 — `bash ci/batch.sh pr-rules`)을 대상 제품이 없는 정상 설치
+# 기계에서 scan 해, 표에 없는 0 아닌 종료(6 · 2 · 그 밖)를 실패로 센다(`testbed/harness/linux/clean-install.sh` 의 판정). 리눅스는
+# systemd · cron · dbus 를 깐 다이제스트 고정 이미지 둘(debian12 · alma10 — 둘 다 systemd 의 두 자리에 링크가 선다)과 출시 전
+# 필수 점검 ③ 의 맨 바탕 둘(debian:12 · ubuntu:24.04 — ③ 이 출시 때 같은 표로 판정하는 짝을 병합 전에)에서 위의 musl 개발
+# 빌드로, Windows 는 랩 걸음 뒤의 러너 자신에서 개발 꾸러미로 잰다. 리눅스는 매 회차 음성 픽스처(링크를 덮는 YARA 경로식 ·
+# sha256 가드 없음 — 모든 정상 설치 이미지에서 정확히 6 이어야 지난다)와 양성 픽스처(가드 한 줄 — 0)를 함께 돌려 게이트의 힘을
+# 잰다(`testbed/fixtures/clean-install/` — 룰 PR 이 고치지 못하는 자리). 게이트 도구(clean-install.sh · ci/batch.sh · 이 워크플로 ·
+# 그 픽스처)나 엔진(링크 처리 등 판정이 기대는 동작 — crates/ · Cargo.toml · Cargo.lock)을 고친 PR 도 리눅스 걸음이 픽스처를
+# 돈다. 기대값 표의 꼴 · 룰이 저장소에 있는지는 docker 없이 PR 마다 본다(가벼운 길 · 룰을 지운 PR 도). clean-install.sh 나 이
+# 워크플로를 고친 PR 은 Windows 걸음이 지금 Latest 의 공식 꾸러미로 Windows 룰 전부를 재 표를 남긴다 — 바꾸지 않은 룰이라 막지
+# 않고 알린다(D1 — 기존 룰은 알림 · 러너는 Node · PHP · Java 등이 깔린 기계라 대상 제품이 없는 기계가 아니다). 바꾸지 않은 리눅스
+# 룰은 매일 미룬 검증(deferred-linux.yml)의 정상 설치 표 걸음이 잰다.
+#
 # 액션은 GitHub 이 만든 것만 쓰고 커밋 해시로 고정한다. 툴체인은 러너의 rustup 이
 # `rust-toolchain.toml` 을 읽어 받는다.
 
@@ -74,9 +88,12 @@ jobs:
       # `light=true` 다. 그 가운데 **이미 있던 룰 폴더를 건드리지 않은** PR(새 룰만 더했거나 문서 · 하네스만 고친 것)은
       # `rescore=false` — 재채점 시험 둘을 건너뛴다. 그 둘은 `testbed/ai-exam`(허용 목록 밖)과 이미 있는 룰 폴더 둘만
       # 읽고(`xtask/src/exam.rs` 의 `REFERENCES`) 리눅스 시험 시간의 3분의 2 를 쓴다. 어느 명령이든 실패하면 값이 서지
-      # 않아 전부 돈다. `gates=false` 는 필수 점검의 음성 회차(아래)가 보는 세 파일을 고치지 않은 PR 이다. `anon=false` 는
-      # 공개 확인 시험(아래)의 익명 칸이 보는 익명 확인 스크립트를 고치지 않은 PR 이다 — 허용 목록 안(`testbed/harness/`)의
-      # 파일이라 `light` 만으로는 그 스크립트를 고친 PR 을 가르지 못한다.
+      # 않아 전부 돈다. `gates=false` 는 필수 점검의 음성 회차(아래)가 보는 파일(점검 · 그 판정을 하는 clean-install.sh · 시험 ·
+      # 이 워크플로)을 고치지 않은 PR 이다. `anon=false` 는 공개 확인 시험(아래)의 익명 칸이 보는 익명 확인 스크립트를 고치지 않은
+      # PR 이다 — 허용 목록 안(`testbed/harness/`)의 파일이라 `light` 만으로는 그 스크립트를 고친 PR 을 가르지 못한다.
+      # `clean=true` 는 정상 설치 게이트(아래)의 도구나 엔진을 고친 PR 이다 — 바뀐 룰이 없어도 그 걸음이 픽스처를 돈다(git 이
+      # 실패하면 도는 쪽). 엔진(crates/ · Cargo.toml · Cargo.lock)을 넣는 까닭은 음성 픽스처의 6 이 엔진 동작(링크 본문을 담지
+      # 않음)에서 오기 때문이다 — 그 동작이 바뀌면 그 PR 에서 픽스처가 먼저 알린다. 바꾸지 않은 룰은 그 PR 에서도 재지 않는다(D1).
       - name: scope
         id: scope
         run: |
@@ -84,9 +101,16 @@ jobs:
           rescore=true
           gates=true
           anon=true
+          clean=false
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-             git diff --quiet HEAD^1 HEAD -- testbed/harness/linux/emergency-checks.sh ci/emergency-checks-test.sh .github/workflows/ci.yml; then
+             git diff --quiet HEAD^1 HEAD -- testbed/harness/linux/emergency-checks.sh testbed/harness/linux/clean-install.sh \
+               ci/emergency-checks-test.sh .github/workflows/ci.yml; then
             gates=false
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+             ! git diff --quiet HEAD^1 HEAD -- testbed/harness/linux/clean-install.sh ci/batch.sh .github/workflows/ci.yml \
+               testbed/fixtures/clean-install crates Cargo.toml Cargo.lock; then
+            clean=true
           fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
              git diff --quiet HEAD^1 HEAD -- testbed/harness/linux/release-anon-check.sh; then
@@ -108,13 +132,30 @@ jobs:
               done <<<"$names"
             fi
           fi
-          { echo "light=$light"; echo "rescore=$rescore"; echo "gates=$gates"; echo "anon=$anon"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "light=$light"; echo "rescore=$rescore"; echo "gates=$gates"; echo "anon=$anon"; echo "clean=$clean"; } |
+            tee -a "$GITHUB_OUTPUT"
       # 룰 PR 의 경로 제한(2026-11-22) — 룰(`plugins/`)을 고친 PR 은 룰의 자리(룰 폴더 · 룰 하네스 · 조각 · 위협별 안내 · 조건부
       # 자리) 밖을 고치지 않는다. 필수 점검은 태그의 트리로 돌아, 룰 PR 이 함께 고친 도구가 다음 묶음의 게이트가 되기 때문이다 —
       # 도구 · 엔진은 따로 PR 로 낸다(`ci/rule-scope.sh` 머리 · `docs/개발-안내.md` '새 룰을 더할 때'). 가벼운 길에서도 돈다.
       - name: rule scope
         if: github.event_name == 'pull_request'
         run: bash ci/rule-scope.sh HEAD^1 HEAD
+      # 정상 설치 기대값 표(첫머리) — docker 없이 표의 꼴(칸 · exit 2 · 6 만 · why · 겹침 · 이미지 이름)과 룰이 저장소에 있는지를
+      # 모든 실행에서 본다(가벼운 길 · 룰 폴더를 지우며 줄을 남긴 PR · 틀린 룰 id 를 더한 PR — 정상 설치 걸음이 돌지 않는 PR 도).
+      # PR 이 바꾼 표의 줄(두 OS 모두)은 경고와 잡 요약으로 보인다 — 사람이 리뷰한다(그 줄의 까닭이 설계 6 인지).
+      - name: clean install table
+        run: |
+          bash testbed/harness/linux/clean-install.sh --check-table
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            ch=$(git diff -U0 HEAD^1 HEAD -- testbed/harness/baseline/clean-install.tsv | grep -E '^[+-][^+-]' |
+              grep -vE $'^[+-](#|rule\t)' || true)
+            if [ -n "$ch" ]; then
+              n=$(grep -c . <<<"$ch")
+              echo "::warning::정상 설치 기대값 표가 바뀌었다(${n}줄) — 그 줄의 까닭(why)이 설계 6 인지 리뷰한다 · 잡 요약에 전부"
+              sed 's/^/  /' <<<"$ch"
+              { echo "### 정상 설치 기대값 표 — 바뀐 줄 ${n}"; echo '```'; printf '%s\n' "$ch"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+            fi
+          fi
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -219,8 +260,11 @@ jobs:
         if: steps.scope.outputs.light != 'true'
         run: bash ci/rule-scope.sh selftest
       # 필수 점검 리눅스 몫(emergency-checks.sh)의 음성 회차 — 위 걸음이 받은 지금 Latest 꾸러미로 ① 종료 1 하네스 · ② 데이터 룰
-      # 한 파일을 바꾼 꾸러미를 주고 그 칸만 실패해 멈추는지 본다(이미지 둘 · 2026-11-22 WSL 에서 74초). 그 스크립트 · 이 시험 ·
-      # 이 워크플로를 고친 PR 과 PR 이 아닌 실행에서 돈다(`scope` 의 gates).
+      # 한 파일을 바꾼 꾸러미 · ③ 지난 공개본에서 룰 하나를 뺀 꾸러미(바탕의 6 이 새 룰의 6 을 덮는 꼴 — 룰마다가 잡아야 한다)를
+      # 주고 그 칸만 실패해 멈추는지, ③ 어느 바탕에서든 0 이 아닌 룰을 모두 뺀 꾸러미(룰을 거두는 출시)는 알림으로 지나는지 본다(이미지
+      # 둘 · 2026-12-01 WSL 에서 네 회차 202초). 뒤의 두 회차의 전제(Latest 의 룰마다 종료 코드)가 모자라면 PR 실행은 실패 · PR 이
+      # 아닌 실행은 ::warning:: 과 함께 건너뛴다 — 그 코드가 scan 의 판정 값(0 · 2 · 3 · 6) 밖이면 어느 실행이든 실패다. 그 스크립트 ·
+      # 그 판정을 하는 clean-install.sh · 이 시험 · 이 워크플로를 고친 PR 과 PR 이 아닌 실행에서 돈다(`scope` 의 gates).
       - name: mandatory checks negative round
         if: steps.scope.outputs.gates != 'false'
         run: bash ci/emergency-checks-test.sh "$RUNNER_TEMP/latest/remedy-linux-x64.tar.gz"
@@ -265,7 +309,7 @@ jobs:
         run: bash ci/sign-check.sh target/debug/remedy target/debug/remedy-net
       # PR 의 룰 하네스(첫머리) — 바탕은 병합 커밋의 첫 부모. 리눅스 하네스는 Alpine 과 옛 glibc 에서도 도는 musl 정적 실행 파일을
       # 받는다 — 앵커 없는 개발 빌드라 저장소의 룰을 `--plugins` 로 그대로 준다(서명을 보지 않는 길 · `musl-dev-build.sh` 와 같은
-      # 빌드). 하네스가 쓸 이미지는 머리의 `# 이미지:` 줄대로 미리 받는다.
+      # 빌드). 하네스가 쓸 이미지는 머리의 `# 이미지:` 줄대로 미리 받는다. 정상 설치 게이트의 룰(첫머리)도 여기서 셈한다.
       - name: rule harnesses (list)
         id: harn
         if: github.event_name == 'pull_request'
@@ -275,8 +319,15 @@ jobs:
           echo "하네스 ${n}개"
           cat "$RUNNER_TEMP/pr-harnesses.txt"
           echo "count=$n" >>"$GITHUB_OUTPUT"
+          bash ci/batch.sh pr-rules HEAD^1 HEAD linux >"$RUNNER_TEMP/clean-rules.txt"
+          echo "정상 설치 게이트 룰: $(tr '\n' ' ' <"$RUNNER_TEMP/clean-rules.txt")"
+          echo "clean_count=$(grep -c . "$RUNNER_TEMP/clean-rules.txt" || true)" >>"$GITHUB_OUTPUT"
+      # 바뀐 리눅스 룰에는 하네스가 반드시 있어(`pr-harnesses` 가 없으면 멈춘다) 룰 PR 의 짓기는 늘지 않는다 — 게이트 도구 · 엔진만
+      # 고친 PR · 표만 고친 PR 이 이 짓기를 더 한다.
       - name: rule harnesses (build)
-        if: steps.harn.outputs.count != '' && steps.harn.outputs.count != '0'
+        if: >-
+          (steps.harn.outputs.count != '' && steps.harn.outputs.count != '0') ||
+          (github.event_name == 'pull_request' && (steps.harn.outputs.clean_count != '0' || steps.scope.outputs.clean == 'true'))
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends musl-tools
@@ -285,6 +336,38 @@ jobs:
           fi
           cargo build -p remedy-cli --bin remedy --target x86_64-unknown-linux-musl
           target/x86_64-unknown-linux-musl/debug/remedy --version | head -1
+      # 정상 설치 게이트 — 리눅스(첫머리). 판정 자가 시험 → (1) 바뀐 룰 + 음성 · 양성 픽스처를 정상 설치 이미지 둘에서 → (2) 바뀐
+      # 룰 + 양성 픽스처를 필수 점검 ③ 의 맨 바탕 둘에서(짓지 않고 받기만 · 음성 픽스처는 넣지 않는다 — 맨 바탕에는 그 두 자리에
+      # 링크가 없어 음성 픽스처가 0 이다) — 둘 다 pr 모드. (2) 는 바뀐 룰이 없는 도구 · 엔진 PR 에서도 양성 픽스처로 돈다 — 맨 바탕의
+      # 길(받기 · 재고 · 파일 이름)을 그 PR 이 깨면 그 PR 에서 빨개지게(다음 룰 PR 의 거짓 실패가 되지 않게). 2026-12-01 WSL 에서
+      # 양성 픽스처는 맨 바탕 둘에서 0 · 짝마다 3초 남짓 — 룰 PR 은 짝 둘(약 6초), 바뀐 룰이 없는 PR 은 (2) 한 회차(23초)가 는다.
+      # 실패 · 알림 줄은 주석(::error:: · ::warning::)으로도 낸다. 하네스(아래)보다 먼저 돌아 빨리 실패한다. 이미지는 캐시 없이 매
+      # 회차 다이제스트 바탕에서 짓는다. 셋째 정상 설치 이미지(rocky9)는 첫 러너 회차의 늘어난 시간을 잰 뒤에만 더한다(리눅스 잡
+      # 증가 ≤ 5분 — 룰 PR 꼴로 잰다). 걸음 시한 15분 — 걸린 짝 하나가 잡 시한을 먹지 않게.
+      - name: clean install
+        if: github.event_name == 'pull_request' && (steps.harn.outputs.clean_count != '0' || steps.scope.outputs.clean == 'true')
+        timeout-minutes: 15
+        env:
+          CLEAN_IMAGES: debian12,alma10
+          CHECK3_IMAGES: debian:12,ubuntu:24.04
+        run: |
+          set -u
+          bash testbed/harness/linux/clean-install.sh --selftest
+          ids=$(paste -sd, "$RUNNER_TEMP/clean-rules.txt")
+          bin="$PWD/target/x86_64-unknown-linux-musl/debug/remedy"
+          fail=0
+          bash testbed/harness/linux/clean-install.sh --bin "$bin" --plugins plugins,testbed/fixtures/clean-install \
+            --rules "${ids:+$ids,}remedy-lab-clean-link-neg,remedy-lab-clean-link-pos" \
+            --images "$CLEAN_IMAGES" --mode pr --must-fail remedy-lab-clean-link-neg --out "$RUNNER_TEMP/clean" || fail=1
+          echo "── 필수 점검 ③ 의 맨 바탕($CHECK3_IMAGES) — 바뀐 룰 ${ids:-없음} · 양성 픽스처"
+          bash testbed/harness/linux/clean-install.sh --bin "$bin" --plugins plugins,testbed/fixtures/clean-install \
+            --rules "${ids:+$ids,}remedy-lab-clean-link-pos" \
+            --images "$CHECK3_IMAGES" --mode pr --out "$RUNNER_TEMP/clean-bare" || fail=1
+          for s in "$RUNNER_TEMP/clean/summary.txt" "$RUNNER_TEMP/clean-bare/summary.txt"; do
+            [ -f "$s" ] || continue
+            sed -n 's/^  실패 /::error::정상 설치 게이트 · 실패 /p; s/^  알림 /::warning::정상 설치 게이트 · 알림 /p' "$s"
+          done
+          exit "$fail"
       - name: rule harnesses (run)
         if: steps.harn.outputs.count != '' && steps.harn.outputs.count != '0'
         run: |
@@ -329,17 +412,24 @@ jobs:
           # 바탕(병합 커밋의 첫 부모)까지 받는다 — 아래 `scope` 가 그것과 견준다.
           fetch-depth: 2
           persist-credentials: false
-      # 가벼운 길인가 — 리눅스 잡의 같은 걸음(첫머리). 가벼운 길의 Windows 는 `xtask all` 까지만 돈다.
+      # 가벼운 길인가 — 리눅스 잡의 같은 걸음(첫머리). 가벼운 길의 Windows 는 `xtask all` 까지만 돈다. `clean=true` 는 Windows
+      # 정상 설치 걸음의 판정 · 측정이 기대는 두 파일(clean-install.sh · 이 워크플로)을 고친 PR 이다 — 그때만 지금 Latest 의 Windows
+      # 룰 전부를 잰다(알림 · 아래). ci/batch.sh · 리눅스 픽스처만 고친 PR 은 이 몫을 돌지 않는다(그 찾기는 batch.sh selftest 가 본다).
       - name: scope
         id: scope
         shell: bash
         run: |
           light=false
+          clean=false
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
              git diff --quiet HEAD^1 HEAD -- . ':!plugins' ':!docs' ':!README.md' ':!testbed/harness'; then
             light=true
           fi
-          echo "light=$light" | tee -a "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+             ! git diff --quiet HEAD^1 HEAD -- testbed/harness/linux/clean-install.sh .github/workflows/ci.yml; then
+            clean=true
+          fi
+          { echo "light=$light"; echo "clean=$clean"; } | tee -a "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -371,7 +461,8 @@ jobs:
       # PR 의 룰 하네스 — 리눅스 잡의 같은 걸음(첫머리). Windows 하네스는 꾸러미 폴더를 받는다: 일회용 키로 서명한 룰과 그 키를
       # 앵커로 박은 remedy.exe 의 개발 꾸러미(`New-DevPackage.ps1`)를 짓고, 이 러너를 랩으로 세워(`Initialize-RunnerLab.ps1` —
       # GitHub 호스팅 러너에서만 돈다) 하네스마다 머리의 `# 입력:` 을 받아 돈다(`Invoke-RuleHarness.ps1` — 필수 점검 ① 과 같은 길).
-      # 꾸러미에 넣는 룰은 하네스 머리의 `# 룰:` 줄이 적은 이 트리의 Windows 룰이다.
+      # 꾸러미에 넣는 룰은 하네스 머리의 `# 룰:` 줄이 적은 이 트리의 Windows 룰과 정상 설치 게이트의 룰(`pr-rules` — 바뀐 룰 ·
+      # 기대값 표의 줄을 바꾼 룰)이다.
       - name: rule harnesses (list)
         id: harn
         if: github.event_name == 'pull_request'
@@ -388,13 +479,17 @@ jobs:
               fi
             done
           done <"$RUNNER_TEMP/pr-harnesses.txt"
+          clean=$(bash ci/batch.sh pr-rules HEAD^1 HEAD windows | tr -d '\r' | tr '\n' ' ')
+          for id in $clean; do
+            case " $rules " in *" $id "*) ;; *) rules+="$id " ;; esac
+          done
           n=$(wc -l <"$RUNNER_TEMP/pr-harnesses.txt")
-          echo "하네스 ${n}개 · 꾸러미에 넣을 룰: ${rules:-없음}"
+          echo "하네스 ${n}개 · 정상 설치 게이트 룰: ${clean:-없음} · 꾸러미에 넣을 룰: ${rules:-없음}"
           cat "$RUNNER_TEMP/pr-harnesses.txt"
-          { echo "count=$n"; echo "rules=${rules% }"; } >>"$GITHUB_OUTPUT"
+          { echo "count=$n"; echo "rules=${rules% }"; echo "clean_rules=${clean% }"; } >>"$GITHUB_OUTPUT"
       # ASCII only in the PowerShell steps below (see the header).
       - name: rule harnesses (package)
-        if: steps.harn.outputs.count != '' && steps.harn.outputs.count != '0'
+        if: (steps.harn.outputs.count != '' && steps.harn.outputs.count != '0') || steps.harn.outputs.clean_rules != ''
         shell: powershell
         env:
           RULES: ${{ steps.harn.outputs.rules }}
@@ -405,11 +500,186 @@ jobs:
           & .\testbed\harness\host\New-DevPackage.ps1 -Rule $rules -Out $out
           if (-not (Test-Path -LiteralPath (Join-Path $out 'pkg\remedy.exe'))) { throw 'the dev package has no remedy.exe' }
       - name: rule harnesses (runner lab)
-        if: steps.harn.outputs.count != '' && steps.harn.outputs.count != '0'
+        id: lab
+        if: >-
+          (steps.harn.outputs.count != '' && steps.harn.outputs.count != '0') || steps.harn.outputs.clean_rules != '' ||
+          steps.scope.outputs.clean == 'true'
         shell: powershell
         run: |
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed\harness\host\Initialize-RunnerLab.ps1
           exit $LASTEXITCODE
+      # 정상 설치 두 걸음 앞 — 이 잡의 test 걸음이 %TEMP% 에 남긴 시험 픽스처(`remedy-*` — 보기: remedy-platform 의 걷기 시험이 남기는
+      # `remedy-local-walk-files` 아래의 이름만 맞춘 1바이트 `log4j-core-2.14.1.jar`)를 지운다. 두 걸음은 러너 자신을 정상 설치 기계로
+      # 재므로, 남겨 두면 시험이 만든 가짜 파일이 룰의 0 아닌 종료로 잡힌다(2026-12-01 첫 회차의 log4j-check). 측정 결과는
+      # RUNNER_TEMP 에 쓰고 하네스의 무대 폴더는 부를 때마다 새로 지으므로 겹치지 않는다. 지운 것은 기록에 남긴다.
+      - name: clean install (windows · test leftovers)
+        if: ${{ !cancelled() && steps.lab.outcome == 'success' && (steps.harn.outputs.clean_rules != '' || steps.scope.outputs.clean == 'true') }}
+        shell: powershell
+        run: |
+          $t = [System.IO.Path]::GetTempPath()
+          $left = @(Get-ChildItem -LiteralPath $t -Filter 'remedy-*' -Force -ErrorAction SilentlyContinue)
+          foreach ($i in $left) {
+            Write-Output ("removed " + $i.FullName)
+            Remove-Item -LiteralPath $i.FullName -Recurse -Force
+          }
+          Write-Output ("test leftovers under " + $t + ": " + $left.Count + " removed")
+      # 정상 설치 게이트 — Windows(첫머리). 랩 걸음 뒤의 러너 자신에서 잰다 — 랩 걸음은 이미지가 깐 Apache · nginx 만 치우고 Node ·
+      # PHP · Java 등 러너 이미지의 다른 소프트웨어는 남긴다. 그 자리를 보는 룰은 러너에서 0 이 아닐 수 있고, 그 짝은 까닭을 갈라
+      # 표에 `windows-2025` 줄을 단다(러너 이미지가 바뀌면 그 줄도 움직인다). bash 걸음이라 한글을 써도 된다. 1 받기 자가 시험 — 없는
+      # 룰 파일로 scan 하면 0 이 아니어야 한다(이 걸음이 종료 코드를 그대로 받는가) · 2 바뀐 Windows 룰을 개발 꾸러미로 룰마다 scan 해
+      # 기대값 표로 판정한다(pr — 표에 없는 0 아닌 종료는 실패 · 실패 줄 끝에 화면의 주의 줄 · ::error:: 로도). 아래 Latest 표 걸음과
+      # 같은 도움 함수를 둘 다 둔다(걸음마다 따로 돈다).
+      - name: clean install (windows)
+        if: ${{ !cancelled() && steps.lab.outcome == 'success' && steps.harn.outputs.clean_rules != '' }}
+        shell: bash
+        timeout-minutes: 30
+        env:
+          CLEAN_RULES: ${{ steps.harn.outputs.clean_rules }}
+        run: |
+          set -u
+          img=windows-2025
+          rt=$(cygpath -u "$RUNNER_TEMP")
+          o="$rt/clean"
+          mkdir -p "$o/dev"
+          # 짝 하나 — 파이프 없이 받는다(| tee 를 거치면 종료 코드가 tee 의 0 이 된다). 실행 파일 · 룰 · 결과 폴더 → 종료 코드.
+          scan_one() {
+            local rc=0
+            mkdir -p "$3"
+            REMEDY_LANG=ko timeout 900 "$1" scan --plugin "$(cygpath -w "$2")" --out-dir "$(cygpath -w "$3/out")" \
+              >"$3/screen.txt" 2>&1 || rc=$?
+            [ "$rc" != 124 ] || rc=timeout
+            echo "$rc"
+          }
+          verdict() { tr -d '\r' <"$1" 2>/dev/null | sed -n 's/^검사 완료 :[[:space:]]*//p' | head -n 1 | tr '\t' ' '; }
+          # 들여 쓴 '주의:' · '- ' 줄을 ' / ' 로(clean-install.sh 의 notes_of 와 같은 줄들 — 자르지 않아 YARA 미평가 줄이 늘 남는다).
+          notes() {
+            tr -d '\r' <"$1" 2>/dev/null | tr '\t' ' ' |
+              awk '/^[[:space:]]+(주의:|- )/ { t = $0; sub(/^[[:space:]]+/, "", t); o = o (o == "" ? "" : " / ") t }
+                   END { print (o == "" ? "-" : o) }'
+          }
+          # 룰마다 scan 해 표(rule · image · exit · verdict · notes)를 짓는다 — 실행 파일 · 룰 폴더 · 결과 폴더 · 룰…
+          measure() {
+            local exe=$1 pdir=$2 d=$3 id rc
+            shift 3
+            printf 'rule\timage\texit\tverdict\tnotes\n' >"$d/table.tsv"
+            for id in "$@"; do
+              rc=$(scan_one "$exe" "$pdir/$id/plugin.yaml" "$d/$id")
+              printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$img" "$rc" "$(verdict "$d/$id/screen.txt")" "$(notes "$d/$id/screen.txt")" \
+                >>"$d/table.tsv"
+              echo "  $id · 종료 $rc · $(verdict "$d/$id/screen.txt")"
+            done
+          }
+          selfcheck() {
+            local rc
+            rc=$(scan_one "$1" "$o/no-such-rule/plugin.yaml" "$o/self-$2")
+            echo "받기 자가 시험 · $2 · 없는 룰 파일 · 종료 $rc"
+            if [ "$rc" = 0 ]; then
+              echo "::error::없는 룰 파일로 scan 이 0 을 냈다 — 이 걸음이 종료 코드를 받지 못한다($2)"
+              return 1
+            fi
+          }
+          fail=0
+          exe="$rt/devpkg/pkg/remedy.exe"
+          selfcheck "$exe" dev || fail=1
+          echo "바뀐 Windows 룰(개발 꾸러미): $CLEAN_RULES"
+          # shellcheck disable=SC2086
+          measure "$exe" "$rt/devpkg/pkg/plugins" "$o/dev" $CLEAN_RULES
+          bash testbed/harness/linux/clean-install.sh --judge "$o/dev/table.tsv" --rules "${CLEAN_RULES// /,}" \
+            --images "$img" --mode pr --out "$o/dev" || fail=1
+          sed -n 's/^  실패 /::error::정상 설치 게이트 · 실패 /p; s/^  알림 /::warning::정상 설치 게이트 · 알림 /p' \
+            "$o/dev/summary.txt" 2>/dev/null || true
+          exit "$fail"
+      # 정상 설치 표 — Windows · 지금 Latest(첫머리 · K1). clean-install.sh 나 이 워크플로를 고친 PR 에서만, 지금 Latest 의 공식
+      # 꾸러미(익명으로 받아 SHA256SUMS 로 잰다)로 Windows 룰 전부를 재 표와 판정(strict)을 잡 요약에 남긴다. 바꾸지 않은 룰이라
+      # **막지 않는다**(D1 — 기존 룰은 알림): 어긋난 짝은 ::warning:: 으로 내고 종료 0 이며, 재기 자체가 망가져도(받기 실패 · 자가
+      # 시험 · 걸음 시한) continue-on-error 로 잡을 막지 않는다. Windows 에는 매일 회차가 없어 이 자리가 기존 Windows 룰을 다시 재는
+      # 곳이다. 0 이 아닌 짝은 까닭을 갈라 표에 `windows-2025` 줄을 다는 표 PR 로 — 룰 결함 · 2(오탐)면 멈추고 사람이 정한다. 걸음
+      # 시한 20분 — 잡 시한 60분 안(전체 길 23.5 ~ 30.3분 + 랩 · 하네스).
+      - name: clean install (windows · Latest table)
+        if: ${{ !cancelled() && steps.lab.outcome == 'success' && steps.scope.outputs.clean == 'true' }}
+        shell: bash
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          set -u
+          img=windows-2025
+          rt=$(cygpath -u "$RUNNER_TEMP")
+          o="$rt/clean"
+          mkdir -p "$o/latest"
+          scan_one() {
+            local rc=0
+            mkdir -p "$3"
+            REMEDY_LANG=ko timeout 900 "$1" scan --plugin "$(cygpath -w "$2")" --out-dir "$(cygpath -w "$3/out")" \
+              >"$3/screen.txt" 2>&1 || rc=$?
+            [ "$rc" != 124 ] || rc=timeout
+            echo "$rc"
+          }
+          verdict() { tr -d '\r' <"$1" 2>/dev/null | sed -n 's/^검사 완료 :[[:space:]]*//p' | head -n 1 | tr '\t' ' '; }
+          notes() {
+            tr -d '\r' <"$1" 2>/dev/null | tr '\t' ' ' |
+              awk '/^[[:space:]]+(주의:|- )/ { t = $0; sub(/^[[:space:]]+/, "", t); o = o (o == "" ? "" : " / ") t }
+                   END { print (o == "" ? "-" : o) }'
+          }
+          measure() {
+            local exe=$1 pdir=$2 d=$3 id rc
+            shift 3
+            printf 'rule\timage\texit\tverdict\tnotes\n' >"$d/table.tsv"
+            for id in "$@"; do
+              rc=$(scan_one "$exe" "$pdir/$id/plugin.yaml" "$d/$id")
+              printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$img" "$rc" "$(verdict "$d/$id/screen.txt")" "$(notes "$d/$id/screen.txt")" \
+                >>"$d/table.tsv"
+              echo "  $id · 종료 $rc · $(verdict "$d/$id/screen.txt")"
+            done
+          }
+          d="$rt/latest-win"
+          mkdir -p "$d"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          curl -sSfL -o "$d/remedy-windows-x64.zip" "$url/remedy-windows-x64.zip"
+          curl -sSfL -o "$d/SHA256SUMS" "$url/SHA256SUMS"
+          (cd "$d" && grep ' remedy-windows-x64.zip$' SHA256SUMS | sha256sum -c -)
+          powershell.exe -NoProfile -Command \
+            "Expand-Archive -LiteralPath '$(cygpath -w "$d/remedy-windows-x64.zip")' -DestinationPath '$(cygpath -w "$d/x")'"
+          exe=$(find "$d/x" -name remedy.exe -print -quit)
+          [ -n "$exe" ] || { echo "::error::공식 꾸러미에 remedy.exe 가 없다"; exit 1; }
+          pdir="$(dirname "$exe")/plugins"
+          ids=()
+          for y in "$pdir"/*/plugin.yaml; do
+            grep -qE '^(network:|kind: data)' "$y" && continue
+            grep -qE '^platforms: *\[.*windows' "$y" || continue
+            ids+=("$(basename "$(dirname "$y")")")
+          done
+          ver=$("$exe" --version 2>/dev/null | tr -d '\r' | grep -v '^알림:' | head -n 1 || true)
+          echo "지금 Latest 의 공식 꾸러미 · $ver · 러너 ${ImageOS:-?}/${ImageVersion:-?} · Windows 룰 ${#ids[@]}: ${ids[*]}"
+          # 받기 자가 시험 — 없는 룰 파일로 scan 하면 0 이 아니어야 한다(아니면 아래 표의 종료 코드를 믿지 못한다).
+          src=$(scan_one "$exe" "$o/no-such-rule/plugin.yaml" "$o/self-latest")
+          echo "받기 자가 시험 · latest · 없는 룰 파일 · 종료 $src"
+          [ "$src" != 0 ] || { echo "::error::없는 룰 파일로 scan 이 0 을 냈다 — 이 걸음이 종료 코드를 받지 못한다(latest)"; exit 1; }
+          measure "$exe" "$pdir" "$o/latest" "${ids[@]}"
+          jrc=0
+          bash testbed/harness/linux/clean-install.sh --judge "$o/latest/table.tsv" --rules "$(IFS=,; echo "${ids[*]}")" \
+            --images "$img" --mode strict --out "$o/latest" || jrc=$?
+          sed -n 's/^  실패 /::warning::정상 설치 표(Windows · Latest — 알림 · 막지 않음) · 어긋남 /p' "$o/latest/summary.txt" 2>/dev/null || true
+          # 0 이 아닌 짝은 그 화면(찾은 파일 · 판)을 접힌 묶음으로 남긴다 — 표에는 까닭(주의 줄)만 들어, 영향 판이 실제로 깔린 2 인지
+          # 룰 결함인지 가를 근거가 기록에 있어야 한다.
+          for id in "${ids[@]}"; do
+            rc=$(awk -F'\t' -v r="$id" '$1 == r { print $3; exit }' "$o/latest/table.tsv")
+            [ "$rc" = 0 ] && continue
+            echo "::group::화면 · $id · 종료 $rc"
+            tr -d '\r' <"$o/latest/$id/screen.txt" 2>/dev/null | head -n 80 || true
+            echo "::endgroup::"
+          done
+          {
+            echo "### 정상 설치 표 — Windows · 지금 Latest · $ver · 러너 ${ImageOS:-?}/${ImageVersion:-?} · 판정 종료 $jrc(알림 — 막지 않음)"
+            echo '```'
+            cat "$o/latest/table.tsv"
+            echo
+            grep -E '^  (실패|알림|안내) ' "$o/latest/summary.txt" 2>/dev/null || true
+            tail -n 1 "$o/latest/summary.txt" 2>/dev/null
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          # 판정 입력이 틀렸으면(종료 2) 표를 재지 못한 것이다 — 걸음은 실패로 보이되 잡은 막지 않는다(continue-on-error).
+          [ "$jrc" != 2 ] || exit 1
+          exit 0
       - name: rule harnesses (run)
         if: steps.harn.outputs.count != '' && steps.harn.outputs.count != '0'
         shell: powershell
