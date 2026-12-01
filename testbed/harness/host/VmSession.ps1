@@ -980,3 +980,31 @@ function Get-CodeSignLine {
     '{0} codesign={1} · {2} · {3} · 주체 {4} · 타임스탬프 {5}' -f (Split-Path -Leaf $Path), $(if ($ok) { 'ok' } else { 'bad' }),
         $s.Status, $s.SignatureType, $who, $(if ($s.TimeStamperCertificate) { '있음' } else { '없음' })
 }
+
+# ── 룰 폴더 대조 ──────────────────────────────────────────
+#
+# 꾸러미의 룰 폴더(`plugins\` 아래) · 기대 목록(그 태그 트리에서 이 OS 를 보는 룰 — `bash ci/batch.sh rule-dirs <태그> windows`)
+# · 서명을 확인한 룰 폴더가 같은 이름 집합인가 — 필수 점검 ②(`Invoke-EmergencyChecks.ps1`)와 최종 확인
+# (`Invoke-ReleaseFinalCheck.ps1`)이 함께 쓴다(리눅스 `emergency-checks.sh` 의 ② 와 같은 판정). 한 줄을 낸다:
+# `ruledirs=same 기대 13 · 꾸러미 13 · 서명 확인 13 — 같다` |
+# `ruledirs=differ 기대 13 · 꾸러미 12 · 서명 확인 12 — 다르다(꾸러미에 없다: a · 기대에 없다: - · 서명 확인 못 함: a)`.
+# 기대가 0줄이면 differ 다(빈 목록이 조용히 지나가지 않게). 부르는 쪽은 이 줄과 따로 센 서명 확인 수를 함께 본다.
+function Get-RuleDirsLine {
+    param(
+        [Parameter(Mandatory = $true)][string] $Plugins,
+        [Parameter(Mandatory = $true)][string] $Expect,
+        [string[]] $Verified = @()
+    )
+    $want = @(Get-Content -LiteralPath $Expect -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
+    $have = @(Get-ChildItem -LiteralPath $Plugins -Directory | ForEach-Object { $_.Name } | Sort-Object -Unique)
+    $good = @($Verified | Where-Object { $_ } | Sort-Object -Unique)
+    $missing = @($want | Where-Object { $have -notcontains $_ })
+    $extra = @($have | Where-Object { $want -notcontains $_ })
+    $unverified = @(@($want) + @($have) | Sort-Object -Unique | Where-Object { $good -notcontains $_ })
+    $same = ($want.Count -gt 0) -and (($missing.Count + $extra.Count + $unverified.Count) -eq 0)
+    $head = '기대 {0} · 꾸러미 {1} · 서명 확인 {2}' -f $want.Count, $have.Count, $good.Count
+    if ($same) { return "ruledirs=same $head — 같다" }
+    $names = { param($list) if ($list.Count -gt 0) { $list -join ' ' } else { '-' } }
+    'ruledirs=differ {0} — 다르다(꾸러미에 없다: {1} · 기대에 없다: {2} · 서명 확인 못 함: {3})' -f $head,
+        (& $names $missing), (& $names $extra), (& $names $unverified)
+}

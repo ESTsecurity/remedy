@@ -6,6 +6,7 @@
 #
 #   bash testbed/harness/linux/emergency-checks.sh --new <정식 remedy-linux-x64.tar.gz> \
 #        --prev <지난 공개본 remedy-linux-x64.tar.gz> --out <결과 폴더> --harness <새 룰의 하네스 스크립트 | none> \
+#        --rule-dirs <기대 룰 폴더 목록 — bash ci/batch.sh rule-dirs <태그> linux> \
 #        [--harness <또 하나> …] [--expect <정상 설치 기대값 표>]
 #
 # 묶어 낸 출시(2026-11-21 · `ci/batch.sh`)는 그 묶음의 바뀐 룰마다 하네스를 하나씩 준다 — `--harness` 를 되풀이한다. 하나면
@@ -23,7 +24,10 @@
 #   1  새 룰 하네스 — 그 하네스가 정한 칸이 모두 통과
 #   2  정식 파일 — 체크섬(받은 `SHA256SUMS`), 엔진 · 동반 프로그램의 버전, 꾸러미에 든 룰 전부의 서명(`plugin verify`),
 #      동반 프로그램이 판정 기준을 알아보는가(`url` · `image` · `container` 도움말의 기준 줄), 엔진 버전이 지난
-#      공개본과 같으면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**(룰만 바뀐 출시는 그 파일을 그대로 싣는다)
+#      공개본과 같으면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**(룰만 바뀐 출시는 그 파일을 그대로 싣는다),
+#      **꾸러미의 룰 폴더 = 기대 목록(`--rule-dirs` — 그 태그 트리에서 리눅스를 보는 룰) = 서명을 확인한 폴더**인가(이름
+#      집합으로 견준다 · 기대가 비면 실패), **서명을 뗀 룰 사본을 쓰지 않는가**(`scan --plugin` → 종료 5 · 서명이 없다는
+#      사유 · 결과 폴더 없음 — network: · kind: data 밖의 첫 룰을 컨테이너 안에서 복사해 MANIFEST · 서명을 지운다)
 #   3  기존 동작 — 깨끗한 컨테이너(Debian 12 · Ubuntu 24.04)에서 지난 공개본과 이 파일의 메뉴 '모두 검사' 를 돌려
 #      **종료 코드가 같아야 한다**. 다르면 그 바뀜을 새 룰 · 고친 룰이나 거둔 룰(지난 공개본에만 있는 룰)이 설명하고 그
 #      바탕의 룰마다 판정(아래)이 통과했을 때만 알림 줄(`3 모두 검사 · <바탕> · 합친 코드가 바뀌었다(…)`)로 지나고, 그 밖은
@@ -47,6 +51,7 @@ PREV=""
 OUT=""
 HARNESSES=()
 EXPECT="$(cd "$HERE/.." && pwd)/baseline/clean-install.tsv"
+RULE_DIRS=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --new) NEW=$2; shift 2 ;;
@@ -54,9 +59,11 @@ while [ $# -gt 0 ]; do
         --out) OUT=$2; shift 2 ;;
         --harness) HARNESSES+=("$2"); shift 2 ;;
         --expect) EXPECT=$2; shift 2 ;;
+        --rule-dirs) RULE_DIRS=$2; shift 2 ;;
         *) echo "모르는 인자: $1" >&2; exit 2 ;;
     esac
 done
+[ -s "$RULE_DIRS" ] || { echo "--rule-dirs <기대 룰 폴더 목록> 가 필요하다 — bash ci/batch.sh rule-dirs <태그> linux" >&2; exit 2; }
 [ -f "$EXPECT" ] || { echo "정상 설치 기대값 표가 없다: $EXPECT" >&2; exit 2; }
 [ -f "$HERE/clean-install.sh" ] || { echo "판정 스크립트가 없다: $HERE/clean-install.sh" >&2; exit 2; }
 [ -f "$NEW" ] || { echo "--new <정식 tar.gz> 가 필요하다" >&2; exit 2; }
@@ -121,6 +128,22 @@ cd /p
 ./remedy-net/remedy-net --version 2>&1 | head -1
 bad=0
 for d in plugins/*/; do ./remedy plugin verify --dir "$d" >/dev/null 2>&1; r=$?; echo "$d verify exit=$r"; [ "$r" = 0 ] || bad=1; done
+# 서명을 뗀 룰 사본 — network: · kind: data 밖의 첫 룰을 복사해 MANIFEST · 서명을 지우고 scan --plugin 이 쓰지 않는지 한 줄로
+# 남긴다(종료 · 사유 문장 · 결과 폴더). 판정은 바깥에서 한다 — bad 는 건드리지 않는다.
+u=-
+for y in plugins/*/plugin.yaml; do
+  grep -qE "^(network:|kind: data)" "$y" && continue
+  u=${y#plugins/}; u=${u%/plugin.yaml}; break
+done
+if [ "$u" = - ]; then
+  echo "unsigned rule=- exit=- says=no out=none"
+else
+  mkdir -p /tmp/unsigned && cp -r "plugins/$u" "/tmp/unsigned/$u" && rm -f "/tmp/unsigned/$u/MANIFEST" "/tmp/unsigned/$u/MANIFEST.minisig"
+  timeout 120 ./remedy scan --plugin "/tmp/unsigned/$u/plugin.yaml" --out-dir /tmp/unsigned-out >/tmp/unsigned.txt 2>&1; r=$?
+  says=no; grep -qF -e "서명이 없어 쓰지 않았습니다" -e "is not signed, so it was not used" /tmp/unsigned.txt && says=yes
+  made=none; [ -e /tmp/unsigned-out ] && made=made
+  echo "unsigned rule=$u exit=$r says=$says out=$made"
+fi
 for c in url image container; do
   out=$(./remedy-net/remedy-net "$c" --help 2>&1); r=$?
   echo "$out" | grep "Criteria:"
@@ -132,6 +155,44 @@ rc=$?
 [ "$rc" = 0 ] || fail=1
 rules=$(grep -c 'verify exit=' "$OUT/package.log")
 note "2 정식 파일 · 종료 $rc · 룰 서명 $(grep -c 'verify exit=0' "$OUT/package.log")/$rules · $(( $(date +%s) - t0 ))초"
+# 룰 폴더 — 꾸러미(plugins/ 아래 폴더) · 기대(--rule-dirs · CR 과 빈 줄을 뗀다) · 서명 확인(package.log 의
+# 'plugins/<id>/ verify exit=0')이 같은 이름 집합이고 기대가 비지 않아야 같다. 수만 견주지 않는다 — 하나 빠지고 하나 는 꾸러미가
+# 같은 수로 지나가지 않게.
+lines_of() { [ -z "$1" ] && echo 0 || printf '%s\n' "$1" | wc -l | tr -d ' '; }
+names_or_dash() { local s; s=$(printf '%s\n' "$1" | sed '/^$/d' | tr '\n' ' '); s=${s% }; echo "${s:--}"; }
+d_exp=$(tr -d '\r' <"$RULE_DIRS" | sed 's/[[:space:]]*$//; /^$/d' | LC_ALL=C sort -u)
+d_pkg=$(for p in "$W/new/plugins"/*/; do [ -d "$p" ] && basename "$p"; done | LC_ALL=C sort -u)
+d_ver=$(sed -n 's#^plugins/\([^/]*\)/ verify exit=0$#\1#p' "$OUT/package.log" | LC_ALL=C sort -u)
+d_miss=$(LC_ALL=C comm -23 <(printf '%s\n' "$d_exp") <(printf '%s\n' "$d_pkg") | sed '/^$/d')
+d_extra=$(LC_ALL=C comm -13 <(printf '%s\n' "$d_exp") <(printf '%s\n' "$d_pkg") | sed '/^$/d')
+d_unv=$(LC_ALL=C comm -23 <(printf '%s\n%s\n' "$d_exp" "$d_pkg" | sed '/^$/d' | LC_ALL=C sort -u) <(printf '%s\n' "$d_ver") | sed '/^$/d')
+d_head="2 룰 폴더 · 기대 $(lines_of "$d_exp") · 꾸러미 $(lines_of "$d_pkg") · 서명 확인 $(lines_of "$d_ver")"
+if [ -n "$d_exp" ] && [ -z "$d_miss$d_extra$d_unv" ]; then
+    note "$d_head — 같다"
+else
+    fail=1
+    note "$d_head — 다르다(꾸러미에 없다: $(names_or_dash "$d_miss") · 기대에 없다: $(names_or_dash "$d_extra") · 서명 확인 못 함: $(names_or_dash "$d_unv"))"
+fi
+# 서명 없는 룰 — 서명을 뗀 사본을 scan --plugin 이 쓰지 않아야 한다: 종료 5 · 서명이 없다는 사유 · 결과 폴더 없음(5 만 보면
+# 관리자 문의 5 와 가려지지 않는다 — ci/release.sh 의 gate_refuses 와 같은 세 조건).
+u_line=$(grep -m1 '^unsigned rule=' "$OUT/package.log")
+u_rule=$(sed -n 's/^unsigned rule=\([^ ]*\) .*/\1/p' <<<"$u_line")
+u_rc=$(sed -n 's/.* exit=\([^ ]*\) .*/\1/p' <<<"$u_line")
+u_says=$(sed -n 's/.* says=\([^ ]*\) .*/\1/p' <<<"$u_line")
+u_out=$(sed -n 's/.* out=\([^ ]*\)$/\1/p' <<<"$u_line")
+u_what="종료 ${u_rc:-없음} · 사유 $([ "$u_says" = yes ] && echo 있음 || echo 없음) · 결과 폴더 $([ "$u_out" = none ] && echo 없음 || echo 생김)"
+if [ -z "$u_rule" ]; then
+    fail=1
+    note "2 서명 없는 룰 · 컨테이너가 그 줄을 남기지 않았다($OUT/package.log) — 실패"
+elif [ "$u_rule" = - ]; then
+    fail=1
+    note "2 서명 없는 룰 · 고를 룰이 없다(network: · kind: data 밖의 룰) — 실패"
+elif [ "$u_rc" = 5 ] && [ "$u_says" = yes ] && [ "$u_out" = none ]; then
+    note "2 서명 없는 룰 · $u_rule 의 서명을 뗀 사본 · $u_what — 통과"
+else
+    fail=1
+    note "2 서명 없는 룰 · $u_rule 의 서명을 뗀 사본 — 실패($u_what)"
+fi
 # 룰만 바뀐 출시는 지난 공개본의 실행 파일을 그대로 싣는다(.github/workflows/release.yml) — 바이트를 먼저 견준다. 둘 다
 # 같으면 통과다. 다르면 버전 줄로 까닭을 가른다 — 두 줄을 다 읽었고 엔진 버전이 다를 때만(엔진이 바뀐 출시와 견줄 때)
 # 견주지 않고 그렇게 적는다. 버전 줄이 같거나 어느 한쪽을 읽지 못했으면 실패다(읽지 못한 것을 다른 것으로 치지 않는다).
