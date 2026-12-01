@@ -651,6 +651,8 @@ build_image() { # 이름 · 고정 · 설치 줄 · 꼬리표 → BUILD_STATE ·
             rc=$?
             [ "$rc" != 0 ] || break
             echo "설치 · commit 실패(종료 $rc · 시도 $try)" >>"$log"
+            # 저장소가 잠깐 흔들린 것이면 곧바로 다시 지어도 같은 자리에서 실패한다 — 조금 쉬고 다시 짓는다.
+            [ "$try" = 2 ] || sleep 20
         done
         docker rm -f "$c" >/dev/null 2>&1
         BUILD_SECS=$(($(date +%s) - t0))
@@ -746,6 +748,8 @@ for name in "${IMGS[@]}"; do
         fail=1
         printf '%s\t%s\t%s\t-\tfailed\t%s\t-\t-\t-\t-\t-\t-\n' "$name" "$pin" "${TAG[$name]}" "$BUILD_SECS" >>"$OUT/images.tsv"
         echo "  이미지 $name 을 짓지 못했다 — images/$s.build.log"
+        # 결과 폴더는 러너와 함께 사라진다 — 망 · 저장소 탓인지 바탕을 받지 못한 탓인지 가르게 짓기 기록의 끝을 여기에 남긴다.
+        tail -n 12 "$OUT/images/$s.build.log" 2>/dev/null | sed 's/^/    | /' || true
     fi
 done
 T_BUILD=$(($(date +%s) - T_BUILD))
