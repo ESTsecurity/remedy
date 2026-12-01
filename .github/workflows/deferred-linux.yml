@@ -28,7 +28,9 @@
 # 가로지른 날에도 재고, 걸음 시한(30분)이 있어 걸린 짝 하나가 rc 묶음의 자리를 먹지 않으며, rc 묶음은 이 걸음이 실패해도 돈다.
 # `bash ci/batch.sh status` 의 '정상 설치 표(러너)' 줄이 이 걸음의 결론과 기록의 '정상 설치 · B=<태그> · 종료 <코드>' 줄을 읽는다(그
 # 꼴 · 이름을 바꾸면 `bash ci/batch.sh selftest` 가 실패한다). 실패는 사람이 가른다 — 룰 결함 · 2 면 모아 내기 멈춤 이슈, 표가
-# 낡았으면 표 PR, 이미지 짓기 실패(배포판 저장소 · 망 — 한 번은 스스로 다시 짓는다)면 다시 부른다.
+# 낡았으면 표 PR, 이미지 짓기 실패(배포판 저장소 · 망 — 한 번은 스스로 다시 짓는다)면 다시 부른다. 표 PR 은 다음 출시(rules-* 나
+# v*)의 태그부터 이 걸음에 든다 — 그때까지 그 짝의 실패는 남으니 병합한 표 PR 과 실패 줄을 대조해 새 실패만 가른다. B 태그를 받지
+# 못하면(망) main 의 표로 재고 기록의 '기대값 표:' 줄에 그렇게 적는다 — 태그에 표가 없는 것과 가른다.
 #
 # **한 번에 하나** — 아래 concurrency 그룹이 실행을 하나씩 돌린다. 도는 동안 기다리는 실행은 하나만 남고, 그 사이 또 부르면 앞에
 # 기다리던 실행이 취소된다 — 실행 목록(`gh run list --workflow deferred-linux.yml`)에서 cancelled 를 보고, 취소된 실행의 A · B 가
@@ -127,8 +129,10 @@ jobs:
           set -u
           rc=0
           exp="$RUNNER_TEMP/clean-expect-$NEW.tsv"
-          if git fetch -q --depth 1 origin tag "$NEW" && git show "$NEW:testbed/harness/baseline/clean-install.tsv" >"$exp" 2>/dev/null &&
-             [ -s "$exp" ]; then
+          if ! git fetch -q --depth 1 origin tag "$NEW"; then
+            cp testbed/harness/baseline/clean-install.tsv "$exp"
+            src="main 의 표(B 태그 $NEW 를 받지 못했다 — main 의 표로)"
+          elif git show "$NEW:testbed/harness/baseline/clean-install.tsv" >"$exp" 2>/dev/null && [ -s "$exp" ]; then
             src="B 태그 $NEW 의 표"
           else
             cp testbed/harness/baseline/clean-install.tsv "$exp"

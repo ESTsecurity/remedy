@@ -16,8 +16,15 @@
 #                                                           남은 다른 6 이 새 룰 R 의 6 을 덮는다 — 그 전제가 섰는가) ·
 #                                                           ③ 룰마다 '표 실패 · R' 이 두 이미지에 · 어긋남 0
 #      R 은 A 가 잰 Latest 의 룰마다 종료 코드에서 고른다 — 두 바탕 모두 6 인 리눅스 룰(이름 차례로 첫째 · 2026-12-01 에는
-#      cwpdoor-1-check · cwpdoor-2-clean 둘). 그런 룰이 둘보다 적은 출시가 공개되면 덮는 꼴을 세우지 못해 이 시험이 멈춘다(그 뒤
-#      main 의 CI 가 빨강이면 공개 확인 h 가 다음 묶음을 막는다) — 그 출시와 같은 차수에 C 를 고친다.
+#      cwpdoor-1-check · cwpdoor-2-clean 둘). 그런 룰이 둘보다 적은 출시(cwpdoor 를 고치거나 거둠 · '선언한 자리 없음' 의 코드를
+#      바꾸는 엔진)가 공개되면 덮는 꼴을 세우지 못한다 — PR 실행이면 실패로 세고(그 PR 에서 C 를 고친다), PR 이 아닌 실행(main
+#      push · 손 실행)은 ::warning:: 과 함께 C 를 건너뛰고 A · B 의 결과로 끝난다(main 의 CI 를 빨갛게 해 공개 확인 h 가 다음 묶음을
+#      막지 않게 · 그 실행은 C 가 갈음하던 것을 갈음하지 못했다고 적는다). A 가 룰마다 종료 코드를 남기지 못했으면 늘 실패다.
+#   D  ① none · Latest 에서 두 바탕 모두 6 인 룰을 모두 뺀 꾸러미(지난 공개본은 Latest 그대로 — 룰을 거두는 출시)
+#                                                        → 종료 0 · ② 지남 · ③ 모두 검사의 합친 코드가 두 바탕에서 바뀌었고(6 → 0)
+#                                                           거둔 룰이 설명하는 알림 줄 · 실패 줄 0 · 룰마다 어긋남 0
+#      전제는 C 의 R 고르기와 같은 자리에서 본다 — 두 바탕 모두 6 인 룰이 하나 이상이고 그 밖의 리눅스 룰은 두 바탕 모두 0(빼면
+#      합친 코드가 바뀌는 꼴). 모자라면 C 와 같은 꼴로 건너뛰거나(PR 이 아닌 실행) 실패로 센다(PR 실행).
 # B 가 바꾸는 룰은 데이터 룰(kind: data — 판정 기준)이다. 메뉴는 데이터 룰을 검사 항목에 올리지 않아(crates/remedy-cli/src/guided.rs
 # '쓸 수 있는 것만 남긴다') 서명이 깨져도 '모두 검사'(③)가 도는 룰은 그대로다 — ③ 의 종료 코드가 그 바꿈에 흔들리지 않는다.
 # 꾸러미는 새로 묶고 SHA256SUMS 도 새로 지어, ② 에서 실패하는 칸이 룰 서명 하나뿐이게 한다.
@@ -33,6 +40,19 @@ trap 'rm -rf "$W"' EXIT
 PASS=0
 BAD=0
 t() { if [ "$2" = "$3" ]; then PASS=$((PASS + 1)); echo "통과  $1"; else BAD=$((BAD + 1)); echo "실패  $1 — '$2'(기대 '$3')"; fi; }
+# 돈 회차(요약 덤프) · 건너뛴 회차(끝 줄).
+RAN=(a b)
+SKIPPED=()
+# 회차의 전제가 모자라다 — PR 실행이면 실패로 세고, PR 이 아닌 실행(main push · 손 실행)은 경고와 함께 그 회차를 건너뛴다.
+short() { # 회차 · 까닭
+    if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+        BAD=$((BAD + 1))
+        echo "실패  $1 의 전제 — $2"
+    else
+        echo "::warning::$1 를 건너뛴다 — $2 · 이 실행은 $1 가 갈음하던 것을 갈음하지 못했다"
+        SKIPPED+=("$1")
+    fi
+}
 # ③ 줄 가운데 지난 공개본과 새 파일의 종료 코드가 같고 그 값이 있는 이미지 수(둘이어야 한다).
 same3() {
     local n=0 line p q
@@ -40,7 +60,7 @@ same3() {
         p=$(sed -E 's/.* · 지난 공개본 ([^(]+)\(.*/\1/' <<<"$line")
         q=$(sed -E 's/.* · 새 파일 ([^(]+)\(.*/\1/' <<<"$line")
         if [ "$p" = "$q" ] && [ "$p" != 없음 ]; then n=$((n + 1)); fi
-    done < <(grep -E '^3 모두 검사 · (debian|ubuntu)' "$1" || true)
+    done < <(grep -E '^3 모두 검사 · (debian|ubuntu)[^ ]* · 지난 공개본 ' "$1" || true)
     echo "$n"
 }
 # ③ 룰마다의 바탕 줄 수.
@@ -110,39 +130,94 @@ t "B ③ 룰마다 — 두 이미지 모두 그대로인 룰을 쟀고 지난 �
 # 0 아닌 종료라 ③ 룰마다가 실패로 세야 한다. 메뉴 '모두 검사' 의 합친 종료 코드는 두 쪽 모두 6(지난 공개본은 남은 다른 6)이라
 # 같다 — 룰마다가 없으면 지나가던 꼴이다. 그 전제(같다)가 서지 않으면 이 회차는 그 꼴을 재지 못한다.
 # R 은 A 가 잰 새 쪽(Latest) 룰마다 종료 코드(<결과>/rules3/<바탕>-new.rc 의 '<룰> <코드>')에서 고른다 — 룰 id 를 박지 않는다.
-six_of() { awk '$2 == 6 { print $1 }' "$W/out-a/rules3/$1-new.rc" 2>/dev/null | LC_ALL=C sort; }
-mapfile -t SIX < <(LC_ALL=C comm -12 <(six_of debian_12) <(six_of ubuntu_24_04))
-if [ ${#SIX[@]} -lt 2 ]; then
-    echo "Latest 에 두 바탕 모두 6 인 리눅스 룰이 둘보다 적다(${SIX[*]:-없음}) — C 의 덮는 꼴을 세우지 못했다 · 이 시험의 C 를 고친다" >&2
-    exit 1
+round_c() {
+    local R3=${SIX[0]} top rc S
+    echo "C 가 뺄 룰: $R3 (두 바탕 모두 6 인 룰: ${SIX[*]})"
+    mkdir -p "$W/c/x" "$W/c/new"
+    tar -xzf "$LATEST_TAR" -C "$W/c/x"
+    top=$(ls "$W/c/x")
+    if [ ! -d "$W/c/x/$top/plugins/$R3" ]; then
+        BAD=$((BAD + 1))
+        echo "실패  C — Latest 꾸러미에 $R3 폴더가 없다 — C 의 꼴을 세우지 못했다"
+        return 0
+    fi
+    rm -rf "$W/c/x/$top/plugins/$R3"
+    (cd "$W/c/x" && tar -czf "$W/c/prev.tar.gz" "$top")
+    cp "$LATEST_TAR" "$W/c/new/remedy-linux-x64.tar.gz"
+    (cd "$W/c/new" && sha256sum remedy-linux-x64.tar.gz >SHA256SUMS)
+    printf 'rule\timage\texit\twhy\n' >"$W/c/expect.tsv"
+    RAN+=(c)
+    rc=$(checks "$W/out-c" --new "$W/c/new/remedy-linux-x64.tar.gz" --prev "$W/c/prev.tar.gz" --harness none --expect "$W/c/expect.tsv")
+    S="$W/out-c/summary.txt"
+    t "C 점검이 종료 1 로 멈춘다" "$rc" 1
+    t "C ② 체크섬은 지난다" "$(grep -c '^2 체크섬 · 종료 0 ' "$S" || true)" 1
+    t "C ② 정식 파일은 지난다" "$(grep -c '^2 정식 파일 · 종료 0 ' "$S" || true)" 1
+    t "C ② 실행 파일이 지난 공개본과 같은 바이트" "$(grep -c '^2 실행 파일 · 지난 공개본과 같은 바이트 2/2' "$S" || true)" 1
+    t "C ③ 모두 검사는 두 이미지가 같은 종료 코드(바탕의 6 이 새 룰의 6 을 덮는 꼴이 섰다)" "$(same3 "$S")" 2
+    t "C ③ 룰마다 — 새 룰 $R3 의 표 실패가 두 이미지에" "$(grep -c "^3 표 실패 · $R3 · " "$S" || true)" 2
+    t "C ③ 룰마다 — 어긋남 0(그대로인 룰은 지난 공개본과 같다)" "$(grep -c '^3 어긋남 ' "$S" || true)" 0
+    t "C ③ 룰마다 — 두 이미지 모두 그대로인 룰을 쟀다" "$(kept3 "$S")" 2
+}
+
+# ── D — 룰을 거두는 출시: Latest 에서 두 바탕 모두 6 인 룰을 모두 뺀 꾸러미 ───────────────────────────────────
+# 지난 공개본(Latest)의 합친 코드는 그 룰들의 6 이고, 새 파일에서는 남은 룰이 모두 0 이라 합친 코드가 0 으로 바뀐다. 바뀜을 거둔 룰이
+# 설명하고 남은 룰은 룰마다 지난 공개본과 같으므로 ③ 은 알림 줄만 남기고 지나야 한다 — 바꾸기 전의 ③ 은 같은 입력에 실패였다.
+round_d() {
+    local top r rc S
+    echo "D 가 뺄 룰: ${SIX[*]} (두 바탕 모두 6 · 그 밖의 리눅스 룰은 두 바탕 모두 0)"
+    mkdir -p "$W/d/x"
+    tar -xzf "$LATEST_TAR" -C "$W/d/x"
+    top=$(ls "$W/d/x")
+    for r in "${SIX[@]}"; do rm -rf "$W/d/x/$top/plugins/$r"; done
+    (cd "$W/d/x" && tar -czf "$W/d/remedy-linux-x64.tar.gz" "$top")
+    (cd "$W/d" && sha256sum remedy-linux-x64.tar.gz >SHA256SUMS)
+    RAN+=(d)
+    rc=$(checks "$W/out-d" --new "$W/d/remedy-linux-x64.tar.gz" --prev "$LATEST_TAR" --harness none)
+    S="$W/out-d/summary.txt"
+    t "D 점검이 종료 0 으로 지난다(거둔 룰이 합친 코드의 바뀜을 설명한다)" "$rc" 0
+    t "D ② 체크섬은 지난다" "$(grep -c '^2 체크섬 · 종료 0 ' "$S" || true)" 1
+    t "D ② 정식 파일은 지난다" "$(grep -c '^2 정식 파일 · 종료 0 ' "$S" || true)" 1
+    t "D ② 실행 파일이 지난 공개본과 같은 바이트" "$(grep -c '^2 실행 파일 · 지난 공개본과 같은 바이트 2/2' "$S" || true)" 1
+    t "D ③ 모두 검사 — 두 이미지에서 합친 코드가 6 → 0" \
+        "$(grep -cE '^3 모두 검사 · (debian:12|ubuntu:24\.04) · 지난 공개본 6\(.* · 새 파일 0\(' "$S" || true)" 2
+    t "D ③ 모두 검사 — 거둔 룰이 설명하는 알림 줄이 두 이미지에" \
+        "$(grep -cE "^3 모두 검사 · (debian:12|ubuntu:24\.04) · 합친 코드가 바뀌었다\(거둔 룰 ${SIX[*]} 이 설명 — 룰마다 판정 통과\)$" "$S" || true)" 2
+    t "D ③ 모두 검사 — 실패 줄 0" "$(grep -c '^3 모두 검사 실패 ' "$S" || true)" 0
+    t "D ③ 룰마다 — 어긋남 0" "$(grep -c '^3 어긋남 ' "$S" || true)" 0
+    t "D ③ 룰마다 — 거둔 룰을 적었다" "$(grep -c "^3 룰마다 · 지난 공개본에만 있는 룰(새 파일에 없다 — 적기만): ${SIX[*]} \$" "$S" || true)" 1
+    t "D ③ 룰마다 — 두 이미지 모두 그대로인 룰을 쟀고 지난 공개본과 같다" "$(kept3 "$S")" 2
+}
+
+RC_D="$W/out-a/rules3/debian_12-new.rc"
+RC_U="$W/out-a/rules3/ubuntu_24_04-new.rc"
+six_of() { awk '$2 == 6 { print $1 }' "$1" | LC_ALL=C sort; }
+if [ -s "$RC_D" ] && [ -s "$RC_U" ]; then
+    mapfile -t SIX < <(LC_ALL=C comm -12 <(six_of "$RC_D") <(six_of "$RC_U"))
+    # 두 바탕 모두 6 인 룰 밖에서 0 이 아닌 짝 — 있으면 그 룰들을 빼도 합친 코드가 0 으로 바뀌는 꼴(D)이 서지 않는다.
+    other=$(cat "$RC_D" "$RC_U" | awk -v six=" ${SIX[*]} " '$2 != 0 && index(six, " " $1 " ") == 0 && !seen[$0]++ { printf "%s(%s) ", $1, $2 }')
+    other=${other% }
+    if [ ${#SIX[@]} -ge 2 ]; then
+        round_c
+    else
+        short C "Latest 에 두 바탕 모두 6 인 리눅스 룰 ${#SIX[@]}개(${SIX[*]:-없음}) — 바탕의 6 이 새 룰의 6 을 덮는 꼴은 둘이 든다"
+    fi
+    if [ ${#SIX[@]} -ge 1 ] && [ -z "$other" ]; then
+        round_d
+    else
+        short D "Latest 에 두 바탕 모두 6 인 리눅스 룰 ${#SIX[@]}개 · 그 밖의 0 아닌 짝 ${other:-없음} — 빼면 합친 코드가 바뀌는 꼴이 서지 않는다"
+    fi
+else
+    BAD=$((BAD + 1))
+    echo "실패  C · D 의 전제 — A 가 룰마다 종료 코드를 남기지 못했다(rules3/<바탕>-new.rc) — C · D 를 세우지 못했다"
 fi
-R3=${SIX[0]}
-echo "C 가 뺄 룰: $R3 (두 바탕 모두 6 인 룰: ${SIX[*]})"
-mkdir -p "$W/c/x" "$W/c/new"
-tar -xzf "$LATEST_TAR" -C "$W/c/x"
-top=$(ls "$W/c/x")
-[ -d "$W/c/x/$top/plugins/$R3" ] || { echo "Latest 에 $R3 가 없다 — C 의 꼴을 세우지 못했다" >&2; exit 1; }
-rm -rf "$W/c/x/$top/plugins/$R3"
-(cd "$W/c/x" && tar -czf "$W/c/prev.tar.gz" "$top")
-cp "$LATEST_TAR" "$W/c/new/remedy-linux-x64.tar.gz"
-(cd "$W/c/new" && sha256sum remedy-linux-x64.tar.gz >SHA256SUMS)
-printf 'rule\timage\texit\twhy\n' >"$W/c/expect.tsv"
-rc=$(checks "$W/out-c" --new "$W/c/new/remedy-linux-x64.tar.gz" --prev "$W/c/prev.tar.gz" --harness none --expect "$W/c/expect.tsv")
-S="$W/out-c/summary.txt"
-t "C 점검이 종료 1 로 멈춘다" "$rc" 1
-t "C ② 체크섬은 지난다" "$(grep -c '^2 체크섬 · 종료 0 ' "$S" || true)" 1
-t "C ② 정식 파일은 지난다" "$(grep -c '^2 정식 파일 · 종료 0 ' "$S" || true)" 1
-t "C ② 실행 파일이 지난 공개본과 같은 바이트" "$(grep -c '^2 실행 파일 · 지난 공개본과 같은 바이트 2/2' "$S" || true)" 1
-t "C ③ 모두 검사는 두 이미지가 같은 종료 코드(바탕의 6 이 새 룰의 6 을 덮는 꼴이 섰다)" "$(same3 "$S")" 2
-t "C ③ 룰마다 — 새 룰 $R3 의 표 실패가 두 이미지에" "$(grep -c "^3 표 실패 · $R3 · " "$S" || true)" 2
-t "C ③ 룰마다 — 어긋남 0(그대로인 룰은 지난 공개본과 같다)" "$(grep -c '^3 어긋남 ' "$S" || true)" 0
-t "C ③ 룰마다 — 두 이미지 모두 그대로인 룰을 쟀다" "$(kept3 "$S")" 2
 
 if [ "$BAD" != 0 ]; then
-    for r in a b c; do
+    for r in "${RAN[@]}"; do
         echo "── 회차 ${r^^} 의 요약"
-        sed 's/^/    /' "$W/out-$r/summary.txt" 2>/dev/null || tail -n 20 "$W/out-$r.log"
+        sed 's/^/    /' "$W/out-$r/summary.txt" 2>/dev/null || tail -n 20 "$W/out-$r.log" || true
     done
 fi
-echo "--- 통과 $PASS · 실패 $BAD"
+[ ${#SKIPPED[@]} = 0 ] ||
+    echo "건너뜀 ${SKIPPED[*]} — 전제가 모자랐다(위 ::warning::) · 이 실행은 그 회차가 갈음하던 것을 갈음하지 못했다 — 나머지 회차의 결과로 끝난다"
+echo "--- 통과 $PASS · 실패 $BAD${SKIPPED[*]:+ · 건너뜀 ${SKIPPED[*]}}"
 [ "$BAD" = 0 ]

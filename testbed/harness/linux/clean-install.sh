@@ -32,7 +32,7 @@
 # `--expect` 의 기본은 저장소의 표 `testbed/harness/baseline/clean-install.tsv` 다(`none` 이면 재기만 한다 — 차례 3 의 꼴).
 # 줄은 `rule<탭>image<탭>exit<탭>why` 이고 표에 없는 짝의 기대값은 0 이다. 표는 짓기 전에 검사한다 — 머리 줄 · 칸 4 · exit 는
 # 2 나 6 만(1 · 3 · 4 · 5 · 7 은 면제하지 못한다) · why 가 비지 않는다 · 짝이 겹치지 않는다 · image 는 아래 이미지 표의 이름이나
-# TABLE_EXTRA_IMAGES · 룰은 저장소의 `plugins/<룰>/plugin.yaml` 이 있다(시험 픽스처는 표로 면제하지 못한다). 어기면 종료 2.
+# TABLE_EXTRA_IMAGES 의 이름 하나 · 룰은 저장소의 `plugins/<룰>/plugin.yaml` 이 있다(시험 픽스처는 표로 면제하지 못한다). 어기면 종료 2.
 # 기대 짝(고른 룰 × 고른 이미지)마다 결과 줄이 정확히 하나여야 하고 고르지 않은 짝이 없어야 한다. 그 뒤 짝마다:
 #
 #   받은 값 = 기대값                                   통과 — 다만 표가 면제한 2 · 6 인데 notes 에 'YARA 규칙 N개를
@@ -80,7 +80,8 @@
 #
 # exit 칸은 scan 의 종료 코드(0 없음 · 2 발견 · 3 부분 실패 · 4 사용법 · 5 안전 가드 · 6 관측 불완전 · 7 내부 오류) ·
 # timeout(짝마다 900초) · none(짓지 못한 이미지 · 컨테이너를 만들지 못함 · 꾸러미를 넣지 못함 · 종료 코드를 받지 못함)이다.
-# verdict 는 화면의 `검사 완료 :` 뒤와 마지막 빈칸 아닌 줄, notes 는 들여 쓴 `주의:` 줄과 `- ` 줄이다(400자에서 자른다).
+# verdict 는 화면의 `검사 완료 :` 뒤와 마지막 빈칸 아닌 줄, notes 는 들여 쓴 `주의:` 줄과 `- ` 줄이다(`YARA 규칙 N개를
+# 평가하지 못했습니다` 줄을 맨 앞에 · 400자에서 자른다).
 #
 # 종료 코드 — 0 재기와 판정이 모두 통과(`--expect none` 이면 모든 짝이 0 · 2 · 3 · 6 가운데 하나로 재어졌다) · 1 하나라도
 # none · timeout · 1 · 4 · 5 · 7 이거나 이미지를 짓지 못했다(재고 목록을 남기지 못한 것도) · 판정이 실패했다 · 2 입력 · 준비 ·
@@ -135,6 +136,21 @@ TMPS=()
 rm_tmps() { [ ${#TMPS[@]} = 0 ] || rm -rf "${TMPS[@]}"; }
 trap rm_tmps EXIT
 
+tabclean() { tr '\t\r' '  '; }
+# 화면 → 들여 쓴 `주의:` · `- ` 줄을 ` / ` 로(400자). 'YARA 규칙 N개를 평가하지 못했습니다' 줄을 맨 앞에 두고 나머지를 잇는다 —
+# 엔진이 그 앞에 찍는 줄(`선언한 것 N건이 해소되지 않았습니다:` 아래 줄들)이 길어도 그 줄이 잘리지 않아 판정의 YARA 미평가
+# 알림(judge)이 선다.
+notes_of() {
+    local s LC_ALL=C.UTF-8
+    s=$(awk '/^[[:space:]]+(주의:|- )/ {
+                 t = $0; sub(/^[[:space:]]+/, "", t)
+                 if (t ~ /YARA 규칙 [0-9]+개를 평가하지 못했습니다/) y = y (y == "" ? "" : " / ") t
+                 else o = o (o == "" ? "" : " / ") t
+             }
+             END { s = (y != "" && o != "") ? y " / " o : y o; print (s == "" ? "-" : s) }' "$1" | tabclean)
+    printf '%s\n' "${s:0:400}"
+}
+
 # ── 판정 ──────────────────────────────────────────────────────────────────────────────────────────
 # 기대값 표를 검사해 그 줄(rule · image · exit)을 $2 에 쓴다 — 어긋난 줄을 stderr 에 적고 1(부른 쪽이 종료 2 로 멈춘다).
 # 룰 id 는 꼴(영숫자 · `-` · `_`)을 먼저 본다 — `../` 로 저장소의 다른 자리(시험 픽스처)를 `plugins/` 아래처럼 보이게 하지 못한다.
@@ -142,7 +158,8 @@ check_table() { # 표 · 쓸 파일
     local f=$1 rows=$2 errs r
     [ -f "$f" ] || { echo "기대값 표가 없다: $f" >&2; return 1; }
     : >"$rows"
-    errs=$(awk -F'\t' -v imgs=" $(table_images) " -v rows="$rows" '
+    errs=$(awk -F'\t' -v imgs="$(table_images)" -v rows="$rows" '
+        BEGIN { n = split(imgs, I, " "); for (i = 1; i <= n; i++) known[I[i]] = 1 }
         { sub(/\r$/, "") }
         /^#/ || /^[[:space:]]*$/ { next }
         !hdr { hdr = 1; if ($0 != "rule\timage\texit\twhy") print NR "행: 머리 줄이 rule<탭>image<탭>exit<탭>why 가 아니다"; next }
@@ -150,7 +167,8 @@ check_table() { # 표 · 쓸 파일
         $1 !~ /^[A-Za-z0-9][A-Za-z0-9_-]*$/ { print NR "행: 룰 id 의 꼴이 아니다: " $1; next }
         $3 != "2" && $3 != "6" { print NR "행: exit 는 2 나 6 만 받는다(1 · 3 · 4 · 5 · 7 은 면제하지 못한다 · 0 은 적지 않는다): " $3; next }
         $4 ~ /^[[:space:]]*$/ { print NR "행: why 가 비었다"; next }
-        index(imgs, " " $2 " ") == 0 { print NR "행: 모르는 이미지: " $2; next }
+        $2 ~ /[[:space:]]/ { print NR "행: image 칸에 빈칸이 있다(이름 하나만 — 이미지마다 줄을 따로 단다): " $2; next }
+        !($2 in known) { print NR "행: 모르는 이미지: " $2; next }
         seen[$1 SUBSEP $2]++ { print NR "행: 겹친 줄: " $1 " · " $2; next }
         { print $1 "\t" $2 "\t" $3 >rows }
         END { if (!hdr) print "머리 줄이 없다" }' "$f")
@@ -227,7 +245,8 @@ judge() {
                 "testbed/harness/baseline/clean-install.tsv 에 줄을 달고, \"YARA 규칙 N개를 평가하지 못했습니다\" 면 룰을 고친다(sha256 " \
                 "가드) — docs/긴급-대응.md *깨끗한 칸* · *YARA 경로식과 링크*"
             if (G) print "  안내 자가 시험 · none · 결과 줄의 실패는 룰 탓이 아니다 — 잡을 다시 돌리고, 같으면 승인 담당에게 알려 " \
-                "도구 PR(픽스처 · 이미지)로 고친다(룰 PR 에서 고치지 않는다)"
+                "도구 PR(픽스처 · 이미지)로 고친다(룰 PR 에서 고치지 않는다). 엔진(crates/)을 고친 PR 이면 그 엔진 변경이 원인일 수 " \
+                "있다(음성 픽스처의 6 은 엔진이 링크 본문을 담지 않는 데서 온다)"
             printf "판정 %s · 짝 %d · 통과 %d · 실패 %d · 알림 %d · 자가 시험 %d/%d(기대값 표 %s · %s)\n",
                 (F ? "실패" : "통과"), N, P, F, A, S, T, label, mode
             exit (F ? 1 : 0)
@@ -299,6 +318,8 @@ selftest() {
     t "표의 why 빈칸 — 종료 2" "$(jt "$(printf 'r1\tdebian12\t6\t ')"$'\n' "$z1"$'\n')" 2
     t "표의 겹친 줄 — 종료 2" "$(jt "$(es 'r1:debian12:6:a' 'r1:debian12:6:b')"$'\n' "$z1"$'\n')" 2
     t "표의 칸 셋 — 종료 2" "$(jt "$(printf 'r1\tdebian12\t6')"$'\n' "$z1"$'\n')" 2
+    t "표의 image 칸에 이름 둘(빈칸으로 이음) — 종료 2" "$(jt "$(es 'r1:debian12 ubuntu2404:6:x')"$'\n' "$z1"$'\n')" 2
+    t "표의 image 칸에 이름 둘 — 그 까닭" "$(grep -c 'image 칸에 빈칸이 있다' "$d/err.txt")" 1
     t "표의 ③ 바탕 · Windows 러너 이름은 받는다" \
         "$(jt "$(printf 'r1\tdebian:12\t6\tx\nr2\twindows-2025\t6\tx')"$'\n' "$z1"$'\n'"$z2"$'\n')" 0
     printf 'rule\timage\texit\n' >"$d/bad-head.tsv"
@@ -337,6 +358,22 @@ selftest() {
     t "notes — 그 알림 줄" "$(c '^  알림 r1 · debian12 · 종료 6(표가 면제) — 까닭에 YARA 미평가가 있다')" 1
     t "notes — 표가 면제한 6 의 다른 까닭은 통과(줄 없음)" \
         "$(nj "$(printf 'r1\tdebian12\t6\tv\t주의: 검사할 경로 1개가 없다')" "$(es 'r1:debian12:6:설계')"$'\n'; grep -c '^  ' "$d/out.txt")" "0"$'\n'"0"
+    # notes_of — 엔진이 앞에 찍는 해소 못 한 줄이 길어도 YARA 미평가 줄이 남는다(400자 상한 그대로).
+    local i nt
+    {
+        echo "검사 시작"
+        echo "  주의: 선언한 것 6건이 해소되지 않았습니다:"
+        for i in 1 2 3 4 5 6; do
+            echo "     - '/usr/lib/systemd/system/remedy-lab-unit-$i.service' 를 담지 못했습니다 — 크기가 상한(8 MiB)을 넘어 읽지 않았습니다"
+        done
+        echo "검사 완료 : 다 보지 못함"
+        echo "  - YARA 규칙 1개를 평가하지 못했습니다: rules/link.yar:remedy_lab_clean_link_marker"
+    } >"$d/screen.txt"
+    nt=$(notes_of "$d/screen.txt")
+    t "notes_of — 해소 못 한 줄 여섯 뒤의 YARA 미평가 줄이 남는다" "$(grep -c '^- YARA 규칙 1개를 평가하지 못했습니다' <<<"$nt")" 1
+    t "notes_of — 400자 이하 · 해소 못 한 줄은 그 뒤에" \
+        "$(LC_ALL=C.UTF-8; [ ${#nt} -le 400 ] && grep -q ' / 주의: 선언한 것 6건이 해소되지 않았습니다: / ' <<<"$nt" && echo 예 ||
+            echo "아니오(${#nt}자)")" 예
     t "도구 실패(none · 자가 시험)의 안내 줄" "$(jt '' "$(rs r1:debian12:none r1:alma10:0)"$'\n'"$z2"$'\n' >/dev/null; c '^  안내 자가 시험 ')" 1
     t "맨 바탕 이름 — 판정이 받는다" \
         "$(printf 'rule\timage\texit\nr1\tdebian:12\t0\nr1\tubuntu:24.04\t0\n' >"$d/bare.tsv"
@@ -590,8 +627,6 @@ fail=0
 echo "정상 설치 표 · 회차 $RUN · 룰 ${#RULES[@]} · 이미지 ${#IMGS[@]} · $(basename "$PKG") $HASH ($SUMNOTE)"
 echo "기대값 표: $TABLE_LABEL · 판정 $MODE${MUST:+ · 음성 픽스처 $MUST}"
 
-tabclean() { tr '\t\r' '  '; }
-
 # ── 이미지 — 짓거나 다시 쓰고, 바탕 겹이 앞머리인지 · 깐 판 · 링크를 남긴다 ───────────────────────
 build_image() { # 이름 · 고정 · 설치 줄 · 꼬리표 → BUILD_STATE · BUILD_SECS
     local name=$1 pin=$2 install=$3 tag=$4 log="$OUT/images/$1.build.log" c rc t0 bl tl try
@@ -735,12 +770,6 @@ verdict_of() { # 화면 → `검사 완료 :` 뒤 | 마지막 빈칸 아닌 줄
     awk '/^검사 완료 :/ { v = $0; sub(/^검사 완료 :[[:space:]]*/, "", v) }
          NF { last = $0; sub(/^[[:space:]]+/, "", last); sub(/[[:space:]]+$/, "", last) }
          END { printf "%s | %s\n", (v == "" ? "-" : v), (last == "" ? "-" : last) }' "$1" | tabclean
-}
-notes_of() { # 화면 → 들여 쓴 `주의:` · `- ` 줄을 ` / ` 로(400자)
-    local s LC_ALL=C.UTF-8
-    s=$(awk '/^[[:space:]]+(주의:|- )/ { t = $0; sub(/^[[:space:]]+/, "", t); o = o (o == "" ? "" : " / ") t }
-             END { print (o == "" ? "-" : o) }' "$1" | tabclean)
-    printf '%s\n' "${s:0:400}"
 }
 
 run_pair() { # 이름 · 룰 → PAIR_EXIT · PAIR_WHY

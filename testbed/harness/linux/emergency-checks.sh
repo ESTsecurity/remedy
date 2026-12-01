@@ -25,8 +25,11 @@
 #      동반 프로그램이 판정 기준을 알아보는가(`url` · `image` · `container` 도움말의 기준 줄), 엔진 버전이 지난
 #      공개본과 같으면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**(룰만 바뀐 출시는 그 파일을 그대로 싣는다)
 #   3  기존 동작 — 깨끗한 컨테이너(Debian 12 · Ubuntu 24.04)에서 지난 공개본과 이 파일의 메뉴 '모두 검사' 를 돌려
-#      **종료 코드가 같아야 한다**. 화면은 버전 · 시각 · 회차 · 기계 이름을 가린 뒤의 차이를 남긴다 — 차이가 새 룰의
-#      줄(메뉴 항목 · 번호 밀림 · 그 룰의 검사 덩어리 · 요약 한 줄)뿐인지 사람이 본다(`<결과>/scan-all/*.diff`).
+#      **종료 코드가 같아야 한다**. 다르면 그 바뀜을 새 룰 · 고친 룰이나 거둔 룰(지난 공개본에만 있는 룰)이 설명하고 그
+#      바탕의 룰마다 판정(아래)이 통과했을 때만 알림 줄(`3 모두 검사 · <바탕> · 합친 코드가 바뀌었다(…)`)로 지나고, 그 밖은
+#      `3 모두 검사 실패 · …` 줄과 함께 실패다(종료 코드를 받지 못한 쪽이 있어도). 화면은 버전 · 시각 · 회차 · 기계 이름을
+#      가린 뒤의 차이를 남긴다 — 차이가 새 룰의 줄(메뉴 항목 · 번호 밀림 · 그 룰의 검사 덩어리 · 요약 한 줄)뿐인지 사람이
+#      본다(`<결과>/scan-all/*.diff`).
 #      **룰마다**(2026-12-01) — 합친 종료 코드는 바탕의 6(CWPdoor — CWP 가 없는 기계는 설계상 6)이 새 룰의 6 을 덮으므로,
 #      같은 두 바탕에서 새 파일의 리눅스 룰(network: · kind: data 는 뺀다)마다 scan 한다. 지난 공개본과 견줘 폴더가 같은
 #      룰(MANIFEST · 서명 · RELEASE.md 는 빼고 견준다 — `ci/batch.sh` 의 changed_rules 와 같은 잣대)은 지난 공개본과 **같은 종료
@@ -157,6 +160,8 @@ mask() {
 }
 mkdir -p "$OUT/scan-all"
 t0=$(date +%s)
+# 바탕마다 합친 종료 코드(지난 공개본 · 새 파일) — 판정은 룰마다 걸음 뒤에 한다(그 바뀜을 룰마다가 설명하는가).
+declare -A ALL_RP=() ALL_RN=()
 for img in debian:12 ubuntu:24.04; do
     t=$(echo "$img" | tr ':/.' '___')
     for side in prev new; do
@@ -172,7 +177,8 @@ for img in debian:12 ubuntu:24.04; do
     kp=$(cat "$OUT/scan-all/$t-prev.key" 2>/dev/null || echo '?')
     kn=$(cat "$OUT/scan-all/$t-new.key" 2>/dev/null || echo '?')
     diff <(mask "$OUT/scan-all/$t-prev.txt") <(mask "$OUT/scan-all/$t-new.txt") >"$OUT/scan-all/$t.diff"
-    [ "$rp" = "$rn" ] && [ "$rp" != 없음 ] || fail=1
+    ALL_RP[$img]=$rp
+    ALL_RN[$img]=$rn
     note "3 모두 검사 · $img · 지난 공개본 $rp(${kp}번) · 새 파일 $rn(${kn}번) · 화면 차이 $(grep -c '^[<>]' "$OUT/scan-all/$t.diff")줄"
 done
 note "3 모두 검사 · $(( $(date +%s) - t0 ))초 — 화면 차이는 $OUT/scan-all/*.diff 를 보고 새 룰의 줄뿐인지 정한다"
@@ -227,6 +233,8 @@ if [ ${#ALL3[@]} = 0 ]; then
     fail=1
     note "3 어긋남 · 새 파일에서 리눅스 룰을 하나도 고르지 못했다 — 룰마다를 재지 못했다"
 fi
+# 바탕마다 룰마다의 어긋남이 있었나(모두 검사의 판정이 읽는다).
+declare -A MIS3=()
 SAME3=()
 CHG3=()
 for id in "${ALL3[@]}"; do
@@ -247,6 +255,7 @@ for img in debian:12 ubuntu:24.04; do
         rn=$(rc_of "$t" new "$id")
         if [ -z "$rn" ]; then
             fail=1
+            MIS3[$img]=1
             note "3 어긋남 · $img · $id · 새 파일의 종료 코드를 받지 못했다"
             continue
         fi
@@ -260,13 +269,14 @@ for img in debian:12 ubuntu:24.04; do
             same=$((same + 1))
         else
             fail=1
+            MIS3[$img]=1
             note "3 어긋남 · $img · $id · 지난 공개본 ${rp:-없음} · 새 파일 $rn"
         fi
     done
     note "3 룰마다 · $img · 그대로 ${#SAME3[@]}(같은 종료 $same) · 새 룰 · 고친 룰 ${#CHG3[@]}"
 done
+jrc=0
 if [ ${#CHG3[@]} -gt 0 ]; then
-    jrc=0
     jout=$(bash "$HERE/clean-install.sh" --judge "$OUT/rules3/table.tsv" --rules "$(IFS=,; echo "${CHG3[*]}")" \
         --images debian:12,ubuntu:24.04 --expect "$EXPECT" --mode pr --out "$OUT/rules3" 2>&1) || jrc=$?
     while IFS= read -r l; do note "$l"; done < <(printf '%s\n' "$jout" | sed -n 's/^  실패 /3 표 실패 · /p; s/^  알림 /3 표 알림 · /p')
@@ -278,6 +288,37 @@ fi
 gone=$(comm -23 <(printf '%s\n' "${PREV3[@]}" | LC_ALL=C sort) <(printf '%s\n' "${ALL3[@]}" | LC_ALL=C sort) | tr '\n' ' ')
 [ -z "${gone// /}" ] || note "3 룰마다 · 지난 공개본에만 있는 룰(새 파일에 없다 — 적기만): $gone"
 note "3 룰마다 · $(( $(date +%s) - t0 ))초 — 화면 · 종료 코드는 $OUT/rules3/"
+
+# ── 3. 모두 검사의 판정 — 룰마다 뒤에 ──────────────────────────────────────────────────────────────
+# 합친 종료 코드는 지난 공개본과 같아야 한다. 다르면 새 룰 · 고친 룰이나 거둔 룰(지난 공개본에만 있는 룰)이 있고 그 바탕의
+# 룰마다 판정(그대로인 룰은 지난 공개본과 같은 종료 · 새 룰 · 고친 룰은 표)이 통과했을 때만 그 룰들이 설명하는 바뀜으로 보고
+# 알림만 남긴다 — 메뉴의 합침 차례(crates/remedy-cli 의 all_scans_code)를 여기서 다시 짜지 않는다. 종료 코드를 받지 못한 쪽이
+# 있거나 바뀐 값이 scan 의 판정 값(0 · 2 · 3 · 6) 밖이거나 설명할 룰이 없거나 룰마다가 실패한 바뀜은 실패다.
+why3=""
+[ ${#CHG3[@]} = 0 ] || why3="새 룰 · 고친 룰 ${CHG3[*]}"
+[ -z "${gone// /}" ] || why3+="${why3:+ / }거둔 룰 ${gone% }"
+num='^[0-9]+$'
+for img in debian:12 ubuntu:24.04; do
+    rp=${ALL_RP[$img]}
+    rn=${ALL_RN[$img]}
+    [ "$rp" != "$rn" ] || [[ ! $rn =~ $num ]] || continue
+    if [[ ! $rn =~ $num ]]; then
+        why="새 파일의 종료 코드를 받지 못했다"
+    elif [[ ! $rp =~ $num ]]; then
+        why="지난 공개본의 종료 코드를 받지 못했다"
+    elif [[ ! " 0 2 3 6 " =~ " $rp " ]] || [[ ! " 0 2 3 6 " =~ " $rn " ]]; then
+        why="0 · 2 · 3 · 6 밖의 종료 코드는 룰이 설명하지 못한다"
+    elif [ -z "$why3" ]; then
+        why="새 룰 · 고친 룰 · 거둔 룰이 없는데 바뀌었다"
+    elif [ "$jrc" != 0 ] || [ -n "${MIS3[$img]:-}" ] || [ ${#ALL3[@]} = 0 ]; then
+        why="룰마다 판정이 실패해 바뀜을 설명하지 못한다($why3)"
+    else
+        note "3 모두 검사 · $img · 합친 코드가 바뀌었다($why3 이 설명 — 룰마다 판정 통과)"
+        continue
+    fi
+    fail=1
+    note "3 모두 검사 실패 · $img · 지난 공개본 $rp · 새 파일 $rn · $why"
+done
 
 note "끝 $(date '+%Y-%m-%d %H:%M:%S') · 기계 판정 $([ "$fail" = 0 ] && echo 통과 || echo 실패)"
 exit "$fail"
