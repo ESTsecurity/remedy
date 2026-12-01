@@ -209,7 +209,7 @@ jobs:
             # 출력뿐이다)의 끝 15줄도 찍는다. 그 하네스는 첫 짓기 실패에서 멈추므로 가장 늦게 쓴 준비 기록이 그것이다.
             sed -n 's/^\([a-z0-9-]*\) 실패 .*/\1/p' "$RUNNER_TEMP/rc/summary.txt" 2>/dev/null | while read -r s; do
               echo "── $s 의 실패 칸"
-              cells=$(grep -E '^ *(실패|FAIL) ' "$RUNNER_TEMP/rc/$s.log" 2>/dev/null | head -n 30)
+              cells=$(grep -E '^ *(실패|FAIL) ' "$RUNNER_TEMP/rc/$s.log" 2>/dev/null | head -n 30 || true)
               if [ -n "$cells" ]; then
                 printf '%s\n' "$cells"
                 continue
@@ -217,7 +217,7 @@ jobs:
               echo "(실패 칸 줄이 없다 — 단계 기록 $s.log 의 끝 20줄)"
               tail -n 20 "$RUNNER_TEMP/rc/$s.log" 2>/dev/null || echo "(단계 기록이 없다)"
               if [ "$s" = apache ] && grep -q '이미지를 짓지 못했다' "$RUNNER_TEMP/rc/apache.log" 2>/dev/null; then
-                p=$(ls -t "$RUNNER_TEMP"/rc/apache/prepare-*.log 2>/dev/null | head -n 1)
+                p=$(ls -t "$RUNNER_TEMP"/rc/apache/prepare-*.log 2>/dev/null | head -n 1 || true)
                 if [ -n "$p" ]; then
                   echo "── 짓다 멈춘 이미지의 준비 기록 ${p##*/} 의 끝 15줄"
                   tail -n 15 "$p"
