@@ -24,7 +24,6 @@ detect:
     where:
       all:
         - { field: path, op: matches, value: '^(/usr/lib/systemd|/etc/systemd/system)/[^/]+$' }
-        - { field: sha256, op: exists }
         - { yara: "rules/link.yar:remedy_lab_clean_link_marker" }
 
 verdict:
