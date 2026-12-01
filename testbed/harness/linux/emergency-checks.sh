@@ -6,7 +6,7 @@
 #
 #   bash testbed/harness/linux/emergency-checks.sh --new <정식 remedy-linux-x64.tar.gz> \
 #        --prev <지난 공개본 remedy-linux-x64.tar.gz> --out <결과 폴더> --harness <새 룰의 하네스 스크립트 | none> \
-#        [--harness <또 하나> …]
+#        [--harness <또 하나> …] [--expect <정상 설치 기대값 표>]
 #
 # 묶어 낸 출시(2026-11-21 · `ci/batch.sh`)는 그 묶음의 바뀐 룰마다 하네스를 하나씩 준다 — `--harness` 를 되풀이한다. 하나면
 # 결과는 전처럼 `<결과>/harness/` 이고, 여럿이면 `<결과>/harness-<하네스 이름>/` 이다.
@@ -26,25 +26,36 @@
 #      공개본과 같으면 **실행 파일 둘이 지난 공개본과 같은 바이트인가**(룰만 바뀐 출시는 그 파일을 그대로 싣는다)
 #   3  기존 동작 — 깨끗한 컨테이너(Debian 12 · Ubuntu 24.04)에서 지난 공개본과 이 파일의 메뉴 '모두 검사' 를 돌려
 #      **종료 코드가 같아야 한다**. 화면은 버전 · 시각 · 회차 · 기계 이름을 가린 뒤의 차이를 남긴다 — 차이가 새 룰의
-#      줄(메뉴 항목 · 번호 밀림 · 그 룰의 검사 덩어리 · 요약 한 줄)뿐인지 사람이 본다(`<결과>/scan-all/*.diff`)
+#      줄(메뉴 항목 · 번호 밀림 · 그 룰의 검사 덩어리 · 요약 한 줄)뿐인지 사람이 본다(`<결과>/scan-all/*.diff`).
+#      **룰마다**(2026-12-01) — 합친 종료 코드는 바탕의 6(CWPdoor — CWP 가 없는 기계는 설계상 6)이 새 룰의 6 을 덮으므로,
+#      같은 두 바탕에서 새 파일의 리눅스 룰(network: · kind: data 는 뺀다)마다 scan 한다. 지난 공개본과 견줘 폴더가 같은
+#      룰(MANIFEST · 서명 · RELEASE.md 는 빼고 견준다 — `ci/batch.sh` 의 changed_rules 와 같은 잣대)은 지난 공개본과 **같은 종료
+#      코드**여야 하고(룰만 바뀐 출시는 실행 파일이 같은 바이트다 — 2), 새 룰 · 고친 룰은 정상 설치 기대값 표(`--expect` · 기본은
+#      이 트리의 `testbed/harness/baseline/clean-install.tsv`)로 판정한다(`clean-install.sh --judge` · 표에 없는 0 아닌 종료는
+#      실패). 결과는 `<결과>/rules3/`(화면 · 종료 코드 · table.tsv · judge.tsv)다
 #
 # 결과 폴더에 단계마다 기록과 `summary.txt` 를 남긴다. 종료 코드: 0 = 1 · 2 · 3 의 기계 판정이 모두 통과, 1 = 하나라도
 # 실패. 3 의 화면 차이는 판정하지 않는다 — `summary.txt` 의 줄 수와 diff 를 보고 정한다.
 set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
 
 NEW=""
 PREV=""
 OUT=""
 HARNESSES=()
+EXPECT="$(cd "$HERE/.." && pwd)/baseline/clean-install.tsv"
 while [ $# -gt 0 ]; do
     case "$1" in
         --new) NEW=$2; shift 2 ;;
         --prev) PREV=$2; shift 2 ;;
         --out) OUT=$2; shift 2 ;;
         --harness) HARNESSES+=("$2"); shift 2 ;;
+        --expect) EXPECT=$2; shift 2 ;;
         *) echo "모르는 인자: $1" >&2; exit 2 ;;
     esac
 done
+[ -f "$EXPECT" ] || { echo "정상 설치 기대값 표가 없다: $EXPECT" >&2; exit 2; }
+[ -f "$HERE/clean-install.sh" ] || { echo "판정 스크립트가 없다: $HERE/clean-install.sh" >&2; exit 2; }
 [ -f "$NEW" ] || { echo "--new <정식 tar.gz> 가 필요하다" >&2; exit 2; }
 [ -f "$PREV" ] || { echo "--prev <지난 공개본 tar.gz> 가 필요하다" >&2; exit 2; }
 [ -n "$OUT" ] || { echo "--out <결과 폴더> 가 필요하다" >&2; exit 2; }
@@ -165,6 +176,100 @@ for img in debian:12 ubuntu:24.04; do
     note "3 모두 검사 · $img · 지난 공개본 $rp(${kp}번) · 새 파일 $rn(${kn}번) · 화면 차이 $(grep -c '^[<>]' "$OUT/scan-all/$t.diff")줄"
 done
 note "3 모두 검사 · $(( $(date +%s) - t0 ))초 — 화면 차이는 $OUT/scan-all/*.diff 를 보고 새 룰의 줄뿐인지 정한다"
+
+# ── 3. 룰마다 — 그대로인 룰은 지난 공개본과 같은 종료 코드 · 새 룰 · 고친 룰은 정상 설치 기대값 표 ─────────────────
+# 그 꾸러미의 리눅스 룰 id(network: · kind: data 를 빼고 platforms 에 linux 가 든 것 — clean-install.sh 와 같은 잣대).
+linux_rules() {
+    local y
+    for y in "$1"/plugins/*/plugin.yaml; do
+        [ -f "$y" ] || continue
+        grep -qE '^(network:|kind: data)' "$y" && continue
+        awk '/^platforms:/ { p = 1; if ($0 ~ /linux/) f = 1; next }
+             p && /^[[:space:]]+-/ { if ($0 ~ /linux/) f = 1; next }
+             { p = 0 }
+             END { exit !f }' "$y" || continue
+        basename "$(dirname "$y")"
+    done
+}
+# 바탕 하나 · 쪽 하나(prev | new)에서 룰마다 scan — 컨테이너 하나 · 망 없음. 화면은 <t>-<쪽>-<룰>.txt, 종료 코드는 <t>-<쪽>.rc
+# 의 '<룰> <코드>' 줄이다(scan 줄에 파이프를 두지 않는다 — 종료 코드가 파이프 끝의 것이 되지 않게).
+scan_rules() { # 바탕 · 쪽 · 룰…
+    local img=$1 side=$2 t
+    shift 2
+    t=$(echo "$img" | tr ':/.' '___')
+    # shellcheck disable=SC2016
+    docker run --rm --pull=never --network none -e RULES="$*" -e T="$t" -e SIDE="$side" -v "$W/$side:/p:ro" \
+        -v "$OUT/rules3:/out" "$img" sh -c '
+cp -r /p /tmp/p && cd /tmp/p || exit 1
+: >"/out/$T-$SIDE.rc"
+for id in $RULES; do
+  [ -f "plugins/$id/plugin.yaml" ] || continue
+  LANG=C.UTF-8 REMEDY_LANG=ko timeout 300 ./remedy scan --plugin "plugins/$id/plugin.yaml" --out-dir "/tmp/o/$id" >"/out/$T-$SIDE-$id.txt" 2>&1
+  echo "$id $?" >>"/out/$T-$SIDE.rc"
+done
+chmod a+r /out/* 2>/dev/null' </dev/null >/dev/null 2>&1
+}
+rc_of() { awk -v id="$3" '$1 == id { v = $2 } END { print v }' "$OUT/rules3/$1-$2.rc" 2>/dev/null; } # 꼬리 · 쪽 · 룰
+verdict_of() { # 화면 → `검사 완료 :` 뒤 | 마지막 빈칸 아닌 줄(clean-install.sh 와 같은 꼴)
+    awk '/^검사 완료 :/ { v = $0; sub(/^검사 완료 :[[:space:]]*/, "", v) }
+         NF { last = $0; sub(/^[[:space:]]+/, "", last); sub(/[[:space:]]+$/, "", last) }
+         END { printf "%s | %s\n", (v == "" ? "-" : v), (last == "" ? "-" : last) }' "$1" 2>/dev/null | tr '\t\r' '  '
+}
+mkdir -p "$OUT/rules3"
+t0=$(date +%s)
+mapfile -t ALL3 < <(linux_rules "$W/new")
+mapfile -t PREV3 < <(linux_rules "$W/prev")
+SAME3=()
+CHG3=()
+for id in "${ALL3[@]}"; do
+    if [ -d "$W/prev/plugins/$id" ] &&
+        diff -rq -x MANIFEST -x MANIFEST.minisig -x RELEASE.md "$W/prev/plugins/$id" "$W/new/plugins/$id" >/dev/null 2>&1; then
+        SAME3+=("$id")
+    else
+        CHG3+=("$id")
+    fi
+done
+printf 'rule\timage\texit\tverdict\n' >"$OUT/rules3/table.tsv"
+for img in debian:12 ubuntu:24.04; do
+    t=$(echo "$img" | tr ':/.' '___')
+    [ ${#SAME3[@]} = 0 ] || scan_rules "$img" prev "${SAME3[@]}"
+    [ ${#ALL3[@]} = 0 ] || scan_rules "$img" new "${ALL3[@]}"
+    same=0
+    for id in "${ALL3[@]}"; do
+        rn=$(rc_of "$t" new "$id")
+        if [ -z "$rn" ]; then
+            fail=1
+            note "3 어긋남 · $img · $id · 새 파일의 종료 코드를 받지 못했다"
+            continue
+        fi
+        case " ${CHG3[*]} " in
+            *" $id "*)
+                printf '%s\t%s\t%s\t%s\n' "$id" "$img" "$rn" "$(verdict_of "$OUT/rules3/$t-new-$id.txt")" >>"$OUT/rules3/table.tsv"
+                continue ;;
+        esac
+        rp=$(rc_of "$t" prev "$id")
+        if [ "$rp" = "$rn" ]; then
+            same=$((same + 1))
+        else
+            fail=1
+            note "3 어긋남 · $img · $id · 지난 공개본 ${rp:-없음} · 새 파일 $rn"
+        fi
+    done
+    note "3 룰마다 · $img · 그대로 ${#SAME3[@]}(같은 종료 $same) · 새 룰 · 고친 룰 ${#CHG3[@]}"
+done
+if [ ${#CHG3[@]} -gt 0 ]; then
+    jrc=0
+    jout=$(bash "$HERE/clean-install.sh" --judge "$OUT/rules3/table.tsv" --rules "$(IFS=,; echo "${CHG3[*]}")" \
+        --images debian:12,ubuntu:24.04 --expect "$EXPECT" --mode pr --out "$OUT/rules3" 2>&1) || jrc=$?
+    while IFS= read -r l; do note "$l"; done < <(printf '%s\n' "$jout" | sed -n 's/^  실패 /3 표 실패 · /p; s/^  알림 /3 표 알림 · /p')
+    note "3 룰마다 표 · 새 룰 · 고친 룰 ${CHG3[*]} · 종료 $jrc · $(printf '%s\n' "$jout" | sed '/^[[:space:]]*$/d' | tail -n 1)"
+    [ "$jrc" = 0 ] || fail=1
+else
+    note "3 룰마다 표 · 새 룰 · 고친 룰 없음"
+fi
+gone=$(comm -23 <(printf '%s\n' "${PREV3[@]}" | LC_ALL=C sort) <(printf '%s\n' "${ALL3[@]}" | LC_ALL=C sort) | tr '\n' ' ')
+[ -z "${gone// /}" ] || note "3 룰마다 · 지난 공개본에만 있는 룰(새 파일에 없다 — 적기만): $gone"
+note "3 룰마다 · $(( $(date +%s) - t0 ))초 — 화면 · 종료 코드는 $OUT/rules3/"
 
 note "끝 $(date '+%Y-%m-%d %H:%M:%S') · 기계 판정 $([ "$fail" = 0 ] && echo 통과 || echo 실패)"
 exit "$fail"
