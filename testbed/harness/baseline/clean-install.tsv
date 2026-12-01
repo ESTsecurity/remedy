@@ -31,3 +31,6 @@ cwpdoor-2-clean	leap156	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선�
 cwpdoor-2-clean	alma10	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md '결과 읽기'
 cwpdoor-2-clean	debian:12	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md '결과 읽기'
 cwpdoor-2-clean	ubuntu:24.04	6	설계 6 — CWP 가 깔리지 않은 서버도 6(선언한 자리 /usr/local/cwpsrv/bin 이 없다) · plugins/cwpdoor-2-clean/RELEASE.md '결과 읽기'
+java4shell-check-windows	windows-2025	2	영향 판 2 — 러너 이미지(windows-2025 20261123.321.1)의 Android SDK 동봉 OpenJDK 21.0.8 두 곳(21 줄의 고친 판 21.0.13.1 아래 · 러너가 실제로 영향 판을 깐 기계다) · plugins/java4shell-check-windows/RELEASE.md '0 을 내는 갈래'
+log4j-check	windows-2025	2	영향 판 2 — 러너 이미지(windows-2025 20261123.321.1)의 C:\cobertura-2.1.1 이 담은 logback-core 1.0.13(CVE-2021-42550 범위 1.2.9 미만 · 러너가 실제로 영향 판을 깐 기계다) · plugins/log4j-check/RELEASE.md '무엇을 하나'
+node2shell-check-windows	windows-2025	6	설계 6 — 러너의 node.exe 가 공식 Node.js 빌드의 해시와 맞지 않는다(기준에 없는 버전 · 다른 빌드는 확인 필요) · plugins/node2shell-check-windows/RELEASE.md '무엇을 하나'
