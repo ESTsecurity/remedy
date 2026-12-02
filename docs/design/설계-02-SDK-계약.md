@@ -90,6 +90,7 @@ signed_malware:                      # 서명된 악성코드 예외. 목록 자
 | `package` | (수집기 없음 — MSI·winget 은 개념만 있다) | dpkg `status`, apk `installed`, rpm DB(SQLite·BDB·NDB · 코어 1.3.0) | `name, version, upstream_version, revision, arch, source, manager(dpkg\|apk\|rpm), vendor(rpm)` |
 | `unix_socket` | (해당 없음) | `/proc/net/unix` 의 이름 있는 소켓 — 추상 이름은 `@` 로 시작 | `name, inode, listening, kind(stream\|dgram\|seqpacket)` — **찾기 전용**(코어 1.2.0) |
 | `archive_entry` | jar · war · ear · zip 안의 항목 — 목록(중앙 디렉터리)과 압축을 풀어 읽는다 | (같다) | `archive, path, name, depth, size, sha256, text, error` — **찾기 전용**(코어 1.11.0). `file` 이 기록한 파일 가운데 zip 꼴을 열고 `archive_members` 의 잎 이름 꼴에 맞는 항목만 담는다 |
+| `dir` | 선언한 뿌리 아래의 폴더 | (같다) | `path` — **찾기 전용**(코어 1.30.0 · 이슈 #204 — `file` 은 폴더 항목을 건너뛴다 · 같은 뿌리를 따로 걸어 `file` 의 셈이 바뀌지 않는다) |
 | `kernel` | (해당 없음) | 지금 도는 커널 — `/proc/sys/kernel/osrelease` · `version`(`uname -r` · `uname -v` 와 같다) · `/proc/version_signature`(Ubuntu) | `release, build, release_noarch, signature` — **찾기 전용**(코어 1.28.0). 리눅스에서 늘 한 건이고, 못 읽으면 0건 + 거부 |
 
 OS 고유 필드 예: `win.task.register_path`, `win.task.principal.run_level`, `win.registry.hive`, `linux.systemd.unit_path`, `linux.cron.file`.

@@ -1885,3 +1885,70 @@ fn a_denied_kernel_read_is_incomplete_even_without_the_rules_unconfirmed_line() 
         "못 읽은 커널 위에서 '없다' 를 말한다"
     );
 }
+
+/// 내용 없이 남은 폴더를 근거로 판정한다(이슈 #204 · `dir`). 경로 끝의 폴더 이름으로 짚는다.
+const DIR_MANIFEST: &str = r#"
+schema_version: 1
+id: leftover-dir
+version: 0.1.0
+min_core: "1.30.0"
+platforms: [linux]
+kind: check
+name: { ko: "예시", en: "Sample" }
+scan_roots: ["/opt"]
+subjects: [dir]
+detect:
+  - id: leftover
+    subject: dir
+    where:
+      - { field: path, op: ends_with, value: "/leftover" }
+verdict:
+  require: "leftover"
+"#;
+
+fn dir_eval(paths: &[&str]) -> remedy_sdk::artifact::ScanBody {
+    let mut sc = Scope::diagnostic(vec!["/opt".into()], Platform::Linux);
+    sc.subjects = vec![Subject::Dir];
+    let records: Vec<remedy_artifacts::DirRecord> = paths
+        .iter()
+        .map(|p| remedy_artifacts::DirRecord {
+            path: (*p).to_string(),
+        })
+        .collect();
+    let mut o = Observations::default();
+    o.put(Subject::Dir, &records);
+    let env = remedy_artifacts::assemble(
+        "r".into(),
+        "2026-12-02T00:00:00Z".into(),
+        HostInfo {
+            hostname: "H".into(),
+            os: "linux".into(),
+            version: String::new(),
+            arch: "amd64".into(),
+        },
+        CoreInfo {
+            version: "0".into(),
+            build: "d".into(),
+        },
+        &sc,
+        o,
+    );
+    let body = evaluate(&Snapshot::from_envelope(&env), &manifest(DIR_MANIFEST), &sc).unwrap();
+    assert!(body.issues.is_empty(), "{:?}", body.issues);
+    body
+}
+
+#[test]
+fn a_leftover_folder_is_evidence_when_the_rule_declares_dir() {
+    let body = dir_eval(&["/opt/app", "/opt/leftover"]);
+    assert_eq!(body.verdicts.len(), 1);
+    let hit: Vec<&str> = body
+        .evidence
+        .iter()
+        .filter(|e| e.rule == "leftover")
+        .map(|e| e.target["path"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(hit, ["/opt/leftover"]);
+    // 그 폴더가 없으면 판정이 서지 않는다.
+    assert!(dir_eval(&["/opt/app"]).verdicts.is_empty());
+}

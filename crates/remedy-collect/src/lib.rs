@@ -31,7 +31,7 @@ pub mod task;
 pub mod unix_socket;
 
 use remedy_artifacts::{
-    ArchiveEntryRecord, CollectError, FileCollector, FileRecord, Harvest, Observations,
+    ArchiveEntryRecord, CollectError, DirRecord, FileCollector, FileRecord, Harvest, Observations,
     PersistenceCollector, PersistenceRecord, Scope, SecurityProductCollector,
 };
 use remedy_platform::read::{EnvRead, FsRead, ProcessRead, RegValue, RegistryRead, Seen};
@@ -76,6 +76,35 @@ impl<P: FsRead> FileCollector for Collector<P> {
 }
 
 impl<P: FsRead> Collector<P> {
+    /// 폴더를 걷는다 — 룰이 `dir` 을 선언했을 때만 부른다(이슈 #204 · 2026-12-02).
+    ///
+    /// **파일 수집과 따로 걷는다.** 같은 걸음에서 폴더를 담으면 파일 상한(`max_files`)의 셈과 `file` 레코드가 바뀔
+    /// 수 있다 — 이 subject 를 선언하지 않은 룰의 결과가 지난 공개본과 같아야 한다. 따로 걸으면 선언한 룰만 한 번 더
+    /// 걷는 값을 치른다. 뿌리는 `file` 과 같은 규칙(`scan_roots` · `subject_roots`)이고, 걷기가 잘리면 잘림으로 남는다.
+    pub fn dirs(&self, scope: &Scope) -> Result<Harvest<DirRecord>, CollectError> {
+        let mut h = Harvest::default();
+        let roots: Vec<&String> = scope
+            .roots_for(Subject::Dir)
+            .iter()
+            .filter(|r| root_exists(&self.platform, r))
+            .collect();
+        for root in roots {
+            let w = self
+                .platform
+                .walk(root, scope.max_files)
+                .map_err(|e| CollectError::Other(e.to_string()))?;
+            h.truncated |= w.truncated;
+            h.absorb_denied(w.denied, w.denied_paths);
+            h.records.extend(
+                w.entries
+                    .into_iter()
+                    .filter(|e| e.is_dir)
+                    .map(|e| DirRecord { path: e.path }),
+            );
+        }
+        Ok(h)
+    }
+
     /// 파일을 걷고 — `archives` 를 주면 — 기록한 파일 가운데 **zip 꼴인 것의 안까지** 연다(코어 1.11.0 ·
     /// `archive_entry`).
     ///
@@ -1093,6 +1122,13 @@ where
         }
         obs.absorb(&h);
         obs.put(Subject::File, &h.records);
+    }
+    // 폴더 — 선언한 룰에서만, 파일 수집과 따로(이슈 #204 · `Collector::dirs`).
+    if scope.subjects.contains(&Subject::Dir) {
+        remedy_platform::progress::set_stage("dir");
+        let h = collector.dirs(scope)?;
+        obs.absorb(&h);
+        obs.put(Subject::Dir, &h.records);
     }
     if scope.subjects.contains(&Subject::Persistence) {
         remedy_platform::progress::set_stage("persistence");

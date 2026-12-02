@@ -54,7 +54,7 @@ scan_roots:
 **수집기가 `scan_roots` 를 보는가로 갈린다.** 레코드에 `path` 가 있는지가
 아니다 — 레지스트리 값에는 `path` 가 없는데도 이 상한을 받는다.
 
-| `scan_roots` 가 범위를 정한다 | `file` · `text_config` · `structured_config` · `shortcut` · `browser_extension` · `registry_value` · `registry_key` · `archive_entry` |
+| `scan_roots` 가 범위를 정한다 | `file` · `dir` · `text_config` · `structured_config` · `shortcut` · `browser_extension` · `registry_value` · `registry_key` · `archive_entry` |
 |---|---|
 | **무관하게 수집된다** | `persistence` · `autorun` · `process` · `service` · `av_exclusion` · `firewall_rule` · `hosts_entry` · `cert_store` · `proxy_config` · `boot_config` · `indicator` · `package` · `unix_socket` · `kernel` |
 

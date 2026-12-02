@@ -1,4 +1,4 @@
-//! 닫힌 집합 카탈로그 — subject 22종 · Op 29종 · 연산자 15종 · capture 함수 9종.
+//! 닫힌 집합 카탈로그 — subject 23종 · Op 29종 · 연산자 15종 · capture 함수 9종.
 //!
 //! 각 항목의 메타데이터는 **exhaustive match** 로 붙인다. 변이를 추가하면
 //! 메타데이터를 채우기 전까지 컴파일이 되지 않는다. 표를 따로 두면 언젠가
@@ -134,7 +134,7 @@ impl Scoping {
 }
 // ─────────────────────────────────────────────────────────── Subject
 
-/// 관찰 대상 타입 22종 (설계-02 §3).
+/// 관찰 대상 타입 23종 (설계-02 §3).
 ///
 /// 순서는 설계-02 §3 표와 같다. 사람이 두 목록을 대조할 일이 남아 있는 한
 /// 순서가 같은 편이 낫다.
@@ -165,6 +165,7 @@ pub enum Subject {
     UnixSocket,
     ArchiveEntry,
     Kernel,
+    Dir,
 }
 
 /// subject 하나에 대해 코어가 아는 모든 것.
@@ -278,7 +279,7 @@ pub const RETIRED_SUBJECTS: [(&str, &str); 1] = [(
 )];
 
 impl Subject {
-    pub const ALL: [Subject; 22] = [
+    pub const ALL: [Subject; 23] = [
         Subject::Persistence,
         Subject::Autorun,
         Subject::Service,
@@ -301,6 +302,7 @@ impl Subject {
         Subject::UnixSocket,
         Subject::ArchiveEntry,
         Subject::Kernel,
+        Subject::Dir,
     ];
 
     /// 메타데이터. `match` 가 exhaustive 하므로 변이를 추가하면 여기서 막힌다.
@@ -781,6 +783,9 @@ impl Subject {
             // 보간한다 — 깔린 커널 전부가 아니라 **지금 도는 커널의 패키지**로 판정하려고(dpkg 는 이름이라 하나 · rpm 은
             // 판이라 같은 판의 커널 패키지 여럿).
             Subject::Kernel => &["release", "build", "release_noarch", "signature"],
+            // **폴더 하나가 레코드 하나다**(이슈 #204 · 2026-12-02). 내용 없이 폴더만 남은 자리를 1차 출처가 밝힌 폴더
+            // 이름으로 짚는다 — 경로만 담는다.
+            Subject::Dir => &["path"],
         }
     }
 
@@ -1054,6 +1059,19 @@ impl Subject {
                 linux: true,
                 linux_from: Some(Phase::P12),
                 summary: "지금 도는 커널 — `uname -r` · `uname -v` 와 같은 값",
+            },
+            // **폴더**(이슈 #204 · 2026-12-02). 파일 수집이 폴더 항목을 건너뛰어, 내용 없이 폴더만 남은 자리(악성코드를
+            // 치운 뒤 남은 설치 폴더 등)를 어느 룰도 근거로 쓸 수 없었다. `file` 과 같은 뿌리(`scan_roots` ·
+            // `subject_roots`)를 **따로** 걸어 폴더만 담는다 — 선언한 룰에서만 걷고, `file` 레코드와 파일 상한의 셈은
+            // 바뀌지 않는다. **찾기 전용** — 폴더를 지우는 Op 은 없다.
+            Subject::Dir => SubjectInfo {
+                id: "dir",
+                scoping: Scoping::Path,
+                implemented_in: Phase::P2,
+                windows: true,
+                linux: true,
+                linux_from: Some(Phase::P12),
+                summary: "폴더 경로 — 내용 없이 남은 폴더도 근거로",
             },
         }
     }

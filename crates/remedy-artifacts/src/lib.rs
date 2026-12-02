@@ -13,7 +13,7 @@ pub mod scope;
 
 pub use record::{
     ArchiveEntryRecord, AutorunRecord, AvExclusionRecord, BootConfigRecord, BrowserExtensionRecord,
-    CertStoreRecord, FileRecord, FirewallRuleRecord, HostsEntryRecord, IndicatorRecord,
+    CertStoreRecord, DirRecord, FileRecord, FirewallRuleRecord, HostsEntryRecord, IndicatorRecord,
     KernelRecord, PackageRecord, PersistenceRecord, ProcessRecord, ProxyConfigRecord,
     RegistryKeyRecord, RegistryValueRecord, ServiceRecord, ShortcutRecord, Signature,
     StructuredConfigRecord, TextConfigRecord, UnixSocketRecord, WinTask, Zone,
@@ -65,6 +65,8 @@ pub struct Harvest<T> {
     /// 전수가 아니다 — 길이가 `denied_dirs` 보다 작으면 표본이라는 뜻이다.
     /// 개수만으로는 회차가 끝난 뒤 원인에 닿을 수 없어 더했다(2026-09-14).
     pub denied_paths: Vec<String>,
+    /// 형식을 읽지 못한 기록 파일(패키지 DB 등)의 경로 — 상한(`truncated`)과 가른다(2026-12-02 · #166 의 남은 것).
+    pub unreadable: Vec<String>,
 }
 
 /// 거부된 경로를 몇 개까지 담는가.
@@ -107,6 +109,7 @@ impl<T> Default for Harvest<T> {
             truncated: false,
             denied_dirs: 0,
             denied_paths: Vec::new(),
+            unreadable: Vec::new(),
         }
     }
 }
@@ -170,6 +173,9 @@ pub struct Observations {
     /// 없다. `denied_dirs` 와도 나눈다: 그쪽 사유 줄이 *"관리자 권한으로 다시
     /// 돌리십시오"* 라고 말하는데, 도달 불가 UNC 에는 틀린 안내다.
     pub unreadable_roots: Vec<String>,
+    /// 형식을 읽지 못한 기록 파일(패키지 DB 등) — `truncated` 와 가른다(2026-12-02). 같은 자리는 한 번만 담는다
+    /// (소유 대조와 패키지 수집이 같은 DB 를 읽는다).
+    pub unreadable_records: Vec<String>,
 }
 
 impl Observations {
@@ -185,6 +191,11 @@ impl Observations {
                 break;
             }
             self.denied_paths.push(p.clone());
+        }
+        for p in &h.unreadable {
+            if !self.unreadable_records.contains(p) {
+                self.unreadable_records.push(p.clone());
+            }
         }
     }
 
@@ -297,6 +308,7 @@ pub fn assemble(
                 denied_paths: obs.denied_paths,
                 missing_roots: obs.missing_roots,
                 unreadable_roots: obs.unreadable_roots,
+                unreadable_records: obs.unreadable_records,
             },
             security_products: obs.security_products,
             blobs: obs.blobs,

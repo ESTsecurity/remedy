@@ -39,7 +39,9 @@ fn closed_sets_have_the_declared_size() {
     // 21 → 22: `kernel` (2026-11-28 · 코어 1.28.0). 깔린 커널 패키지는 다음 부팅을 말하고 커널 결함은
     // **지금 도는** 커널로 판정해야 한다 — `uname -r` · `uname -v` 와 같은 값을 /proc 에서 읽는다.
     // **Linux 전용**이고 찾기 전용이다 — 커널을 바꾸는 Op 은 없다.
-    assert_eq!(Subject::ALL.len(), 22, "설계-02 §3 은 subject 22종이다");
+    // 22 → 23: `dir` (2026-12-02 · 이슈 #204). 파일 수집은 폴더 항목을 건너뛰어 내용 없이 남은 폴더를 근거로 쓸
+    // 수 없었다 — 같은 뿌리를 따로 걸어 폴더 경로만 담는다. 찾기 전용이다 — 폴더를 지우는 Op 은 없다.
+    assert_eq!(Subject::ALL.len(), 23, "설계-02 §3 은 subject 23종이다");
     assert_eq!(Op::ALL.len(), 29, "설계-03 §2 는 Op 29종이다");
     // 12 → 14. `version_lt`·`version_gt` 를 더했다 — `lt` 는 수와 RFC3339 시각만
     // 봐서 `8.2.29` 를 견주지 못했고, 고치면 `1.10` 에서 순서가 뒤집힌다.
@@ -319,11 +321,13 @@ fn observation_completeness_and_reasons() {
         unevaluated_rules: vec!["rules/a.yar:x".into(), "rules/b.yar:y".into()],
         unreadable_versions: vec!["8.2.29-1ubuntu1".into()],
         unreadable_roots: vec!["\\\\host\\share".into()],
+        // 형식을 읽지 못한 기록(2026-12-02)도 이유 한 줄이다 — 잘림과 따로.
+        unreadable_records: vec!["/var/lib/rpm/rpmdb.sqlite".into()],
         // 룰이 선언한 확인 필요(2026-11-09)도 이유 한 줄이다.
         unconfirmed: vec![note("공급사 판을 확인하십시오", "check the vendor build")],
     };
     assert!(!all.is_complete());
-    assert_eq!(all.reasons().len(), 9);
+    assert_eq!(all.reasons().len(), 10);
 
     // **YARA 를 재지 못한 것만으로도 불완전하다** (결정 2026-10-26). 이것이
     // 빠지면 판정이 없을 때 종료 코드 0 "위협 없음" 이 나간다.
@@ -333,6 +337,21 @@ fn observation_completeness_and_reasons() {
     };
     assert!(!unevaluated.is_complete());
     assert_eq!(unevaluated.reasons().len(), 1);
+
+    // **형식을 읽지 못한 기록은 상한과 다른 줄이다** (2026-12-02 · #166 의 남은 것). 같은 꼬리표가 두 번 든 RHEL 10
+    // 계열의 rpmdb 를 판독기가 거부했을 때 *"상한에 걸려 잘렸습니다"* 가 나와 원인을 가렸다. 판정은 잘림과 같다 —
+    // 점검에서도 불완전이다.
+    let format = Observation {
+        unreadable_records: vec!["/var/lib/rpm/rpmdb.sqlite".into()],
+        ..Default::default()
+    };
+    assert!(!format.is_complete() && !format.is_complete_for_check());
+    let r = format.reasons_in(Lang::Ko);
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert!(
+        r[0].contains("형식") && r[0].contains("rpmdb.sqlite") && !r[0].contains("상한"),
+        "{r:?}"
+    );
 
     // **버전을 견주지 못한 것도 같다** (2026-10-27 · C-1). 꼬리 붙은 버전을
     // *"안 맞았다"* 로 세면 취약한 기계가 종료 0 으로 나갔다(실측). 배포판이
@@ -443,11 +462,12 @@ fn every_reason_speaks_both_languages() {
         unevaluated_rules: vec!["rules/a.yar:x".into(), "rules/b.yar:y".into()],
         unreadable_versions: vec!["8.2.29-1ubuntu1".into()],
         unreadable_roots: vec!["\\\\host\\share".into()],
+        unreadable_records: vec!["/var/lib/rpm/rpmdb.sqlite".into()],
         unconfirmed: vec![note("공급사 판을 확인하십시오", "check the vendor build")],
     };
     let ko = all.reasons_in(Lang::Ko);
     let en = all.reasons_in(Lang::En);
-    assert_eq!(ko.len(), 9, "{ko:?}");
+    assert_eq!(ko.len(), 10, "{ko:?}");
     assert_eq!(
         en.len(),
         ko.len(),

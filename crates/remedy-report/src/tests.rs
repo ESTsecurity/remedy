@@ -1464,6 +1464,12 @@ fn every_subject_names_its_target() {
             serde_json::json!({"release": "6.1.0-53-amd64", "build": "#1 SMP PREEMPT_DYNAMIC Debian 6.1.187-1 (2026-09-07)"}),
             "6.1.0-53-amd64",
         ),
+        // 남은 폴더는 그 경로가 찾아갈 단서다(이슈 #204).
+        (
+            Subject::Dir,
+            serde_json::json!({"path": "/opt/leftover"}),
+            "/opt/leftover",
+        ),
     ];
     // 카탈로그의 subject 가 하나도 빠지지 않았는가 — 새 subject 를 더하고 여기를
     // 잊으면 그 subject 의 화면 이름은 아무도 재지 않는다.

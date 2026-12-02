@@ -212,7 +212,7 @@ error: unclosed group
       쓸 수 있는 것: id · scope · name · command · source
       근거: 설계-02 §3
 오류 detect[payload].from: subject 'autorun' 에는 path 필드가 없어 from 이 통하지 않는다 — 이 규칙은 아무 레코드도 매치하지 못한다
-      쓸 수 있는 것: from 을 쓸 수 있는 subject: file · text_config · structured_config · shortcut · browser_extension · archive_entry · 그 밖에는 where 값에 ${다른규칙.capture} 를 넣어 묶는다
+      쓸 수 있는 것: from 을 쓸 수 있는 subject: file · text_config · structured_config · shortcut · browser_extension · archive_entry · dir · 그 밖에는 where 값에 ${다른규칙.capture} 를 넣어 묶는다
       근거: 설계-02 §4
 ```
 
@@ -346,7 +346,7 @@ remediate.remove: data did not match any variant of untagged enum RemoveTarget a
 
 ```
 경고 subjects.firewall_rule: Linux 에 개념은 있으나 이 코어의 'firewall_rule' 수집기가 Windows 전용이다. Windows 에서는 동작하지만 **Linux 에서는 0건**이 된다
-      쓸 수 있는 것: Linux 에서 수집되는 subject: persistence · autorun · service · process · file · indicator · text_config · structured_config · shortcut · hosts_entry · browser_extension · cert_store · package · unix_socket · archive_entry · kernel
+      쓸 수 있는 것: Linux 에서 수집되는 subject: persistence · autorun · service · process · file · indicator · text_config · structured_config · shortcut · hosts_entry · browser_extension · cert_store · package · unix_socket · archive_entry · kernel · dir
       근거: 설계-09 P12
 ```
 

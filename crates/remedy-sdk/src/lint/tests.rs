@@ -694,9 +694,11 @@ verdict: {{ require: 'r' }}
             .into_iter()
             .filter(|s| matches!(s.info().scoping, Scoping::Fixed))
             .count();
-        assert_eq!(n, 22);
+        assert_eq!(n, 23);
         assert_eq!(Subject::ArchiveEntry.info().scoping, Scoping::Path);
         assert_eq!(Subject::Kernel.info().scoping, Scoping::Fixed);
+        // 폴더는 `file` 과 같은 뿌리를 따른다(이슈 #204).
+        assert_eq!(Subject::Dir.info().scoping, Scoping::Path);
         // 전부 Fixed 면 이 검사는 아무것도 막지 못한다.
         assert!(fixed < n, "scan_roots 를 받는 subject 가 하나도 없다");
     }
