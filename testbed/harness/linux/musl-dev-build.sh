@@ -4,6 +4,7 @@
 # 호스트(WSL)에서, 저장소 루트:
 #
 #   bash testbed/harness/linux/musl-dev-build.sh <결과 폴더(WSL 경로)> [--cargo-home <Windows 쪽 CARGO_HOME 의 WSL 경로>] [--net]
+#        [--anchor <일회용 공개키 base64 — ci/dev-sign.sh 의 anchor.txt>]
 #
 # `--net` 이면 동반 프로그램 `remedy-net` 도 같은 꼴로 지어 `<결과 폴더>/remedy-net` 에 둔다(remedy-net 의 이미지 ·
 # 컨테이너 하네스용 · 코어 1.18.0). 판정 기준 폴더의 서명은 `REMEDY_NET_ANCHOR`(개발 빌드만 읽는다)로 확인한다 — 저장소
@@ -26,10 +27,12 @@ set -u
 OUTDIR=""
 CARGO_HOME_WIN=""
 NET=0
+ANCHOR=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --cargo-home) CARGO_HOME_WIN=$2; shift 2 ;;
         --net) NET=1; shift ;;
+        --anchor) ANCHOR=$2; shift 2 ;;
         -*) echo "모르는 인자: $1" >&2; exit 2 ;;
         *) OUTDIR=$1; shift ;;
     esac
@@ -50,6 +53,11 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "$IMAGE 이미지가 없
 mkdir -p "$OUTDIR"
 OUTDIR=$(cd "$OUTDIR" && pwd)
 
+# `--anchor` 를 주면 그 공개키(base64 한 줄 — `ci/dev-sign.sh` 의 anchor.txt)를 앵커로 박는다(`REMEDY_TRUST_ANCHOR`) — 그 키로
+# 서명한 룰 폴더를 꾸러미처럼 옆에 두면 인자 없는 메뉴가 열린다(앵커 없는 빌드는 메뉴 없이 종료 5). 주지 않으면 그 변수를
+# 넘기지 않는다 — 빈 값을 넘기면 컴파일 때의 상수가 '없음' 에서 '빈 글' 로 바뀐다.
+anchor_env=()
+[ -z "$ANCHOR" ] || anchor_env=(-e "REMEDY_TRUST_ANCHOR=$ANCHOR")
 t0=$(date +%s)
 docker run --rm --pull=never \
     -v "$REPO:/repo:ro" \
@@ -58,6 +66,7 @@ docker run --rm --pull=never \
     -v "$HOME/.rustup/toolchains/$TC:/usr/local/rustup/toolchains/$TC:ro" \
     -e CARGO_TARGET_DIR=/tmp/remedy-musl \
     -e NET="$NET" \
+    "${anchor_env[@]}" \
     -v "$OUTDIR:/out" \
     "$IMAGE" bash -c '
 # 빌드가 실패하면 여기서 멈춘다 — 볼륨에 남은 앞 회차의 실행 파일을 복사해 낡은 빌드로 재지 않게.

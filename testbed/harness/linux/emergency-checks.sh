@@ -210,6 +210,22 @@ else
     fail=1
     note "2 실행 파일 · 지난 공개본과 같은 바이트 $same/2 — 실패(${vprev:-버전 줄을 읽지 못함} → ${vnew:-버전 줄을 읽지 못함})"
 fi
+# 메뉴의 고르는 화면이 80칸 × 24줄에서 방향키 화면인가(menu-keys-verify.sh · 목표 remedy_첫인상 F1). 1.29.1 까지의 엔진은 창보다
+# 넓은 룰 줄이 하나라도 있으면 줄 입력으로 떨어진다(2026-12-02 고침) — 룰만 바뀐 출시는 지금 Latest 의 실행 파일을 실어, 그
+# 엔진이 고치기 전이면 재지 않고 그렇게 적는다. 고친 뒤의 엔진(MENU_KEYS_SINCE 이상)이면 실패를 센다.
+MENU_KEYS_SINCE=1.29.2
+vn=$(printf '%s\n' "$vnew" | grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+')
+if [ -z "$vn" ]; then
+    fail=1
+    note "2 메뉴 방향키 · 새 파일의 버전 줄을 읽지 못했다 — 실패"
+elif [ "$(printf '%s\n' "$MENU_KEYS_SINCE" "$vn" | sort -V | head -n 1)" != "$MENU_KEYS_SINCE" ]; then
+    note "2 메뉴 방향키 · 엔진 $vn 은 고치기 전($MENU_KEYS_SINCE 아래) — 재지 않는다"
+elif bash "$HERE/menu-keys-verify.sh" --pkg "$W/new" --out "$OUT/menu-keys" >"$OUT/menu-keys.log" 2>&1; then
+    note "2 메뉴 방향키 · 80x24 · $(tail -n 1 "$OUT/menu-keys.log") — 통과"
+else
+    fail=1
+    note "2 메뉴 방향키 · 80x24 · $(tail -n 1 "$OUT/menu-keys.log") — 실패($OUT/menu-keys/)"
+fi
 
 # ── 3. 기존 동작 — 지난 공개본과 '모두 검사' ─────────────────────────────────────────
 mask() {

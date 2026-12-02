@@ -313,7 +313,9 @@ pub fn live_line(text: &str) -> String {
     paint(&cut, false).unwrap_or(cut)
 }
 
-/// 폭 `max` 칸에 들어가게 자른다 — 넘치면 끝을 줄임표로. 폭은 [`width`] 로 센다.
+/// 폭 `max` 칸에 들어가게 자른다 — 넘치면 끝을 줄임표로. 폭은 [`width`] 로 센다. **이스케이프는 세지 않고
+/// 그대로 옮긴다**(고르는 화면의 강조 · 흐림 줄) — 이스케이프가 든 줄을 자르면 닫는 이스케이프가 잘려 나가므로 끝에
+/// 색 되돌리기(`ESC[0m`)를 붙인다. 붙이지 않으면 강조가 다음 줄까지 번진다.
 fn clip(s: &str, max: usize) -> String {
     if width(s) <= max {
         return s.to_string();
@@ -326,7 +328,23 @@ fn clip(s: &str, max: usize) -> String {
     let room = max.saturating_sub(width(ell));
     let mut out = String::new();
     let mut w = 0;
-    for c in s.chars() {
+    let mut styled = false;
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == ESC {
+            // `width` 와 같은 꼴로 읽는다 — `ESC[` 뒤 알파벳까지가 한 덩어리다.
+            out.push(c);
+            styled = true;
+            if chars.peek() == Some(&'[') {
+                for d in chars.by_ref() {
+                    out.push(d);
+                    if d.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
         let cw = if c.is_ascii() { 1 } else { 2 };
         if w + cw > room {
             break;
@@ -335,6 +353,9 @@ fn clip(s: &str, max: usize) -> String {
         w += cw;
     }
     out.push_str(ell);
+    if styled {
+        out.push_str(&format!("{ESC}[0m"));
+    }
     out
 }
 
@@ -685,13 +706,16 @@ fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize) -> Option<Answer> {
 /// 줄들을 그린다. `prev` 는 앞서 그린 줄 수 — 그만큼 올라가 화면 아래를 지우고 다시
 /// 쓴다. 돌려주는 것은 이번에 그린 줄 수다.
 fn draw(out: &mut impl Write, shown: &[String], prev: usize) -> usize {
+    // 창보다 넓은 줄은 창 폭에 맞춰 자른다 — 꺾이면 한 줄이 두 줄이 되어, 다시 그릴 때 위로 올리는 줄 수(그린 줄
+    // 수)가 어긋나 화면이 무너진다. 전체 이름은 줄 입력 화면과 찾기가 그대로 쓴다(2026-12-02 · 목표 remedy_첫인상 F1).
+    let max = window().map_or(usize::MAX, |(c, _)| usize::from(c).saturating_sub(1));
     let mut s = String::new();
     if prev > 0 {
         s.push_str(&format!("{ESC}[{prev}A\r{ESC}[J"));
     }
     for l in shown {
         // 라벨 · 까닭 · 머리말의 문구도 ASCII 모드면 접는다(`tee::ascii_safe`).
-        s.push_str(&crate::tee::ascii_safe(l.clone()));
+        s.push_str(&crate::tee::ascii_safe(clip(l, max)));
         s.push_str("\r\n");
     }
     let _ = out.write_all(s.as_bytes());
@@ -879,11 +903,17 @@ fn fits(rows: &[Row], zero: Option<&str>) -> bool {
     let f = lines(rows, zero, usize::MAX, Some(&hint("", None)));
     let max = usize::from(height).saturating_sub(2);
     let tall_ok = f.lines.len() <= max || f.head + f.foot + 2 + MIN_ROWS <= max;
-    tall_ok && f.lines.iter().all(|l| width(l) < usize::from(cols))
+    // 넓은 줄은 `draw` 가 창 폭에 맞춰 자르므로 폭은 너무 좁은 창만 가른다. 전에는 창 폭 이상인 줄이 하나라도 있으면
+    // 줄 입력으로 떨어져, 룰 이름이 긴 룰 고르기만 줄 입력이고 동작 고르기는 방향키였다(2026-12-02 · 80칸 × 24줄에서
+    // 두 OS 모두 — `menu-keys-verify.sh` · `Invoke-MenuKeysVerify.ps1`).
+    tall_ok && usize::from(cols) >= MIN_COLS
 }
 
 /// 넘겨 보일 때 최소한 보여야 하는 번호 줄 수.
 const MIN_ROWS: usize = 3;
+
+/// 방향키 화면을 쓰는 가장 좁은 창 — 이보다 좁으면 번호와 이름 앞머리만 남아 고를 줄을 읽지 못한다.
+const MIN_COLS: usize = 40;
 
 /// 화면 폭. **ASCII 가 아닌 글자는 두 칸으로 센다** — 한글은 두 칸이고, 폭이 모호한
 /// 기호(`·` `—` `↑`)를 한국어 콘솔 호스트가 두 칸으로 그린다(2026-11-05 이미지).
@@ -1040,6 +1070,26 @@ mod tests {
             assert!(width(&c) <= max, "{c:?} 가 {max} 칸을 넘는다");
             assert!(c.len() < s.len(), "{c:?}");
         }
+    }
+
+    /// 고르는 화면의 강조 줄을 잘라도 이스케이프는 세지 않고 남고, 끝에 색 되돌리기가 붙어 강조가 다음 줄로
+    /// 번지지 않는다. 창에 드는 줄은 바이트 그대로다(목표 remedy_첫인상 F1).
+    #[test]
+    fn a_styled_menu_line_is_clipped_without_breaking_escapes() {
+        let on = format!(
+            "{ESC}[7m> 7. nginx2root 점검 (CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633){ESC}[0m"
+        );
+        let c = clip(&on, 40);
+        assert!(width(&c) <= 40, "{c:?}");
+        assert!(c.starts_with(&format!("{ESC}[7m> 7. nginx2root")), "{c:?}");
+        assert!(c.ends_with(&format!("…{ESC}[0m")), "{c:?}");
+        assert_eq!(clip(&on, 200), on);
+        let plain = "  7. nginx2root 점검 (CVE-2026-123007 · CVE-2026-123634)";
+        let c = clip(plain, 30);
+        assert!(
+            width(&c) <= 30 && c.ends_with('…') && !c.contains(ESC),
+            "{c:?}"
+        );
     }
 
     /// 좋음 · 나쁨 · 주의 줄은 들여쓰기 뒤에 표시를 얹고, 문구는 끊기지 않고 이어 있다
