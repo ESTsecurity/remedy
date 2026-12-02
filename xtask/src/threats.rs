@@ -10,11 +10,15 @@
 //! 줄이 부딪히고, 같은 위협을 OS 로 나눠 지으면 git 이 충돌 없이 두 줄로 합쳐 표가 틀렸다). README 의 표는 하루 한 번
 //! `cargo xtask views --write` 가 갈아 끼우는 생성물이라 `cargo xtask all` 은 **지을 수 있는가**만 본다.
 //!
+//! README 는 네 벌이다(2026-12-02 · 목표 remedy_첫인상 E3) — 영어(`README.md` · GitHub 첫 화면) · 한국어 · 중국어 · 일본어.
+//! 표는 벌마다 그 말로 짓고, 이름 칸은 한국어 벌만 한국어 이름 · 나머지는 영어 이름이다(룰 스키마에 언어 칸을 더하지 않는다).
+//! 릴리스 본문은 한국어 표 그대로다(`--print`).
+//!
 //! ```text
 //! cargo xtask threats                표를 지을 수 있는가(README 와는 견주지 않는다 · `all` 이 부른다)
-//! cargo xtask threats --check        README 의 표가 지금 룰과 같은가 (아니면 실패)
-//! cargo xtask threats --write        README 의 표를 다시 쓴다
-//! cargo xtask threats --print        표를 그대로 낸다(배포 잡의 릴리스 본문)
+//! cargo xtask threats --check        README 네 벌의 표가 지금 룰과 같은가 (아니면 실패)
+//! cargo xtask threats --write        README 네 벌의 표를 다시 쓴다
+//! cargo xtask threats --print        한국어 표를 그대로 낸다(배포 잡의 릴리스 본문)
 //! cargo xtask threats --dirs linux   그 OS 의 룰 폴더 (배포 잡이 서명 · 꾸러미에 쓴다)
 //! ```
 
@@ -22,10 +26,69 @@ use remedy_sdk::catalog::Platform;
 use remedy_sdk::manifest::PluginManifest;
 use std::path::{Path, PathBuf};
 
-const README: &str = "README.md";
 const BEGIN: &str =
     "<!-- threats:begin — `cargo xtask threats --write` 가 룰에서 만든다. 손으로 고치지 않는다 -->";
 const END: &str = "<!-- threats:end -->";
+
+/// README 한 벌의 말.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lang {
+    En,
+    Ko,
+    ZhCn,
+    Ja,
+}
+
+/// README 네 벌 — 영어가 GitHub 첫 화면이다. 배포된 실행 파일이 찍는 `remedy#위협별-안내` 와 고정 글의 `#다루는-위협` 은
+/// 영어 벌의 `<a id>` 로 그 절에 닿는다.
+pub(crate) const READMES: &[(&str, Lang)] = &[
+    ("README.md", Lang::En),
+    ("README.ko.md", Lang::Ko),
+    ("README.zh-CN.md", Lang::ZhCn),
+    ("README.ja.md", Lang::Ja),
+];
+
+/// 룰이 하는 일 — 줄을 모으는 열쇠이고, 칸의 글은 벌마다 다르다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Does {
+    Clean,
+    Network,
+    Check,
+}
+
+impl Does {
+    /// 칸의 글. 한국어는 `ci/release-notes.sh` 의 `job_ko` 가 아는 문구다 — 바꾸면 그 스크립트도 같은 PR 에서 고친다.
+    fn text(self, lang: Lang) -> &'static str {
+        match (self, lang) {
+            (Does::Clean, Lang::Ko) => "찾아서 치료합니다 (복원할 수 있습니다)",
+            (Does::Network, Lang::Ko) => "적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용)",
+            (Does::Check, Lang::Ko) => "찾기만 합니다",
+            (Does::Clean, Lang::En) => "Finds and removes it (can be restored)",
+            (Does::Network, Lang::En) => {
+                "Checks the server at the address you enter, from outside (uses the network)"
+            }
+            (Does::Check, Lang::En) => "Finds only",
+            (Does::Clean, Lang::ZhCn) => "查找并清除（可恢复）",
+            (Does::Network, Lang::ZhCn) => "从外部检查您输入的地址上的服务器（使用网络）",
+            (Does::Check, Lang::ZhCn) => "仅查找",
+            (Does::Clean, Lang::Ja) => "検出して駆除します（復元できます）",
+            (Does::Network, Lang::Ja) => {
+                "入力したアドレスのサーバーを外部から確認します（ネットワークを使用）"
+            }
+            (Does::Check, Lang::Ja) => "検出のみ",
+        }
+    }
+}
+
+/// 표의 머리 — 셋째 · 넷째 칸은 OS 다(`ci/release-notes.sh` 가 한국어 표의 칸을 자리로 읽는다).
+fn head(lang: Lang) -> [&'static str; 3] {
+    match lang {
+        Lang::Ko => ["룰", "하는 일", "참고"],
+        Lang::En => ["Rule", "What it does", "Reference"],
+        Lang::ZhCn => ["规则", "作用", "参考"],
+        Lang::Ja => ["ルール", "動作", "参考"],
+    }
+}
 
 /// 그 커밋 · 태그(`rev`)의 제품 룰 — git 에서 `plugins/<이름>/plugin.yaml` 을 읽어 이름순으로. 지난 출시의 업데이트
 /// 내역 칸을 다시 지을 때 그 출시의 이름 · 차례로 짓는다(`crate::fragments`).
@@ -86,8 +149,11 @@ fn host_of(url: &str) -> &str {
 /// 같은 점검의 Windows 룰과 리눅스 룰이 줄을 따로 쓰면 같은 이름이 두 번 읽히고, 어느 OS 에 있는지는 줄을
 /// 견줘야 안다. 이름 · 하는 일 · 참고가 같으면 한 줄로 모으고, OS 마다 칸을 두어 그 OS 의 폴더 · 버전을 적는다.
 struct Row {
+    /// 한국어 이름 — 줄을 모으는 열쇠이고 업데이트 내역의 위협 소제목이다.
     name: String,
-    does: &'static str,
+    /// 영어 이름 — 영어 · 중국어 · 일본어 벌의 이름 칸(그 줄에 처음 선 룰의 것).
+    name_en: String,
+    does: Does,
     refs: String,
     windows: Vec<String>,
     linux: Vec<String>,
@@ -116,13 +182,19 @@ fn rows(plugins: &[(PathBuf, PluginManifest)]) -> Vec<Row> {
             .or_else(|| m.name.get("en"))
             .cloned()
             .unwrap_or_else(|| m.id.clone());
+        let name_en = m
+            .name
+            .get("en")
+            .or_else(|| m.name.get("ko"))
+            .cloned()
+            .unwrap_or_else(|| m.id.clone());
         let does = if m.remediate.is_some() {
-            "찾아서 치료합니다 (복원할 수 있습니다)"
+            Does::Clean
         } else if m.network.is_some() {
             // 이 기계가 아니라 바깥의 서버를 본다 — 받기 전에 알아야 하는 것은 네트워크를 쓴다는 것이다.
-            "적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용)"
+            Does::Network
         } else {
-            "찾기만 합니다"
+            Does::Check
         };
         let refs = m
             .references
@@ -139,6 +211,7 @@ fn rows(plugins: &[(PathBuf, PluginManifest)]) -> Vec<Row> {
             None => {
                 rows.push(Row {
                     name,
+                    name_en,
                     does,
                     refs,
                     windows: Vec::new(),
@@ -168,6 +241,11 @@ fn rows(plugins: &[(PathBuf, PluginManifest)]) -> Vec<Row> {
 /// 한다. 칸의 차례나 `does` 문구를 바꾸면 그 스크립트도 같은 PR 에서 고친다 — PR 의 CI 가 `ci/release-notes-test.sh`
 /// 로 지금 표를 그 스크립트에 넣어 본다(배포 잡은 태그에서만 돈다).
 pub(crate) fn table(plugins: &[(PathBuf, PluginManifest)]) -> String {
+    table_in(plugins, Lang::Ko)
+}
+
+/// README 한 벌의 위협 표 — 그 벌의 말로.
+pub(crate) fn table_in(plugins: &[(PathBuf, PluginManifest)], lang: Lang) -> String {
     let rows = rows(plugins);
     let cell = |v: &[String]| {
         if v.is_empty() {
@@ -176,16 +254,21 @@ pub(crate) fn table(plugins: &[(PathBuf, PluginManifest)]) -> String {
             v.join(" · ")
         }
     };
+    let [rule, does, refs] = head(lang);
     let mut out = format!(
-        "| 룰 | 하는 일 | {} | {} | 참고 |\n|---|---|---|---|---|\n",
+        "| {rule} | {does} | {} | {} | {refs} |\n|---|---|---|---|---|\n",
         os_label(Platform::Windows),
         os_label(Platform::Linux)
     );
     for r in rows {
         out.push_str(&format!(
             "| {} | {} | {} | {} | {} |\n",
-            r.name,
-            r.does,
+            if lang == Lang::Ko {
+                &r.name
+            } else {
+                &r.name_en
+            },
+            r.does.text(lang),
             cell(&r.windows),
             cell(&r.linux),
             r.refs
@@ -195,14 +278,14 @@ pub(crate) fn table(plugins: &[(PathBuf, PluginManifest)]) -> String {
 }
 
 /// README 의 표 구간(표지 둘 사이)을 돌려준다.
-fn section(readme: &str) -> Result<(usize, usize), String> {
+fn section(readme: &str, file: &str) -> Result<(usize, usize), String> {
     let b = readme
         .find(BEGIN)
-        .ok_or_else(|| format!("README 에 표지가 없다: {BEGIN}"))?;
+        .ok_or_else(|| format!("{file} 에 표지가 없다: {BEGIN}"))?;
     let e = readme[b..]
         .find(END)
         .map(|i| b + i)
-        .ok_or_else(|| format!("README 에 끝 표지가 없다: {END}"))?;
+        .ok_or_else(|| format!("{file} 에 끝 표지가 없다: {END}"))?;
     Ok((b + BEGIN.len(), e))
 }
 
@@ -229,43 +312,63 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    let path = root.join(README);
-    let readme = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (s, e) = section(&readme)?;
-    let want = format!("\n{}", table(&plugins));
     let n = plugins.iter().filter(|(_, m)| listed(m)).count();
-    let same = readme[s..e] == want;
-    if args.iter().any(|a| a == "--write") {
-        if same {
-            println!("threats OK — README 의 위협 표가 룰 {n}개와 같다");
-            return Ok(());
+    let mut stale = Vec::new();
+    for &(file, lang) in READMES {
+        let path = root.join(file);
+        let readme =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let next = replace(&readme, file, &table_in(&plugins, lang))?;
+        if next != readme {
+            if args.iter().any(|a| a == "--write") {
+                std::fs::write(&path, next).map_err(|e| format!("{}: {e}", path.display()))?;
+                println!("threats 갱신 — {file} 의 위협 표를 룰 {n}개로 다시 썼다");
+            }
+            stale.push(file);
         }
-        let next = format!("{}{want}{}", &readme[..s], &readme[e..]);
-        std::fs::write(&path, next).map_err(|e| format!("{}: {e}", path.display()))?;
-        println!("threats 갱신 — README 의 위협 표를 룰 {n}개로 다시 썼다");
+    }
+    if args.iter().any(|a| a == "--write") {
+        if stale.is_empty() {
+            println!(
+                "threats OK — README {}벌의 위협 표가 룰 {n}개와 같다",
+                READMES.len()
+            );
+        }
         return Ok(());
     }
     if args.iter().any(|a| a == "--check") {
-        if same {
-            println!("threats OK — README 의 위협 표가 룰 {n}개와 같다");
+        if stale.is_empty() {
+            println!(
+                "threats OK — README {}벌의 위협 표가 룰 {n}개와 같다",
+                READMES.len()
+            );
             return Ok(());
         }
-        return Err(
-            "README 의 위협 표가 룰과 다르다 — `cargo xtask threats --write`(하루 한 번 `cargo xtask views --write` 가 \
-             함께 한다)"
-                .into(),
-        );
+        return Err(format!(
+            "위협 표가 룰과 다르다: {} — `cargo xtask threats --write`(하루 한 번 `cargo xtask views --write` 가 \
+             함께 한다)",
+            stale.join(" · ")
+        ));
     }
     // 기본(`all`) — 표를 지을 수 있는가. README 의 표는 하루 한 번 갈아 끼우는 생성물이라 견주지 않는다.
     println!(
         "threats OK — 룰 {n}개로 표를 지었다{}",
-        if same {
-            ""
+        if stale.is_empty() {
+            String::new()
         } else {
-            " (README 의 표는 낡았다 — 하루 한 번 `cargo xtask views --write` 가 갈아 끼운다)"
+            format!(
+                " ({} 의 표는 낡았다 — 하루 한 번 `cargo xtask views --write` 가 갈아 끼운다)",
+                stale.join(" · ")
+            )
         }
     );
     Ok(())
+}
+
+/// README 한 벌의 표 구간을 `table` 로 갈아 끼운 글.
+pub(crate) fn replace(readme: &str, file: &str, table: &str) -> Result<String, String> {
+    let (s, e) = section(readme, file)?;
+    Ok(format!("{}\n{table}{}", &readme[..s], &readme[e..]))
 }
 
 #[cfg(test)]
@@ -358,8 +461,47 @@ mod tests {
     #[test]
     fn the_section_is_between_the_two_marks() {
         let r = format!("앞\n{BEGIN}\n표\n{END}\n뒤\n");
-        let (s, e) = section(&r).expect("구간");
+        let (s, e) = section(&r, "README.md").expect("구간");
         assert_eq!(&r[s..e], "\n표\n");
-        assert!(section("표지 없음").is_err());
+        assert!(section("표지 없음", "README.ja.md")
+            .unwrap_err()
+            .contains("README.ja.md"));
+        assert_eq!(
+            replace(&r, "README.md", "새 표\n").expect("갈아 끼움"),
+            format!("앞\n{BEGIN}\n새 표\n{END}\n뒤\n")
+        );
+    }
+
+    /// README 벌마다 그 말의 머리 · 하는 일 — 이름은 한국어 벌만 한국어, 나머지는 영어(E3). 칸의 차례와 줄은 같다.
+    #[test]
+    fn each_readme_gets_the_table_in_its_language() {
+        let plugins = [
+            rule("a-check-linux", "가 점검", "linux"),
+            rule("a-check-windows", "가 점검", "windows"),
+        ];
+        let ko = table_in(&plugins, Lang::Ko);
+        assert_eq!(ko, table(&plugins), "릴리스 본문은 한국어 표 그대로다");
+        assert!(ko.contains("| 가 점검 | 찾기만 합니다 |"), "{ko}");
+        let en = table_in(&plugins, Lang::En);
+        assert!(
+            en.starts_with("| Rule | What it does | Windows | Linux | Reference |"),
+            "{en}"
+        );
+        assert!(
+            en.contains("| x | Finds only | `a-check-windows` 0.2.0 | `a-check-linux` 0.2.0 |"),
+            "{en}"
+        );
+        let zh = table_in(&plugins, Lang::ZhCn);
+        assert!(zh.contains("| x | 仅查找 |"), "{zh}");
+        let ja = table_in(&plugins, Lang::Ja);
+        assert!(ja.contains("| x | 検出のみ |"), "{ja}");
+        for t in [&en, &zh, &ja] {
+            assert_eq!(t.lines().count(), ko.lines().count());
+        }
+        assert_eq!(
+            READMES[0],
+            ("README.md", Lang::En),
+            "GitHub 첫 화면은 영어 벌이다"
+        );
     }
 }

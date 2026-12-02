@@ -56,7 +56,10 @@ CODEOWNERS                    # 공개 저장소에서는 공개용 판이 이 �
 Cargo.lock
 Cargo.toml
 LICENSE                       # 회사 전용 고지 — Cargo.toml 의 LicenseRef-ESTsecurity-Proprietary 와 같은 뜻
-README.md
+README.md                     # 영어 — GitHub 첫 화면. 아래 셋은 같은 글의 번역이다(2026-12-02)
+README.ja.md
+README.ko.md
+README.zh-CN.md
 SECURITY.md
 clippy.toml
 deny.toml
