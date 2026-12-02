@@ -151,7 +151,7 @@ fn offer_elevation() -> Option<Outcome> {
     let lang = ui().lang;
     loop {
         // 코드서명 알림은 여기서 가져가지 않는다 — 다시 열린 창의 첫 화면이, 이대로 가는 사람에게는 다음 화면이 말한다.
-        let rows = vec![
+        let mut rows = vec![
             Row::Blank,
             Row::Text(crate::menu::title_line(lang)),
             Row::Text(
@@ -177,6 +177,10 @@ fn offer_elevation() -> Option<Outcome> {
                 .to_string(),
             ),
         ];
+        // 관리자가 아닌 Windows 세션은 이 화면이 첫 화면이다 — 배너를 냈으면 머리말 첫 줄을 빼다(`banner::show_once`).
+        if crate::banner::show_once(lang) {
+            rows.remove(1);
+        }
         match crate::term::choose(&rows, Some(lang.t("그만두기", "Quit"))) {
             Answer::Num(1) => match remedy_core::relaunch_elevated() {
                 remedy_core::Relaunch::Started => {
@@ -822,7 +826,11 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
     // **이 화면이 룰이 여럿인 꾸러미의 첫 화면이다**(리눅스 공식 배포가 그렇다). 작업 메뉴의
     // 머리말처럼 이름 · 버전 · 권한을 먼저 말한다 — 전에는 sudo 를 빠뜨려도 여기서는 말이 없고
     // 항목을 고른 뒤에야 알았다(README *"메뉴 맨 위에서 지금 권한을 먼저"* · v1.1.0 적대적 검토).
-    let mut head = vec![Row::Text(crate::menu::title_line(lang))];
+    // 세션의 첫 화면이면 배너가 제품 · 버전을 말한다 — 그때는 머리말 첫 줄을 빼다(`banner::show_once`).
+    let mut head = Vec::new();
+    if !crate::banner::show_once(lang) {
+        head.push(Row::Text(crate::menu::title_line(lang)));
+    }
     if let Some(line) = crate::menu::privilege_line(lang) {
         head.push(Row::Text(line));
     }

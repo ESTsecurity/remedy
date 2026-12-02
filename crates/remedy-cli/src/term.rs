@@ -915,11 +915,16 @@ const MIN_ROWS: usize = 3;
 /// 방향키 화면을 쓰는 가장 좁은 창 — 이보다 좁으면 번호와 이름 앞머리만 남아 고를 줄을 읽지 못한다.
 const MIN_COLS: usize = 40;
 
+/// 지금 창의 칸 수 — 재지 못하면 `None`(배너가 그 크기에 맞는 꼴을 고른다).
+pub(crate) fn cols() -> Option<usize> {
+    window().ok().map(|(c, _)| usize::from(c))
+}
+
 /// 화면 폭. **ASCII 가 아닌 글자는 두 칸으로 센다** — 한글은 두 칸이고, 폭이 모호한
 /// 기호(`·` `—` `↑`)를 한국어 콘솔 호스트가 두 칸으로 그린다(2026-11-05 이미지).
 /// 넘치게 세면 다시 그리기를 덜 쓸 뿐이고, 모자라게 세면 줄이 꺾여 화면이 무너진다.
 /// 이스케이프는 세지 않는다.
-fn width(s: &str) -> usize {
+pub(crate) fn width(s: &str) -> usize {
     let mut w = 0;
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {

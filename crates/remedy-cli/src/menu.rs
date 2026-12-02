@@ -752,7 +752,10 @@ pub fn run(offer: &Offer) -> Pick {
             rows.push(Row::Text(format!("{name}{dash}{ask}")));
         }
         _ => {
-            rows.push(Row::Text(title_line(lang)));
+            // 세션의 첫 화면이면 배너가 제품 · 버전을 말한다 — 그때는 머리말 첫 줄을 빼다(`banner::show_once`).
+            if !crate::banner::show_once(lang) {
+                rows.push(Row::Text(title_line(lang)));
+            }
             if let Some(name) = &offer.name {
                 rows.push(Row::Text(
                     lang.pick(format!("검사 항목: {name}"), format!("Rule: {name}")),

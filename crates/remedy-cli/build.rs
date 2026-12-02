@@ -23,5 +23,30 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     }
+    windows_resources();
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=res/remedy.ico");
 }
+
+/// Windows 실행 파일의 아이콘(로고의 다크 아이콘 · 16 ~ 256)과 버전 정보 — 목표 remedy_첫인상 E6 · F2. 빌드 의존
+/// `winresource` 는 Windows 호스트에서만 있다(Cargo.toml). 버전 정보의 글은 영문으로만 적는다 — rc.exe 가 리소스
+/// 스크립트를 코드 페이지로 읽어 한글이 깨질 수 있다. 리소스를 묶지 못하면 빌드를 멈춘다(아이콘 없는 실행 파일을
+/// 조용히 내지 않는다).
+#[cfg(windows)]
+fn windows_resources() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let mut res = winresource::WindowsResource::new();
+    res.set_icon("res/remedy.ico");
+    res.set("ProductName", "ESTsecurity remedy");
+    res.set("FileDescription", "ESTsecurity Dedicated Cleaner (remedy)");
+    res.set("CompanyName", "ESTsecurity");
+    res.set("OriginalFilename", "remedy.exe");
+    if let Err(e) = res.compile() {
+        panic!("Windows 리소스(아이콘 · 버전 정보)를 묶지 못했다 — Windows SDK 의 rc.exe 가 필요하다: {e}");
+    }
+}
+
+#[cfg(not(windows))]
+fn windows_resources() {}
