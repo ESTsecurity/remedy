@@ -11,14 +11,16 @@
 
 无需安装即可运行，用于**查找、清除并可撤销**特定威胁的专杀工具。支持 Windows 和 Linux。
 
-![快速扫描结果与后续操作 — Windows Terminal](docs/images/scan-result-windows-terminal.png)
+![快速扫描结果与后续操作](docs/images/screens/en/scan.svg)
+
+*本页的界面是最新版本在测试机（无害的演示感染）上的实际输出，每次发布时都会重新获取。*
 
 - **先展示，后更改** — 扫描不会更改任何内容。清除前会列出所有将要更改的内容，经您批准后才开始。
 - **可以撤销** — 删除的文件会先隔离保存，可通过菜单中的 *Undo a treatment* 恢复。
 - **不进行网络通信** — 扫描与清除程序不含网络功能，可直接在隔离网络中使用。唯一使用网络的项目*远程检查*由单独附带的 `remedy-net` 负责，选择前会告知您。
 - **只使用已签名的规则** — 程序使用内置的公钥验证规则签名。无论是在菜单中选择的规则，还是通过命令行指定的规则文件夹，都同样验证（自 1.29.0 起）。
 
-程序在韩语系统上显示韩语界面，在其他系统上显示英语界面。如需指定，请加上 `--lang en` 或 `--lang ko` 启动。本页截图为韩语界面。
+程序在韩语系统上显示韩语界面，在其他系统上显示英语界面。如需指定，请加上 `--lang en` 或 `--lang ko` 启动。
 
 ## 快速开始
 
@@ -41,7 +43,7 @@
 
 4. **选择** — 不确定时请选择 **1. Quick scan**。如果发现需要清除的内容，同一界面会提供 **Treat everything found**，可一次全部清除。如需扫描整个磁盘，请选择 **2. Full scan**（可能需要较长时间）。
 
-![选择扫描项目的第一个界面 — Windows Terminal](docs/images/menu-windows-terminal.png)
+![选择扫描项目的第一个界面](docs/images/screens/en/menu.svg)
 
 > **请在每台 PC 或服务器的本地磁盘上解压并运行**（例如 `C:\remedy` · `/root/remedy`）。隔离的文件和清除记录保存在程序所在文件夹的 `state` 中 — 清除后如果删除该文件夹，将无法撤销。
 
@@ -86,6 +88,14 @@
 | Review needed | 没有判定依据的安装或设置 — 上方的 *note* 行说明需要确认什么。 |
 | … not everything could be seen … | 未能检查所有应检查的位置 — 原因见上方的 *note* 行。 |
 | not applicable | 该项目检查的产品不在本机上（快速扫描 · 全面扫描的摘要）。 |
+
+清除前会列出所有将要更改的内容，经您批准后才开始：
+
+![Treat everything found — 批准前列出的更改](docs/images/screens/en/treat.svg)
+
+*Undo a treatment* 会把清除时删除的内容恢复原位：
+
+![Undo a treatment — 结果](docs/images/screens/en/restore.svg)
 
 ## 各威胁指南
 

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
+<title>remedy rules-2026.12.02.2 — 치료 전으로 복원한 결과</title>
+<rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
+<g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
+<text x="34" y="31" textLength="693">[e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
+<text x="34" y="51" textLength="765">[e3] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js</text>
+<text x="88" y="71" textLength="36">복원</text>
+<text x="133" y="71" textLength="36">불가</text>
+<text x="187" y="71" textLength="54">ctime:</text>
+<text x="250" y="71" textLength="90">운영체제가</text>
+<text x="349" y="71" textLength="72">관리하는</text>
+<text x="430" y="71" textLength="54">값이라</text>
+<text x="493" y="71" textLength="54">복원할</text>
+<text x="556" y="71" textLength="18">수</text>
+<text x="583" y="71" textLength="72">없습니다</text>
+<text x="34" y="91" textLength="666">[e4] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
+<text x="88" y="111" textLength="36">복원</text>
+<text x="133" y="111" textLength="36">불가</text>
+<text x="187" y="111" textLength="54">ctime:</text>
+<text x="250" y="111" textLength="90">운영체제가</text>
+<text x="349" y="111" textLength="72">관리하는</text>
+<text x="430" y="111" textLength="54">값이라</text>
+<text x="493" y="111" textLength="54">복원할</text>
+<text x="556" y="111" textLength="18">수</text>
+<text x="583" y="111" textLength="72">없습니다</text>
+<text x="88" y="131" textLength="36">복원</text>
+<text x="133" y="131" textLength="36">불가</text>
+<text x="187" y="131" textLength="54">btime:</text>
+<text x="250" y="131" textLength="54">격리할</text>
+<text x="313" y="131" textLength="18">때</text>
+<text x="340" y="131" textLength="36">생성</text>
+<text x="385" y="131" textLength="54">시각을</text>
+<text x="448" y="131" textLength="36">담지</text>
+<text x="493" y="131" textLength="90">않았습니다</text>
+<text x="34" y="151" textLength="162">[e5] av_exclusions</text>
+<text x="34" y="171" textLength="36">볼륨</text>
+<text x="79" y="171" textLength="18">C:</text>
+<text x="115" y="171" textLength="36">필요</text>
+<text x="160" y="171" textLength="45">508 ·</text>
+<text x="214" y="171" textLength="36">여유</text>
+<text x="259" y="171" textLength="99">29859958784</text>
+<text x="367" y="171" textLength="54">바이트</text>
+<text x="34" y="211" textLength="36">복원</text>
+<text x="79" y="211" textLength="270">[e0] \Microsoft\Windows\Locust</text>
+<text x="34" y="231" textLength="36">복원</text>
+<text x="79" y="231" textLength="270">[e1] \Microsoft\Windows\Locust</text>
+<text x="34" y="251" textLength="36">복원</text>
+<text x="79" y="251" textLength="1053">[e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater  (HKCU\SOFTWARE\Microsoft\Windows\Curre</text>
+<text x="16" y="271" textLength="324">ntVersion\Run\SystemSoftwareUpdater)</text>
+<text x="34" y="291" textLength="36">복원</text>
+<text x="79" y="291" textLength="1053">[e3] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js  (content · mtime · btime · rea</text>
+<text x="16" y="311" textLength="117">donly · sddl)</text>
+<text x="34" y="331" textLength="36">복원</text>
+<text x="79" y="331" textLength="765">[e4] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6  (content)</text>
+<text x="34" y="351" textLength="36">복원</text>
+<text x="79" y="351" textLength="189">[e5] av_exclusions  (</text>
+<text x="268" y="351" textLength="36">보안</text>
+<text x="313" y="351" textLength="36">제품</text>
+<text x="358" y="351" textLength="36">예외</text>
+<text x="403" y="351" textLength="36">목록</text>
+<text x="448" y="351" textLength="9">5</text>
+<text x="457" y="351" textLength="18">건</text>
+<text x="475" y="351" textLength="9">)</text>
+<text x="16" y="391" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="25" y="411" textLength="9" fill="#13A10E">✓</text>
+<text x="43" y="411" textLength="36" fill="#13A10E">결과</text>
+<text x="142" y="411" textLength="27" fill="#13A10E">: 6</text>
+<text x="169" y="411" textLength="18" fill="#13A10E">건</text>
+<text x="196" y="411" textLength="36" fill="#13A10E">복원</text>
+<text x="241" y="411" textLength="36" fill="#13A10E">완료</text>
+<text x="277" y="411" textLength="9" fill="#13A10E">.</text>
+<text x="16" y="431" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="25" y="451" textLength="495">Copyright © 2026 ESTsecurity Corp. All Rights Reserved.</text>
+<text x="16" y="491" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="511" textLength="36">다음</text>
+<text x="61" y="511" textLength="18">할</text>
+<text x="88" y="511" textLength="18">일</text>
+<text x="34" y="531" textLength="36">먼저</text>
+<text x="79" y="531" textLength="153">5. EvilAI(Locust)</text>
+<text x="241" y="531" textLength="54">제거를</text>
+<text x="304" y="531" textLength="36">고른</text>
+<text x="349" y="531" textLength="18">뒤</text>
+<text x="367" y="531" textLength="9">:</text>
+<text x="52" y="551" textLength="54">오탐을</text>
+<text x="115" y="551" textLength="90">신고하려면</text>
+<text x="214" y="551" textLength="36">— 5.</text>
+<text x="259" y="551" textLength="54">신고에</text>
+<text x="322" y="551" textLength="36">붙일</text>
+<text x="367" y="551" textLength="18">것</text>
+<text x="394" y="551" textLength="54">모으기</text>
+<text x="52" y="571" textLength="36">다시</text>
+<text x="97" y="571" textLength="90">치료하려면</text>
+<text x="196" y="571" textLength="36">— 1.</text>
+<text x="241" y="571" textLength="72">검사하고</text>
+<text x="322" y="571" textLength="72">치료하기</text>
+<text x="16" y="611" textLength="45">Enter</text>
+<text x="70" y="611" textLength="18">를</text>
+<text x="97" y="611" textLength="54">누르면</text>
+<text x="160" y="611" textLength="54">메뉴로</text>
+<text x="223" y="611" textLength="90">돌아갑니다</text>
+<text x="313" y="611" textLength="9">.</text>
+</g>
+</svg>
