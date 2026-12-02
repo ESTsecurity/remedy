@@ -1,4 +1,5 @@
 #!/bin/bash
+# rc 묶음: edk2-pxe
 # 룰: edk2-pxe-check-linux — 묶어 낸 출시(ci/batch.sh)가 바뀐 룰의 필수 점검 ① 로 이 하네스를 찾는다(--bin · --plugins · --out)
 # 이미지: debian:12 ubuntu:24.04 rockylinux:9 almalinux@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
 # 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래
@@ -29,7 +30,8 @@
 #
 # # 무엇을 재나
 #
-# A 깐 판 2칸 · B 깐 그대로 4칸 · R 빈 rpm 20칸 · 합 26칸.
+# A 깐 판 2칸 · B 깐 그대로 4칸 · R 빈 rpm 38칸(1차 20 · 2차 18 — RHEL · AlmaLinux · Rocky 8 · Oracle Linux 8 · 9 · 10 과 그
+# KVM 저장소의 에포크 줄 · 이 룰이 모르는 에포크 줄) · 합 44칸.
 # 준비 셸이 실패하면(빈 rpm 을 넣지 못함 등) 그 경우의 종료 코드를 97 로 적는다 — 기대와 달라 실패로 센다.
 set -u
 
@@ -120,19 +122,22 @@ trap cleanup EXIT
 mkdir -p "$W/b/plugins" "$W/res"
 cp "$BIN" "$W/b/remedy"
 cp -r "$PLUGINS/$RULE" "$W/b/plugins/"
-# 자리 채우기 rpm 을 지어 넣는다 — `sh /b/rpm-put.sh <이름> <판> <릴리스> <공급사>`. 이름 · 판 · 공급사만 있는 빈 rpm 이다.
-# 넣은 뒤 공급사 · 판이 그대로 읽히는지 본다.
+# 자리 채우기 rpm 을 지어 넣는다 — `sh /b/rpm-put.sh <이름> <판> <릴리스> <공급사> [<에포크>]`. 이름 · 판 · 공급사(와 에포크)만
+# 있는 빈 rpm 이다. 넣은 뒤 공급사 · 판(에포크가 있으면 `에포크:판-릴리스`)이 그대로 읽히는지 본다. 에포크는 Oracle KVM 저장소의
+# 자체 판 줄(8 은 1 · 9 는 30)을 흉내 낸다(2차 · 2026-12-02).
 cat >"$W/b/rpm-put.sh" <<'RPM'
 set -e
 name=$1
 ver=$2
 rel=$3
 vendor=$4
+epoch=${5:-}
 top=/tmp/rb-$name
 rm -rf "$top"
 mkdir -p "$top/SPECS"
 {
     echo "Name: $name"
+    [ -z "$epoch" ] || echo "Epoch: $epoch"
     echo "Version: $ver"
     echo "Release: $rel"
     echo "Summary: placeholder"
@@ -145,7 +150,11 @@ mkdir -p "$top/SPECS"
 } >"$top/SPECS/p.spec"
 rpmbuild -bb --define "_topdir $top" "$top/SPECS/p.spec" >"$top/build.log" 2>&1 || { cat "$top/build.log"; exit 1; }
 rpm -i --nodeps "$top"/RPMS/noarch/"$name"-"$ver"-*.noarch.rpm
-[ "$(rpm -q --qf '%{VENDOR}|%{VERSION}-%{RELEASE}' "$name")" = "$vendor|$ver-$rel" ]
+if [ -z "$epoch" ]; then
+    [ "$(rpm -q --qf '%{VENDOR}|%{VERSION}-%{RELEASE}' "$name")" = "$vendor|$ver-$rel" ]
+else
+    [ "$(rpm -q --qf '%{VENDOR}|%{EPOCH}:%{VERSION}-%{RELEASE}' "$name")" = "$vendor|$epoch:$ver-$rel" ]
+fi
 RPM
 
 : >"$OUT/cases.tsv"
@@ -177,7 +186,8 @@ echo "── R. 빈 rpm — 판 · 공급사 ──"
 RH="'Red Hat, Inc.'"
 AL="'Amazon Linux'"
 RK="'Rocky Enterprise Software Foundation'"
-put() { printf 'sh /b/rpm-put.sh %s %s %s %s' "$1" "$2" "$3" "$4"; }
+OR="'Oracle America'"
+put() { printf 'sh /b/rpm-put.sh %s %s %s %s %s' "$1" "$2" "$3" "$4" "${5:-}"; }
 run_case r01-rhel9-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20241117 9.el9 "$RH")" "RHEL 9 의 고치기 전 판 20241117-9.el9"
 run_case r02-rhel9-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20241117 9.el9_9.2 "$RH")" "RHSA-2026:100717 의 판 20241117-9.el9_9.2"
 run_case r03-rhel9-aarch64-vuln rocky9-rpmbuild 2 "$(put edk2-aarch64 20241117 9.el9_9.1 "$RH")" "edk2-aarch64 20241117-9.el9_9.1 — 고친 판 아래"
@@ -187,7 +197,7 @@ run_case r06-rhel10-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20260221 7.el10_3.2
 run_case r07-rhel10-2-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20251114 5.el10_2.2 "$RH")" "RHEL 10.2 EUS 의 20251114-5.el10_2.2 — 고친 판 아래"
 run_case r08-rhel10-2-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20251114 5.el10_2.3 "$RH")" "RHSA-2026:96240 의 판 20251114-5.el10_2.3"
 run_case r09-rhel10-0-eus rocky9-rpmbuild 6 "$(put edk2-ovmf 20241117 2.el10_0.1 "$RH")" "RHEL 10.0 EUS 꼴(el10_0) — 고친 패키지 공지 없음"
-run_case r10-rhel8 rocky9-rpmbuild 6 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8 "$RH")" "RHEL 8 — 고친 패키지 공지 없음"
+run_case r10-rhel8 rocky9-rpmbuild 2 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8 "$RH")" "RHEL 8 의 13.el8 — RHSA-2026:105069 아래(2차 · 1차는 공지 없음 6)"
 run_case r11-rocky9-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20241117 9.el9 "$RK")" "Rocky 9.9 의 고치기 전 판(실측 저장소에 있다)"
 run_case r12-alma9-el9-8 rocky9-rpmbuild 2 "$(put edk2-ovmf 20241117 5.el9_8 AlmaLinux)" "AlmaLinux 의 el9_8 꼴 — 재빌드는 EUS 가 없어 견준다"
 run_case r13-alma10-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20260221 7.el10.alma.1 AlmaLinux)" "AlmaLinux 10.3 의 처음 판 20260221-7.el10.alma.1(실측 저장소에 있다)"
@@ -198,6 +208,26 @@ run_case r17-al2023 rocky9-rpmbuild 0 "$(put edk2-ovmf 20260508 2.amzn2023 "$AL"
 run_case r18-centos-stream rocky9-rpmbuild 6 "$(put edk2-ovmf 20241117 10.el9 CentOS)" "CentOS Stream 9 — 공급사가 다르다"
 run_case r19-fedora rocky9-rpmbuild 6 "$(put edk2-ovmf 20261117 1.fc45 "'Fedora Project'")" "Fedora 45 — 고친 패키지 공지를 받지 못했다"
 run_case r20-suse rocky9-rpmbuild 6 "$(put qemu-ovmf-x86_64 202308 150600.5.28.1 "'SUSE LLC <https://www.suse.com/>'")" "openSUSE Leap 15.6 의 qemu-ovmf-x86_64 — Affected"
+
+echo "── R. 2차 — RHEL · AlmaLinux · Rocky 8 · Oracle Linux 8 · 9 · 10(판은 2026-12-02 21:18 이미지 저장소의 실측) ──"
+run_case r21-rhel8-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8_10.10 "$RH")" "RHEL 8.10 의 13.el8_10.10 — RHSA-2026:105069 아래"
+run_case r22-rhel8-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8_10.12 "$RH")" "RHSA-2026:105069 의 판 13.el8_10.12"
+run_case r23-rhel8-eus88 rocky9-rpmbuild 6 "$(put edk2-ovmf 20220126gitbb1bba3d77 6.el8_8.4 "$RH")" "RHEL 8.8 EUS 꼴(el8_8) — 고친 패키지 공지 없음"
+run_case r24-rocky8-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8_10.10 Rocky)" "Rocky 8.10(공급사 Rocky)의 13.el8_10.10 — 실측 저장소에 있다"
+run_case r25-alma8-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8_10.12 AlmaLinux)" "AlmaLinux 8.10 이 까는 13.el8_10.12(실측)"
+run_case r26-ol8-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8_10.10 "$OR")" "Oracle Linux 8.10 이 까는 13.el8_10.10(실측) — ELSA-2026-105069 아래"
+run_case r27-ol8-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20220126gitbb1bba3d77 13.el8_10.12 "$OR")" "ELSA-2026-105069 의 판 13.el8_10.12"
+run_case r28-ol8-kvm-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20260522 1.el8 "$OR" 1)" "Oracle 8 KVM 저장소의 1:20260522-1.el8 — 에포크가 높아도 ELSA-2026-500676 아래"
+run_case r29-ol8-kvm-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20261104 1.el8 "$OR" 1)" "ELSA-2026-500676 의 판 1:20261104-1.el8"
+run_case r30-ol9-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20241117 9.0.1.el9 "$OR")" "Oracle 9 의 20241117-9.0.1.el9 — RHEL 의 고친 판보다 높게 읽히는 함정(실측 저장소에 있다)"
+run_case r31-ol9-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20241117 9.0.1.el9_9.2 "$OR")" "Oracle Linux 9.9 가 까는 ELSA-2026-100717 의 판(실측)"
+run_case r32-ol9-kvm-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20260522 1.el9 "$OR" 30)" "Oracle 9 KVM 저장소의 30:20260522-1.el9 — ELSA-2026-500677 아래"
+run_case r33-ol9-kvm-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20261104 1.el9 "$OR" 30)" "ELSA-2026-500677 의 판 30:20261104-1.el9"
+run_case r34-ol10-vuln rocky9-rpmbuild 2 "$(put edk2-ovmf 20260221 7.el10_3.1 "$OR")" "Oracle 10 의 20260221-7.el10_3.1(실측 저장소 · .0.1 없음) — ELSA-2026-100687 아래"
+run_case r35-ol10-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20260221 7.0.1.el10_3.2 "$OR")" "Oracle Linux 10.2 가 까는 ELSA-2026-100687 의 판(실측)"
+run_case r36-ol10-2-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20251114 5.0.1.el10_2.3 "$OR")" "ELSA-2026-96240 의 판 20251114-5.0.1.el10_2.3(10.2 줄)"
+run_case r37-ol7 rocky9-rpmbuild 6 "$(put edk2-ovmf 20180508gitee3198e672e2 5.el7 "$OR")" "Oracle Linux 7 꼴 — 고친 패키지 공지 없음"
+run_case r38-ol10-epoch rocky9-rpmbuild 6 "$(put edk2-ovmf 20260522 1.el10 "$OR" 30)" "Oracle 10 의 에포크 줄(이 룰이 모르는 줄) — 에포크가 높아 RHEL 줄로는 늘 '고침' 이라 확인 필요"
 
 pass=$(awk -F'\t' '$2 == 1' "$OUT/checks.tsv" | wc -l)
 total=$(wc -l <"$OUT/checks.tsv")
