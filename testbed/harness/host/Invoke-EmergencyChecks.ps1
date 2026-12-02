@@ -190,6 +190,30 @@ if ($Runner) {
     Step 'demo' { & (Join-Path $h 'Invoke-DemoVerify.ps1') -Bin $exe } $verdictLine
 }
 Step 'menu' { & (Join-Path $h 'Invoke-MenuVerify.ps1') -Package $Package -Prepare -ReinfectOnly } $verdictLine
+# 메뉴의 고르는 화면이 80칸 × 24줄에서 방향키 화면인가(Invoke-MenuKeysVerify.ps1 · 목표 remedy_첫인상 F1). 1.29.1 까지의
+# 엔진은 창보다 넓은 룰 줄이 하나라도 있으면 줄 입력으로 떨어진다(2026-12-02 고침) — 룰만 바뀐 출시는 지금 Latest 의 실행
+# 파일을 실어, 그 엔진이 고치기 전이면 재지 않고 그렇게 적는다. 리눅스 짝은 emergency-checks.sh 의 '2 메뉴 방향키' 다.
+$menuKeysSince = [version]'1.29.2'
+$menuKeysVer = $null
+# PS 5.1 의 Stop 은 네이티브 호출의 stderr 한 줄을 `2>` 로 받아도 멈출 수 있다 — 이 호출만 Continue 로 감싼다.
+$eapKeep = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $versionLines = @(& $exe --version 2>$null) } finally { $ErrorActionPreference = $eapKeep }
+if ($versionLines.Count -gt 0 -and "$($versionLines[0])" -match '(\d+\.\d+\.\d+)') { $menuKeysVer = [version]$Matches[1] }
+$sumLine = {
+    param($lines)
+    $v = $lines | Where-Object { $_ -match '── 합: (\d+) / (\d+) ──' } | Select-Object -Last 1
+    $ok = [bool]($v -and $v -match '합: (\d+) / (\d+)' -and $Matches[1] -eq $Matches[2])
+    $ok
+    $(if ($v) { $v.Trim() } else { '합 줄 없음' })
+}
+if ($null -eq $menuKeysVer) {
+    Step 'menu-keys' { 'THROWN: 실행 파일의 버전 줄을 읽지 못했다' } $sumLine
+} elseif ($menuKeysVer -lt $menuKeysSince) {
+    Note ("menu-keys  건너뜀  0초  {0}  엔진 {1} 은 고치기 전({2} 아래) — 재지 않는다" -f (Get-Date -Format 'HH:mm:ss'), $menuKeysVer, $menuKeysSince)
+} else {
+    Step 'menu-keys' { & (Join-Path $h 'Invoke-MenuKeysVerify.ps1') -Package $Package -Out (Join-Path $LogDir 'menu-keys') } $sumLine
+}
 if ($Runner) {
     Note ("reset  건너뜀  0초  {0}  러너 — 잡이 끝나면 러너를 버린다" -f (Get-Date -Format 'HH:mm:ss'))
 } else {

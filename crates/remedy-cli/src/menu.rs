@@ -707,8 +707,8 @@ fn quit_label(lang: remedy_sdk::i18n::Lang, back: bool) -> &'static str {
 
 /// 더 보기의 머리말.
 fn more_head(lang: remedy_sdk::i18n::Lang) -> &'static str {
-    // **80칸 안이다** — 창보다 넓은 줄이 하나라도 있으면 방향키 화면이 줄 입력으로 떨어진다(`term::fits`). 전에는
-    // 88칸이라 80칸 창(리눅스 SSH)에서 늘 그랬다(목표 remedy_시연전_안정화 A8).
+    // **80칸 안이다** — 창보다 넓은 줄은 방향키 화면에서 끝이 잘린다(`term::draw` · 2026-12-02 전에는 줄 입력으로
+    // 떨어졌다). 전에는 88칸이라 80칸 창(리눅스 SSH)에서 머리말이 잘렸을 것이다(목표 remedy_시연전_안정화 A8).
     lang.t(
         "더 보기 — 운영자 · 룰 작성자용 명령입니다. 명령줄: remedy --help",
         "More - commands for operators and rule authors. Command line: remedy --help",
