@@ -32,7 +32,8 @@
 #             stale(지워진 옛 파일) · sources(systemd 유닛) · init(SysV · OpenRC · Upstart · Apache 설정) ·
 #             sudo-ab(실제 sudo 로 동반 프로그램 띄우기) · net-ab(remedy-net url · image · container)
 #   그 밖     centos7(glibc 2.17 에서 정적 실행 파일 · 메뉴 없이 원격 점검 → 6) · net-no-criteria(판정 기준 폴더가 없으면
-#             약관 전에 4)
+#             약관 전에 4) · menu-keys(메뉴의 고르는 화면 셋이 80칸 × 24줄에서 방향키 화면인가 — B 만 · 정한 값 ·
+#             1.29.2 아래 엔진이면 해당 없음)
 #
 # # engine 단계의 실행 파일
 #
@@ -94,7 +95,7 @@ for i in $NEED; do docker image inspect "$i" >/dev/null 2>&1 || missing="$missin
 # 하네스(단계를 더하면 이 목록에도)와 머리 40줄에 `# rc 묶음:` 줄을 단 하네스만 센다.
 rc_harnesses() {
     local h
-    for h in invoke-linux cwpdoor ebury log4j openssh apache java4shell nginx php-2026-11 net-apache; do
+    for h in invoke-linux cwpdoor ebury log4j openssh apache java4shell nginx php-2026-11 net-apache menu-keys; do
         echo "$HERE/$h-verify.sh"
     done
     for h in "$HERE"/*.sh; do
@@ -240,6 +241,16 @@ step apache by_exit bash $L/apache-verify.sh --bin "$X/remedy" --plugins "$X/plu
 step java4shell by_exit bash $L/java4shell-verify.sh --bin "$X/remedy" --plugins "$X/plugins" --out "$OUT/java4shell"
 step nginx by_exit bash $L/nginx-verify.sh --bin "$X/remedy" --plugins "$X/plugins" --out "$OUT/nginx"
 step php2611 by_exit bash $L/php-2026-11-verify.sh --bin "$X/remedy" --plugins "$X/plugins" --out "$OUT/php2611"
+# 메뉴의 고르는 화면 셋이 80칸 × 24줄에서 방향키 화면인가(menu-keys-verify.sh · 목표 remedy_첫인상 F1) — B 만 정한 값으로 잰다.
+# 1.29.1 까지의 엔진은 그 창에서 룰 고르기가 줄 입력이라(2026-12-02 고침) A/B 가 아니다. B 가 고치기 전 엔진이면(룰만 바뀐
+# 출시의 미룬 검증이 싣는 옛 Latest) 재지 않고 그렇게 적는다 — 통과로도 실패로도 세지 않는다.
+MENU_KEYS_SINCE=1.29.2
+by_keys() { tail -n 1 "$OUT/$1.log" 2>/dev/null; [ "$2" = 0 ]; }
+if [ "$(printf '%s\n' "$MENU_KEYS_SINCE" "$NEW_ENGINE" | sort -V | head -n 1)" = "$MENU_KEYS_SINCE" ]; then
+    step menu-keys by_keys bash $L/menu-keys-verify.sh --pkg "$X" --out "$OUT/menu-keys"
+else
+    note "menu-keys 해당 없음 · 엔진 $NEW_ENGINE 은 고치기 전($MENU_KEYS_SINCE 아래) — 재지 않는다"
+fi
 # 머리 줄로 찾는 새 룰 하네스(2026-11-21) — 새 룰 PR 이 이 스크립트를 고치지 않게(셋이 함께 지으면 이 자리가 부딪혔다), 하네스
 # 머리 40줄 안의 `# rc 묶음: <단계 이름>` 줄을 읽어 손으로 적은 하네스 뒤에 이름순으로 돈다. 표준 인자(`--bin` · `--plugins` ·
 # `--out`)를 받는 하네스여야 한다. 손으로 적은 단계와 이름이 같으면 두 번 돌지 않는다.
