@@ -25,10 +25,13 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// 보는 문서 — 절차 문서 여섯과 README.
+/// 보는 문서 — 절차 문서 여섯과 README 네 벌(영어 · 한국어 · 중국어 · 일본어 — 2026-12-02).
 const DOCS: &[&str] = &[
     "AGENTS.md",
     "README.md",
+    "README.ko.md",
+    "README.zh-CN.md",
+    "README.ja.md",
     "docs/긴급-대응.md",
     "docs/개발-안내.md",
     "docs/이슈-처리.md",

@@ -5,8 +5,8 @@
 //!
 //! | 자리 | 무엇에서 짓나 |
 //! |---|---|
-//! | README *다루는 위협* 표 | 룰 매니페스트(`cargo xtask threats --write` 와 같은 함수) |
-//! | README *위협별 안내* 표 | `docs/위협별-안내.md` 의 절마다 고정 주소 아래 `<!-- 안내 표: <위협> \| <OS> \| <링크 글> -->` 줄 |
+//! | README 네 벌의 *다루는 위협* 표 | 룰 매니페스트(`cargo xtask threats --write` 와 같은 함수) |
+//! | README 네 벌의 *위협별 안내* 표 | `docs/위협별-안내.md` 의 절마다 고정 주소 아래 `<!-- 안내 표: <위협> \| <OS> \| <링크 글> [\| <영어 이름>] -->` 줄 |
 //! | `docs/업데이트-내역.md` 의 생성 구간 | 공개한 출시마다 그 출시가 새로 실은 조각(`crate::fragments` — 릴리스 본문 2절과 같은 함수) |
 //! | 하네스 README 의 *머리 줄 하네스* 표 | `testbed/harness/{linux,host}/` 하네스 머리의 `# 하네스 표: <실행 위치> \| <역할>` 줄 |
 //!
@@ -18,10 +18,10 @@
 //! `--releases` 는 공개된 정식 Release 를 **새것부터** 한 줄에 하나 — `<태그>\t<이름>\t<공개 시각 RFC3339>`
 //! (`ci/batch.sh views` 가 gh 로 짓는다). 없으면 업데이트 내역 구간은 건너뛰고 그렇게 적는다.
 
+use crate::threats::Lang;
 use crate::{fragments, gitbase, threats};
 use std::path::Path;
 
-const README: &str = "README.md";
 const GUIDE: &str = "docs/위협별-안내.md";
 const HISTORY: &str = "docs/업데이트-내역.md";
 const HARNESS: &str = "testbed/harness/README.md";
@@ -45,8 +45,18 @@ fn between(text: &str, begin: &str, end: &str, file: &str) -> Result<(usize, usi
     Ok((b + begin.len(), e))
 }
 
-/// README *위협별 안내* 표 — 안내 문서의 '안내 표' 줄(절의 고정 주소 바로 아래)에서.
-fn guide_table(guide: &str) -> Result<String, String> {
+/// README 한 벌의 *위협별 안내* 표 — 안내 문서의 '안내 표' 줄(절의 고정 주소 바로 아래)에서.
+///
+/// 안내 문서는 한국어 하나다(번역은 목표 remedy_첫인상 범위 밖). 그래서 영어 · 중국어 · 일본어 벌은 링크 글을 '안내(한국어)'
+/// 로 고정하고, 위협 이름은 줄의 넷째 칸(영어 이름)을 쓴다 — 넷째 칸이 없으면 첫 칸 그대로다(첫 칸이 이미 영어인 줄은 적지
+/// 않는다).
+fn guide_table(guide: &str, lang: Lang) -> Result<String, String> {
+    let (head, label) = match lang {
+        Lang::Ko => ("| 위협 | OS | 안내 |", ""),
+        Lang::En => ("| Threat | OS | Guide |", "Guide (Korean)"),
+        Lang::ZhCn => ("| 威胁 | OS | 指南 |", "指南（韩语）"),
+        Lang::Ja => ("| 脅威 | OS | ガイド |", "ガイド（韓国語）"),
+    };
     let mut anchor: Option<String> = None;
     let mut rows = Vec::new();
     for line in guide.lines() {
@@ -62,26 +72,28 @@ fn guide_table(guide: &str) -> Result<String, String> {
             continue;
         };
         let cells: Vec<&str> = inner.split('|').map(str::trim).collect();
-        if cells.len() != 3 || cells.iter().any(|c| c.is_empty()) {
+        if !(3..=4).contains(&cells.len()) || cells.iter().any(|c| c.is_empty()) {
             return Err(format!(
-                "{GUIDE} 의 안내 표 줄 '{t}' — '<!-- 안내 표: <위협> | <OS> | <링크 글> -->' 꼴이다"
+                "{GUIDE} 의 안내 표 줄 '{t}' — '<!-- 안내 표: <위협> | <OS> | <링크 글> [| <영어 이름>] -->' 꼴이다"
             ));
         }
         let id = anchor.take().ok_or_else(|| {
             format!("{GUIDE} 의 안내 표 줄 '{t}' 위에 고정 주소(<a id=…>)가 없다")
         })?;
+        let (name, text) = if lang == Lang::Ko {
+            (cells[0], cells[2])
+        } else {
+            (cells.get(3).copied().unwrap_or(cells[0]), label)
+        };
         rows.push(format!(
-            "| {} | {} | [{}]({GUIDE}#{id}) |",
-            cells[0], cells[1], cells[2]
+            "| {name} | {} | [{text}]({GUIDE}#{id}) |",
+            cells[1]
         ));
     }
     if rows.is_empty() {
         return Err(format!("{GUIDE} 에 안내 표 줄이 없다"));
     }
-    Ok(format!(
-        "\n| 위협 | OS | 안내 |\n|---|---|---|\n{}\n",
-        rows.join("\n")
-    ))
+    Ok(format!("\n{head}\n|---|---|---|\n{}\n", rows.join("\n")))
 }
 
 /// 하네스 README 의 *머리 줄 하네스* 표.
@@ -264,22 +276,25 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let read = |f: &str| std::fs::read_to_string(root.join(f)).map_err(|e| format!("{f}: {e}"));
     let plugins = threats::plugins(root)?;
 
-    // README — 두 표를 한 번에.
-    let readme = read(README)?;
-    let guide = guide_table(&read(GUIDE)?)?;
-    let mut want_readme = replace(
-        &readme,
-        "<!-- threats:begin — `cargo xtask threats --write` 가 룰에서 만든다. 손으로 고치지 않는다 -->",
-        "<!-- threats:end -->",
-        README,
-        &format!("\n{}", threats::table(&plugins)),
-    )?;
-    want_readme = replace(&want_readme, GUIDE_BEGIN, GUIDE_END, README, &guide)?;
-    let mut views = vec![View {
-        file: README,
-        now: readme,
-        want: want_readme,
-    }];
+    // README 네 벌 — 벌마다 두 표를 한 번에.
+    let guide = read(GUIDE)?;
+    let mut views = Vec::new();
+    for &(file, lang) in threats::READMES {
+        let readme = read(file)?;
+        let want = threats::replace(&readme, file, &threats::table_in(&plugins, lang))?;
+        let want = replace(
+            &want,
+            GUIDE_BEGIN,
+            GUIDE_END,
+            file,
+            &guide_table(&guide, lang)?,
+        )?;
+        views.push(View {
+            file,
+            now: readme,
+            want,
+        });
+    }
 
     let harness = read(HARNESS)?;
     views.push(View {
@@ -362,19 +377,51 @@ mod tests {
     fn the_guide_table_comes_from_the_marker_lines() {
         let g = "# 안내\n\n<a id=\"cwpdoor\"></a>\n<!-- 안내 표: CWPdoor (Control Web Panel) | Linux | 치료 뒤 할 일 -->\n\n## CWPdoor\n\n\
                  <a id=\"log4j\"></a>\n<!-- 안내 표: Log4j | Windows · Linux | 점검 결과 읽기 -->\n";
-        let t = guide_table(g).expect("표");
+        let t = guide_table(g, Lang::Ko).expect("표");
         assert_eq!(
             t,
             "\n| 위협 | OS | 안내 |\n|---|---|---|\n\
              | CWPdoor (Control Web Panel) | Linux | [치료 뒤 할 일](docs/위협별-안내.md#cwpdoor) |\n\
              | Log4j | Windows · Linux | [점검 결과 읽기](docs/위협별-안내.md#log4j) |\n"
         );
-        assert!(guide_table("<!-- 안내 표: x | y | z -->")
+        assert!(guide_table("<!-- 안내 표: x | y | z -->", Lang::Ko)
             .unwrap_err()
             .contains("고정 주소"));
-        assert!(guide_table("<a id=\"a\"></a>\n<!-- 안내 표: x | y -->")
-            .unwrap_err()
-            .contains("꼴"));
+        assert!(
+            guide_table("<a id=\"a\"></a>\n<!-- 안내 표: x | y -->", Lang::En)
+                .unwrap_err()
+                .contains("꼴")
+        );
+        assert!(guide_table(
+            "<a id=\"a\"></a>\n<!-- 안내 표: x | y | z | w | v -->",
+            Lang::En
+        )
+        .unwrap_err()
+        .contains("꼴"));
+    }
+
+    /// 영어 · 중국어 · 일본어 벌 — 이름은 넷째 칸(없으면 첫 칸) · 링크 글은 '안내(한국어)' · 주소는 같은 고정 주소.
+    #[test]
+    fn other_languages_use_the_english_name_and_a_korean_guide_label() {
+        let g = "<a id=\"nfs2root\"></a>\n\
+                 <!-- 안내 표: Linux 커널 NFS 서버 — NFS2ROOT | Linux | 점검 결과 읽기 | Linux kernel NFS server — NFS2ROOT -->\n\
+                 <a id=\"log4j\"></a>\n<!-- 안내 표: Log4j | Windows · Linux | 점검 결과 읽기 -->\n";
+        assert_eq!(
+            guide_table(g, Lang::En).expect("영어"),
+            "\n| Threat | OS | Guide |\n|---|---|---|\n\
+             | Linux kernel NFS server — NFS2ROOT | Linux | [Guide (Korean)](docs/위협별-안내.md#nfs2root) |\n\
+             | Log4j | Windows · Linux | [Guide (Korean)](docs/위협별-안내.md#log4j) |\n"
+        );
+        assert!(guide_table(g, Lang::ZhCn)
+            .expect("중국어")
+            .contains("| Linux kernel NFS server — NFS2ROOT | Linux | [指南（韩语）](docs/위협별-안내.md#nfs2root) |"));
+        assert!(guide_table(g, Lang::Ja).expect("일본어").contains(
+            "| Log4j | Windows · Linux | [ガイド（韓国語）](docs/위협별-안내.md#log4j) |"
+        ));
+        // 한국어 벌은 넷째 칸을 쓰지 않는다.
+        assert!(guide_table(g, Lang::Ko)
+            .expect("한국어")
+            .contains("| Linux 커널 NFS 서버 — NFS2ROOT | Linux | [점검 결과 읽기]"));
     }
 
     #[test]

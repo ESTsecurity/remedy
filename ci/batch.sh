@@ -1538,8 +1538,8 @@ cmd_views() {
         say "생성물이 이미 같다 — PR 없음"
         return 0
     fi
-    git add -A README.md docs testbed/harness/README.md || die "생성물을 스테이징하지 못했다"
-    # 생성기가 쓰는 자리는 그 셋뿐이다 — 밖이 바뀌었으면 PR 에 싣지 않고 멈춘다(가지를 떠나며 버린다).
+    git add -A README*.md docs testbed/harness/README.md || die "생성물을 스테이징하지 못했다"
+    # 생성기가 쓰는 자리는 그 셋(README 는 네 언어)뿐이다 — 밖이 바뀌었으면 PR 에 싣지 않고 멈춘다(가지를 떠나며 버린다).
     left=$(git status --porcelain | grep -v '^[MADRC] ' || true)
     [ -z "$left" ] || die "생성물 자리 밖이 바뀌었다 — $(tr '\n' ' ' <<<"$left")"
     git commit -q -m "생성물을 갈아 끼운다 — README 두 표 · 업데이트 내역 · 하네스 표(cargo xtask views --write)${tag:+ · $tag 공개 뒤}" ||
