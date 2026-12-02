@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
+<title>remedy rules-2026.12.02.2 — The first screen, where you choose what to scan</title>
+<rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
+<rect x="16" y="116" width="522" height="20" fill="#CCCCCC"/>
+<g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
+<text x="16" y="51" textLength="513" fill="#3A96DD" font-weight="bold">ESTsecurity Dedicated Cleaner 1.29.1 · rules 2026.12.02.2</text>
+<text x="16" y="71" textLength="306">Running with administrator rights.</text>
+<text x="16" y="111" textLength="360">What would you like to check? (12 items)</text>
+<text x="16" y="131" textLength="522" fill="#0C0C0C">&gt; 1. Quick scan (recommended · 10 items · changes nothing)</text>
+<text x="34" y="151" textLength="576">2. Full scan (11 items · whole disks too · can take a long time)</text>
+<text x="16" y="191" textLength="126">Recently added</text>
+<text x="34" y="211" textLength="468">3. WinWyvern Removal (CVE-2025-45737) [added Nov 25]</text>
+<text x="34" y="231" textLength="567">4. WinWyvern check (detect only, CVE-2025-45737) [added Nov 24]</text>
+<text x="16" y="271" textLength="99">Other items</text>
+<text x="34" y="291" textLength="234">5. EvilAI (Locust) Removal</text>
+<text x="34" y="311" textLength="360">6. Apache HTTP/2 check (CVE-2026-119618)</text>
+<text x="34" y="331" textLength="333">7. Java4Shell check (CVE-2026-114938)</text>
+<text x="34" y="351" textLength="387">8. Log4j check (CVE-2021-44228 and related)</text>
+<text x="34" y="371" textLength="945">9. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)</text>
+<text x="34" y="391" textLength="342">10. Node2Shell check (CVE-2026-111497)</text>
+<text x="34" y="411" textLength="612">11. PHP November security update check (CVE-2026-129474 and 17 more)</text>
+<text x="34" y="431" textLength="567">12. PHP session upload progress setting check (CVE-2026-115560)</text>
+<text x="34" y="451" textLength="405">13. PHP2Shell check (CVE-2026-109618, 109619)</text>
+<text x="34" y="471" textLength="738">14. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]</text>
+<text x="34" y="491" textLength="63">0. Quit</text>
+<text x="16" y="531" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
+</g>
+</svg>

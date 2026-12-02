@@ -1,0 +1,91 @@
+# README 화면 받기 — 공개본으로 README 화면 넷(첫 화면 · 빠른 검사 결과 · 치료 · 되돌리기)을 한국어 · 영어로 받는다
+# (2026-12-02 · 목표 remedy_첫인상 E2 · E8 · 완료 기준 F4).
+#
+# 공개 뒤 생성물 걸음(`bash ci/batch.sh views` — 공개한 셸이 공개 뒤에 스스로 부른다)이 그 태그로 부르고, 실행이 끝나면
+# 산출물 `screens` 를 받아 `cargo xtask shots` 로 SVG 를 그려(docs/images/screens/) 생성물 PR 에 싣는다:
+#   gh workflow run screens.yml --ref main -f tag=<태그>
+# 실행 제목은 '화면 <태그>' 다 — 생성물 걸음이 그 제목으로 자기 실행을 찾는다. 받기 도구를 고친 PR 은 지금 Latest 로 돈다.
+#
+# 러너가 자기 자신을 랩으로 세우고(Initialize-RunnerLab.ps1 · 랩 계정 test — 랩 VM 과 같은 이름이라 그림 속 경로가 누출
+# 검사의 시험 이름이다) 시연 감염(EvilAI · 무해한 합성 페이로드 · New-DemoMachine.ps1 -NoRevert)을 세운 뒤,
+# Invoke-ReadmeScreens.ps1 이 그 계정의 원격 세션에서 가상 콘솔(ConPTY)로 메뉴를 몬다. 실검체는 없다.
+#
+# 비밀 · 배포 환경을 쓰지 않는다. 토큰은 공개본을 받는 데만 쓴다(contents: read). 산출물은 화면 글자 그대로라 공개된다 —
+# 그 글자는 생성물 PR 로 저장소에 들어가는 것과 같다(누출 검사가 SVG 의 글자를 본다).
+#
+# Windows 잡의 PowerShell `run:` 안은 ASCII 만 쓴다(checks.yml 머리 — 러너가 스크립트를 BOM 없는 UTF-8 로 적는다).
+name: screens
+run-name: ${{ format('화면 {0}', inputs.tag || 'latest') }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 공개한 태그(rules-… · v…)
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/screens.yml
+      - testbed/harness/host/Invoke-ReadmeScreens.ps1
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: powershell
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The published package of the tag (or the latest release on a pull request), checked against SHA256SUMS.
+      - name: package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
+          dir="$RUNNER_TEMP/pkg"
+          mkdir -p "$dir"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p remedy-windows-x64.zip -p SHA256SUMS -D "$dir"
+          ( cd "$dir" && grep ' remedy-windows-x64.zip$' SHA256SUMS | sha256sum -c - )
+          echo "TAG=$tag" >>"$GITHUB_ENV"
+          echo "package $tag"
+      - name: unpack
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'pkg\unpacked'
+          Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP 'pkg\remedy-windows-x64.zip') -DestinationPath $dest
+          $exe = Get-ChildItem -LiteralPath $dest -Recurse -Filter remedy.exe | Select-Object -First 1
+          if (-not $exe) { throw 'remedy.exe not found in the package' }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, ('PKG={0}' -f $exe.DirectoryName) + "`n")
+          'PKG = {0}' -f $exe.DirectoryName
+      # The runner becomes the lab (guarded: GitHub-hosted Windows runner only). Lab account 'test' like the lab VM.
+      - name: runner lab
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed\harness\host\Initialize-RunnerLab.ps1 -Account test
+          exit $LASTEXITCODE
+      # Demo infection (EvilAI, harmless synthetic payload) without a snapshot revert.
+      - name: demo infection
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed\harness\host\New-DemoMachine.ps1 -Bin (Join-Path $env:PKG 'remedy.exe') -NoRevert
+          exit $LASTEXITCODE
+      - name: screens
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed\harness\host\Invoke-ReadmeScreens.ps1 -Package $env:PKG -Out (Join-Path $env:RUNNER_TEMP 'screens') -Tag $env:TAG
+          exit $LASTEXITCODE
+      # Uploaded even when a screen is missing (the steps file says which); the views step uses successful runs only.
+      - name: upload
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: warn
+          retention-days: 14

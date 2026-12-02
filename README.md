@@ -12,7 +12,10 @@
 A dedicated cleaner that runs without installation to **find, treat and undo** specific threats. It works on Windows and
 Linux.
 
-![Quick scan results and next steps — Windows Terminal](docs/images/scan-result-windows-terminal.png)
+![Quick scan results and next steps](docs/images/screens/en/scan.svg)
+
+*The screens on this page are the latest release's own output on a test machine with a harmless demo infection,
+captured again at every release.*
 
 - **Shows you before it changes anything** — a scan changes nothing. A treatment lists everything it will change and
   starts only after you approve.
@@ -24,7 +27,7 @@ Linux.
   rules picked from the menu and to a rule folder given on the command line alike (since 1.29.0).
 
 The program shows Korean screens on a Korean system and English screens everywhere else. To choose, start it with
-`--lang en` or `--lang ko`. The screenshots on this page are the Korean screens.
+`--lang en` or `--lang ko`.
 
 ## Quick start
 
@@ -52,7 +55,7 @@ The program shows Korean screens on a Korean system and English screens everywhe
    **Treat everything found** to treat it all at once. To include whole disks, pick **2. Full scan** (it can take a long
    time).
 
-![The first screen, where you choose what to scan — Windows Terminal](docs/images/menu-windows-terminal.png)
+![The first screen, where you choose what to scan](docs/images/screens/en/menu.svg)
 
 > **Unpack and run it on a local disk of each PC or server** (for example `C:\remedy` · `/root/remedy`). Quarantined
 > files and treatment records stay in the `state` folder next to the program — if you delete that folder after a
@@ -106,6 +109,14 @@ for operators and rule authors are under **More** at the end of the menu.
 | Review needed | An installation or setting with no basis for a verdict — the *note* lines above say what to check. |
 | … not everything could be seen … | Not every place could be checked — the reason is in the *note* lines above. |
 | not applicable | The product that item looks at is not on this machine (summary of a quick or full scan). |
+
+A treatment lists everything it will change and starts only after you approve:
+
+![Treat everything found — the changes, shown before you approve](docs/images/screens/en/treat.svg)
+
+*Undo a treatment* puts back what the treatment removed:
+
+![Undo a treatment — the result](docs/images/screens/en/restore.svg)
 
 <a id="위협별-안내"></a>
 

@@ -9,7 +9,7 @@
 #   bash ci/batch.sh publish <태그> [--local]  이미 올라온 초안을 이어 낸다 — 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh approve <태그>      승인 대기(종료 3)에서 잇는다 — 점검한 그 파일로 공개(카드로 받은 승인 뒤 · 어느 PC 든)
 #   bash ci/batch.sh clean <태그>        실패한 초안을 지운다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)
-#   bash ci/batch.sh views               생성물(README 두 표 · 업데이트 내역 · 하네스 표)을 PR 하나로 갈아 끼운다 — 공개한 셸이
+#   bash ci/batch.sh views               생성물(README 두 표 · 업데이트 내역 · 하네스 표 · 화면)을 PR 하나로 갈아 끼운다 — 공개한 셸이
 #                                        공개 뒤에 스스로 부른다(아래 *공개 뒤 생성물*) · 그 걸음이 실패했을 때 손으로
 #   bash ci/batch.sh engine-tag <v태그>  엔진 출시의 주석 태그(메시지 '프로그램 <엔진> · 룰 <룰 버전>')를 짓고 민다
 #   bash ci/batch.sh harnesses <지난 공개본 | all> <커밋> <linux | windows>
@@ -36,7 +36,7 @@
 # 승인 대기(종료 3)로 멈춘다 — 사람이 결과를 보고 승인하면(카드) 작업자가 `approve <태그>` 로 잇는다. 공개 자체는 GitHub 의
 # `.github/workflows/publish.yml` 이 한 번에 하나씩 한다 — 최종 확인(자산 = 점검한 파일 · Latest 가 조상 · 엔진 역행 없음) ·
 # 공개 · 180초 뒤 익명 확인 · 룰마다 보인 시간(PR 을 연 때 → 공개 · 60분을 넘으면 '모아 내기 멈춤' 이슈). 공개가 끝나면 같은
-# 셸이 생성물 PR 을 짓고 CI 를 기다려 병합한다(약 10분 · 2026-12-02 — 실패해도 종료 코드는 공개의 결과다).
+# 셸이 생성물 PR 을 짓고 CI 를 기다려 병합한다(약 20분 — README 화면 받기 포함 · 2026-12-02 — 실패해도 종료 코드는 공개의 결과다).
 #
 # 묶음 = 그때의 origin/main 머리다. 바뀐 내용은 지금 Latest 의 트리에 없고 그 커밋에 있는 업데이트 내역 조각이고, 룰 버전은
 # 한국 날짜(같은 날 둘째부터 꼬리 .N)다. 셋이 같은 이름을 노려도 태그 만들기가 원자적이라 하나만 서고, 진 쪽은 다음 이름으로
@@ -475,7 +475,14 @@ selftest() {
 # 생성물 PR 의 검사(CHK 는 붙은 검사 수 — 비면 붙지 않음), CREATE · MERGE 는 PR 열기 · 병합, PUB 는 공개 실행의 결과, DRAFT 는 그
 # 뒤 Release 가 초안인가, OPEN 은 열린 생성물 PR 줄이다. 대역 셸은 errexit 를 켠다 — 명령 치환 안의 하위 셸은 errexit 가 꺼진다.
 selftest_views() {
-    local v VW=ok CI=ok CHK=2 CREATE=ok MERGE=ok PUB=ok DRAFT=true OPEN='' out rc br sha
+    local v VW=ok CI=ok CHK=2 CREATE=ok MERGE=ok PUB=ok DRAFT=true OPEN='' SCR=off out rc br sha
+    # 화면 받기 실행 고르기 — 제목이 '화면 <태그>' 이고 띄우기 전 시각 뒤에 만든 첫 줄(새것부터).
+    t "화면 — 그 태그로 띄운 뒤의 첫 실행을 고른다" "$( (screens_runs() {
+        printf '3\t화면 rules-b\t2026-12-02T07:00:00Z\n2\t화면 rules-a\t2026-12-02T06:59:00Z\n1\t화면 rules-a\t2026-12-02T05:00:00Z\n'
+    }; screens_pick rules-a 2026-12-02T06:58:00Z) )" 2
+    t "화면 — 띄우기 전의 실행 · 다른 태그는 고르지 않는다" "$( (screens_runs() {
+        printf '3\t화면 rules-b\t2026-12-02T07:00:00Z\n1\t화면 rules-a\t2026-12-02T05:00:00Z\n'
+    }; screens_pick rules-a 2026-12-02T06:58:00Z || echo 없음) )" 없음
     v=$(mktemp -d)
     (
         git -c init.defaultBranch=main init -q --bare "$v/origin.git"
@@ -514,6 +521,9 @@ selftest_views() {
                 "pr merge") [ "$MERGE" = ok ] ;;
                 esac
             }
+            # 화면 걸음 — 끄면(off) 띄우지 못한 것이고, 켜면 실행 55 를 띄우고 ok 면 그림 하나를 그린다(bad 는 받지 못함).
+            screens_start() { [ "$SCR" != off ] && echo 55; }
+            screens_finish() { [ "$SCR" = ok ] && mkdir -p docs/images/screens/ko && echo svg >docs/images/screens/ko/menu.svg; }
             views_write() {
                 case "$VW" in
                 same) ;;
@@ -560,7 +570,16 @@ selftest_views() {
         "rules-B 칸|없음"
     t "생성물 — 성공: PR 제목에 공개한 태그" "$(grep -cF '· rules-B 공개 뒤 --body' "$v/calls")" 1
     t "생성물 — 성공: 처음 가지로 돌아오고 지은 가지를 지운다" "$(vstate)" "work||"
-    OPEN='' CI=fail
+    OPEN='' SCR=ok
+    vrun cmd_views rules-B
+    br=$(sed -n 's/^gh pr merge \([^ ]*\) .*/\1/p' "$v/calls")
+    t "생성물 — 화면: 띄운 실행의 그림을 같은 PR 에 싣는다" \
+        "$rc|$(grep -c '화면 — 실행 55 의 화면을 그렸다' <<<"$out")|$(git -C "$v/origin.git" show "${br:-없음}:docs/images/screens/ko/menu.svg" 2>/dev/null)" "0|1|svg"
+    SCR=bad
+    vrun cmd_views rules-B
+    t "생성물 — 화면을 받지 못해도 표 · 내역의 PR 은 병합한다" \
+        "$rc|$(grep -c '실행 55 의 화면을 싣지 못했다' <<<"$out")|$(grep -c '^gh pr merge' "$v/calls")|$(vstate)" "0|1|1|work||"
+    SCR=off CI=fail
     vrun cmd_views rules-B
     t "생성물 — CI 실패: 종료 1 · PR 주소를 남기고 병합하지 않는다" \
         "$rc|$(grep -c '생성물 PR 의 CI 가 실패했거나 붙지 않았다 — https://example.invalid/pull/9' <<<"$out")|$(grep -c '^gh pr merge' "$v/calls")" "1|1|0"
@@ -1438,6 +1457,54 @@ cmd_clean() {
 # 생성물을 지금 자료와 출시 목록으로 다시 쓴다 — cargo xtask views 의 종료 코드와 출력 그대로(selftest 가 덮는다).
 views_write() { cargo xtask views --write --releases "$1"; }
 
+# README 화면(2026-12-02 · 목표 remedy_첫인상 F4) — 화면 받기 워크플로(.github/workflows/screens.yml — 러너가 그 공개본으로 화면
+# 넷을 두 언어로 받는다)를 태그로 띄우고, 끝나면 산출물을 받아 cargo xtask shots 로 docs/images/screens/ 에 그린다. 실행은 러너에서
+# 수십 분이라 걸음 첫머리에 띄우고 표 · 내역을 짓는 동안 돌게 둔다. 띄운 실행은 제목 '화면 <태그>' 와 띄우기 1분 전 뒤에 만든
+# 것으로 찾는다(시계 어긋남). 실패하면 생성물 걸음은 화면만 빼고 이어 간다.
+screens_runs() {
+    gh run list --workflow screens.yml --event workflow_dispatch --limit 20 \
+        --json databaseId,displayTitle,createdAt --jq '.[] | "\(.databaseId)\t\(.displayTitle)\t\(.createdAt)"'
+}
+
+# 그 태그로 since(UTC · RFC3339) 뒤에 띄운 실행 — screens_runs 의 줄(새것부터)에서 처음 맞는 것.
+screens_pick() {
+    local tag=$1 since=$2 id title at
+    while IFS=$'\t' read -r id title at; do
+        if [ "$title" = "화면 $tag" ] && [[ ! "$at" < "$since" ]]; then
+            echo "$id"
+            return 0
+        fi
+    done < <(screens_runs)
+    return 1
+}
+
+# 태그가 없으면(손으로 부른 views) 지금 Latest 의 화면이다.
+screens_start() {
+    local tag=${1:-} since id i
+    [ -n "$tag" ] || tag=$(gh release view --json tagName --jq .tagName 2>/dev/null) || return 1
+    [ -n "$tag" ] || return 1
+    since=$(date -u -d '-60 seconds' +%Y-%m-%dT%H:%M:%SZ)
+    gh workflow run screens.yml --ref main -f tag="$tag" >/dev/null || return 1
+    for i in $(seq 1 24); do
+        sleep 5
+        if id=$(screens_pick "$tag" "$since"); then
+            echo "$id"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 실행이 성공으로 끝나면 산출물을 받아 그린다(넷 가운데 하나라도 없으면 shots 가 아무것도 쓰지 않는다).
+screens_finish() {
+    local id=$1 dir rc=0
+    timeout 5400 gh run watch "$id" --interval 30 --exit-status >/dev/null || return 1
+    dir=$(mktemp -d)
+    gh run download "$id" -n screens -D "$dir" >/dev/null && cargo xtask shots --from "$dir" || rc=1
+    rm -rf "$dir"
+    return "$rc"
+}
+
 # 열린 생성물 PR — 이 저장소의 가지 가운데 views/ 로 시작하는 것을 '<번호>\t<가지>' 줄로. 포크의 PR 은 가지 이름이 같아도
 # 고르지 않는다(공개 저장소 — 남의 PR 을 닫지 않는다).
 views_open_prs() {
@@ -1509,13 +1576,19 @@ views_close_older() {
 # 처음에 멈춘다(남은 가지에서 다음 가지를 따면 생성물 커밋이 따라간다). 걸음마다 실패를 스스로 보고 멈춘다 — errexit 에 기대지
 # 않는다(결과를 묻는 자리 — if · || — 에서 부르면 bash 가 그 안의 errexit 를 끈다 · selftest 가 잰다).
 cmd_views() {
-    local tag=${1:-} br tsv left head url cur back gone
+    local tag=${1:-} br tsv left head url cur back gone shots_run=""
     cur=$(git symbolic-ref -q --short HEAD || true)
     case "$cur" in
     views/*) die "지금 가지 $cur 는 끊긴 생성물 걸음이 남긴 가지다 — 그 걸음이 찍은 줄대로 git switch --discard-changes <처음 가지> · git branch -D $cur 뒤 다시 부른다(민 가지 · 연 PR 은 다음 생성물 PR 이 갈음한다)" ;;
     esac
     [ -z "$(git status --porcelain)" ] || die "작업 트리가 깨끗해야 한다(생성물 PR 을 짓는다)"
     fresh_tools
+    if shots_run=$(screens_start "$tag"); then
+        say "화면 — ${tag:-지금 Latest} 의 화면 받기 실행 $shots_run 을 띄웠다(러너 · 표 · 내역을 짓는 동안 돈다)"
+    else
+        shots_run=""
+        say "화면 — 화면 받기를 띄우지 못했다(gh workflow run screens.yml) · 이번 생성물에는 화면을 싣지 않는다"
+    fi
     br=$(views_branch "$(date -u -d '+9 hours' +%Y%m%d-%H%M)") || exit 1
     VIEWS_BACK=${cur:-$(git rev-parse HEAD)}
     back="git switch --discard-changes $VIEWS_BACK"
@@ -1532,6 +1605,13 @@ cmd_views() {
         die "생성물을 짓지 못했다(위 줄 — gh release list · cargo xtask views --write)"
     fi
     rm -f "$tsv"
+    if [ -n "$shots_run" ]; then
+        if screens_finish "$shots_run"; then
+            say "화면 — 실행 $shots_run 의 화면을 그렸다(docs/images/screens/)"
+        else
+            say "화면 — 실행 $shots_run 의 화면을 싣지 못했다(gh run view $shots_run) · 이번 생성물에는 화면을 싣지 않는다"
+        fi
+    fi
     if [ -z "$(git status --porcelain)" ]; then
         views_leave
         trap - EXIT
@@ -1542,12 +1622,12 @@ cmd_views() {
     # 생성기가 쓰는 자리는 그 셋(README 는 네 언어)뿐이다 — 밖이 바뀌었으면 PR 에 싣지 않고 멈춘다(가지를 떠나며 버린다).
     left=$(git status --porcelain | grep -v '^[MADRC] ' || true)
     [ -z "$left" ] || die "생성물 자리 밖이 바뀌었다 — $(tr '\n' ' ' <<<"$left")"
-    git commit -q -m "생성물을 갈아 끼운다 — README 두 표 · 업데이트 내역 · 하네스 표(cargo xtask views --write)${tag:+ · $tag 공개 뒤}" ||
+    git commit -q -m "생성물을 갈아 끼운다 — README 두 표 · 업데이트 내역 · 하네스 표 · 화면(cargo xtask views --write · shots)${tag:+ · $tag 공개 뒤}" ||
         die "생성물을 커밋하지 못했다"
     head=$(git rev-parse HEAD) || die "생성물 커밋을 읽지 못했다"
     git push -q origin "$br" || die "생성물 가지 $br 를 밀지 못했다(PR 은 열지 않았다)"
     if ! url=$(gh pr create --base main --head "$br" --title "생성물 — $(date -u -d '+9 hours' +%Y-%m-%d)${tag:+ · $tag 공개 뒤}" \
-        --body "cargo xtask views --write 가 지은 생성물이다(README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표). 공개한 조각은 업데이트 내역에 옮겨 지웠다.${tag:+ $tag 를 공개한 셸이 공개 뒤에 지었다(bash ci/batch.sh).}"); then
+        --body "cargo xtask views --write 가 지은 생성물이다(README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표). README 화면은 그 공개본으로 러너가 받은 화면을 cargo xtask shots 가 그렸다(받지 못했으면 지난 그림 그대로). 공개한 조각은 업데이트 내역에 옮겨 지웠다.${tag:+ $tag 를 공개한 셸이 공개 뒤에 지었다(bash ci/batch.sh).}"); then
         # PR 없는 가지는 갈음할 PR 이 없어 다음 생성물 걸음이 지우지 않는다 — 그 자리에서 지운다.
         gone="origin 에 남았다 — git push origin --delete $br"
         if git push -q origin --delete "$br" 2>/dev/null; then gone="origin 에서 지웠다"; fi
@@ -1562,14 +1642,14 @@ cmd_views() {
     say "생성물 PR 을 병합했다 — $url"
 }
 
-# 공개 뒤 생성물 — 공개한 셸이 곧바로 생성물 PR 을 짓고 CI 를 본 뒤 병합한다(약 10분 — 지난 생성물 PR 넷의 연 때 → 병합 7분 36초 ~
+# 공개 뒤 생성물 — 공개한 셸이 곧바로 생성물 PR 을 짓고 CI 를 본 뒤 병합한다(약 20분 — README 화면 받기 실행 약 7분이 앞에 붙는다 · 지난 생성물 PR 넷의 연 때 → 병합 7분 36초 ~
 # 9분 36초에 짓기 · push 가 붙는다). 공개는 이미 끝났으므로 이 걸음은 종료 코드를 바꾸지 않는다 — 실패하면 까닭과 다시 부를 명령을
 # 남긴다(status 의 '생성물:' 줄이 낡음과 지난 시간을 보인다). 하위 셸에서 부른다 — 그 안의 die 는 하위 셸만 끝내 공개의 종료
 # 코드를 지킨다. 결과는 `( … ) || …` 로 묻지 않고 errexit 를 잠시 꺼 받는다 — 결과를 묻는 자리에 두면 bash 가 그 안의 errexit
 # 를 끈다(cmd_views 는 걸음마다 스스로 멈추지만 그 밖의 실패도 하위 셸을 멈추게).
 views_after_publish() {
     local tag=$1 rc
-    say "생성물 — $tag 의 공개를 README 표 · 업데이트 내역에 넣는 PR 을 짓고 CI 를 기다려 병합한다(약 10분 · 공개는 끝났다 — 이 걸음이 실패하거나 끊어도 공개는 그대로다)"
+    say "생성물 — $tag 의 공개를 README 표 · 업데이트 내역 · 화면에 넣는 PR 을 짓고 CI 를 기다려 병합한다(약 20분 · 공개는 끝났다 — 이 걸음이 실패하거나 끊어도 공개는 그대로다)"
     set +e
     (
         set -e
