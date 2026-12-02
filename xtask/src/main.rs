@@ -31,6 +31,7 @@ mod ps1vars;
 mod rulerecords;
 mod schema;
 mod screens;
+mod shots;
 mod sign;
 mod snapshots;
 mod staticlink;
@@ -115,6 +116,11 @@ fn main() -> ExitCode {
         Some("views") => {
             let args: Vec<String> = std::env::args().skip(2).collect();
             views::run(&root, &args)
+        }
+        // README 화면 그림 — 러너가 공개본으로 받은 가상 콘솔의 바이트를 SVG 로(공개 뒤 생성물 걸음이 부른다).
+        Some("shots") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            shots::run(&root, &args)
         }
         // 동반 프로그램의 판정 기준(데이터 룰)이 읽히고 본체의 점검 룰과 같은 값인가 (코어 1.12.0).
         Some("net-criteria") => netcriteria::run(&root),
@@ -268,6 +274,7 @@ fn main() -> ExitCode {
              cargo xtask console-normalize <캡처>...\n  \
              cargo xtask console-doc [<문서>]\n  \
              cargo xtask screens\n  \
+             cargo xtask shots --from <받은 폴더> [--out <폴더>]\n  \
              cargo xtask leaks [--preview] [--list]\n  \
              cargo xtask package --plugin <플러그인 디렉터리> [--plugin <또 하나> …] --bin <실행 파일> \
              --out <꾸러미 폴더> --public-key <공개키>\n  \
