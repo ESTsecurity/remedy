@@ -29,6 +29,13 @@ serde_yaml_ng.workspace = true
 crossterm.workspace = true
 ctrlc.workspace = true
 
+# Windows 실행 파일의 아이콘 · 버전 정보 리소스(`build.rs` · 목표 remedy_첫인상 E6). **Windows 호스트에서 지을 때만**
+# 끌어오는 빌드 의존이라 실행 파일에 링크되지 않고, 리눅스 빌드에는 들지 않는다. 기본 기능(toml)을 꺼 새 의존이 없다
+# (version_check 는 이미 트리에 있다). 같은 rc.exe 를 쓰는 embed-resource 3.x 는 toml · vswhom(C++ 를 짓는다)을 더
+# 끌어와 이것을 골랐다(2026-12-02 · 둘 다 2026-10 갱신 · MIT).
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
 [dev-dependencies]
 # 통합 시험이 컨테이너를 **만들어야** 한다. 격리물 생성은 P6 의 몫이라 제품
 # CLI 에는 없고, 그래서 시험 쪽에서만 라이브러리를 직접 쓴다.
