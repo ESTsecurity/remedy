@@ -1,5 +1,5 @@
 {
-  "count": 22,
+  "count": 23,
   "subjects": [
     {
       "enumerated": {},
@@ -571,6 +571,19 @@
       "scoping": "fixed",
       "summary": "지금 도는 커널 — `uname -r` · `uname -v` 와 같은 값",
       "windows": false
+    },
+    {
+      "enumerated": {},
+      "fields": [
+        "path"
+      ],
+      "id": "dir",
+      "implemented_in": "P2",
+      "linux": true,
+      "linux_from": "P12",
+      "scoping": "path",
+      "summary": "폴더 경로 — 내용 없이 남은 폴더도 근거로",
+      "windows": true
     }
   ]
 }

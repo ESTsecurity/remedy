@@ -168,8 +168,10 @@ fn rpm_packages<P: FsRead>(fs: &P, h: &mut Harvest<PackageRecord>) {
                     h.truncated = true;
                 }
             }
-            // 모르는 모양 · 상한 — 한 건도 믿지 않고 **잘렸다고 말한다.**
-            Err(_) => h.truncated = true,
+            // 상한 — 한 건도 믿지 않고 **잘렸다고 말한다.**
+            Err(remedy_rpmdb::RpmDbError::Limit(_)) => h.truncated = true,
+            // 모르는 모양 — 한 건도 믿지 않되 **상한이 아니라 형식이라고 말한다**(2026-12-02 · #166 의 남은 것).
+            Err(remedy_rpmdb::RpmDbError::Format(_)) => h.unreadable.push(path.clone()),
         },
         Ok(None) => h.truncated = true,
         Err(_) => h.deny(path),
@@ -774,11 +776,17 @@ R:php82
     }
 
     #[test]
-    fn a_corrupt_rpm_database_is_truncated_not_empty() {
+    fn a_corrupt_rpm_database_is_unreadable_not_empty() {
         let fs = rpm_fs(&[("/var/lib/rpm/Packages", b"not a database")]);
         let h = packages(&fs, &linux_scope()).unwrap();
         assert!(h.records.is_empty());
-        assert!(h.truncated, "읽지 못한 DB 를 '패키지 없음' 으로 보고했다");
+        // 읽지 못한 DB 를 '패키지 없음' 으로 보고하지 않되, 상한이 아니라 형식이라고 말한다(2026-12-02 · #166 의 남은 것).
+        assert_eq!(
+            h.unreadable,
+            vec!["/var/lib/rpm/Packages".to_string()],
+            "읽지 못한 DB 를 '패키지 없음' 으로 보고했다"
+        );
+        assert!(!h.truncated, "형식을 읽지 못한 것을 상한으로 적었다");
         assert_eq!(h.denied_dirs, 0);
     }
 

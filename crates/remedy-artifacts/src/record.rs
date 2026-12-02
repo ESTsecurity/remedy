@@ -599,6 +599,17 @@ pub struct KernelRecord {
     pub signature: String,
 }
 
+/// 폴더 하나 — 룰이 `dir` 을 선언했을 때만 담는다(이슈 #204 · 2026-12-02). 파일 수집은 폴더 항목을 건너뛰어,
+/// 내용 없이 폴더만 남은 자리를 어느 룰도 근거로 쓸 수 없었다. 파일 수집과 **따로** 걸어 담으므로 `file` 레코드와
+/// 파일 상한의 셈은 바뀌지 않는다.
+///
+/// 찾기 전용이다 — 폴더를 지우는 Op 은 이 subject 에 없다(빈 폴더 치우기는 그 이슈 밖).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirRecord {
+    /// 폴더의 경로(선언한 뿌리 아래 · 뿌리 자신은 담지 않는다).
+    pub path: String,
+}
+
 /// 프록시 설정.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxyConfigRecord {

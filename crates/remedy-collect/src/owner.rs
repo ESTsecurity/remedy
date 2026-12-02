@@ -171,7 +171,9 @@ fn rpm_owners<P: FsRead>(
                 }
                 rpm_entries(&db, owners);
             }
-            Err(_) => h.truncated = true,
+            Err(remedy_rpmdb::RpmDbError::Limit(_)) => h.truncated = true,
+            // 형식을 읽지 못했다 — 상한이 아니다(2026-12-02 · #166 의 남은 것). 판정은 같고 까닭 줄이 다르다.
+            Err(remedy_rpmdb::RpmDbError::Format(_)) => h.unreadable.push(path.clone()),
         },
         Ok(None) => h.truncated = true,
         Err(_) => h.deny(path),
@@ -408,6 +410,20 @@ mod tests {
         let mut h = harvest(vec![record("/usr/bin/php8.2", Some("aa"))]);
         annotate(&fs, &scope(), &mut h);
         assert_eq!(h.denied_paths, vec![DPKG_INFO.to_string()]);
+        assert_eq!(h.records[0].package, "");
+    }
+
+    /// 형식을 읽지 못한 rpm DB 는 상한이 아니라 형식이라고 적는다(2026-12-02 · #166 의 남은 것) — 소유자는 비운다.
+    #[test]
+    fn a_corrupt_rpm_database_is_unreadable_not_truncated() {
+        let mut fs = FakeFs::default();
+        fs.files.insert("/usr/bin/php".into(), b"x".to_vec());
+        fs.files
+            .insert("/var/lib/rpm/Packages".into(), b"not a database".to_vec());
+        let mut h = harvest(vec![record("/usr/bin/php", Some("aa"))]);
+        annotate(&fs, &scope(), &mut h);
+        assert_eq!(h.unreadable, vec!["/var/lib/rpm/Packages".to_string()]);
+        assert!(!h.truncated, "형식을 읽지 못한 것을 상한으로 적었다");
         assert_eq!(h.records[0].package, "");
     }
 

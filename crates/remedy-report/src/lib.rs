@@ -379,6 +379,8 @@ pub fn evidence_label(subject: remedy_sdk::catalog::Subject, target: &serde_json
         },
         // 지금 도는 커널은 `uname -r` 과 같은 값이 찾아갈 단서다 — 그 판의 커널 패키지를 찾는다(코어 1.28.0).
         S::Kernel => first_of(target, &["release"]),
+        // 남은 폴더는 그 경로가 찾아갈 단서다(이슈 #204).
+        S::Dir => first_of(target, &["path"]),
     };
     named.unwrap_or_else(|| subject.info().id.to_string())
 }

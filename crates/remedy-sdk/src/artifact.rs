@@ -176,6 +176,13 @@ pub struct Observation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreadable_roots: Vec<String>,
 
+    /// **형식을 읽지 못한 기록 파일**(패키지 DB 등) — 상한(`truncated`)과 다른 까닭이다(2026-12-02 · #166 의 남은
+    /// 것). RHEL 10 계열의 rpmdb 헤더에 같은 꼬리표가 두 번 든 것을 판독기가 거부했을 때 *"수집이 상한에 걸려
+    /// 잘렸습니다"* 가 나와 원인을 가렸다. 하나라도 있으면 관측이 불완전하다 — 그 기록으로 판정하는 룰은 *"없다"*
+    /// 를 말할 수 없다(판정은 잘림과 같다 · 까닭 줄만 다르다).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreadable_records: Vec<String>,
+
     /// **평가하지 못한** YARA 규칙 — `rules/<파일>.yar:<룰 이름>`. 정렬 · 중복 없음.
     /// 룰 참조가 틀린 술어는 그 원문을, 참조가 없는 술어는 `<필드>: <값>`
     /// (`data: null`)을 적는다.
@@ -339,6 +346,7 @@ impl Observation {
             && self.uncollected_subjects.is_empty()
             && !self.all_roots_missing()
             && self.unreadable_roots.is_empty()
+            && self.unreadable_records.is_empty()
             && self.unevaluated_rules.is_empty()
             && self.unreadable_versions.is_empty()
             && self.unconfirmed.is_empty()
@@ -395,6 +403,7 @@ impl Observation {
             && (self.denied_dirs == 0 || self.check_skips_denied())
             && self.uncollected_subjects.is_empty()
             && self.unreadable_roots.is_empty()
+            && self.unreadable_records.is_empty()
             && self.unevaluated_rules.is_empty()
             && self.unreadable_versions.is_empty()
             && self.unconfirmed.is_empty()
@@ -481,6 +490,28 @@ impl Observation {
                 )
                 .to_string(),
             );
+        }
+        if !self.unreadable_records.is_empty() {
+            // **상한과 가른다**(2026-12-02 · #166 의 남은 것) — 형식을 읽지 못한 기록에 상한의 말을 쓰면 읽는 사람이
+            // 상한을 올릴 방법을 찾는다. 자리를 적는다(표본 · `unreadable_roots` 와 같은 상한).
+            let n = self.unreadable_records.len();
+            let shown = n.min(UNREADABLE_SHOWN);
+            let mut list = self.unreadable_records[..shown]
+                .iter()
+                .map(|v| clip(v, UNREADABLE_VALUE_CHARS))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            if n > shown {
+                let rest = n - shown;
+                list.push_str(&match lang {
+                    Lang::Ko => format!(" · 외 {rest}개"),
+                    Lang::En => format!(" · and {rest} more"),
+                });
+            }
+            out.push(match lang {
+                Lang::Ko => format!("기록 파일의 형식을 읽지 못했습니다: {list}"),
+                Lang::En => format!("could not read the format of a record file: {list}"),
+            });
         }
         if denied && self.denied_dirs > 0 {
             let n = self.denied_dirs;
@@ -716,6 +747,7 @@ impl ArtifactsBody {
             declared_roots: self.scope.scan_roots.len(),
             missing_roots: self.scope.missing_roots.clone(),
             unreadable_roots: self.scope.unreadable_roots.clone(),
+            unreadable_records: self.scope.unreadable_records.clone(),
             // 평가 전이라 알 수 없다 — 평가기가 셋 다 채운다.
             unevaluated_rules: Vec::new(),
             unreadable_versions: Vec::new(),
@@ -850,6 +882,10 @@ pub struct CollectScope {
     /// 나갔다(실측).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreadable_roots: Vec<String>,
+    /// 형식을 읽지 못한 기록 파일(패키지 DB 등) — 상한(`truncated`)과 가른다([`Observation::unreadable_records`] ·
+    /// 2026-12-02). 비었으면 실리지 않는다 — 그런 기록이 없는 회차의 결과 파일은 전과 같은 바이트다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreadable_records: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
