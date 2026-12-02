@@ -23,6 +23,9 @@
                     -Package`) · exit5-unsigned — 이번 판이 가드 하네스의 서명 없는 룰을 명령줄로 받지 않는다 5
                     (`Invoke-GuardVerify -Package -Refused` · 이번 판 엔진 1.29.0 부터 — 그 전 판은 해당 없음) · exit5-sign —
                     서명 확인 0 · 5(`Invoke-SignVerify -Package` · 이 기계). A/B 가 아니라 정한 값을 단정한다
+      메뉴 방향키   menu-keys — 이번 판의 고르는 화면 셋이 80칸 × 24줄에서 방향키 화면인가(`Invoke-MenuKeysVerify -Package` ·
+                    이 기계의 가상 콘솔 · 목표 remedy_첫인상 F1). 정한 값 — 1.29.1 까지의 엔진은 그 창에서 룰 고르기가 줄
+                    입력이라(2026-12-02 고침) 이번 판 엔진이 1.29.2 보다 낮으면 해당 없음
       코드서명      codesign-trust — 실행 파일의 코드서명 상태마다 치료 문(`Invoke-CodeSignTrustVerify -Package` · 맨 끝 ·
                     VM 을 되돌린다 · 1.24.0)
       원격          net-ab — 이 기계에서 remedy-net url · image · container(`rc\Invoke-AbNet.ps1`) · net-apache — 이번 판의
@@ -307,6 +310,11 @@ $pkgCore = $null
 if ([version]::TryParse(($pkgVersion -split '-', 2)[0], [ref] $pkgCore) -and $pkgCore -lt [version]'1.29.0') {
     $unsignedNa = '이번 판 엔진 {0} — 명령줄 룰의 서명 관문(1.29.0) 전' -f $pkgVersion
 }
+# menu-keys 는 이번 판의 엔진이 1.29.2 이상일 때만 돈다(머리말 · 같은 꼴로 수로 견준다).
+$keysNa = ''
+if ($pkgCore -and $pkgCore -lt [version]'1.29.2') {
+    $keysNa = '이번 판 엔진 {0} — 방향키 고침(1.29.2) 전' -f $pkgVersion
+}
 $noRules = Join-Path $engineDir 'no-rules'
 New-Item -ItemType Directory -Force $noRules | Out-Null
 $global:LASTEXITCODE = -1
@@ -550,6 +558,17 @@ Step 'net-apache' {
 } $verdictLine
 # 서명 확인의 종료 코드 — 손대지 않은 꾸러미 0 · 고친 · 더한 · 지운 파일과 없는 서명 5. 이 기계에서 박힌 앵커로 잰다(VM 이 필요 없다).
 Step 'exit5-sign' { & (Join-Path $h 'Invoke-SignVerify.ps1') -Package $Package } $verdictLine
+# 메뉴의 고르는 화면 셋이 80칸 × 24줄에서 방향키 화면인가 — 이 기계의 가상 콘솔로 이번 판만(VM 이 필요 없다 · 머리말).
+$keysJudge = {
+    param($lines)
+    $v = $lines | Where-Object { $_ -match '합: (\d+) / (\d+)' } | Select-Object -Last 1
+    $ok = [bool]($v -and $v -match '합: (\d+) / (\d+)' -and $Matches[1] -eq $Matches[2] -and [int]$Matches[2] -gt 0)
+    $(if ($ok) { 0 } else { 1 })
+    $(if ($v) { $v.Trim() } else { '합 줄 없음' })
+}
+Step 'menu-keys' {
+    & (Join-Path $h 'Invoke-MenuKeysVerify.ps1') -Package $Package -Out (Join-Path $LogDir 'menu-keys')
+} $keysJudge $keysNa
 # 실행 파일의 코드서명 상태마다 자기무결성의 치료 문(1.24.0 · 결정 S2) — 받은 실행 파일이 서명돼 있으면 루트 없는 오프라인
 # 기계(B)까지 잰다. 인증서 저장소를 바꾸므로 그 하네스가 끝에 VM 을 되돌린다 — 그래서 맨 끝이다.
 Step 'codesign-trust' {
