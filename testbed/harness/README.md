@@ -112,11 +112,14 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 |---|---|---|
 | `linux/clean-install.sh` | WSL · 러너 · docker(이미지를 지을 때만 망 · scan 은 네트워크 없는 컨테이너) | 정상 설치 표와 게이트 — systemd · cron · dbus 를 깐 리눅스 이미지 7 에서 룰마다 scan 종료 코드를 재고 기대값 표로 판정한다(K1 · K2) |
 | `linux/edk2-pxe-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래 |
+| `linux/menu-keys-verify.sh` | WSL · docker(네트워크 없는 컨테이너 · `script` 의 pty) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 |
 | `linux/nfs2root-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 — 지금 도는 커널과 이은 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래 |
 | `linux/node2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | node2shell 리눅스 점검의 판정 — 공식 빌드 해시 · 기준 밖 node · 배포판 패키지 |
 | `linux/php-session-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | php-session 리눅스 점검의 판정 — 설정(켬 · 끔 · 없음)과 판(고침 · 고치지 않음 · 모름)의 조합 · 설정 자리와 세 꼴 · 패키지 밖과 자리 밖의 PHP |
 | `linux/php2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | php2shell 리눅스 점검의 판정 — 배포판 · RPM 공급사 줄의 경계 · 공식 빌드 해시 · 패키지 밖과 자리 밖의 PHP |
 | `host/Initialize-RunnerLab.ps1` | GitHub 호스팅 Windows 러너 | 러너를 랩으로 세운다 — 출시 전 필수 점검(`.github/workflows/checks.yml`)의 Windows 잡이 하네스 앞에 부른다 |
+| `host/Invoke-MenuKeysVerify.ps1` | Windows(이 기계 · 러너) · 가상 콘솔(ConPTY) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 |
+| `host/Invoke-ReadmeScreens.ps1` | GitHub 호스팅 Windows 러너 | README 화면 넷(첫 화면 · 빠른 검사 결과 · 치료 · 되돌리기)을 공개본으로 한국어 · 영어로 받는다 — 화면 받기 워크플로(`.github/workflows/screens.yml`)가 러너 랩 · 시연 감염 뒤 부른다 |
 | `host/Invoke-RuleHarness.ps1` | Windows 랩(러너 · 랩 VM) | Windows 룰 하네스 하나를 그 머리의 `# 입력:` 줄대로 받은 입력으로 부른다 — 출시 전 필수 점검 ① |
 | `host/Invoke-WinwyvernVerify.ps1` | Windows 랩(러너 · 랩 VM) | WinWyvern 탐지 · 제거 룰 — 취약 드라이버 NeacSafe64 의 서비스(자동 시작 · ImagePath 꼴)와 System32 의 그 파일 · 하나만 남은 흔적 · 다른 시작 유형 · 다른 자리에서 두 룰의 판정이 같은가 · 제거 룰의 치료(서비스의 네 동작) → 다시 검사 → 복원(서비스 키 하위 트리의 값 목록) → 다시 검사 · 서비스 핸들을 붙든 채 치료하면 '다시 시작해야 끝남' 을 알리고 지우는 중의 복원은 멈추는가(엔진 1.26.0 부터) |
 <!-- harness:end -->

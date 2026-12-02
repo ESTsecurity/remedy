@@ -9,7 +9,7 @@
 <text x="88" y="111" textLength="738">not restorable  ctime: the operating system owns this value; it cannot be restored</text>
 <text x="88" y="131" textLength="639">not restorable  btime: the creation time was not captured at quarantine</text>
 <text x="34" y="151" textLength="162">[e5] av_exclusions</text>
-<text x="34" y="171" textLength="405">Volume C:  needs 508 · free 29826211840 bytes</text>
+<text x="34" y="171" textLength="405">Volume C:  needs 508 · free 29826723840 bytes</text>
 <text x="34" y="211" textLength="351">restored [e0] \Microsoft\Windows\Locust</text>
 <text x="34" y="231" textLength="351">restored [e1] \Microsoft\Windows\Locust</text>
 <text x="34" y="251" textLength="1098">restored [e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater  (HKCU\SOFTWARE\Microsoft\Windows\C</text>
