@@ -1264,7 +1264,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.02.3
+ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.04
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1273,7 +1273,7 @@ What would you like to check? (15 items)
   2. Full scan (14 items · whole disks too · can take a long time)
 
 Recently added
-  3. EDK II PXE check - OVMF VM firmware (CVE-2026-97631) [added Dec 2]
+  3. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) [added Dec 2]
 
 Other items
   4. CWPdoor check (detect only)
@@ -1294,12 +1294,15 @@ Other items
 
 Choose a number (0-17): Quick scan — 13 items. Nothing is changed.
 
-[1/13] EDK II PXE check - OVMF VM firmware (CVE-2026-97631)
+[1/13] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
+Output    : /tmp/console-capture/scan-all/pkg/out/<T>  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 vulnerable
+  Note: 'not vulnerable' cannot be concluded, for these reasons:
+     - this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings
 
-No vulnerability was found.
+Review needed: there is no basis to call the items listed above not vulnerable.
 
 [2/13] CWPdoor check (detect only)
 
@@ -1393,7 +1396,7 @@ No vulnerability was found.
 
 ────────────────────────────────────────────────────────
 Quick scan results — 13 items · nothing was changed
-  EDK II PXE check - OVMF VM firmware (CVE-2026-97631) — No vulnerability was found.
+  EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
   CWPdoor check (detect only) — not applicable (the paths to scan do not exist on this machine)
   CWPdoor Removal — not applicable (the paths to scan do not exist on this machine)
   Ebury check (detect only) — No threat was found.
@@ -1414,7 +1417,7 @@ Next
   To look at whole disks too — 2. Full scan (14 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.02.3
+ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.04
 Running with root rights.
 
 What would you like to check? (15 items)
@@ -1422,7 +1425,7 @@ What would you like to check? (15 items)
   2. Full scan (14 items · whole disks too · can take a long time)
 
 Recently added
-  3. EDK II PXE check - OVMF VM firmware (CVE-2026-97631) [added Dec 2]
+  3. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) [added Dec 2]
 
 Other items
   4. CWPdoor check (detect only)
@@ -1497,7 +1500,7 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.02.3
+ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.04
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1506,7 +1509,7 @@ What would you like to check? (15 items)
   2. Full scan (14 items · whole disks too · can take a long time)
 
 Recently added
-  3. EDK II PXE check - OVMF VM firmware (CVE-2026-97631) [added Dec 2]
+  3. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) [added Dec 2]
 
 Other items
   4. CWPdoor check (detect only)
@@ -1527,12 +1530,15 @@ Other items
 
 Choose a number (0-17): Quick scan — 13 items. Nothing is changed.
 
-[1/13] EDK II PXE check - OVMF VM firmware (CVE-2026-97631)
+[1/13] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
+Output    : /tmp/console-capture/scan-all/pkg/out/<T>  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 vulnerable
+  Note: 'not vulnerable' cannot be concluded, for these reasons:
+     - this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings
 
-No vulnerability was found.
+Review needed: there is no basis to call the items listed above not vulnerable.
 
 [2/13] CWPdoor check (detect only)
 
@@ -1634,7 +1640,7 @@ No vulnerability was found.
 
 ────────────────────────────────────────────────────────
 Quick scan results — 13 items · nothing was changed
-  EDK II PXE check - OVMF VM firmware (CVE-2026-97631) — No vulnerability was found.
+  EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
   CWPdoor check (detect only) — Threat found, not treated.
   CWPdoor Removal — Threat found, not treated.
   Ebury check (detect only) — No threat was found.
@@ -1657,7 +1663,7 @@ Next
   To look at whole disks too — 2. Full scan (14 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.02.3
+ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.04
 Running with root rights.
 
 What would you like to check? (15 items)
@@ -1665,7 +1671,7 @@ What would you like to check? (15 items)
   2. Full scan (14 items · whole disks too · can take a long time)
 
 Recently added
-  3. EDK II PXE check - OVMF VM firmware (CVE-2026-97631) [added Dec 2]
+  3. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) [added Dec 2]
 
 Other items
   4. CWPdoor check (detect only)
@@ -1748,7 +1754,7 @@ Next
     /tmp/console-capture/scan-all/pkg/plugins/cwpdoor-2-clean/RELEASE.md
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.02.3
+ESTsecurity Dedicated Cleaner 1.31.0 · rules 2026.12.04
 Running with root rights.
 
 What would you like to check? (15 items)
@@ -1756,7 +1762,7 @@ What would you like to check? (15 items)
   2. Full scan (14 items · whole disks too · can take a long time)
 
 Recently added
-  3. EDK II PXE check - OVMF VM firmware (CVE-2026-97631) [added Dec 2]
+  3. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) [added Dec 2]
 
 Other items
   4. CWPdoor check (detect only)
