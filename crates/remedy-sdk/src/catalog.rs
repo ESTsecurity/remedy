@@ -629,6 +629,24 @@ impl Subject {
                 소유하지 않은 파일은 칸이 없다. **`package` subject 를 함께 선언한 리눅스 룰에서만 \
                 채운다** — 패키지 판으로 판정하는 룰은 `same` 이 아닐 때 그 판을 믿지 않는다",
         },
+        EnumeratedField {
+            subject: Subject::Firmware,
+            field: "boot_mode",
+            values: &["uefi", "bios", "unknown"],
+            defined: true,
+            why: "`/sys/firmware/efi` 가 있으면 `uefi`, 없고 `/sys/firmware` 의 `acpi` · `dmi` 가 보이면 \
+                `bios`, 그 밖은 `unknown` 이다 — 컨테이너는 `/sys/firmware` 가 가려져 `unknown` 이다(코어 1.31.0). \
+                소문자다 — `UEFI` 로 비교하는 술어는 리눅스에서 언제나 거짓이다",
+        },
+        EnumeratedField {
+            subject: Subject::Firmware,
+            field: "network_boot",
+            values: &["yes", "no", "unknown"],
+            defined: true,
+            why: "다음 부팅(`BootNext`)과 부팅 순서의 켜진 항목에 네트워크 부팅(PXE · HTTP 부팅)이 있으면 `yes`. \
+                `no` 는 켜진 항목을 모두 가렸을 때만이고, 읽지 못했거나 공급사 고유 장치 경로라 가르지 못했거나 \
+                UEFI 가 아니면 `unknown` 이다 — **`no` 만 *없다* 로 읽는다**",
+        },
     ];
 
     /// 이 subject 의 레코드가 가진 필드 (설계-02 §3). **닫힌 집합이다.**

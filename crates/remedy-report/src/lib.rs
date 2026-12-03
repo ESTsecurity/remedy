@@ -381,9 +381,11 @@ pub fn evidence_label(subject: remedy_sdk::catalog::Subject, target: &serde_json
         S::Kernel => first_of(target, &["release"]),
         // 남은 폴더는 그 경로가 찾아갈 단서다(이슈 #204).
         S::Dir => first_of(target, &["path"]),
-        // 펌웨어는 **보드**가 찾아갈 단서다 — 제조사의 고친 판 표가 보드마다다(코어 1.31.0). 보드를 내지 않는 펌웨어
-        // (QEMU 의 OVMF)는 시스템 이름으로, 그것도 없으면 펌웨어 공급사로.
-        S::Firmware => pair(target, "board_vendor", "board_name")
+        // 펌웨어는 **보드**가 찾아갈 단서다 — 제조사의 고친 판 표가 보드마다인 곳이 있다(코어 1.31.0). 보드 이름을 내지
+        // 않는 펌웨어(QEMU 의 OVMF)는 시스템 이름으로, 그것도 없으면 펌웨어 공급사로. 시스템 모델은 괄호에 따로 적는다
+        // ([`firmware_why`] — 공지가 시스템 모델마다인 공급사가 있다).
+        S::Firmware => text_at(target, "board_name")
+            .and_then(|_| pair(target, "board_vendor", "board_name"))
             .or_else(|| pair(target, "system_vendor", "product_name"))
             .or_else(|| first_of(target, &["vendor"])),
     };
@@ -398,12 +400,18 @@ fn pair(t: &serde_json::Value, a: &str, b: &str) -> Option<String> {
     }
 }
 
-/// 펌웨어 줄의 괄호 — **판정에 쓴 칸이 무엇이든** 펌웨어 · 버전 · 날짜 · 네트워크 부팅을 적는다(코어 1.31.0).
+/// 펌웨어 줄의 괄호 — **판정에 쓴 칸이 무엇이든** (이름이 보드면 시스템 모델 ·) 펌웨어 · 버전 · 날짜 · 네트워크 부팅을
+/// 적는다(코어 1.31.0).
 ///
-/// 펌웨어 점검의 확인 필요 줄을 받은 사람이 할 일은 *제조사 공지에서 이 보드 · 이 판을 찾는 것* 과 *쓰지 않는 네트워크
-/// 부팅을 끄는 것* 이다 — 맞은 칸 하나(`board_vendor` 등)만 적으면 그 둘에 닿지 않는다. 빈 칸은 뺀다.
+/// 펌웨어 점검의 확인 필요 줄을 받은 사람이 할 일은 *제조사 공지에서 이 보드(또는 시스템 모델) · 이 판을 찾는 것* 과
+/// *쓰지 않는 네트워크 부팅을 끄는 것* 이다 — 맞은 칸 하나(`board_vendor` 등)만 적으면 그 둘에 닿지 않는다. 빈 칸은 뺀다.
 fn firmware_why(t: &serde_json::Value, lang: Lang) -> Option<String> {
     let mut parts = Vec::new();
+    if text_at(t, "board_name").is_some() {
+        if let Some(system) = pair(t, "system_vendor", "product_name") {
+            parts.push(lang.pick(format!("시스템 {system}"), format!("system {system}")));
+        }
+    }
     if let Some(head) = pair(t, "vendor", "version") {
         parts.push(lang.pick(format!("펌웨어 {head}"), format!("firmware {head}")));
     }

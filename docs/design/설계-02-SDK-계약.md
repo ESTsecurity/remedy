@@ -92,7 +92,7 @@ signed_malware:                      # 서명된 악성코드 예외. 목록 자
 | `archive_entry` | jar · war · ear · zip 안의 항목 — 목록(중앙 디렉터리)과 압축을 풀어 읽는다 | (같다) | `archive, path, name, depth, size, sha256, text, error` — **찾기 전용**(코어 1.11.0). `file` 이 기록한 파일 가운데 zip 꼴을 열고 `archive_members` 의 잎 이름 꼴에 맞는 항목만 담는다 |
 | `dir` | 선언한 뿌리 아래의 폴더 | (같다) | `path` — **찾기 전용**(코어 1.30.0 · 이슈 #204 — `file` 은 폴더 항목을 건너뛴다 · 같은 뿌리를 따로 걸어 `file` 의 셈이 바뀌지 않는다) |
 | `kernel` | (해당 없음) | 지금 도는 커널 — `/proc/sys/kernel/osrelease` · `version`(`uname -r` · `uname -v` 와 같다) · `/proc/version_signature`(Ubuntu) | `release, build, release_noarch, signature` — **찾기 전용**(코어 1.28.0). 리눅스에서 늘 한 건이고, 못 읽으면 0건 + 거부 |
-| `firmware` | (해당 없음 — 코어 1.31.0 은 리눅스만) | 이 기계의 펌웨어 — `/sys/class/dmi/id` 의 칸 일곱 · `/sys/firmware/efi` 가 있는지 · efivars 의 `BootOrder` 와 그 `Boot####` | `vendor, version, date, board_vendor, board_name, system_vendor, product_name, boot_mode(uefi\|bios\|unknown), network_boot(yes\|no\|unknown)` — **찾기 전용**(코어 1.31.0 · 이슈 #212). 한 건이고, DMI 가 없으면 0건(거부 아님) |
+| `firmware` | (해당 없음 — 코어 1.31.0 은 리눅스만) | 이 기계의 펌웨어 — `/sys/class/dmi/id` 의 칸 일곱 · `/sys/firmware/efi` 가 있는지 · efivars 의 `BootNext` · `BootOrder` 와 그 `Boot####` | `vendor, version, date, board_vendor, board_name, system_vendor, product_name, boot_mode(uefi\|bios\|unknown), network_boot(yes\|no\|unknown)` — **찾기 전용**(코어 1.31.0 · 이슈 #212). 한 건이고, DMI 가 없으면 0건(거부 아님) |
 
 OS 고유 필드 예: `win.task.register_path`, `win.task.principal.run_level`, `win.registry.hive`, `linux.systemd.unit_path`, `linux.cron.file`.
 
@@ -110,7 +110,7 @@ OS 고유 필드 예: `win.task.register_path`, `win.task.principal.run_level`, 
 >
 > `kernel` 은 **지금 도는 커널**을 보는 자리다(코어 1.28.0). 깔린 커널 패키지는 다음 부팅을 말해서, 고친 커널을 깔고 다시 시작하지 않은 기계를 가르지 못했다. 룰은 `release` · `release_noarch` 를 capture 해 `package` 의 이름 · 판에 보간하고, 그렇게 이어진 패키지로 판정한다(dpkg 는 이름이라 하나 · rpm 은 판이라 같은 판의 커널 패키지 여럿) — 어느 배포판의 어느 이름과 잇는지, 이은 판으로 지금 도는지(`build` · `signature`)를 견주는 것은 룰의 몫이다. 고치는 Op 은 없다 — 커널을 올리고 다시 시작하는 것은 운영자의 일이다.
 >
-> `firmware` 는 **이 기계의 펌웨어**를 보는 자리다(코어 1.31.0 · 이슈 #212 3차). 서버 펌웨어(EDK II 를 품은 BIOS · UEFI)의 결함은 깔린 패키지로 보이지 않아, 패키지로 판정하는 점검이 서버를 모두 확인 필요로 냈다. 칸은 특정 결함 전용이 아니라 범용이다 — 공급사 · 판 · 날짜 · 보드 · 부팅 방식 · 켜진 네트워크 부팅 항목. 판은 공급사가 적은 문자열 그대로이고, 어느 보드의 어느 판이 고친 판인지는 룰의 몫이다(공급사의 고친 판 표). DMI 가 없는 자리(WSL2 · 그 위 컨테이너)는 0건이고 거부가 아니다 — 룰이 *못 읽음* 을 확인 필요 줄로 말한다. 컨테이너는 `/sys/firmware` 가 가려져 부팅 방식이 `unknown` 이다. 고치는 Op 은 없다 — 펌웨어를 올리는 것은 운영자의 일이다.
+> `firmware` 는 **이 기계의 펌웨어**를 보는 자리다(코어 1.31.0 · 이슈 #212 3차). 서버 펌웨어(EDK II 를 품은 BIOS · UEFI)의 결함은 깔린 패키지로 보이지 않아, 패키지로 판정하는 점검이 서버를 모두 확인 필요로 냈다. 칸은 특정 결함 전용이 아니라 범용이다 — 공급사 · 판 · 날짜 · 보드 · 부팅 방식 · 켜진 네트워크 부팅 항목. `network_boot` 의 `no` 는 다음 부팅과 켜진 항목을 모두 가렸을 때만이다 — 공급사 고유 장치 경로처럼 가르지 못하면 `unknown` 이다(없다고 잘못 말하지 않는다). 판은 공급사가 적은 문자열 그대로이고, 어느 보드의 어느 판이 고친 판인지는 룰의 몫이다(공급사의 고친 판 표). DMI 가 없는 자리(WSL2 · 그 위 컨테이너)는 0건이고 거부가 아니다 — 룰이 *못 읽음* 을 확인 필요 줄로 말한다. 컨테이너는 `/sys/firmware` 가 가려져 부팅 방식이 `unknown` 이다. 고치는 Op 은 없다 — 펌웨어를 올리는 것은 운영자의 일이다.
 
 ### v1 열거 범위와 그 밖의 것
 

@@ -7,8 +7,9 @@
 //!
 //! 기대값은 그 자리에서 정한다 — DMI 칸은 `/sys/class/dmi/id` 의 파일을 이 시험이 직접 읽어(끝 줄바꿈 하나를 떼고 ·
 //! 없으면 `""`), 부팅 방식은 `/sys/firmware/efi` · `acpi` · `dmi` 가 있는지로. 네트워크 부팅은 `efibootmgr -v` 가
-//! 있으면 그 출력으로 따로 정한다 — 부팅 순서의 켜진(`*`) 항목의 장치 경로에 `MAC(` · `IPv4(` · `IPv6(` · `Uri(` 가
-//! 있는가. 없으면 값이 닫힌 셋에 드는지만 본다. DMI 가 없는 자리(WSL2 · 그 위 컨테이너)에서는 0건 · 거부 0 이어야 한다.
+//! 있으면 그 출력과 대 본다 — 다음 부팅과 부팅 순서의 켜진(`*`) 항목의 장치 경로에 `MAC(` · `IPv4(` · `IPv6(` ·
+//! `Uri(` 가 있으면 수집기도 `yes`, 없으면 수집기는 `yes` 가 아니다(BBS 마디는 제외 — 그 종류는 efibootmgr 가 글로
+//! 풀지 않는다). 없으면 값이 닫힌 셋에 드는지만 본다. DMI 가 없는 자리(WSL2 · 그 위 컨테이너)에서는 0건 · 거부 0 이어야 한다.
 //!
 //! # 통과가 말하지 않는 것
 //!
@@ -70,31 +71,37 @@ fn dmi(name: &str) -> String {
     }
 }
 
-/// `efibootmgr -v` 로 정한 네트워크 부팅 — 명령이 없거나 실패하면 `None`.
-fn efibootmgr_network() -> Option<&'static str> {
+/// `efibootmgr -v` 로 본 다음 부팅(`BootNext`)과 부팅 순서의 켜진(`*`) 항목 — (네트워크 마디가 있는가, BBS 마디가
+/// 있는가). 장치 경로는 설명 뒤의 탭 다음 칸이다(설명에 `MAC:` 가 든다). 명령이 없거나 실패하면 `None`.
+fn efibootmgr_network() -> Option<(bool, bool)> {
     let o = Command::new("efibootmgr").arg("-v").output().ok()?;
     if !o.status.success() {
         return None;
     }
     let text = String::from_utf8_lossy(&o.stdout).to_string();
-    let order: Vec<String> = text
+    let mut ids: Vec<String> = text
         .lines()
-        .find_map(|l| l.strip_prefix("BootOrder:"))?
-        .split(',')
+        .filter_map(|l| l.strip_prefix("BootNext:"))
         .map(|s| s.trim().to_uppercase())
-        .filter(|s| !s.is_empty())
         .collect();
-    let network = order.iter().any(|id| {
-        text.lines().any(|l| {
-            l.strip_prefix(&format!("Boot{id}")).is_some_and(|rest| {
-                rest.starts_with('*')
-                    && ["MAC(", "IPv4(", "IPv6(", "Uri("]
-                        .iter()
-                        .any(|n| rest.contains(n))
+    ids.extend(
+        text.lines()
+            .find_map(|l| l.strip_prefix("BootOrder:"))?
+            .split(',')
+            .map(|s| s.trim().to_uppercase())
+            .filter(|s| !s.is_empty()),
+    );
+    let paths: Vec<&str> = ids
+        .iter()
+        .flat_map(|id| {
+            text.lines().filter_map(move |l| {
+                let rest = l.strip_prefix(&format!("Boot{id}"))?.strip_prefix('*')?;
+                Some(rest.split_once('\t').map_or(rest, |(_, path)| path))
             })
         })
-    });
-    Some(if network { "yes" } else { "no" })
+        .collect();
+    let has = |needles: &[&str]| paths.iter().any(|p| needles.iter().any(|n| p.contains(n)));
+    Some((has(&["MAC(", "IPv4(", "IPv6(", "Uri("]), has(&["BBS("])))
 }
 
 #[test]
@@ -147,7 +154,19 @@ fn the_firmware_here_is_read_as_the_kernel_shows_it() {
     assert!(["yes", "no", "unknown"].contains(&net), "{r}");
     if mode != "uefi" {
         assert_eq!(net, "unknown", "{r}");
-    } else if let Some(want) = efibootmgr_network() {
-        assert_eq!(net, want, "efibootmgr -v 와 다르다: {r}");
+    } else if let Some((network, bbs)) = efibootmgr_network() {
+        // efibootmgr 가 켜진 네트워크 항목을 보면 수집기도 `yes` 여야 한다. 보지 못하면 수집기는 `no` 이거나 — 공급사
+        // 고유 경로 · 빈 순서처럼 확신하지 못하면 — `unknown` 이고, `yes` 는 네트워크 종류의 BBS 마디일 때뿐이다.
+        if network {
+            assert_eq!(
+                net, "yes",
+                "efibootmgr -v 는 켜진 네트워크 항목을 본다: {r}"
+            );
+        } else {
+            assert!(
+                net != "yes" || bbs,
+                "efibootmgr -v 는 켜진 네트워크 항목을 보지 못한다: {r}"
+            );
+        }
     }
 }
