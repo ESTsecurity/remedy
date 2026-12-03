@@ -67,7 +67,7 @@
 | CWPdoor check (detect only) | 仅查找 | — | `cwpdoor-1-check` 0.1.2 | [blog.xlab.qianxin.com](https://blog.xlab.qianxin.com/cwpdoor-the-invisible-backdoor-living-inside-control-web-panel/) |
 | CWPdoor Removal | 查找并清除（可恢复） | — | `cwpdoor-2-clean` 0.1.2 | [blog.xlab.qianxin.com](https://blog.xlab.qianxin.com/cwpdoor-the-invisible-backdoor-living-inside-control-web-panel/) |
 | Ebury check (detect only) | 仅查找 | — | `ebury-check` 0.2.0 | [www.welivesecurity.com](https://www.welivesecurity.com/en/eset-research/ebury-alive-unseen-400k-linux-servers-compromised-cryptotheft-financial-gain/) |
-| EDK II PXE check - OVMF VM firmware (CVE-2026-97631) | 仅查找 | — | `edk2-pxe-check-linux` 0.2.0 | [github.com](https://github.com/tianocore/edk2/security/advisories/GHSA-99cj-7hg9-mp4m) |
+| EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) | 仅查找 | — | `edk2-pxe-check-linux` 0.3.0 | [github.com](https://github.com/tianocore/edk2/security/advisories/GHSA-99cj-7hg9-mp4m) |
 | NFS2ROOT check (CVE-2026-99362) | 仅查找 | — | `nfs2root-check` 0.3.0 | [opensec.in](https://opensec.in/blog/nfs2root-cve-2026-99362) |
 | OpenSSH check (CVE-2026-123158, Alpine) | 仅查找 | — | `openssh-musl-check` 0.1.2 | [github.com](https://github.com/advisories/GHSA-4fcc-vm97-gx3x) |
 <!-- threats:end -->
