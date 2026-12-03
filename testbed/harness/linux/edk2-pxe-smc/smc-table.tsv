@@ -1,0 +1,283 @@
+table	section	product	fixed
+1	X13-Alder Lake	B4SA1-CPU	v 5.3a
+1	X13-Alder Lake	X13SAE	v 5.3a
+1	X13-Alder Lake	X13SAE-F	v 5.3a
+1	X13-Alder Lake	X13SAN-H/-E/-L/-C	v 5.3a
+1	X13-Alder Lake	X13SAQ	v 5.3a
+1	X13-Alder Lake	X13SAV-LVDS	v 5.3a
+1	X13-Alder Lake	X13SAV-PS	v 5.3a
+1	X13-Alder Lake	X13SAW	v 5.3a
+1	X13-Alder Lake	X13SAZ-F	v 5.3a
+1	X13-Alder Lake	X13SAZ-Q	v 5.3a
+2	A4-Amston Lake	A4SAN-H/-E/-L/-WOHS	v 1.6
+2	A4-Amston Lake	A4SAP-H/E/L	v 1.6
+3	X14-Arrow Lake	X14SAE	v 2.1a
+3	X14-Arrow Lake	X14SAE-F	v 2.1a
+3	X14-Arrow Lake	X14SAV-LVDS	v 2.1a
+3	X14-Arrow Lake	X14SAV-TLN4F/F	v 2.0a
+3	X14-Arrow Lake	X14SAZ-TLN4F/F	v 2.0a
+4	X14-Birch Stream	X14SBH	v 2.0
+4	X14-Birch Stream	X14SBW-F/-TF	v 2.0
+4	X14-Birch Stream	X14SBT-G	v 2.0
+4	X14-Birch Stream	X14SBHM	v 2.0
+4	X14-Birch Stream	X14SBSC	v 2.0
+4	X14-Birch Stream	X14SBI-(T)F	v 2.0
+4	X14-Birch Stream	X14SBH-AP	v 2.0
+4	X14-Birch Stream	X14SBT-GAP	v 2.0
+4	X14-Birch Stream	X14SBM-TF/TP4F	v 2.0
+4	X14-Birch Stream	X14DBG-GD	v 2.0
+4	X14-Birch Stream	X14DBI-(T)	v 2.0
+4	X14-Birch Stream	X14DBG-XAP	v 2.0
+4	X14-Birch Stream	X14DBM-AP	v 2.0
+4	X14-Birch Stream	X14DBM-SP	v 2.0
+4	X14-Birch Stream	X14DBT-B	v 2.0a
+4	X14-Birch Stream	X14DBT-G	v 1.5c
+4	X14-Birch Stream	X14DBHM	v 2.0
+4	X14-Birch Stream	X14DBG-MAP	v 2.0
+4	X14-Birch Stream	X14DBT-FAP-(TEST) / X14DBT-FLAP	v 2.0
+5	X13-Catlow	X13SCL-IF	v 2.7
+5	X13-Catlow	X13SCL-F	v 2.7
+5	X13-Catlow	X13SCH	v 2.7
+5	X13-Catlow	X13SCD-F	v 2.7
+5	X13-Catlow	X13SCW	v 2.7
+5	X13-Catlow	B4SC1	v 2.7
+6	X12-Cedar Island	X12QCH+	v 2.4a
+7	X12-Comet Lake	X12SAE/X12SCA-F	v 3.7
+7	X12-Comet Lake	X12SCQ	v 3.7
+7	X12-Comet Lake	X12SCV-LVDS	v 3.6a
+7	X12-Comet Lake	X12SCV-W	v 3.6a
+7	X12-Comet Lake	X12SCZ-TLN4F/QF/F	v 3.7
+7	X12-Comet Lake	C9Z490-PGW	v 3.6a
+8	X13-Eagle Stream	X13DEH	v 3.1
+8	X13-Eagle Stream	X13DEG-OAD	v 3.2
+8	X13-Eagle Stream	X13DEG-OA	v 3.2
+8	X13-Eagle Stream	X13DGU	v 3.2
+8	X13-Eagle Stream	X13QEH+	v 3.2
+8	X13-Eagle Stream	X13DAi-T	v 3.2
+8	X13-Eagle Stream	X13DDW	v 3.2
+8	X13-Eagle Stream	B13DEE	v 3.2
+8	X13-Eagle Stream	B13DET	v 3.2
+8	X13-Eagle Stream	B13SEE-CPU-25G	v 3.2
+8	X13-Eagle Stream	B13SEG	v 3.2
+8	X13-Eagle Stream	X13DEG-M	v 3.2
+8	X13-Eagle Stream	X13DEG-QT	v 3.2
+8	X13-Eagle Stream	X13DEG-R	v 2.9a
+8	X13-Eagle Stream	X13DEG-PVC	v 3.2
+8	X13-Eagle Stream	X13DEi(-T)	v 3.2
+8	X13-Eagle Stream	X13DEM	v 3.2
+8	X13-Eagle Stream	X13DET-B	v 3.2
+8	X13-Eagle Stream	X13DSF-A	v 3.2
+8	X13-Eagle Stream	X13SEDW-F	v 3.1a
+8	X13-Eagle Stream	X13SEED-F/SF	v 2.9a
+8	X13-Eagle Stream	X13SEFR-A	v 3.2
+8	X13-Eagle Stream	X13SEI-TF/-F	v 3.2
+8	X13-Eagle Stream	X13SEM-TF	v 3.2
+8	X13-Eagle Stream	X13SET-G/-GC	v 3.2
+8	X13-Eagle Stream	X13SET-PT	v 3.2
+8	X13-Eagle Stream	X13SEVR-SP13F	v 3.2
+8	X13-Eagle Stream	X13SEW	v 3.1a
+8	X13-Eagle Stream	X13SEW-TF-OS1	v 3.2
+8	X13-Eagle Stream	X13OEi	v 3.2
+9	A3-Elkhart Lake	A3SEV	By request
+10	X13-FishHawk Falls	X13SRA-TF	v 2.8
+10	X13-FishHawk Falls	X13SWA-T(F)	v 2.8
+11	X14-Granite Rapids Workstation	X14SRA-F	v 1.0a
+11	X14-Granite Rapids Workstation	X14SRA-T	v 1.3
+11	X14-Granite Rapids Workstation	X14SRG-TF	v 1.3
+12	X11-Greenlow Server	X11SSD-F	By request
+12	X11-Greenlow Server	X11SSH-(C)TF	By request
+12	X11-Greenlow Server	X11SSH-(LN4)F	By request
+12	X11-Greenlow Server	X11SSL(-F)	By request
+12	X11-Greenlow Server	X11SSL-C/nF	By request
+12	X11-Greenlow Server	X11SSM(-F)	By request
+12	X11-Greenlow Server	X11SSW-(4)TF	By request
+12	X11-Greenlow Server	X11SSW-F	By request
+12	X11-Greenlow Server	X11SSA-F/X11SSi-LN4F	By request
+12	X11-Greenlow Server	X11SSE-F	By request
+12	X11-Greenlow Server	X11SSH-G(T)F-1585(L)	By request
+12	X11-Greenlow Server	X11SSV-M4F	By request
+12	X11-Greenlow Server	B2SS2-F	By request
+12	X11-Greenlow Server	B2SS1-CPU/-(C)F	By request
+12	X11-Greenlow Server	B2SS1/2(-H)-MTF	By request
+13	X11-Greenlow Workstation	X11SAE(-F)	By request
+13	X11-Greenlow Workstation	X11SAE-M	By request
+13	X11-Greenlow Workstation	X11SAT-F	By request
+13	X11-Greenlow Workstation	X11SSQ	By request
+13	X11-Greenlow Workstation	X11SSQ-L	By request
+13	X11-Greenlow Workstation	X11SSV-Q/LVDS	By request
+13	X11-Greenlow Workstation	X11SSZ-(Q)F/TLN4F	By request
+14	X12-Idaville	X12SDV-SPT4F	v 2.3a
+14	X12-Idaville	X12SDV-SP6F	v 2.3a
+14	X12-Idaville	X12SDV-SPT8F	v 2.3a
+14	X12-Idaville	B3SD1	v 2.3a
+15	A3-Jacobsville	A3SPI-4C/8C-LN6PF/HLN4F	By request
+15	A3-Jacobsville	A3SSV-8C/16C/24C-SPLN10F	By request
+16	X14-Kaseyville	X14SDV-SP3F	v 1.6a
+16	X14-Kaseyville	X14SDW-SP9F	v 1.4a
+16	X14-Kaseyville	X14SDI	v 1.7
+17	X11-Mehlow Server	X11SCW	By request
+17	X11-Mehlow Server	X11SCD	By request
+17	X11-Mehlow Server	X11SCM	By request
+17	X11-Mehlow Server	X11SCL-LN4F	By request
+17	X11-Mehlow Server	X11SCE	By request
+17	X11-Mehlow Server	X11SCH	By request
+17	X11-Mehlow Server	X11SCL-F	By request
+17	X11-Mehlow Server	X11SCL-IF	By request
+18	X11-Mehlow Workstation	X11SCA-F	By request
+18	X11-Mehlow Workstation	X11SCQ/L	By request
+18	X11-Mehlow Workstation	X11SCV-Q/L	By request
+18	X11-Mehlow Workstation	X11SCZ-F/Q	By request
+18	X11-Mehlow Workstation	B2SC1	By request
+18	X11-Mehlow Workstation	B2SC2	By request
+18	X11-Mehlow Workstation	B11SCG-CTF	By request
+18	X11-Mehlow Workstation	B11SCG-ZTF	By request
+19	X14-Panther Lake	X14SPN	v 1.2
+20	X11-Purley	X11SPi-TF	By request
+20	X11-Purley	X11SPG-TF	By request
+20	X11-Purley	X11SPH-nCT(P)F	By request
+20	X11-Purley	X11SPL-F	By request
+20	X11-Purley	X11SPM-(T)F/TPF	By request
+20	X11-Purley	X11SPW-(C)TF	By request
+20	X11-Purley	X11DPi-N/NT/Ni	By request
+20	X11-Purley	X11DAi-N	By request
+20	X11-Purley	X11DGQ-R	By request
+20	X11-Purley	X11DPG-HGX2	By request
+20	X11-Purley	X11DPG-OT	By request
+20	X11-Purley	X11DPS-RE	By request
+20	X11-Purley	X11DAC	By request
+20	X11-Purley	X11DGO	By request
+20	X11-Purley	X11QPH+	By request
+20	X11-Purley	X11QPL	By request
+20	X11-Purley	X11OPi	By request
+20	X11-Purley	B11DPT	By request
+20	X11-Purley	B11DPE	By request
+20	X11-Purley	X11DPD-L/M25	By request
+20	X11-Purley	X11DPG-QT (32MB)	By request
+20	X11-Purley	X11DPG-QT (64MB)	By request
+20	X11-Purley	X11DPL-i	By request
+20	X11-Purley	X11DPU	By request
+20	X11-Purley	X11DPU-V	By request
+20	X11-Purley	X11DPU-R	By request
+20	X11-Purley	X11DPX-T	By request
+20	X11-Purley	X11DSC+	By request
+20	X11-Purley	X11DDW-L/N(T)	By request
+20	X11-Purley	X11DPFF-SN	By request
+20	X11-Purley	X11DPFR-S(N)	By request
+20	X11-Purley	X11DPH-T(Q)(F)	By request
+20	X11-Purley	X11DPT-B	By request
+20	X11-Purley	X11DPT-PS	By request
+20	X11-Purley	X11DPU-Z+	By request
+20	X11-Purley	B11SPE	By request
+20	X11-Purley	B11SRE	By request
+20	X11-Purley	X11SRi-IF	By request
+21	X13-Raptor Lake	X13SRN-H/-E/-WOHS	v 5.3a
+22	X12/C9-Rocket Lake	X12SAE-5	By request
+22	X12/C9-Rocket Lake	X12SCA-5F	By request
+22	X12/C9-Rocket Lake	C9Z590-CG(W)	By request
+23	X12-Tatlow	X12STW	v 2.7
+23	X12-Tatlow	X12STH	v 2.7
+23	X12-Tatlow	X12STD	v 2.7
+23	X12-Tatlow	X12STE	v 2.7
+23	X12-Tatlow	X12STL-IF	v 2.7
+23	X12-Tatlow	X12STL-F	v 2.7
+23	X12-Tatlow	B3ST1	v 2.7
+24	X12-Tiger Lake	X12STN	By request
+25	X11-Whiskey Lake-U	X11SWN	By request
+26	X12-Whitley	B12DPE-6	v 2.7
+26	X12-Whitley	B12DPT-6	v 2.7
+26	X12-Whitley	B12SPE-CPU	v 2.7
+26	X12-Whitley	X12DAi-N6	v 2.7
+26	X12-Whitley	X12DGO-6	v 2.7
+26	X12-Whitley	X12DGQ-R	v 2.7
+26	X12-Whitley	X12DPG-AR	v 2.7
+26	X12-Whitley	X12DPG-OA6	v 2.7
+26	X12-Whitley	X12DPG-OA6-GD2	v 2.7
+26	X12-Whitley	X12DPG-QR	v 2.7
+26	X12-Whitley	X12DPG-QBT6	v 2.3a
+26	X12-Whitley	X12DPG-QT6	v 2.4a
+26	X12-Whitley	X12DPG-U6	v 2.4.a
+26	X12-Whitley	X12DPi-N(T)6	v 2.7
+26	X12-Whitley	X12DPi	v 2.7
+26	X12-Whitley	X12DPL-i6/NT6	v 2.7
+26	X12-Whitley	X12DDW-A6	v 2.7
+26	X12-Whitley	X12DGU	v 2.7
+26	X12-Whitley	X12DHM-6	v 2.7
+26	X12-Whitley	X12DPD-A/AM25	v 2.7
+26	X12-Whitley	X12DPFR-AN6	v 2.7
+26	X12-Whitley	X12DPT-B6	v 2.7
+26	X12-Whitley	X12DPT-PT6/-PT46	v 2.7
+26	X12-Whitley	X12DPU-6	v 2.7
+26	X12-Whitley	X12DSC-6	v 2.7
+26	X12-Whitley	X12DSC-A6	v 2.7
+26	X12-Whitley	X12SPO-(NT)F	v 2.7
+26	X12-Whitley	X12SPM Series	v 2.7
+26	X12-Whitley	X12SPW-(T)F	v 2.7
+26	X12-Whitley	X12SPL-LN4F	v 2.7
+26	X12-Whitley	X12SPZ-SPLN6F/LN4F	v 2.7
+26	X12-Whitley	X12SPi-TF	v 2.7
+26	X12-Whitley	X12SPA-TF	v 2.7
+26	X12-Whitley	X12SPED-F	v 2.7
+26	X12-Whitley	X12SPG-NF	v 2.7
+26	X12-Whitley	X12SPT-PT	v 2.7
+26	X12-Whitley	X12SPT-G(C)	v 2.7
+27	R13-AmpereOne	R13SPD	v 1.6a
+28	R14-AmpereOne M	R14SPD	v 1.1
+29	AMD Motherboard	H11 – H11DSU-IN - EPYC™ 7001/7002 series	3.7a
+29	AMD Motherboard	H11 – H11DST-B - EPYC 7001/7002 series	3.7a
+29	AMD Motherboard	H11 – H11SSW - EPYC 7001/7002 series	3.7a
+29	AMD Motherboard	H11 – H11DSI/-NT - EPYC 7001/7002 series	3.7a
+29	AMD Motherboard	H11 – H11SSL - EPYC 7001/7002 series	3.7a
+29	AMD Motherboard	H12 – H12SSW-AN6 – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SSW-iNR/NTR – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SSW-iNL/NTL – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12DSG-O-CPU – EPYC 7002/7003 series	3.7 (Milan)/3.8 (Rome)
+29	AMD Motherboard	H12 – H12DST-B – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SST-PS – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SSW-iN/NT – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – BH12SSi-M25 – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12DSU-iN – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SSFF-AN6 – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SSL-i/C/CT/NT – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12DSi-N6/NT6 – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12SSFR-AN6 – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12DSG-Q-CPU6 – EPYC 7002/7003 series	3.7 (Milan)/3.8 (Rome)
+29	AMD Motherboard	H12 – H12SSG-AN6 – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H12 – H12DGQ-NT6 – EPYC 7002/7003 series	3.7
+29	AMD Motherboard	H12 – H12SSG-ANP6 – EPYC 7002/7003 series	3.7 (Milan)/3.8 (Rome)
+29	AMD Motherboard	H12 – H12DGO-6 – EPYC 7002/7003 series	3.7
+29	AMD Motherboard	H12 – H12DSU-iNR – EPYC 7002/7003 series	3.7a
+29	AMD Motherboard	H13 – H13SVW-N/NT – EPYC 8004 series	2.2
+29	AMD Motherboard	H13 – H13SSW – EPYC 9004/9005 series	4.1a
+29	AMD Motherboard	H13 – H13DSH – EPYC 9004/9005 series	4.0a
+29	AMD Motherboard	H13 – H13DSG-O-CPU – EPYC 9004/9005 series	4.1
+29	AMD Motherboard	H13 – H13SST-G/GC – EPYC 9004/9005 series	3.8
+29	AMD Motherboard	H13 – H13SSL-N/NT – EPYC 9004/9005 series	4.1a
+29	AMD Motherboard	H13 – H13SSH – EPYC 9004/9005 series	4.1a
+29	AMD Motherboard	H13 – H13SSH-E – EPYC 9004/9005 series	4.1
+29	AMD Motherboard	H13 – H13DSG-O-CPU-D – EPYC 9004 series	4.0
+29	AMD Motherboard	H13 – H13SSF – EPYC 9004/9005 series	3.8a
+29	AMD Motherboard	H13 – H13DSG-OM – EPYC 9004/9005 series	4.1
+29	AMD Motherboard	H14 – H14DSH – EPYC 9004/9005 series	2.0a
+29	AMD Motherboard	H14 – H14SST-G – EPYC 9004/9005 series	2.1a
+29	AMD Motherboard	H14 – H14SST-GE – EPYC 9005 series	2.1
+29	AMD Motherboard	H14 – H14DSG-OD – EPYC 9004/9005 series	2.1
+29	AMD Motherboard	H14 – H14SHM – EPYC 9004/9005 series	2.1a
+29	AMD Motherboard	H14 – H14DST-F/FL – EPYC 9005 series	2.0a
+29	AMD Motherboard	H14 – H14DSG-O-CPU – EPYC 9004/9005 series	2.2a
+29	AMD Motherboard	H14 – H14SSL-N/NT – EPYC 9004/9005 series	2.1
+29	AMD Motherboard	H14 – H14DSG-OM – EPYC 9004/9005 series	2.1
+29	AMD Motherboard	H14 – H14SSF-OM – EPYC 9004/9005 series	1.1
+29	AMD Motherboard	H15 – H15SPHM – EPYC 9006 Venice series	1.1
+29	AMD Motherboard	H15 – H15DPH – EPYC 9006 Venice series	1.0
+29	AMD Motherboard	H15 – H15SPF – EPYC 9006 Venice series	1.0
+29	AMD Motherboard	H15 – H15SPT-G – EPYC 9006 Venice series	1.0
+30	Client Motherboard	CARAM5-M	2.9
+30	Client Motherboard	M11SDV-4/8C(T)-LN4F	1.9
+30	Client Motherboard	M12SWA-TF	2.4b
+30	Client Motherboard	H13SAE-MF	2.9
+30	Client Motherboard	H13SRD-F	2.0
+30	Client Motherboard	H13SRE-F	2.9
+30	Client Motherboard	H13SRH	2.8
+30	Client Motherboard	H13SRA-F	2.8
+30	Client Motherboard	H13SRA-TF	2.8
+30	Client Motherboard	H14SRV-HLN4F	2.9
