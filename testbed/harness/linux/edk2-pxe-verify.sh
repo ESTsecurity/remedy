@@ -2,8 +2,8 @@
 # rc 묶음: edk2-pxe
 # 룰: edk2-pxe-check-linux — 묶어 낸 출시(ci/batch.sh)가 바뀐 룰의 필수 점검 ① 로 이 하네스를 찾는다(--bin · --plugins · --out)
 # 이미지: debian:12 ubuntu:24.04 rockylinux:9 almalinux@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
-# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래
-# EDK II PXE 점검 룰(edk2-pxe-check-linux — CVE-2026-97631 · 가상 머신 펌웨어 OVMF 패키지)을 배포판 컨테이너에서 잰다.
+# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 서버 펌웨어(DMI 주입 · Supermicro 표) · 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래
+# EDK II PXE 점검 룰(edk2-pxe-check-linux — CVE-2026-97631 · 서버 펌웨어 · 가상 머신 펌웨어 OVMF 패키지)을 배포판 컨테이너에서 잰다.
 #
 # 호스트(WSL)에서, 저장소 루트:
 #
@@ -21,6 +21,11 @@
 # Debian 12 · Ubuntu 24.04 · AlmaLinux 10 은 배포판 저장소의 OVMF 패키지를 그대로 깐다. 그 밖의 경우는 **자리 채우기**다 —
 # rpmbuild 로 지은 빈 rpm(이름 · 판 · 공급사만 있다)을 넣는다. 경우마다 네트워크 없는 일회용 컨테이너에서 remedy 가 읽기만 한다.
 #
+# 서버 펌웨어(3차)는 **DMI 를 주입한다** — 경우마다 호스트의 빈 폴더에 `dmi/id/<칸>` 파일 일곱을 적어 컨테이너의
+# `/sys/class` 위에 읽기 전용으로 붙인다(`/sys/class/dmi/id` 자리는 WSL2 에 없어 그 자리에는 붙지 않는다 · 2026-12-03 실측).
+# 그래서 이 기계 · 러너의 실제 펌웨어와 상관없이 같은 값을 읽는다. 패키지 경우(B · R)는 고친 Supermicro 펌웨어
+# (X12DPi-NT6 · 2.7 — 공지의 고친 판 그대로)를 주입해 1 · 2차처럼 패키지 판정만 잰다 — 3차의 룰은 펌웨어를 가르지 못하면 6 이다.
+#
 # # 상류를 고정한다
 #
 # 배포판이 고친 패키지를 내면 '깐 그대로' 칸의 판이 오른다. Debian · Ubuntu 는 1차가 판과 상관없이 확인 필요(6)라 뒤집히지
@@ -31,7 +36,7 @@
 # # 무엇을 재나
 #
 # A 깐 판 2칸 · B 깐 그대로 4칸 · R 빈 rpm 38칸(1차 20 · 2차 18 — RHEL · AlmaLinux · Rocky 8 · Oracle Linux 8 · 9 · 10 과 그
-# KVM 저장소의 에포크 줄 · 이 룰이 모르는 에포크 줄) · 합 44칸.
+# KVM 저장소의 에포크 줄 · 이 룰이 모르는 에포크 줄) · F 서버 펌웨어 19칸(종료 코드) · S 화면 10칸(확인 필요의 까닭 · 펌웨어 정보) · 합 73칸.
 # 준비 셸이 실패하면(빈 rpm 을 넣지 못함 등) 그 경우의 종료 코드를 97 로 적는다 — 기대와 달라 실패로 센다.
 set -u
 
@@ -157,12 +162,34 @@ else
 fi
 RPM
 
+# 주입할 펌웨어 — `공급사|판|날짜|보드 공급사|보드|시스템 공급사|제품`(DMI 의 bios_vendor · bios_version · bios_date ·
+# board_vendor · board_name · sys_vendor · product_name). `none` 이면 DMI 가 없는 `/sys/class`(컨테이너 · WSL2 와 같은 0건).
+# 패키지 경우의 바탕은 공지의 고친 판 그대로인 Supermicro 보드다(공급사 · 날짜 꼴은 공개 하드웨어 기록의 H11DSi 와 같다).
+SMC_FIXED='American Megatrends Inc.|2.7|07/12/2025|Supermicro|X12DPi-NT6|Supermicro|Super Server'
+fw_class() { # 이름 · 주입 값 — 붙일 `/sys/class` 폴더를 짓고 그 경로를 낸다
+    local d="$W/fw/$1/class" bv ver date brv brn sv pn
+    mkdir -p "$d"
+    if [ "$2" != none ]; then
+        mkdir -p "$d/dmi/id"
+        IFS='|' read -r bv ver date brv brn sv pn <<<"$2"
+        printf '%s\n' "$bv" >"$d/dmi/id/bios_vendor"
+        printf '%s\n' "$ver" >"$d/dmi/id/bios_version"
+        printf '%s\n' "$date" >"$d/dmi/id/bios_date"
+        printf '%s\n' "$brv" >"$d/dmi/id/board_vendor"
+        printf '%s\n' "$brn" >"$d/dmi/id/board_name"
+        printf '%s\n' "$sv" >"$d/dmi/id/sys_vendor"
+        printf '%s\n' "$pn" >"$d/dmi/id/product_name"
+    fi
+    printf '%s' "$d"
+}
+
 : >"$OUT/cases.tsv"
-run_case() { # 이름 · 이미지 꼬리표 또는 바탕 이미지 · 기대 종료 코드 · 준비 셸 · 메모
-    local name=$1 image=$2 want=$3 setup=$4 note=$5 d="$W/res/$1"
+run_case() { # 이름 · 이미지 꼬리표 또는 바탕 이미지 · 기대 종료 코드 · 준비 셸 · 메모 · [주입할 펌웨어 — 없으면 SMC_FIXED]
+    local name=$1 image=$2 want=$3 setup=$4 note=$5 d="$W/res/$1" class
     case "$image" in */*|*:*) ;; *) image="$IMG:$image" ;; esac
     mkdir -p "$d"
-    docker run --rm --pull=never --network none -v "$W/b:/b:ro" -v "$d:/o" "$image" sh -c \
+    class=$(fw_class "$name" "${6:-$SMC_FIXED}")
+    docker run --rm --pull=never --network none -v "$W/b:/b:ro" -v "$d:/o" -v "$class:/sys/class:ro" "$image" sh -c \
         "{ $setup
          } || { echo 97 >/o/rc; chmod -R a+rX /o; exit 0; }
          REMEDY_LANG=ko LANG=C.UTF-8 /b/remedy scan --plugin /b/plugins/$RULE/plugin.yaml \
@@ -228,6 +255,45 @@ run_case r35-ol10-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20260221 7.0.1.el10_3
 run_case r36-ol10-2-fixed rocky9-rpmbuild 0 "$(put edk2-ovmf 20251114 5.0.1.el10_2.3 "$OR")" "ELSA-2026-96240 의 판 20251114-5.0.1.el10_2.3(10.2 줄)"
 run_case r37-ol7 rocky9-rpmbuild 6 "$(put edk2-ovmf 20180508gitee3198e672e2 5.el7 "$OR")" "Oracle Linux 7 꼴 — 고친 패키지 공지 없음"
 run_case r38-ol10-epoch rocky9-rpmbuild 6 "$(put edk2-ovmf 20260522 1.el10 "$OR" 30)" "Oracle 10 의 에포크 줄(이 룰이 모르는 줄) — 에포크가 높아 RHEL 줄로는 늘 '고침' 이라 확인 필요"
+
+echo "── F. 서버 펌웨어 — DMI 주입(3차 · Supermicro 공지 2026년 10월의 표) ──"
+# 판정 칸은 종료 코드로, 확인 필요 줄은 화면에 그 까닭(또는 펌웨어 정보)이 있는지로 잰다 — 6 은 까닭이 넷이라 코드만으로 가르지 못한다.
+screen_has() { # 검사 이름 · 경우 · 화면에서 찾을 글 · 메모
+    local a=0
+    grep -qF -- "$3" "$OUT/cases/$2/screen.txt" 2>/dev/null && a=1
+    check "$1" "$a" "$4"
+}
+smc() { printf 'American Megatrends Inc.|%s|07/12/2025|Supermicro|%s|Supermicro|Super Server' "$2" "$1"; } # 보드 · 판
+run_case f01-smc-vuln debian:12 2 ":" "X12DPi-NT6 의 2.6 — 공지의 고친 판 2.7 아래" "$(smc X12DPi-NT6 2.6)"
+run_case f02-smc-fixed debian:12 0 ":" "X12DPi-NT6 의 2.7 — 고친 판 그대로" "$(smc X12DPi-NT6 2.7)"
+run_case f03-smc-later debian:12 0 ":" "X12DPi-NT6 의 2.7a — 고친 판 다음(글자 꼬리)" "$(smc X12DPi-NT6 2.7a)"
+run_case f04-smc-tail-vuln debian:12 2 ":" "X13SAE-F 의 5.3 — 고친 판 5.3a 아래(글자 꼬리를 판으로 읽는다)" "$(smc X13SAE-F 5.3)"
+run_case f05-smc-tail-fixed debian:12 0 ":" "X13SAE-F 의 5.3a — 고친 판 그대로" "$(smc X13SAE-F 5.3a)"
+run_case f06-smc-case debian:12 2 ":" "H11DSi 의 3.0(공개 하드웨어 기록의 값) — 공지 H11DSI/-NT 의 3.7a 아래 · 대소문자" "$(smc H11DSi 3.0)"
+run_case f07-smc-combined debian:12 2 ":" "묶은 이름 그대로 X13SAN-H/-E/-L/-C 의 5.2 — 고친 판 5.3a 아래" "$(smc 'X13SAN-H/-E/-L/-C' 5.2)"
+run_case f08-smc-paren debian:12 2 ":" "괄호를 펼친 X14SBI-F 의 1.9 — 공지 X14SBI-(T)F 의 2.0 아래" "$(smc X14SBI-F 1.9)"
+run_case f09-smc-series debian:12 2 ":" "X12SPM Series 의 X12SPM-TF · 2.6 — 고친 판 2.7 아래" "$(smc X12SPM-TF 2.6)"
+run_case f10-smc-request debian:12 6 ":" "X11SSH-F 의 2.5(공개 하드웨어 기록의 값) — 공지 By request" "$(smc X11SSH-F 2.5)"
+run_case f11-smc-range-vuln debian:12 2 ":" "H12DSG-O-CPU 의 3.6 — 고친 판 3.7(Milan) · 3.8(Rome) 둘 다 아래" "$(smc H12DSG-O-CPU 3.6)"
+run_case f12-smc-range-mid debian:12 6 ":" "H12DSG-O-CPU 의 3.7 — 고친 판이 CPU 에 따라 갈린다" "$(smc H12DSG-O-CPU 3.7)"
+run_case f13-smc-u6-mid debian:12 6 ":" "X12DPG-U6 의 2.4a — 공지 'v 2.4.a' 를 어느 꼴로 읽느냐에 따라 갈린다" "$(smc X12DPG-U6 2.4a)"
+run_case f14-smc-format debian:12 6 ":" "X12DPi-NT6 의 2.7A — 판 꼴(소문자 꼬리)이 아니면 견주지 않는다" "$(smc X12DPi-NT6 2.7A)"
+run_case f15-smc-unlisted debian:12 6 ":" "표에 없는 Supermicro 보드 X10DRi" "$(smc X10DRi 3.4)"
+run_case f16-dell debian:12 6 ":" "고친 판 표가 없는 제조사(Dell)" 'Dell Inc.|1.9.2|03/15/2024|Dell Inc.|0NWDTH|Dell Inc.|PowerEdge R650'
+run_case f17-ovmf-guest debian:12 6 ":" "QEMU + OVMF 가상 머신(2026-12-03 실측의 공급사 · 판 · 시스템)" \
+    'EFI Development Kit II / OVMF|0.0.0|02/06/2015|||QEMU|Standard PC (Q35 + ICH9, 2009)'
+run_case f18-no-dmi debian:12 6 ":" "DMI 가 없는 자리(컨테이너 · WSL2 와 같은 0건)" none
+run_case f19-smc-vuln-ovmf debian12-ovmf 2 ":" "취약 Supermicro BIOS + Debian 의 ovmf(확인 필요) — 취약이 앞선다" "$(smc X12DPi-NT6 2.6)"
+screen_has "S01 취약의 뜻 줄" f01-smc-vuln "고친 버전보다 낮습니다" "smc_vuln 의 label"
+screen_has "S02 By request 의 까닭" f10-smc-request "By request" "smc_request"
+screen_has "S03 CPU 로 갈리는 판의 까닭" f12-smc-range-mid "견주지 못합니다" "표 밖과 같은 줄"
+screen_has "S04 꼴이 다른 공지 판의 까닭" f13-smc-u6-mid "견주지 못합니다" "표 밖과 같은 줄"
+screen_has "S05 판 꼴이 다른 BIOS 의 까닭" f14-smc-format "견주지 못합니다" "표 밖과 같은 줄"
+screen_has "S06 표에 없는 보드의 까닭" f15-smc-unlisted "견주지 못합니다" "표 밖"
+screen_has "S07 표 없는 제조사의 까닭" f16-dell "견주지 못합니다" "표 밖"
+screen_has "S08 표 없는 제조사의 펌웨어 정보" f16-dell "PowerEdge R650" "6 + 펌웨어 정보(2026-12-03 결정)"
+screen_has "S09 가상 머신의 까닭" f17-ovmf-guest "하이퍼바이저" "edk2_guest — 호스트에서 점검"
+screen_has "S10 펌웨어를 못 읽은 까닭" f18-no-dmi "읽지 못했습니다" "not fw"
 
 pass=$(awk -F'\t' '$2 == 1' "$OUT/checks.tsv" | wc -l)
 total=$(wc -l <"$OUT/checks.tsv")
