@@ -1768,8 +1768,17 @@ fn a_firmware_line_shows_version_date_and_network_boot() {
                 "board_vendor": "Dell Inc.", "board_name": "", "system_vendor": "Dell Inc.",
                 "product_name": "PowerEdge R760", "boot_mode": "uefi", "network_boot": "no"}),
         ),
+        // 시스템 모델이 보드와 같다(일반 보드에서 흔하다) — 괄호에 두 번 적지 않는다.
+        fw(
+            "e4",
+            "vendor",
+            serde_json::json!({"vendor": "American Megatrends Inc.", "version": "F65", "date": "",
+                "board_vendor": "Gigabyte Technology Co., Ltd.", "board_name": "B450M DS3H",
+                "system_vendor": "Gigabyte Technology Co., Ltd.", "product_name": "B450M DS3H",
+                "boot_mode": "uefi", "network_boot": "no"}),
+        ),
     ];
-    let g = [group("g0", &["e0", "e1", "e2", "e3"], true)];
+    let g = [group("g0", &["e0", "e1", "e2", "e3", "e4"], true)];
     assert_eq!(
         check_findings(&e, &g, &[], Lang::Ko, FINDINGS_SHOWN),
         vec![
@@ -1777,6 +1786,7 @@ fn a_firmware_line_shows_version_date_and_network_boot() {
             "   2. QEMU Standard PC (Q35 + ICH9, 2009)  (펌웨어 EFI Development Kit II / OVMF 0.0.0 · 날짜 02/06/2015 · 네트워크 부팅 없음)",
             "   3. Intel Corporation 440BX Desktop Reference Platform  (펌웨어 Phoenix Technologies LTD 6.00 · 네트워크 부팅 확인 못 함)",
             "   4. Dell Inc. PowerEdge R760  (펌웨어 Dell Inc. 2.3.5 · 네트워크 부팅 없음)",
+            "   5. Gigabyte Technology Co., Ltd. B450M DS3H  (펌웨어 American Megatrends Inc. F65 · 네트워크 부팅 없음)",
         ]
     );
     assert_eq!(

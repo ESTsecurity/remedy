@@ -12,7 +12,7 @@
 //! | `board_vendor` · `board_name` | `board_vendor` · `board_name` | 같다 — QEMU 의 OVMF 는 내지 않는다(실측) |
 //! | `system_vendor` · `product_name` | `sys_vendor` · `product_name` | 같다 |
 //! | `boot_mode` | `/sys/firmware/efi` 가 있으면 `uefi` | 없고 `/sys/firmware` 의 `acpi` · `dmi` 가 보이면 `bios` · 그 밖은 `unknown` |
-//! | `network_boot` | `BootNext` · `BootOrder` → `Boot####` | 켜진 항목의 장치 경로에 네트워크 마디가 있으면 `yes` · 켜진 항목을 모두 가렸고 없으면 `no` · 그 밖은 `unknown` |
+//! | `network_boot` | `BootNext` · `BootOrder` → `Boot####` | 쓰는 항목의 장치 경로에 네트워크 마디가 있으면 `yes` · 쓰는 항목이 하나 이상이고 모두 가렸는데 없으면 `no` · 그 밖은 `unknown` |
 //!
 //! DMI 파일은 값 뒤에 줄바꿈 하나를 더 담는다(랩 VM 실측 — `6.00\n`) — [`kernel::read_value`] 가 그 **하나만** 뗀다.
 //! 빈 칸은 줄바꿈뿐이라 `""` 다(`product_family` 실측).
@@ -32,14 +32,23 @@
 //!
 //! `Boot####` 의 값은 `EFI_LOAD_OPTION` 이다 — 속성(u32) · 장치 경로 길이(u16) · 설명(UTF-16 · 0 으로 끝) · 장치 경로.
 //! efivars 파일은 그 앞에 변수 속성 4바이트를 더 담는다. 장치 경로의 마디는 종류(u8) · 하위 종류(u8) · 길이(u16)이고
-//! 끝 마디(`7F FF`)로 끝난다. **네트워크 마디**는 메시징(`03`)의 MAC(`0B`) · IPv4(`0C`) · IPv6(`0D`) · URI(`18`)다 —
-//! QEMU + OVMF 의 PXEv4 · PXEv6 · HTTPv4 · HTTPv6 항목이 모두 MAC 마디를 담았다(실측). 옛 BIOS 부팅 장치(BBS) 마디는
-//! 장치 종류가 내장 네트워크 · BEV 면 네트워크다.
+//! 끝 마디(`7F FF`)로 끝난다. **네트워크 마디**는 메시징(`03`)의 MAC(`0B`) · IPv4(`0C`) · IPv6(`0D`) · URI(`18`) ·
+//! iSCSI(`13`) · InfiniBand(`09`) · Wi-Fi(`1C`) · NVMe-oF(`22`)다 — 부팅 때 펌웨어의 네트워크 스택이 돈다. QEMU + OVMF 의
+//! PXEv4 · PXEv6 · HTTPv4 · HTTPv6 항목이 모두 MAC 마디를 담았다(실측). 옛 BIOS 부팅 장치(BBS) 마디는 장치 종류가 내장
+//! 네트워크 · BEV 면 네트워크다.
 //!
-//! **`no` 는 확신할 때만 낸다.** 길이가 어긋나거나 끝 마디가 없는 켜진 항목, 네트워크 마디 없이 공급사 고유 마디
-//! (하드웨어 · 메시징 · 미디어 공급사)를 담은 켜진 항목은 *모름* 이다 — 네트워크 카드를 공급사 마디 하나로 적는 펌웨어가
-//! 있다. 빈 순서 · 켜진 항목이 하나도 없는 순서도 *모름* 이다(펌웨어가 플랫폼 기본 부팅으로 넘어간다). 다른 항목에서
-//! `yes` 가 나오지 않으면 `unknown` 이다. 꺼진 항목은 경로를 읽지 않는다. 다음 한 번만 쓰는 `BootNext` 도 본다.
+//! **쓰는 항목**은 순서의 항목 가운데 켜졌고(`ACTIVE`) 부팅 범주인 것이다 — 꺼진 항목과 앱 범주(OVMF 의 UiApp)는 부팅
+//! 관리자가 평소 부팅에서 건너뛰므로 경로를 읽지 않는다. 다음 한 번만 쓰는 `BootNext` 는 켜짐 · 범주와 상관없이 부팅되므로
+//! 늘 읽는다.
+//!
+//! **`no` 는 확신할 때만 낸다.** 길이가 어긋나거나 끝 마디가 없는 항목, 네트워크 마디 없이 뜻을 모르는 마디(공급사 고유
+//! 마디 · 명세가 정하지 않은 종류 · 모르는 BBS 장치 종류)를 담은 항목은 *모름* 이다 — 네트워크 카드를 공급사 마디 하나로
+//! 적는 펌웨어가 있다. 빈 순서 · 쓰는 항목이 하나도 없는 순서도 *모름* 이다(펌웨어가 플랫폼 기본 부팅으로 넘어간다). 다른
+//! 항목에서 `yes` 가 나오지 않으면 `unknown` 이다.
+//!
+//! **이 값이 말하지 않는 것** — 짧은 꼴 경로(`HD(..)/File(..)` 만)는 그 디스크가 어디 있는지 담지 않아, iSCSI 로 붙은
+//! 디스크여도 `no` 다. 펌웨어가 부팅마다 네트워크 항목을 다시 만드는 기계(OVMF 등)에서 항목을 *지운* 직후는 `no` 지만
+//! 다음 부팅에 돌아올 수 있다 — 끄는 것은 펌웨어 설정에서 한다.
 //!
 //! # 하지 않는 것
 //!
@@ -79,13 +88,25 @@ const MAX_VAR_BYTES: u64 = 64 * 1024;
 const MAX_ENTRIES: usize = 64;
 /// `EFI_LOAD_OPTION` 의 켜짐 속성 — 꺼진 항목은 부팅 관리자가 건너뛴다.
 const LOAD_OPTION_ACTIVE: u32 = 0x1;
+/// `EFI_LOAD_OPTION` 의 범주 칸 — 부팅(`0`)이 아닌 항목(앱 `0x100` · 예약값)은 평소 부팅에 쓰지 않는다(UEFI 명세 ·
+/// EDK II `BdsEntry` 의 `BootBootOptions` 가 건너뛴다). OVMF 의 UiApp 이 앱 범주다(속성 `0x109` · 실측).
+const LOAD_OPTION_CATEGORY: u32 = 0x1F00;
+const LOAD_OPTION_CATEGORY_BOOT: u32 = 0x0;
 /// 장치 경로 마디의 종류 · 하위 종류.
 const MESSAGING: u8 = 0x03;
-const NETWORK_SUBTYPES: [u8; 4] = [0x0B, 0x0C, 0x0D, 0x18];
-/// 옛 BIOS 부팅 장치(BBS) 마디와 그 가운데 네트워크인 장치 종류 — 내장 네트워크(`06`) · BEV(`80` — 네트워크 부팅 ROM 의
-/// 진입점).
+/// 네트워크로 부팅하는 메시징 마디 — InfiniBand(`09`) · MAC(`0B`) · IPv4(`0C`) · IPv6(`0D`) · iSCSI(`13`) · URI(`18`) ·
+/// Wi-Fi(`1C`) · NVMe-oF(`22`). 모두 펌웨어의 네트워크 스택이 부팅 때 돈다.
+const NETWORK_SUBTYPES: [u8; 8] = [0x09, 0x0B, 0x0C, 0x0D, 0x13, 0x18, 0x1C, 0x22];
+/// UEFI 2.10 이 정한 메시징 마디의 마지막 하위 종류(NVMe-oF) — 그 뒤는 뜻을 모른다.
+const MESSAGING_LAST: u8 = 0x22;
+/// 명세가 정한 마디 종류 — 하드웨어(`01`) · ACPI(`02`) · 메시징(`03`) · 미디어(`04`) · BBS(`05`) · 끝(`7F`). 그 밖은 뜻을
+/// 모른다.
+const NODE_TYPES: [u8; 6] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x7F];
+/// 옛 BIOS 부팅 장치(BBS) 마디와 그 장치 종류 — 네트워크는 내장 네트워크(`06`) · BEV(`80` — 네트워크 부팅 ROM 의 진입점),
+/// 네트워크가 아닌 것은 플로피 · 디스크 · CD · PCMCIA · USB(`01` ~ `05`). 그 밖(`FF` 모름 등)은 가르지 못한다.
 const BBS: (u8, u8) = (0x05, 0x01);
 const BBS_NETWORK_TYPES: [u16; 2] = [0x0006, 0x0080];
+const BBS_LOCAL_TYPES: [u16; 5] = [0x0001, 0x0002, 0x0003, 0x0004, 0x0005];
 /// 공급사 고유 마디 — 하드웨어(`01 04`) · 메시징(`03 0A`) · 미디어(`04 03`).
 const VENDOR_NODES: [(u8, u8); 3] = [(0x01, 0x04), (0x03, 0x0A), (0x04, 0x03)];
 const END: u8 = 0x7F;
@@ -160,10 +181,12 @@ fn boot_mode<P: FsRead>(fs: &P) -> &'static str {
     }
 }
 
-/// 부팅 순서(와 다음 한 번의 `BootNext`)의 켜진 항목에 네트워크 부팅이 있는가.
+/// 부팅 순서(와 다음 한 번의 `BootNext`)가 쓰는 항목에 네트워크 부팅이 있는가.
 ///
-/// **`no` 는 확신할 때만 낸다** — 켜진 항목을 하나 이상 읽었고, 읽지 못했거나 가르지 못한 항목이 없을 때다. 순서가
-/// 비었거나 켜진 항목이 하나도 없으면 펌웨어가 플랫폼 기본 부팅으로 넘어가므로(무엇인지 모른다) `unknown` 이다.
+/// **`no` 는 확신할 때만 낸다** — 순서에서 평소 부팅에 쓰는 항목(켜짐 · 부팅 범주)을 하나 이상 읽었고, 읽지 못했거나
+/// 가르지 못한 항목이 없을 때다. 순서가 비었거나 쓰는 항목이 하나도 없으면 펌웨어가 플랫폼 기본 부팅으로 넘어가므로
+/// (무엇인지 모른다) `unknown` 이다. `BootNext` 는 켜짐 · 범주와 상관없이 그대로 부팅되므로(EDK II `BdsEntry`) 늘 경로를
+/// 읽지만, 한 번뿐이라 쓰는 항목의 수에는 세지 않는다.
 fn network_boot<P: FsRead>(fs: &P) -> &'static str {
     let Some(order) = read_var(fs, "BootOrder") else {
         return UNKNOWN;
@@ -172,12 +195,13 @@ fn network_boot<P: FsRead>(fs: &P) -> &'static str {
         return UNKNOWN;
     }
     let mut unsure = false;
+    // (번호, BootNext 인가)
     let mut ids = Vec::with_capacity(order.len() / 2 + 1);
     // 다음 부팅 한 번만 쓰는 항목 — 걸려 있으면 순서보다 먼저 쓴다.
     match fs.look(&var_path("BootNext")) {
         Seen::Absent => {}
         Seen::Present => match read_var(fs, "BootNext") {
-            Some(v) if v.len() == 2 => ids.push(u16::from_le_bytes([v[0], v[1]])),
+            Some(v) if v.len() == 2 => ids.push((u16::from_le_bytes([v[0], v[1]]), true)),
             _ => unsure = true,
         },
         Seen::Locked | Seen::CannotTell => unsure = true,
@@ -185,10 +209,10 @@ fn network_boot<P: FsRead>(fs: &P) -> &'static str {
     ids.extend(
         order
             .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]])),
+            .map(|c| (u16::from_le_bytes([c[0], c[1]]), false)),
     );
-    let mut active = 0usize;
-    for id in ids {
+    let mut used = 0usize;
+    for (id, next) in ids {
         let name = format!("Boot{id:04X}");
         match fs.look(&var_path(&name)) {
             // 순서에만 남은 번호 — 부팅 항목이 없으니 부팅 관리자도 건너뛴다.
@@ -199,20 +223,25 @@ fn network_boot<P: FsRead>(fs: &P) -> &'static str {
                 continue;
             }
         }
-        match read_var(fs, &name).as_deref().and_then(load_option) {
-            Some(opt) if !opt.active => {}
+        match read_var(fs, &name)
+            .as_deref()
+            .and_then(|d| load_option(d, next))
+        {
+            Some(opt) if !opt.used => {}
             Some(opt) => {
-                active += 1;
+                if !next {
+                    used += 1;
+                }
                 match opt.path {
                     PathKind::Network => return YES,
-                    PathKind::Vendor => unsure = true,
+                    PathKind::Unclear => unsure = true,
                     PathKind::Other => {}
                 }
             }
             None => unsure = true,
         }
     }
-    if unsure || active == 0 {
+    if unsure || used == 0 {
         UNKNOWN
     } else {
         NO
@@ -235,29 +264,33 @@ fn read_var<P: FsRead>(fs: &P, name: &str) -> Option<Vec<u8>> {
 
 /// 부팅 항목 하나에서 판정에 쓰는 둘.
 struct LoadOption {
-    active: bool,
+    /// 이번 부팅에 쓰는가 — `BootNext` 면 늘, 순서의 항목이면 켜졌고 부팅 범주일 때.
+    used: bool,
     path: PathKind,
 }
 
 /// 장치 경로가 무엇을 가리키는가.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PathKind {
-    /// 네트워크 마디가 있다 — 메시징의 MAC · IPv4 · IPv6 · URI, 또는 네트워크 종류의 BBS 마디.
+    /// 네트워크 마디가 있다 — [`NETWORK_SUBTYPES`] 의 메시징 마디, 또는 네트워크 종류의 BBS 마디.
     Network,
-    /// 네트워크 마디는 없는데 공급사 고유 마디가 있다 — 그 뜻은 공급사만 안다(네트워크 카드를 공급사 마디 하나로
-    /// 적는 펌웨어가 있다). 가르지 못한다.
-    Vendor,
+    /// 네트워크 마디는 없는데 뜻을 모르는 마디가 있다 — 공급사 고유 마디(그 뜻은 공급사만 안다 · 네트워크 카드를 공급사
+    /// 마디 하나로 적는 펌웨어가 있다), 명세가 정하지 않은 종류 · 메시징 하위 종류, 모르는 BBS 장치 종류. 가르지 못한다.
+    Unclear,
     /// 둘 다 없다 — 디스크 · 파일 · 펌웨어 안의 앱 따위.
     Other,
 }
 
-/// `EFI_LOAD_OPTION` 을 읽는다 — 모양이 아니면 `None`. 꺼진 항목은 부팅 관리자가 건너뛰므로 경로를 읽지 않는다
-/// (깨진 꺼진 항목 하나가 결과를 `unknown` 으로 만들지 않게).
-fn load_option(d: &[u8]) -> Option<LoadOption> {
+/// `EFI_LOAD_OPTION` 을 읽는다 — 모양이 아니면 `None`. `next`(`BootNext` 가 가리킨 항목)가 아니면, 평소 부팅에 쓰지 않는
+/// 항목(꺼짐 · 부팅이 아닌 범주)은 부팅 관리자가 건너뛰므로 경로를 읽지 않는다(깨진 그런 항목 하나가 결과를 `unknown`
+/// 으로 만들지 않게).
+fn load_option(d: &[u8], next: bool) -> Option<LoadOption> {
     let attrs = u32::from_le_bytes(d.get(0..4)?.try_into().ok()?);
-    if attrs & LOAD_OPTION_ACTIVE == 0 {
+    let in_order = attrs & LOAD_OPTION_ACTIVE != 0
+        && attrs & LOAD_OPTION_CATEGORY == LOAD_OPTION_CATEGORY_BOOT;
+    if !next && !in_order {
         return Some(LoadOption {
-            active: false,
+            used: false,
             path: PathKind::Other,
         });
     }
@@ -273,14 +306,14 @@ fn load_option(d: &[u8]) -> Option<LoadOption> {
     }
     let path = d.get(i..i.checked_add(path_len)?)?;
     Some(LoadOption {
-        active: true,
+        used: true,
         path: path_kind(path)?,
     })
 }
 
 /// 장치 경로를 가른다 — 끝 마디까지 길이가 맞지 않으면 `None`.
 fn path_kind(mut p: &[u8]) -> Option<PathKind> {
-    let (mut network, mut vendor) = (false, false);
+    let (mut network, mut unclear) = (false, false);
     loop {
         let head = p.get(0..4)?;
         let (kind, sub) = (head[0], head[1]);
@@ -292,8 +325,8 @@ fn path_kind(mut p: &[u8]) -> Option<PathKind> {
         if kind == END && sub == END_ENTIRE {
             return Some(if network {
                 PathKind::Network
-            } else if vendor {
-                PathKind::Vendor
+            } else if unclear {
+                PathKind::Unclear
             } else {
                 PathKind::Other
             });
@@ -305,8 +338,11 @@ fn path_kind(mut p: &[u8]) -> Option<PathKind> {
             // BBS 마디 — 장치 종류(u16)가 마디의 넷째 바이트부터다. 짧으면 가르지 못한다.
             let t = u16::from_le_bytes(node.get(4..6)?.try_into().ok()?);
             network |= BBS_NETWORK_TYPES.contains(&t);
+            unclear |= !BBS_NETWORK_TYPES.contains(&t) && !BBS_LOCAL_TYPES.contains(&t);
         }
-        vendor |= VENDOR_NODES.contains(&(kind, sub));
+        unclear |= VENDOR_NODES.contains(&(kind, sub))
+            || !NODE_TYPES.contains(&kind)
+            || (kind == MESSAGING && sub > MESSAGING_LAST);
         p = p.get(len..)?;
     }
 }
@@ -513,7 +549,7 @@ mod tests {
         assert_eq!(one(&f).network_boot, "no");
     }
 
-    /// 꺼진 항목은 부팅 관리자가 건너뛴다 — 네트워크 항목이 꺼져 있고 켜진 항목(DVD)에 없으면 `no`. 꺼진 항목뿐이면
+    /// 꺼진 항목은 부팅 관리자가 건너뛴다 — 네트워크 항목이 꺼져 있고 쓰는 항목(DVD)에 없으면 `no`. 꺼진 항목뿐이면
     /// 펌웨어가 플랫폼 기본 부팅으로 넘어가므로 `unknown`.
     #[test]
     fn an_inactive_network_entry_does_not_count() {
@@ -595,7 +631,8 @@ mod tests {
         }
     }
 
-    /// 옛 BIOS 부팅 장치(BBS) 마디 — 장치 종류가 내장 네트워크 · BEV 면 네트워크, 디스크면 아니다. 짧은 마디는 *모름*.
+    /// 옛 BIOS 부팅 장치(BBS) 마디 — 장치 종류가 내장 네트워크 · BEV 면 네트워크, 디스크면 아니다. 모르는 종류(`FF`)와
+    /// 짧은 마디는 *모름*.
     #[test]
     fn a_bbs_node_is_network_by_its_device_type() {
         for (t, want) in [
@@ -603,6 +640,7 @@ mod tests {
             (0x0080, "yes"),
             (0x0002, "no"),
             (0x0003, "no"),
+            (0x00ff, "unknown"),
         ] {
             let mut f = ovmf();
             f.set(
@@ -706,26 +744,95 @@ mod tests {
                 b
             },
         ];
+        // 순서에 멀쩡한 Shell(0007)을 함께 둔다 — 깨진 항목을 *건너뜀* 으로 다루면 `no` 가 되어 이 시험이 잡는다.
         for bytes in cases {
             let mut f = ovmf();
-            f.set(&var_path("BootOrder"), At::Bytes(hex("07 00 00 00 01 00")));
+            f.set(
+                &var_path("BootOrder"),
+                At::Bytes(hex("07 00 00 00 01 00 07 00")),
+            );
             f.set(&var_path("Boot0001"), At::Bytes(bytes));
             assert_eq!(one(&f).network_boot, "unknown");
         }
     }
 
-    /// 실측 바이트를 직접 읽는다 — 속성 · 네트워크 여부.
+    /// 실측 바이트를 직접 읽는다 — 순서에서 쓰는가 · 네트워크 여부. UiApp 은 앱 범주(속성 `0x109`)라 순서에서 쓰지 않고,
+    /// `BootNext` 로 가리키면 경로를 읽는다.
     #[test]
     fn the_measured_load_options_parse() {
-        for (bytes, path) in [
-            (BOOT_UIAPP, PathKind::Other),
-            (BOOT_DVD, PathKind::Other),
-            (BOOT_PXE4, PathKind::Network),
-            (BOOT_HTTP4, PathKind::Network),
-            (BOOT_SHELL, PathKind::Other),
+        for (bytes, in_order, path) in [
+            (BOOT_UIAPP, false, PathKind::Other),
+            (BOOT_DVD, true, PathKind::Other),
+            (BOOT_PXE4, true, PathKind::Network),
+            (BOOT_HTTP4, true, PathKind::Network),
+            (BOOT_SHELL, true, PathKind::Other),
         ] {
-            let opt = load_option(&hex(bytes)[4..]).unwrap();
-            assert_eq!((opt.active, opt.path), (true, path), "{bytes:.40}");
+            let d = hex(bytes);
+            let opt = load_option(&d[4..], false).unwrap();
+            assert_eq!(opt.used, in_order, "{bytes:.40}");
+            let opt = load_option(&d[4..], true).unwrap();
+            assert_eq!((opt.used, opt.path), (true, path), "{bytes:.40}");
+        }
+    }
+
+    /// 부팅이 아닌 범주(앱)의 항목은 순서에 있어도 쓰지 않는다 — UiApp 과 꺼진 PXE 뿐인 순서는 쓰는 항목이 없어
+    /// `unknown`(검토 입력 그대로). 앱 범주의 네트워크 항목도 세지 않는다.
+    #[test]
+    fn an_app_category_entry_does_not_count() {
+        let mut f = ovmf();
+        let mut off = hex(BOOT_PXE4);
+        off[4] = 0x00;
+        f.set(&var_path("Boot0002"), At::Bytes(off));
+        f.set(
+            &var_path("BootOrder"),
+            At::Bytes(hex("07 00 00 00 00 00 02 00")),
+        );
+        assert_eq!(one(&f).network_boot, "unknown");
+        let mut app = hex(BOOT_PXE4);
+        app[5] = 0x01; // 속성 0x101 — 켜짐 · 앱 범주
+        f.set(&var_path("Boot0002"), At::Bytes(app));
+        f.set(
+            &var_path("BootOrder"),
+            At::Bytes(hex("07 00 00 00 02 00 01 00")),
+        );
+        assert_eq!(one(&f).network_boot, "no");
+    }
+
+    /// `BootNext` 는 꺼진 항목이어도 그대로 부팅된다 — 꺼진 PXE 를 가리키면 `yes`. 한 번뿐이라 쓰는 항목으로 세지 않는다
+    /// — 순서에 쓰는 항목이 없으면 `BootNext` 가 디스크여도 `unknown`.
+    #[test]
+    fn boot_next_ignores_the_active_bit_but_is_not_counted() {
+        let mut f = ovmf();
+        let mut off = hex(BOOT_PXE4);
+        off[4] = 0x00;
+        f.set(&var_path("Boot0002"), At::Bytes(off));
+        f.set(&var_path("BootOrder"), At::Bytes(hex("07 00 00 00 01 00")));
+        f.set(&var_path("BootNext"), At::Bytes(hex("07 00 00 00 02 00")));
+        assert_eq!(one(&f).network_boot, "yes");
+        f.set(&var_path("BootOrder"), At::Bytes(hex("07 00 00 00 00 00")));
+        f.set(&var_path("BootNext"), At::Bytes(hex("07 00 00 00 01 00")));
+        assert_eq!(one(&f).network_boot, "unknown");
+    }
+
+    /// 네트워크로 부팅하는 메시징 마디는 MAC 마디 없이도 `yes` 다. 뜻을 모르는 마디(정하지 않은 종류 · NVMe-oF 뒤의 메시징
+    /// 하위 종류)는 *모름*.
+    #[test]
+    fn network_subtypes_and_unknown_nodes() {
+        let pci = node(0x01, 0x01, &[0, 2]);
+        for (n, want) in [
+            (node(0x03, 0x13, &[0; 14]), "yes"),    // iSCSI
+            (node(0x03, 0x09, &[0; 34]), "yes"),    // InfiniBand
+            (node(0x03, 0x1c, &[0; 32]), "yes"),    // Wi-Fi
+            (node(0x03, 0x22, &[0; 20]), "yes"),    // NVMe-oF
+            (node(0x03, 0x12, &[0; 6]), "no"),      // SATA
+            (node(0x03, 0x17, &[0; 12]), "no"),     // NVMe
+            (node(0x03, 0x23, &[0; 4]), "unknown"), // 정하지 않은 메시징 하위 종류
+            (node(0x06, 0x01, &[0; 4]), "unknown"), // 정하지 않은 종류
+        ] {
+            let mut f = ovmf();
+            f.set(&var_path("BootOrder"), At::Bytes(hex("07 00 00 00 09 00")));
+            f.set(&var_path("Boot0009"), entry(&[pci.clone(), n.clone()]));
+            assert_eq!(one(&f).network_boot, want, "{n:02x?}");
         }
     }
 

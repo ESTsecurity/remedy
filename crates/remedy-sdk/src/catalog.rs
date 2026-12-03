@@ -643,9 +643,10 @@ impl Subject {
             field: "network_boot",
             values: &["yes", "no", "unknown"],
             defined: true,
-            why: "다음 부팅(`BootNext`)과 부팅 순서의 켜진 항목에 네트워크 부팅(PXE · HTTP 부팅)이 있으면 `yes`. \
-                `no` 는 켜진 항목을 모두 가렸을 때만이고, 읽지 못했거나 공급사 고유 장치 경로라 가르지 못했거나 \
-                UEFI 가 아니면 `unknown` 이다 — **`no` 만 *없다* 로 읽는다**",
+            why: "다음 부팅(`BootNext`)과 부팅 순서에서 쓰는 항목(켜짐 · 부팅 범주)에 네트워크 부팅(PXE · HTTP · \
+                iSCSI 등)이 있으면 `yes`. `no` 는 쓰는 항목이 하나 이상이고 모두 가렸을 때만이고, 쓰는 항목이 없거나 \
+                읽지 못했거나 공급사 고유 · 뜻을 모르는 장치 경로라 가르지 못했거나 UEFI 가 아니면 `unknown` 이다 — \
+                **`no` 만 *없다* 로 읽는다**",
         },
     ];
 
@@ -809,7 +810,7 @@ impl Subject {
             // **이 기계의 펌웨어** 하나가 레코드 하나다(코어 1.31.0 · 2026-12-03). 앞의 일곱은 DMI 의 그 자리 원문이다
             // (`/sys/class/dmi/id/bios_vendor` · `bios_version` · `bios_date` · `board_vendor` · `board_name` ·
             // `sys_vendor` · `product_name` — 펌웨어가 내지 않은 칸은 빈 문자열). `boot_mode` 는 `uefi` · `bios` ·
-            // `unknown`, `network_boot` 는 부팅 순서의 켜진 항목에 네트워크 부팅이 있는가 — `yes` · `no` · `unknown`
+            // `unknown`, `network_boot` 는 부팅 순서에서 쓰는 항목에 네트워크 부팅이 있는가 — `yes` · `no` · `unknown`
             // 이다(닫힌 셋 · 빈 값이 없다). 룰은 공급사 · 보드 · 판으로 제조사의 고친 판 표와 견준다.
             Subject::Firmware => &[
                 "vendor",

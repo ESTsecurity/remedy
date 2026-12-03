@@ -407,8 +407,11 @@ fn pair(t: &serde_json::Value, a: &str, b: &str) -> Option<String> {
 /// *쓰지 않는 네트워크 부팅을 끄는 것* 이다 — 맞은 칸 하나(`board_vendor` 등)만 적으면 그 둘에 닿지 않는다. 빈 칸은 뺀다.
 fn firmware_why(t: &serde_json::Value, lang: Lang) -> Option<String> {
     let mut parts = Vec::new();
+    // 보드로 적었을 때만 — 시스템 모델이 보드와 같으면(일반 보드에서 흔하다) 두 번 적지 않는다.
     if text_at(t, "board_name").is_some() {
-        if let Some(system) = pair(t, "system_vendor", "product_name") {
+        if let Some(system) = pair(t, "system_vendor", "product_name")
+            .filter(|s| Some(s) != pair(t, "board_vendor", "board_name").as_ref())
+        {
             parts.push(lang.pick(format!("시스템 {system}"), format!("system {system}")));
         }
     }
