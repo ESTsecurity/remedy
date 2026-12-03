@@ -1952,3 +1952,176 @@ fn a_leftover_folder_is_evidence_when_the_rule_declares_dir() {
     // 그 폴더가 없으면 판정이 서지 않는다.
     assert!(dir_eval(&["/opt/app"]).verdicts.is_empty());
 }
+
+// ─────────────────────────────────────────── 이 기계의 펌웨어 (`firmware` · 코어 1.31.0)
+
+/// 제조사의 **보드마다** 고친 판 표와 견주는 꼴 — 이슈 #212 3차 룰의 뼈대. 판은 `pkg_version_lt` 로 견준다 — dpkg 의
+/// 순서가 Supermicro 의 글자 꼬리 꼴과 같다(`3.1 < 3.1a < 3.2` · debian:12 `dpkg --compare-versions` 실측 2026-12-03).
+/// 표에 없는 펌웨어와 펌웨어를 읽지 못한 기계는 확인 필요다 — 0 은 표에 든 보드의 고친 판에서만 난다.
+const FIRMWARE_MANIFEST: &str = r#"
+schema_version: 1
+id: firmware-table
+version: 0.1.0
+min_core: "1.31.0"
+platforms: [linux]
+kind: check
+name: { ko: "예시", en: "Sample" }
+scan_roots: ["/var/lib/dpkg/status"]
+subjects: [firmware]
+detect:
+  - id: fw
+    subject: firmware
+    where:
+      - { field: vendor, op: exists }
+  - id: listed
+    subject: firmware
+    where:
+      - { field: board_vendor, op: equals, value: "Supermicro" }
+      - { field: board_name, op: in, value: ["X13DEi-T", "X13DEG-QT"] }
+  - id: vulnerable
+    subject: firmware
+    where:
+      - { field: board_vendor, op: equals, value: "Supermicro" }
+      - { field: board_name, op: in, value: ["X13DEi-T", "X13DEG-QT"] }
+      - { field: version, op: pkg_version_lt, value: "3.2" }
+verdict:
+  require: "vulnerable"
+  unconfirmed:
+    - when: "not fw"
+      why: { ko: "펌웨어를 읽지 못했습니다", en: "firmware not read" }
+    - when: "fw and not listed"
+      why: { ko: "고친 판 표가 없는 펌웨어입니다", en: "no fixed-version table for this firmware" }
+"#;
+
+fn board(name: &str, version: &str) -> remedy_artifacts::FirmwareRecord {
+    remedy_artifacts::FirmwareRecord {
+        vendor: "American Megatrends International, LLC.".into(),
+        version: version.into(),
+        date: "05/14/2026".into(),
+        board_vendor: "Supermicro".into(),
+        board_name: name.into(),
+        system_vendor: "Supermicro".into(),
+        product_name: "SYS-221H-TNR".into(),
+        boot_mode: "uefi".into(),
+        network_boot: "yes".into(),
+    }
+}
+
+/// 수집기의 `harvest!` 와 같은 차례로 담고, 파이프라인처럼 스냅샷의 관측에 평가가 아는 것을 얹는다(`kernel_eval` 과 같다).
+fn firmware_eval(
+    fw: remedy_artifacts::Harvest<remedy_artifacts::FirmwareRecord>,
+) -> remedy_sdk::artifact::ScanBody {
+    let mut sc = Scope::diagnostic(Vec::new(), Platform::Linux);
+    sc.subjects = vec![Subject::Firmware];
+    let mut o = Observations::default();
+    o.absorb(&fw);
+    o.put(Subject::Firmware, &fw.records);
+    let env = remedy_artifacts::assemble(
+        "r".into(),
+        "2026-12-03T00:00:00Z".into(),
+        HostInfo {
+            hostname: "H".into(),
+            os: "linux".into(),
+            version: String::new(),
+            arch: "amd64".into(),
+        },
+        CoreInfo {
+            version: "0".into(),
+            build: "d".into(),
+        },
+        &sc,
+        o,
+    );
+    let mut body = evaluate(
+        &Snapshot::from_envelope(&env),
+        &manifest(FIRMWARE_MANIFEST),
+        &sc,
+    )
+    .unwrap();
+    body.observation = remedy_sdk::artifact::Observation {
+        unevaluated_rules: std::mem::take(&mut body.observation.unevaluated_rules),
+        unreadable_versions: std::mem::take(&mut body.observation.unreadable_versions),
+        unconfirmed: std::mem::take(&mut body.observation.unconfirmed),
+        ..env.body.observation()
+    };
+    body
+}
+
+fn fw_one(
+    r: remedy_artifacts::FirmwareRecord,
+) -> remedy_artifacts::Harvest<remedy_artifacts::FirmwareRecord> {
+    remedy_artifacts::Harvest {
+        records: vec![r],
+        ..Default::default()
+    }
+}
+
+/// 표에 든 보드는 고친 판과 견준다 — 글자 꼬리 판(`3.1a` · `3.2a`)도 dpkg 순서로 선다.
+#[test]
+fn a_listed_board_is_compared_with_its_fixed_version_letters_included() {
+    for (version, vulnerable) in [
+        ("3.1", true),
+        ("3.1a", true),
+        ("2.9b", true),
+        ("3.2", false),
+        ("3.2a", false),
+        ("3.10", false),
+    ] {
+        let body = firmware_eval(fw_one(board("X13DEi-T", version)));
+        assert!(body.issues.is_empty(), "{version}: {:?}", body.issues);
+        assert_eq!(!body.verdicts.is_empty(), vulnerable, "{version}");
+        assert!(body.observation.unconfirmed.is_empty(), "{version}");
+        if !vulnerable {
+            assert!(
+                body.observation.is_complete_for_check(),
+                "{version}: 고친 판인데 0 이 아니다"
+            );
+        }
+    }
+}
+
+/// 표에 없는 펌웨어는 확인 필요다 — 그 근거로 펌웨어 레코드가 짚힌다(화면이 보드 · 판을 적는다).
+#[test]
+fn an_unlisted_firmware_is_unconfirmed_with_the_firmware_as_its_evidence() {
+    let mut dell = board("0X3D66", "2.19.0");
+    dell.board_vendor = "Dell Inc.".into();
+    let body = firmware_eval(fw_one(dell));
+    assert!(body.issues.is_empty(), "{:?}", body.issues);
+    assert!(body.verdicts.is_empty());
+    assert_eq!(body.observation.unconfirmed.len(), 1);
+    assert!(!body.observation.is_complete_for_check());
+    assert!(body
+        .evidence
+        .iter()
+        .any(|e| e.subject == Subject::Firmware && e.rule == "fw"));
+}
+
+/// DMI 가 없는 자리(0건 · **거부 아님**)는 룰의 *"펌웨어를 읽지 못했다"* 줄로 6 이다 — 엔진이 거부로 세지 않으니
+/// 그 줄이 없으면 0 이 된다. 이 꼴의 룰은 그 줄을 빼지 않는다(가이드).
+#[test]
+fn no_firmware_record_is_unconfirmed_by_the_rule_not_by_a_denial() {
+    let body = firmware_eval(remedy_artifacts::Harvest::default());
+    assert!(body.issues.is_empty(), "{:?}", body.issues);
+    assert!(body.verdicts.is_empty());
+    assert_eq!(body.observation.denied_dirs, 0);
+    assert_eq!(body.observation.unconfirmed.len(), 1);
+    assert!(!body.observation.is_complete_for_check());
+}
+
+/// 판이 판 꼴이 아니면(`v 3.1` · HPE 의 `U46 v2.80`) **재지 못한 것**이다 — 0 이 아니다.
+#[test]
+fn a_version_that_is_not_a_version_is_unreadable_not_fixed() {
+    for version in ["v 3.1", "U46 v2.80 (07/18/2025)"] {
+        let body = firmware_eval(fw_one(board("X13DEG-QT", version)));
+        assert!(
+            body.issues.iter().any(|i| i.contains(version)),
+            "{version}: 읽지 못한 판을 알리지 않았다 — {:?}",
+            body.issues
+        );
+        assert!(body.verdicts.is_empty(), "{version}");
+        assert!(
+            !body.observation.is_complete_for_check(),
+            "{version}: 재지 못한 판으로 0 을 냈다"
+        );
+    }
+}

@@ -622,6 +622,13 @@ const UNMEASURED: &[(&str, &str, &str)] = &[
          폴더는 어느 기계에나 있으므로 `subjects: [dir]` 로 한 번 다시 뜨면 메워진다",
     ),
     ("dir", "linux", "D — 위와 같다"),
+    (
+        "firmware",
+        "linux",
+        "C — 이 subject 는 코어 1.31.0(2026-12-03 · 이슈 #212 3차)에 생겼는데, 다시 떠도 코퍼스 기계에는 DMI 가 \
+         없다 — WSL2 는 `/sys/class/dmi/id` 를 싣지 않고 그 위 컨테이너도 같다(2026-12-03 실측). DMI 가 있는 \
+         기계(가상 머신 · 실기기)에서 `subjects: [firmware]` 로 한 번 뜨면 메워진다",
+    ),
 ];
 
 /// 비어 있는 subject 마다 **왜 비었는지가 적혀 있는가.**

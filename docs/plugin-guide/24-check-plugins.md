@@ -339,6 +339,52 @@ verdict:
 - `kernel` 을 못 읽으면 0건 + 거부라 6 이다(`/proc` 이 없는 chroot 포함 · 까닭 줄은 접근 거부로 적힌다)
 - 린트의 경고 둘은 그대로 둔다 — `run` 의 그룹 폭증(`kernel` 은 늘 한 건)과 근거 하나(판 대조를 더해 끄지 않는다)
 
+## 펌웨어로 판정하는 법 — `firmware`
+
+서버 펌웨어(BIOS · UEFI)의 결함은 깔린 패키지로 보이지 않는다. `firmware` 는 이 기계의 펌웨어 한 건이다(코어 1.31.0 ·
+Linux 전용 · `scan_roots` 를 보지 않는다 · 커널이 내보이는 DMI 와 UEFI 변수를 읽는다).
+
+| 칸 | |
+|---|---|
+| `vendor` · `version` · `date` | 펌웨어 공급사 · 판 · 날짜(`/sys/class/dmi/id` 의 `bios_*`). 판은 공급사가 적은 문자열 그대로다 |
+| `board_vendor` · `board_name` · `system_vendor` · `product_name` | 보드와 시스템 — 공급사의 고친 판 표의 모델명과 견준다 |
+| `boot_mode` | `uefi` · `bios` · `unknown`(컨테이너는 `/sys/firmware` 가 가려져 `unknown`) |
+| `network_boot` | 다음 부팅(`BootNext`)과 부팅 순서에서 쓰는 항목(켜짐 · 부팅 범주)에 네트워크 부팅(PXE · HTTP · iSCSI 등)이 있으면 `yes` · 쓰는 항목이 하나 이상이고 모두 가렸으면 `no` · 그 밖(못 가림 · 못 읽음 · UEFI 아님)은 `unknown`. `no` 만 *없다* 로 읽는다 |
+
+공급사 표에 있는 보드만 판으로 견주고, 나머지는 확인 필요로 낸다:
+
+```yaml
+detect:
+- id: fw
+  subject: firmware
+  where: [{ field: vendor, op: exists }]
+- id: listed
+  subject: firmware
+  where:
+    - { field: board_vendor, op: equals, value: "Supermicro" }
+    - { field: board_name,   op: in,     value: ["X13DEi-T", "X13DEG-QT"] }
+- id: vulnerable   # listed 의 두 줄 + 판
+  subject: firmware
+  where:
+    - { field: board_vendor, op: equals,         value: "Supermicro" }
+    - { field: board_name,   op: in,             value: ["X13DEi-T", "X13DEG-QT"] }
+    - { field: version,      op: pkg_version_lt, value: "3.2" }
+verdict:
+  require: "vulnerable"
+  unconfirmed:
+    - when: "not fw"
+      why: { ko: "펌웨어를 읽지 못했습니다", en: "firmware not read" }
+    - when: "fw and not listed"
+      why: { ko: "고친 판 표가 없는 펌웨어입니다", en: "no fixed-version table for this firmware" }
+```
+
+- 판은 `pkg_version_lt` 로 견준다 — dpkg 순서라 글자 꼬리를 판으로 읽는다(`3.1` < `3.1a` < `3.2`). 판 꼴이 아닌
+  값(`U46 v2.80`)은 견주지 못해 6 이다. 공급사의 판 꼴이 그 순서로 서는지 먼저 본다(16진 꼬리 `1.0A` 는 `1.09` 보다 앞에 선다)
+- **`not fw` 줄을 빠뜨리지 않는다** — DMI 가 없는 자리(WSL2 · 그 위 컨테이너)는 0건이고 거부가 아니다. 그 줄이 없으면 0 이다
+- 가상 머신 안에서 보이는 것은 하이퍼바이저가 준 펌웨어다(OVMF 는 판이 `0.0.0`) — 호스트의 펌웨어가 아니다
+- 표가 없는 공급사의 판을 지어내지 않는다 — 확인 필요 줄의 근거에 펌웨어 · 날짜 · 네트워크 부팅이 보인다
+- `no` 는 지금의 부팅 항목이다 — 지운 네트워크 항목을 다음 부팅에 되살리는 펌웨어가 있다(OVMF). 끄는 안내는 펌웨어 설정으로 적는다
+
 ## 선언한 자리 밖의 런타임 — 찾으면 확인 필요
 
 `scan_roots` 밖의 설치본은 수집되지 않아 0 으로 끝난다(실측: 같은 취약 PHP 가 `C:\php` 면 2,

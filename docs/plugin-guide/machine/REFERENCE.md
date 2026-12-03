@@ -8,7 +8,7 @@
 - 스키마 버전: 1
 - 현재 구현된 Phase: P12
 
-## 관찰 대상 23종
+## 관찰 대상 24종
 
 **Windows** · **Linux** 열은 *이 코어가 그 플랫폼에서 수집하기 시작하는 Phase* 다.
 
@@ -39,6 +39,7 @@
 | `archive_entry` | P4 | P12 | 아카이브(jar · war · ear · zip) 안의 항목 — 안쪽 경로 · 크기 · 해시 · 작은 글자 내용 |
 | `kernel` | — | P12 | 지금 도는 커널 — `uname -r` · `uname -v` 와 같은 값 |
 | `dir` | P2 | P12 | 폴더 경로 — 내용 없이 남은 폴더도 근거로 |
+| `firmware` | — | P12 | 이 기계의 펌웨어(BIOS · UEFI) — 공급사 · 판 · 날짜 · 보드 · 부팅 방식 · 네트워크 부팅 |
 
 ### subject 별 필드 (닫힌 집합)
 
@@ -67,6 +68,7 @@
 - **`archive_entry`** — `archive` · `path` · `name` · `depth` · `size` · `sha256` · `text` · `error`
 - **`kernel`** — `release` · `build` · `release_noarch` · `signature`
 - **`dir`** — `path`
+- **`firmware`** — `vendor` · `version` · `date` · `board_vendor` · `board_name` · `system_vendor` · `product_name` · `boot_mode` · `network_boot`
 
 ## 매니페스트 칸 (닫힌 집합)
 

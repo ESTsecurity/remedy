@@ -130,7 +130,8 @@ if [ "$KEEP" -eq 0 ]; then
     # 중간 산출물은 지운다. 판정과 상태 diff 만 남긴다 — 저장소에 커밋되는
     # 것은 결과이지 스캔 부산물이 아니다.
     rm -rf "$OUT/scan" "$OUT/state" "$OUT/extracted" "$OUT/artifacts.json" "$OUT/artifacts-a5.json" \
-        "$OUT/artifacts-glob.json" "$OUT/artifacts-kernel.json" "$OUT/scan-kernel"
+        "$OUT/artifacts-glob.json" "$OUT/artifacts-kernel.json" "$OUT/scan-kernel" \
+        "$OUT/artifacts-firmware.json" "$OUT/scan-firmware" "$OUT/fw-vm"
 fi
 
 exit "$rc"

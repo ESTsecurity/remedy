@@ -687,6 +687,9 @@ verdict: {{ require: 'r' }}
     /// 2026-11-28 에 `kernel` 을 더하며 다시 멈췄고 `Fixed` 를 골랐다 — 커널이 정한 자리
     /// (`/proc/sys/kernel/osrelease` · `version` · `/proc/version_signature`) 셋만 읽어 `scan_roots` 를 보지
     /// 않는다. 그 자리를 `scan_roots` 에 적게 하면 패키지 DB 자리를 적는 점검 룰마다 /proc 줄이 늘 뿐이다.
+    ///
+    /// 2026-12-03 에 `firmware` 를 더하며 다시 멈췄고 `Fixed` 를 골랐다 — 커널이 정한 자리(`/sys/class/dmi/id` ·
+    /// `/sys/firmware/efi/efivars`)만 이름으로 읽는다. `kernel` 과 같은 까닭이다.
     #[test]
     fn every_subject_declares_how_it_is_scoped() {
         let n = Subject::ALL.len();
@@ -694,9 +697,10 @@ verdict: {{ require: 'r' }}
             .into_iter()
             .filter(|s| matches!(s.info().scoping, Scoping::Fixed))
             .count();
-        assert_eq!(n, 23);
+        assert_eq!(n, 24);
         assert_eq!(Subject::ArchiveEntry.info().scoping, Scoping::Path);
         assert_eq!(Subject::Kernel.info().scoping, Scoping::Fixed);
+        assert_eq!(Subject::Firmware.info().scoping, Scoping::Fixed);
         // 폴더는 `file` 과 같은 뿌리를 따른다(이슈 #204).
         assert_eq!(Subject::Dir.info().scoping, Scoping::Path);
         // 전부 Fixed 면 이 검사는 아무것도 막지 못한다.

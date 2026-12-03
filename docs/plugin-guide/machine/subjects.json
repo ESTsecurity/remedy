@@ -1,5 +1,5 @@
 {
-  "count": 23,
+  "count": 24,
   "subjects": [
     {
       "enumerated": {},
@@ -584,6 +584,46 @@
       "scoping": "path",
       "summary": "폴더 경로 — 내용 없이 남은 폴더도 근거로",
       "windows": true
+    },
+    {
+      "enumerated": {
+        "boot_mode": {
+          "defined": true,
+          "values": [
+            "uefi",
+            "bios",
+            "unknown"
+          ],
+          "why": "`/sys/firmware/efi` 가 있으면 `uefi`, 없고 `/sys/firmware` 의 `acpi` · `dmi` 가 보이면 `bios`, 그 밖은 `unknown` 이다 — 컨테이너는 `/sys/firmware` 가 가려져 `unknown` 이다(코어 1.31.0). 소문자다 — `UEFI` 로 비교하는 술어는 리눅스에서 언제나 거짓이다"
+        },
+        "network_boot": {
+          "defined": true,
+          "values": [
+            "yes",
+            "no",
+            "unknown"
+          ],
+          "why": "다음 부팅(`BootNext`)과 부팅 순서에서 쓰는 항목(켜짐 · 부팅 범주)에 네트워크 부팅(PXE · HTTP · iSCSI 등)이 있으면 `yes`. `no` 는 쓰는 항목이 하나 이상이고 모두 가렸을 때만이고, 쓰는 항목이 없거나 읽지 못했거나 공급사 고유 · 뜻을 모르는 장치 경로라 가르지 못했거나 UEFI 가 아니면 `unknown` 이다 — **`no` 만 *없다* 로 읽는다**"
+        }
+      },
+      "fields": [
+        "vendor",
+        "version",
+        "date",
+        "board_vendor",
+        "board_name",
+        "system_vendor",
+        "product_name",
+        "boot_mode",
+        "network_boot"
+      ],
+      "id": "firmware",
+      "implemented_in": "P4",
+      "linux": true,
+      "linux_from": "P12",
+      "scoping": "fixed",
+      "summary": "이 기계의 펌웨어(BIOS · UEFI) — 공급사 · 판 · 날짜 · 보드 · 부팅 방식 · 네트워크 부팅",
+      "windows": false
     }
   ]
 }

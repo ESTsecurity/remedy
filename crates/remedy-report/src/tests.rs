@@ -1275,7 +1275,7 @@ fn sub_second_runs_do_not_say_zero() {
 // ───────────────────────────────────────── 점검 결과 항목 (2026-10-28)
 //
 // 점검 화면이 `취약 N건` 이라는 **수만** 내고 끝나던 자리다. 재는 것은 둘 —
-// **subject 22종이 전부 이름을 낸다**(빈 줄이 나가면 사용자가 아무것도 못 한다)
+// **subject 24종이 전부 이름을 낸다**(빈 줄이 나가면 사용자가 아무것도 못 한다)
 // 와 **잘리는 갈래가 실제로 돈다**(안 재면 죽은 코드다).
 
 use remedy_sdk::artifact::{Evidence, EvidenceGroup, MatchedPredicate};
@@ -1469,6 +1469,14 @@ fn every_subject_names_its_target() {
             Subject::Dir,
             serde_json::json!({"path": "/opt/leftover"}),
             "/opt/leftover",
+        ),
+        // 펌웨어는 보드가 찾아갈 단서다 — 제조사의 고친 판 표가 보드마다인 곳이 있다(코어 1.31.0).
+        (
+            Subject::Firmware,
+            serde_json::json!({"vendor": "American Megatrends International, LLC.", "version": "3.1a",
+                "board_vendor": "Supermicro", "board_name": "X13DEi-T", "system_vendor": "Supermicro",
+                "product_name": "SYS-221H-TNR"}),
+            "Supermicro X13DEi-T",
         ),
     ];
     // 카탈로그의 subject 가 하나도 빠지지 않았는가 — 새 subject 를 더하고 여기를
@@ -1712,6 +1720,78 @@ fn a_running_kernel_line_names_its_field_in_the_readers_words() {
             format!("   3. {el}.x86_64  (release_noarch {el})"),
             "   4. 6.12.48+deb13-amd64".to_string(),
         ]
+    );
+}
+
+/// 펌웨어의 줄은 **판정에 쓴 칸이 무엇이든** 펌웨어 · 버전 · 날짜 · 네트워크 부팅을 적는다(코어 1.31.0) — 확인 필요를
+/// 받은 사람은 그 보드 · 그 판으로 제조사 공지를 찾고, 쓰지 않는 네트워크 부팅을 끈다. 보드를 내지 않는 OVMF 는 시스템
+/// 이름이 이름이고, 빈 칸은 괄호에서 빠진다.
+#[test]
+fn a_firmware_line_shows_version_date_and_network_boot() {
+    let fw = |id: &str, field: &str, t: serde_json::Value| {
+        let mut e = ev(id, Subject::Firmware, t);
+        e.matched = vec![MatchedPredicate {
+            field: field.into(),
+            op: "equals".into(),
+            value: None,
+        }];
+        e
+    };
+    let e = vec![
+        fw(
+            "e0",
+            "board_vendor",
+            serde_json::json!({"vendor": "American Megatrends International, LLC.", "version": "3.1a",
+                "date": "05/14/2026", "board_vendor": "Supermicro", "board_name": "X13DEi-T",
+                "system_vendor": "Supermicro", "product_name": "SYS-221H-TNR", "boot_mode": "uefi",
+                "network_boot": "yes"}),
+        ),
+        fw(
+            "e1",
+            "vendor",
+            serde_json::json!({"vendor": "EFI Development Kit II / OVMF", "version": "0.0.0",
+                "date": "02/06/2015", "board_vendor": "", "board_name": "", "system_vendor": "QEMU",
+                "product_name": "Standard PC (Q35 + ICH9, 2009)", "boot_mode": "uefi", "network_boot": "no"}),
+        ),
+        fw(
+            "e2",
+            "vendor",
+            serde_json::json!({"vendor": "Phoenix Technologies LTD", "version": "6.00", "date": "",
+                "board_vendor": "Intel Corporation", "board_name": "440BX Desktop Reference Platform",
+                "boot_mode": "bios", "network_boot": "unknown"}),
+        ),
+        // 보드 공급사만 있고 보드 이름이 비었다 — 공급사 이름 하나로 끝내지 않고 시스템 모델로 이름 짓는다.
+        fw(
+            "e3",
+            "vendor",
+            serde_json::json!({"vendor": "Dell Inc.", "version": "2.3.5", "date": "",
+                "board_vendor": "Dell Inc.", "board_name": "", "system_vendor": "Dell Inc.",
+                "product_name": "PowerEdge R760", "boot_mode": "uefi", "network_boot": "no"}),
+        ),
+        // 시스템 모델이 보드와 같다(일반 보드에서 흔하다) — 괄호에 두 번 적지 않는다.
+        fw(
+            "e4",
+            "vendor",
+            serde_json::json!({"vendor": "American Megatrends Inc.", "version": "F65", "date": "",
+                "board_vendor": "Gigabyte Technology Co., Ltd.", "board_name": "B450M DS3H",
+                "system_vendor": "Gigabyte Technology Co., Ltd.", "product_name": "B450M DS3H",
+                "boot_mode": "uefi", "network_boot": "no"}),
+        ),
+    ];
+    let g = [group("g0", &["e0", "e1", "e2", "e3", "e4"], true)];
+    assert_eq!(
+        check_findings(&e, &g, &[], Lang::Ko, FINDINGS_SHOWN),
+        vec![
+            "   1. Supermicro X13DEi-T  (시스템 Supermicro SYS-221H-TNR · 펌웨어 American Megatrends International, LLC. 3.1a · 날짜 05/14/2026 · 네트워크 부팅 있음)",
+            "   2. QEMU Standard PC (Q35 + ICH9, 2009)  (펌웨어 EFI Development Kit II / OVMF 0.0.0 · 날짜 02/06/2015 · 네트워크 부팅 없음)",
+            "   3. Intel Corporation 440BX Desktop Reference Platform  (펌웨어 Phoenix Technologies LTD 6.00 · 네트워크 부팅 확인 못 함)",
+            "   4. Dell Inc. PowerEdge R760  (펌웨어 Dell Inc. 2.3.5 · 네트워크 부팅 없음)",
+            "   5. Gigabyte Technology Co., Ltd. B450M DS3H  (펌웨어 American Megatrends Inc. F65 · 네트워크 부팅 없음)",
+        ]
+    );
+    assert_eq!(
+        check_findings(&e, &g, &[], Lang::En, FINDINGS_SHOWN)[0],
+        "   1. Supermicro X13DEi-T  (system Supermicro SYS-221H-TNR · firmware American Megatrends International, LLC. 3.1a · date 05/14/2026 · network boot yes)"
     );
 }
 

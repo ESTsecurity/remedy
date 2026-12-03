@@ -194,6 +194,9 @@ fn removal_ops(subject: Subject) -> Removal {
         Subject::Kernel => Removal::Choice(&[]),
         // **폴더는 근거이지 치료 대상이 아니다**(이슈 #204 · 2026-12-02) — 빈 폴더 치우기는 그 이슈 밖이다. 찾기 전용.
         Subject::Dir => Removal::Choice(&[]),
+        // **펌웨어를 올리거나 부팅 순서를 바꾸는 것은 치료가 아니다** (코어 1.31.0). 제조사의 펌웨어를 싣는 것은 운영자의
+        // 일이고 되돌릴 수 있는 파괴가 아니다 — 찾기 전용이다.
+        Subject::Firmware => Removal::Choice(&[]),
     }
 }
 

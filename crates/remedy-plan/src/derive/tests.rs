@@ -1145,6 +1145,8 @@ fn a_subject_we_collect_can_actually_be_cleaned_there() {
                         | Subject::Kernel
                         // 남은 폴더는 근거이지 치료 대상이 아니다(이슈 #204 · 카탈로그의 `Dir`).
                         | Subject::Dir
+                        // 펌웨어는 근거이지 치료 대상이 아니다(카탈로그의 `Firmware`).
+                        | Subject::Firmware
                 ),
                 "'{}' 의 제거 Op 이 비어 있다. 치료가 영원히 없는 subject 라면 \
                  이 시험에 이름을 적고 그 이유를 카탈로그에 적을 것",

@@ -75,8 +75,29 @@
 #   K3  kernel 을 선언하지 않은 룰(`lab-plugin.yaml`)의 결과 — A1 의 artifacts.json 과 B1 의 결과 폴더 — 에 kernel
 #       배열이 없다(대조: K1 의 artifacts 에는 있다)
 #
-# 칸 수는 엔진 1.28.0 부터 35 다(CA 도구가 없는 이미지는 못 잼 C2b · D5b 를 더해 37). 1.27.0 은 K1 ~ K3 을
-# 건너뛰어 32(34)이고, 그 앞의 엔진은 #172 의 열둘도 건너뛰어 20 이다(CA 도구가 없으면 C2b 를 더해 21).
+# # 이 기계의 펌웨어의 칸 (엔진 1.31.0 부터)
+#
+# subject `firmware` 가 1.31.0 에서 생겼다. 앞의 엔진에서는 `kernel` 칸과 같은 까닭으로 칸마다 건너뛴다. 컨테이너는
+# `/sys/firmware` 가 가려져(Docker 기본) 부팅 두 칸이 `unknown` 이고, WSL2 위면 DMI 도 없다 — 그래서 efivars 를 읽는
+# 갈래는 UEFI 가상 머신 안에서 잰다(FW4 · FW5 · `firmware-vm.sh`). 러너 호스트의 실물은
+# `crates/remedy-cli/tests/running_firmware.rs`(H2)가 CI 리눅스 잡의 `cargo test` 에서 잰다.
+#
+#   FW1 `firmware-plugin.yaml` 의 collect 가 이 자리의 DMI 를 그대로 담는다 — `/sys/class/dmi/id` 가 있으면 한 건이고
+#       칸 일곱이 그 파일의 값(끝 줄바꿈 하나를 뗀 것 · 없는 파일은 "")과 같고, boot_mode 가 `/sys/firmware` 의 efi ·
+#       acpi · dmi 가 있는지와 맞고, UEFI 가 아니면 network_boot 가 `unknown` 이다. 없으면 0건이다. 거부 · 잘림 0
+#   FW2 같은 룰의 scan 이 그 한 건으로 판정을 세운다(2 — DMI 가 없으면 0) · 2 면 화면의 항목 줄에 `펌웨어 ` 가 있다
+#   FW3 firmware 를 선언하지 않은 룰의 결과(A1 · B1 · K1)에 firmware 배열이 없다(대조: FW1 의 artifacts 에는 있다)
+#   FW4 OVMF 가상 머신(virtio 네트워크 카드 하나)의 게스트 안에서 collect 가 한 건 — 칸 일곱이 게스트의 `cat` 과
+#       같고 boot_mode `uefi` · network_boot `yes` · 거부 0 · scan 2. 첫 부팅이 OVMF 의 켜진 PXE 항목을 짓는다
+#   FW5 네트워크 카드 없는 OVMF 가상 머신에서 boot_mode `uefi` · network_boot `no`(대조 — FW4 의 `yes` 가 네트워크
+#       항목을 보고 낸 것인가)
+#
+# FW4 · FW5 는 qemu · OVMF · 커널 · 정적 busybox 를 요구한다. 없으면 컨테이너 안에서만 apt 로 깔고(`--force` 회차는
+# 깔지 않는다), 깔지 못하면 못 잼이다. 가속이 없으면(TCG) 두 갈래에 몇 분 걸린다.
+#
+# 칸 수는 엔진 1.31.0 부터 40 이다(CA 도구가 없는 이미지는 못 잼 C2b · D5b 를 더해 42). 1.28.0 ~ 1.30.0 은 FW1 ~ FW5 를
+# 건너뛰어 35(37)이고, 1.27.0 은 K1 ~ K3 도 건너뛰어 32(34), 그 앞의 엔진은 #172 의 열둘도 건너뛰어 20 이다(CA 도구가
+# 없으면 C2b 를 더해 21).
 #
 # # 쓰는 법 (컨테이너 안)
 #
@@ -125,6 +146,13 @@ if [ "$(printf '%s\n%s\n' "$KERNEL_SINCE" "$ENGINE" | sort -V | head -1)" = "$KE
     JUDGE_K=1; JUDGE_K_WHY="판정 — 엔진 $ENGINE ≥ $KERNEL_SINCE"
 else
     JUDGE_K=0; JUDGE_K_WHY="건너뜀 — 엔진 $ENGINE < $KERNEL_SINCE"
+fi
+# 이 기계의 펌웨어의 칸을 판정하는가(머리말) — 엔진 판만 본다.
+FIRMWARE_SINCE=1.31.0
+if [ "$(printf '%s\n%s\n' "$FIRMWARE_SINCE" "$ENGINE" | sort -V | head -1)" = "$FIRMWARE_SINCE" ]; then
+    JUDGE_F=1; JUDGE_F_WHY="판정 — 엔진 $ENGINE ≥ $FIRMWARE_SINCE"
+else
+    JUDGE_F=0; JUDGE_F_WHY="건너뜀 — 엔진 $ENGINE < $FIRMWARE_SINCE"
 fi
 
 mkdir -p "$OUT"
@@ -178,6 +206,15 @@ skip_kernel() {
     for n in "$@"; do
         SKIPPED_K=$((SKIPPED_K + 1))
         printf '  건너뜀 %-44s %s\n' "$n" "엔진 $ENGINE < $KERNEL_SINCE"
+    done
+}
+# 이 기계의 펌웨어의 칸(엔진 1.31.0 부터).
+SKIPPED_F=0
+skip_firmware() {
+    local n
+    for n in "$@"; do
+        SKIPPED_F=$((SKIPPED_F + 1))
+        printf '  건너뜀 %-44s %s\n' "$n" "엔진 $ENGINE < $FIRMWARE_SINCE"
     done
 }
 
@@ -283,6 +320,7 @@ echo "  이미지  $( . /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-불명
 echo "  PID 1   $(cat /proc/1/comm 2>/dev/null || echo 불명)"
 echo "  #172 칸 $JUDGE_WHY"
 echo "  kernel 칸 $JUDGE_K_WHY"
+echo "  firmware 칸 $JUDGE_F_WHY"
 echo
 
 # ── 픽스처 ──────────────────────────────────────────────────────────
@@ -896,11 +934,132 @@ else
     skip_kernel "K1" "K2" "K3"
 fi
 
+# ════════════════════════════════════════════════════════════════════
+# FW. 이 기계의 펌웨어 (엔진 1.31.0 부터)
+# ════════════════════════════════════════════════════════════════════
+#
+# K 뒤에 둔다 — 서명과 상관없는 새 subject 를 잰다. FW4 · FW5 가 도구를 깔 수 있어(apt) 맨 끝이다.
+echo "── FW. 이 기계의 펌웨어 ──"
+FP="$HERE/firmware-plugin.yaml"
+FW_PAIRS="vendor:bios_vendor version:bios_version date:bios_date board_vendor:board_vendor board_name:board_name
+          system_vendor:sys_vendor product_name:product_name"
+# 이 자리의 DMI 칸 하나 — 끝 줄바꿈 하나만 뗀다(수집기와 같다). 없으면 빈 값.
+dmi_value() {
+    local v
+    [ -e "/sys/class/dmi/id/$1" ] || return 0
+    v="$(cat "/sys/class/dmi/id/$1"; printf x)"; v="${v%x}"
+    printf '%s' "${v%$'\n'}"
+}
+# 게스트가 남긴 `이름=값` 줄의 값(`이름` 만 있으면 빈 값). $1 dmi.txt · $2 이름
+vm_dmi() { sed -n "s/^$2=//p" "$1" | head -1; }
+# firmware 한 건의 칸 일곱을 기대값과 견주어 어긋난 칸 이름을 낸다. $1 artifacts · $2 값을 내는 함수 · $3 그 함수의
+# 앞 인자(있으면)
+fw_mismatch() {
+    local a="$1" get="$2" src="${3:-}" p f want bad=""
+    for p in $FW_PAIRS; do
+        f="${p%%:*}"
+        if [ -n "$src" ]; then want="$("$get" "$src" "${p#*:}")"; else want="$("$get" "${p#*:}")"; fi
+        [ "$(sec_field "$a" firmware "$f")" = "\"$(jesc "$want")\"" ] || bad="$bad $f"
+    done
+    printf '%s' "$bad"
+}
+# 가상 머신 한 갈래의 판정. $1 칸 이름 · $2 갈래(nic · nonic) · $3 기대 network_boot
+fw_vm_check() {
+    local name="$1" c="$2" net="$3" a="$FV/$2.artifacts.json" n rcc rcs den bad line
+    touch "$a" "$FV/$c.dmi.txt" "$FV/$c.rc.txt" "$FV/$c.screen.txt"
+    n="$(sec_count "$a" firmware)"
+    rcc="$(sed -n 's/^collect=//p' "$FV/$c.rc.txt")"
+    rcs="$(sed -n 's/^scan=//p' "$FV/$c.rc.txt")"
+    den="$(grep -o '"denied_dirs": [0-9]*' "$a" | sed 's/.*: //' | head -1)"
+    bad="$(fw_mismatch "$a" vm_dmi "$FV/$c.dmi.txt")"
+    [ "$(sec_field "$a" firmware boot_mode)" = '"uefi"' ] || bad="$bad boot_mode"
+    [ "$(sec_field "$a" firmware network_boot)" = "\"$net\"" ] || bad="$bad network_boot"
+    line="$(grep -c '(펌웨어 ' "$FV/$c.screen.txt")"
+    check "$name" \
+        "$([ "${rcc:-x}" = 0 ] && [ "$n" = 1 ] && [ -z "$bad" ] && [ "${den:-x}" = 0 ] && [ "${rcs:-x}" = 2 ] \
+           && [ "$line" -ge 1 ] && echo 1 || echo 0)" \
+        "collect exit=${rcc:-?} · firmware ${n}건 · $(sec_field "$a" firmware vendor) $(sec_field "$a" firmware version) · boot_mode $(
+           sec_field "$a" firmware boot_mode) · network_boot $(sec_field "$a" firmware network_boot)(기대 $net)$(
+           [ -n "$bad" ] && echo " · 어긋남:$bad") · 거부 ${den:-?} · scan exit=${rcs:-?} (기대 2) · 화면의 펌웨어 줄 ${line}$(
+           [ "$rcv" = 0 ] || echo " · 가상 머신 exit=$rcv")"
+}
+if [ "$JUDGE_F" = 1 ]; then
+    FA="$OUT/artifacts-firmware.json"
+    "$BIN" collect --plugin "$FP" --out "$FA" > "$OUT/collect-firmware.log" 2>&1
+    rcf=$?
+    nf="$(sec_count "$FA" firmware)"
+    fden="$(grep -o '"denied_dirs": [0-9]*' "$FA" | sed 's/.*: //' | head -1)"
+    ftr="$(grep -c '"truncated": true' "$FA")"
+    if [ -e /sys/firmware/efi ]; then fmode=uefi
+    elif [ -e /sys/firmware/acpi ] || [ -e /sys/firmware/dmi ]; then fmode=bios
+    else fmode=unknown; fi
+    fnet="$(sec_field "$FA" firmware network_boot)"
+    f1_bad=""
+    if [ -d /sys/class/dmi/id ]; then
+        fwant=1
+        f1_bad="$(fw_mismatch "$FA" dmi_value)"
+        [ "$(sec_field "$FA" firmware boot_mode)" = "\"$fmode\"" ] || f1_bad="$f1_bad boot_mode"
+        case "$fnet" in '"yes"'|'"no"'|'"unknown"') ;; *) f1_bad="$f1_bad network_boot" ;; esac
+        [ "$fmode" = uefi ] || [ "$fnet" = '"unknown"' ] || f1_bad="$f1_bad network_boot"
+        f1_why="DMI 있음 · $(sec_field "$FA" firmware vendor) $(sec_field "$FA" firmware version) · boot_mode $fmode · network_boot ${fnet:-?}"
+    else
+        fwant=0
+        f1_why="DMI 없음 · /sys/firmware 의 boot_mode $fmode"
+    fi
+    check "FW1 펌웨어 칸이 이 자리의 DMI 와 같다" \
+        "$([ "$rcf" -eq 0 ] && [ "$nf" = "$fwant" ] && [ -z "$f1_bad" ] && [ "${fden:-x}" = 0 ] && [ "$ftr" = 0 ] \
+           && echo 1 || echo 0)" \
+        "collect exit=$rcf · firmware ${nf}건 (기대 $fwant) · $f1_why$([ -n "$f1_bad" ] && echo " · 어긋남:$f1_bad") · 거부 ${fden:-?} · 잘림 $ftr"
+
+    # 화면의 항목 줄은 `<보드> (펌웨어 <공급사 판> · …)` 이다 — 룰 이름(`펌웨어 읽기 실험 룰`)과 가르려고 괄호째 센다.
+    FS="$OUT/scan-firmware"
+    rm -rf "$FS"
+    "$BIN" scan --plugin "$FP" --out-dir "$FS" > "$OUT/scan-firmware.log" 2>&1
+    rcs=$?
+    fs_want="$([ "$nf" = 1 ] && echo 2 || echo 0)"
+    fline="$(grep -c '(펌웨어 ' "$OUT/scan-firmware.log")"
+    check "FW2 그 한 건으로 판정이 선다" \
+        "$([ "$rcs" -eq "$fs_want" ] && { [ "$fs_want" = 0 ] || [ "$fline" -ge 1 ]; } && echo 1 || echo 0)" \
+        "scan exit=$rcs (기대 $fs_want — firmware ${nf}건) · 화면의 펌웨어 줄 $fline"
+
+    # firmware 를 선언하지 않은 룰의 결과에 그 배열이 없는가. 대조 — FW1 의 artifacts 에는 있어야 패턴이 산다(0건이어도
+    # 선언한 subject 는 `"firmware": []` 로 실린다).
+    f3_bad=""; f3_n=0
+    for f in "$OUT/artifacts.json" "$OUT"/scan/*.json "$OUT/artifacts-kernel.json"; do
+        [ -f "$f" ] || continue
+        f3_n=$((f3_n + 1))
+        grep -qF '"firmware":' "$f" && f3_bad="$f3_bad $(basename "$f")"
+    done
+    f3_ctrl="$(grep -cF '"firmware":' "$FA")"
+    check "FW3 firmware 를 선언하지 않은 룰의 결과에 firmware 가 없다" \
+        "$([ -z "$f3_bad" ] && [ "$f3_n" -ge 3 ] && [ "$f3_ctrl" -ge 1 ] && echo 1 || echo 0)" \
+        "$([ -z "$f3_bad" ] && echo "담긴 파일 0 / ${f3_n}개" || echo "담김:$f3_bad") · 대조(firmware 를 선언한 룰) ${f3_ctrl}줄"
+
+    # UEFI 가상 머신 — 도구를 깔 수 있는 것은 컨테이너 안의 회차뿐이다(`--force` 회차는 깔지 않는다).
+    FV="$OUT/fw-vm"
+    rm -rf "$FV" && mkdir -p "$FV"
+    bash "$HERE/firmware-vm.sh" --bin "$BIN" --rule "$FP" --out "$FV" $([ -z "$FORCE" ] && echo --install) \
+        > "$FV/run.log" 2>&1
+    rcv=$?
+    sed 's/^/  · /' "$FV/run.log"
+    if [ "$rcv" = 98 ]; then
+        fv_why="$(tail -1 "$FV/run.log")"
+        check "FW4 UEFI 가상 머신에서 네트워크 부팅 있음" "-" "$fv_why"
+        check "FW5 네트워크 카드 없는 UEFI 가상 머신에서 없음" "-" "$fv_why"
+    else
+        fw_vm_check "FW4 UEFI 가상 머신에서 네트워크 부팅 있음" nic yes
+        fw_vm_check "FW5 네트워크 카드 없는 UEFI 가상 머신에서 없음" nonic no
+    fi
+else
+    skip_firmware "FW1" "FW2" "FW3" "FW4" "FW5"
+fi
+
 # ── 판정 ────────────────────────────────────────────────────────────
 echo
 echo "통과 $PASS · 실패 $FAIL · 못잼 $UNMEASURED  (전체 $((PASS + FAIL + UNMEASURED)))$(
      [ "$SKIPPED" -gt 0 ] && echo " · 건너뜀 $SKIPPED — 엔진 $ENGINE < $NEW_SINCE")$(
-     [ "$SKIPPED_K" -gt 0 ] && echo " · 건너뜀 $SKIPPED_K — 엔진 $ENGINE < $KERNEL_SINCE")"
+     [ "$SKIPPED_K" -gt 0 ] && echo " · 건너뜀 $SKIPPED_K — 엔진 $ENGINE < $KERNEL_SINCE")$(
+     [ "$SKIPPED_F" -gt 0 ] && echo " · 건너뜀 $SKIPPED_F — 엔진 $ENGINE < $FIRMWARE_SINCE")"
 [ "$UNMEASURED" -gt 0 ] && echo "  ** 못 잰 것은 통과가 아니다. 위 노란 줄이 무엇을 못 봤는지 말한다."
 
 # Windows 쪽과 같은 모양으로 남기되 `ok` 가 셋째 값을 갖는다 — 못 잰 것은

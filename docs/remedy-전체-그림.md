@@ -467,15 +467,16 @@ flowchart TB
 이 프로그램이 할 수 있는 일의 경계가 곧 이 목록이기 때문이다. 늘리려면 코어를
 고치고 새 판을 내야 하고, 그래서 **룰만 배포해서 늘릴 수는 없다.**
 
-### subject 22종 — 무엇을 볼 수 있는가
+### subject 24종 — 무엇을 볼 수 있는가
 
 ```mermaid
 flowchart TB
-    subgraph SF["파일 계열 4"]
+    subgraph SF["파일 계열 5"]
         s1[file]
         s2[shortcut]
         s3[browser_extension]
         s21[archive_entry]
+        s23[dir]
     end
     subgraph SP["지속성 3"]
         s4[persistence]
@@ -500,21 +501,28 @@ flowchart TB
         s17[process]
         s18[indicator]
     end
-    subgraph SK["Linux 전용 3"]
+    subgraph SK["Linux 전용 4"]
         s19[package]
         s20[unix_socket]
         s22[kernel]
+        s24[firmware]
     end
 ```
 
-> `package` · `unix_socket` · `kernel` 은 **Linux 전용**이다(`windows: false`). 셋 다 정해진 자리를
-> 파일로 직접 읽고(dpkg·apk·rpm DB · `/proc/net/unix` · `/proc/sys/kernel`) **치료 Op 이 없다** — 패키지를 올리는 것은
-> 공급사의 일이고, 소켓을 닫는 것은 치료가 아니며(그 소켓을 연 프로세스가 다시 연다), 커널을 올리고 다시 시작하는 것은
+> `package` · `unix_socket` · `kernel` · `firmware` 는 **Linux 전용**이다(`windows: false`). 넷 다 정해진 자리를
+> 파일로 직접 읽고(dpkg·apk·rpm DB · `/proc/net/unix` · `/proc/sys/kernel` · `/sys`) **치료 Op 이 없다** — 패키지를 올리는 것은
+> 공급사의 일이고, 소켓을 닫는 것은 치료가 아니며(그 소켓을 연 프로세스가 다시 연다), 커널 · 펌웨어를 올리고 다시 시작하는 것은
 > 운영자의 일이다. `unix_socket` 은 코어 1.2.0 에서 더했다 — Ebury 의 현재 주 탐지법이 추상 소켓 이름이다(설계-01 D11 덧붙임).
 >
 > `kernel` 은 코어 1.28.0 에서 더했다 — 지금 도는 커널(`uname -r` · `uname -v` 와 같은 값) 한 건이다. 깔린 커널
 > 패키지는 다음 부팅의 커널이라, 그것만 보는 커널 결함 점검은 고친 커널을 깔고 다시 시작하지 않은 기계를 가르지
 > 못했다. 룰은 이 값을 `package` 의 이름 · 판에 보간해 지금 도는 커널의 패키지로 판정한다(설계-02 §3 덧붙임).
+>
+> `firmware` 는 코어 1.31.0 에서 더했다 — 이 기계의 펌웨어(BIOS · UEFI) 한 건이다: 공급사 · 판 · 날짜 · 보드 · 부팅
+> 방식 · 켜진 네트워크 부팅 항목. 서버 펌웨어의 결함은 깔린 패키지로 보이지 않아, 룰은 공급사의 고친 판 표가 있는
+> 보드만 판으로 견주고 나머지는 이 값을 근거로 확인 필요를 낸다. DMI 가 없는 자리(WSL2 · 그 위 컨테이너)는 0건이다.
+>
+> `dir` 은 코어 1.30.0 에서 더했다 — 룰이 선언한 자리의 폴더다(파일 계열 · `scan_roots` 가 범위를 정한다).
 >
 > `archive_entry` 는 코어 1.11.0 에서 더했다 — jar · war · ear 안의 항목(안쪽 경로 · 해시 · 작은 글자
 > 내용)을 읽는 **찾기 전용** subject 다. log4j 점검을 룰만으로 짜 보니 YARA 가 압축된 항목의 속을 못 봤다.
