@@ -124,12 +124,12 @@
 >
 > 실행기·복원기·왕복 시험은 P8 에서 이미 만들었다. 없는 것은 판정 재료뿐이다.
 
-### 3.3 subject 23종 → Phase
+### 3.3 subject 24종 → Phase
 
 | Phase | subject |
 |---|---|
 | **P2** | `file` · `persistence` · `dir` |
-| **P4** | `autorun` · `service` · `process` · `registry_value` · `registry_key` · `text_config` · `structured_config` · `shortcut` · `hosts_entry` · `browser_extension` · `av_exclusion` · `cert_store` · `proxy_config` · `firewall_rule` · `boot_config` · `indicator` · `package` · `unix_socket` · `archive_entry` · `kernel` |
+| **P4** | `autorun` · `service` · `process` · `registry_value` · `registry_key` · `text_config` · `structured_config` · `shortcut` · `hosts_entry` · `browser_extension` · `av_exclusion` · `cert_store` · `proxy_config` · `firewall_rule` · `boot_config` · `indicator` · `package` · `unix_socket` · `archive_entry` · `kernel` · `firmware` |
 
 > `package` 는 P12 회차(2026-10-27 · C-2)에 더해졌는데 **P4** 다. 이 칸은
 > *"언제 커밋했는가"* 가 아니라 **어느 표면이 소유하는가**이고 수집 표면은
@@ -149,6 +149,10 @@
 > `kernel` 도 같은 까닭으로 **P4** 다(코어 1.28.0 · 2026-11-28). 지금 도는 커널(`uname -r` ·
 > `uname -v` 와 같은 값)을 /proc 에서 파일로 읽는 **Linux 전용 · 찾기 전용** subject 이고, 커널
 > 결함 점검이 깔린 패키지가 아니라 도는 커널로 판정하려고 열었다(설계-02 §3 의 덧붙임).
+>
+> `firmware` 도 같은 까닭으로 **P4** 다(코어 1.31.0 · 2026-12-03 · 이슈 #212 3차). 이 기계의 펌웨어(DMI 의 칸
+> 일곱과 UEFI 부팅 항목)를 /sys 에서 파일로 읽는 **Linux 전용 · 찾기 전용** subject 이고, 서버 펌웨어의 결함을
+> 패키지가 아니라 펌웨어 판으로 판정하려고 열었다(설계-02 §3 의 덧붙임).
 >
 > `dir` 은 `file` 과 같은 수집 표면이라 **P2** 다(코어 1.30.0 · 2026-12-02 · 이슈 #204). 파일 수집이 폴더 항목을
 > 건너뛰어 내용 없이 남은 폴더를 근거로 쓸 수 없어 열었다 — 선언한 룰에서만 같은 뿌리를 따로 걸어 폴더 경로만

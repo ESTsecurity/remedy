@@ -13,10 +13,10 @@ pub mod scope;
 
 pub use record::{
     ArchiveEntryRecord, AutorunRecord, AvExclusionRecord, BootConfigRecord, BrowserExtensionRecord,
-    CertStoreRecord, DirRecord, FileRecord, FirewallRuleRecord, HostsEntryRecord, IndicatorRecord,
-    KernelRecord, PackageRecord, PersistenceRecord, ProcessRecord, ProxyConfigRecord,
-    RegistryKeyRecord, RegistryValueRecord, ServiceRecord, ShortcutRecord, Signature,
-    StructuredConfigRecord, TextConfigRecord, UnixSocketRecord, WinTask, Zone,
+    CertStoreRecord, DirRecord, FileRecord, FirewallRuleRecord, FirmwareRecord, HostsEntryRecord,
+    IndicatorRecord, KernelRecord, PackageRecord, PersistenceRecord, ProcessRecord,
+    ProxyConfigRecord, RegistryKeyRecord, RegistryValueRecord, ServiceRecord, ShortcutRecord,
+    Signature, StructuredConfigRecord, TextConfigRecord, UnixSocketRecord, WinTask, Zone,
 };
 pub use scope::{Scope, MAX_LARGE_HASH_BYTES};
 

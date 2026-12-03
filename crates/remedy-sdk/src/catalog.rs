@@ -1,4 +1,4 @@
-//! 닫힌 집합 카탈로그 — subject 23종 · Op 29종 · 연산자 15종 · capture 함수 9종.
+//! 닫힌 집합 카탈로그 — subject 24종 · Op 29종 · 연산자 15종 · capture 함수 9종.
 //!
 //! 각 항목의 메타데이터는 **exhaustive match** 로 붙인다. 변이를 추가하면
 //! 메타데이터를 채우기 전까지 컴파일이 되지 않는다. 표를 따로 두면 언젠가
@@ -134,7 +134,7 @@ impl Scoping {
 }
 // ─────────────────────────────────────────────────────────── Subject
 
-/// 관찰 대상 타입 23종 (설계-02 §3).
+/// 관찰 대상 타입 24종 (설계-02 §3).
 ///
 /// 순서는 설계-02 §3 표와 같다. 사람이 두 목록을 대조할 일이 남아 있는 한
 /// 순서가 같은 편이 낫다.
@@ -166,6 +166,7 @@ pub enum Subject {
     ArchiveEntry,
     Kernel,
     Dir,
+    Firmware,
 }
 
 /// subject 하나에 대해 코어가 아는 모든 것.
@@ -279,7 +280,7 @@ pub const RETIRED_SUBJECTS: [(&str, &str); 1] = [(
 )];
 
 impl Subject {
-    pub const ALL: [Subject; 23] = [
+    pub const ALL: [Subject; 24] = [
         Subject::Persistence,
         Subject::Autorun,
         Subject::Service,
@@ -303,6 +304,7 @@ impl Subject {
         Subject::ArchiveEntry,
         Subject::Kernel,
         Subject::Dir,
+        Subject::Firmware,
     ];
 
     /// 메타데이터. `match` 가 exhaustive 하므로 변이를 추가하면 여기서 막힌다.
@@ -786,6 +788,22 @@ impl Subject {
             // **폴더 하나가 레코드 하나다**(이슈 #204 · 2026-12-02). 내용 없이 폴더만 남은 자리를 1차 출처가 밝힌 폴더
             // 이름으로 짚는다 — 경로만 담는다.
             Subject::Dir => &["path"],
+            // **이 기계의 펌웨어** 하나가 레코드 하나다(코어 1.31.0 · 2026-12-03). 앞의 일곱은 DMI 의 그 자리 원문이다
+            // (`/sys/class/dmi/id/bios_vendor` · `bios_version` · `bios_date` · `board_vendor` · `board_name` ·
+            // `sys_vendor` · `product_name` — 펌웨어가 내지 않은 칸은 빈 문자열). `boot_mode` 는 `uefi` · `bios` ·
+            // `unknown`, `network_boot` 는 부팅 순서의 켜진 항목에 네트워크 부팅이 있는가 — `yes` · `no` · `unknown`
+            // 이다(닫힌 셋 · 빈 값이 없다). 룰은 공급사 · 보드 · 판으로 제조사의 고친 판 표와 견준다.
+            Subject::Firmware => &[
+                "vendor",
+                "version",
+                "date",
+                "board_vendor",
+                "board_name",
+                "system_vendor",
+                "product_name",
+                "boot_mode",
+                "network_boot",
+            ],
         }
     }
 
@@ -1072,6 +1090,21 @@ impl Subject {
                 linux: true,
                 linux_from: Some(Phase::P12),
                 summary: "폴더 경로 — 내용 없이 남은 폴더도 근거로",
+            },
+            // **이 기계의 펌웨어**(코어 1.31.0 · 2026-12-03 · 이슈 #212 3차). 펌웨어 결함(EDK II 네트워크 부팅 ·
+            // CVE-2026-97631) 점검이 가상 머신 펌웨어 패키지만 볼 수 있어, 서버 자신의 BIOS · UEFI 는 *못 보는 것* 으로
+            // 남았고 OVMF 패키지가 없는 기계는 0 으로 나갔다. 커널이 내는 DMI 칸과 UEFI 부팅 항목을 읽는 **Linux 전용 ·
+            // 찾기 전용** subject 다 — 펌웨어 · 부팅 순서를 바꾸는 Op 은 없다. DMI 가 없는 자리(WSL2 · DMI 를 가린
+            // 컨테이너)는 0건이고 거부가 아니다 — 룰이 확인 필요 줄로 받는다.
+            Subject::Firmware => SubjectInfo {
+                id: "firmware",
+                // 커널이 정한 자리(`/sys/class/dmi/id` · `/sys/firmware/efi/efivars`)다. `scan_roots` 를 보지 않는다.
+                scoping: Scoping::Fixed,
+                implemented_in: Phase::P4,
+                windows: false,
+                linux: true,
+                linux_from: Some(Phase::P12),
+                summary: "이 기계의 펌웨어(BIOS · UEFI) — 공급사 · 판 · 날짜 · 보드 · 부팅 방식 · 네트워크 부팅",
             },
         }
     }

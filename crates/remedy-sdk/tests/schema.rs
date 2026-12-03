@@ -41,7 +41,10 @@ fn closed_sets_have_the_declared_size() {
     // **Linux 전용**이고 찾기 전용이다 — 커널을 바꾸는 Op 은 없다.
     // 22 → 23: `dir` (2026-12-02 · 이슈 #204). 파일 수집은 폴더 항목을 건너뛰어 내용 없이 남은 폴더를 근거로 쓸
     // 수 없었다 — 같은 뿌리를 따로 걸어 폴더 경로만 담는다. 찾기 전용이다 — 폴더를 지우는 Op 은 없다.
-    assert_eq!(Subject::ALL.len(), 23, "설계-02 §3 은 subject 23종이다");
+    // 23 → 24: `firmware` (2026-12-03 · 코어 1.31.0 · 이슈 #212 3차). 펌웨어 결함은 OS 의 패키지로 가릴 수 없다 —
+    // 제조사의 고친 판 표와 이 기계의 공급사 · 보드 · 판을 견준다. DMI 칸과 UEFI 부팅 항목을 읽는다. **Linux 전용**이고
+    // 찾기 전용이다 — 펌웨어 · 부팅 순서를 바꾸는 Op 은 없다.
+    assert_eq!(Subject::ALL.len(), 24, "설계-02 §3 은 subject 24종이다");
     assert_eq!(Op::ALL.len(), 29, "설계-03 §2 는 Op 29종이다");
     // 12 → 14. `version_lt`·`version_gt` 를 더했다 — `lt` 는 수와 RFC3339 시각만
     // 봐서 `8.2.29` 를 견주지 못했고, 고치면 `1.10` 에서 순서가 뒤집힌다.
@@ -863,7 +866,7 @@ fn the_gate_matches_what_the_catalog_says_is_implemented() {
     assert_eq!(IMPLEMENTED_THROUGH, Phase::P12);
 
     // P2·P4 가 subject 19종을 전부 열었다 (설계-09 §3.3). 20번째 `unix_socket`(코어 1.2.0)도 P4 표면이다.
-    // 22번째 `kernel`(코어 1.28.0)도 같다 — 수집 표면이 P4 다.
+    // 22번째 `kernel`(코어 1.28.0) · 24번째 `firmware`(코어 1.31.0)도 같다 — 수집 표면이 P4 다.
     let pending: Vec<&str> = Subject::ALL
         .iter()
         .filter(|s| s.info().implemented_in > IMPLEMENTED_THROUGH)

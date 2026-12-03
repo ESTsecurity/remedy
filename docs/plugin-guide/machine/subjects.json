@@ -1,5 +1,5 @@
 {
-  "count": 23,
+  "count": 24,
   "subjects": [
     {
       "enumerated": {},
@@ -584,6 +584,27 @@
       "scoping": "path",
       "summary": "폴더 경로 — 내용 없이 남은 폴더도 근거로",
       "windows": true
+    },
+    {
+      "enumerated": {},
+      "fields": [
+        "vendor",
+        "version",
+        "date",
+        "board_vendor",
+        "board_name",
+        "system_vendor",
+        "product_name",
+        "boot_mode",
+        "network_boot"
+      ],
+      "id": "firmware",
+      "implemented_in": "P4",
+      "linux": true,
+      "linux_from": "P12",
+      "scoping": "fixed",
+      "summary": "이 기계의 펌웨어(BIOS · UEFI) — 공급사 · 판 · 날짜 · 보드 · 부팅 방식 · 네트워크 부팅",
+      "windows": false
     }
   ]
 }

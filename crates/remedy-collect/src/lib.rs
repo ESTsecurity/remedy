@@ -18,6 +18,7 @@ pub mod cron;
 pub mod derived;
 pub mod desktop;
 pub mod extra;
+pub mod firmware;
 pub mod initscripts;
 pub mod kernel;
 mod owner;
@@ -1244,6 +1245,9 @@ where
     // 읽는다(코어 1.28.0).
     remedy_platform::progress::set_stage("kernel");
     harvest!(Subject::Kernel, kernel::kernel(p, scope)?);
+    // 이 기계의 펌웨어도 커널이 정한 자리다 — `/sys/class/dmi/id` 의 칸과 UEFI 부팅 항목을 이름으로 읽는다(코어 1.31.0).
+    remedy_platform::progress::set_stage("firmware");
+    harvest!(Subject::Firmware, firmware::firmware(p, scope)?);
 
     // `indicator` 는 **마지막이다.** 앞의 관찰에서 뽑아내므로 그것들이 먼저
     // 담겨 있어야 한다.

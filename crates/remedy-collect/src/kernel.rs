@@ -95,7 +95,10 @@ pub fn kernel<P: FsRead>(fs: &P, scope: &Scope) -> Result<Harvest<KernelRecord>,
 }
 
 /// 값 하나. 상한을 넘으면 잘림, 읽지 못하면 거부로 세고 `None`.
-fn read_value<P: FsRead, T>(fs: &P, path: &str, h: &mut Harvest<T>) -> Option<String> {
+///
+/// 펌웨어 수집기(`firmware.rs`)도 쓴다 — DMI 칸도 커널이 `%s\n` 으로 쓰는 파일이고, sysfs 는 크기를 4096 으로 알려
+/// 상한이 그보다 작으면 읽기 함수의 크기 검사에서 모두 잘림이 된다(64 KiB 라 지난다 · 받은 바이트 수를 다시 잰다).
+pub(crate) fn read_value<P: FsRead, T>(fs: &P, path: &str, h: &mut Harvest<T>) -> Option<String> {
     match fs.read_file(path, MAX_BYTES) {
         Ok(Some(bytes)) if bytes.len() as u64 <= MAX_BYTES => {
             let text = String::from_utf8_lossy(&bytes);

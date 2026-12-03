@@ -1,0 +1,37 @@
+# 이 기계의 펌웨어를 읽는 실험 룰 (엔진 하네스 FW1 ~ FW5 · `remedy-cli` 시험 H2 · 코어 1.31.0).
+#
+# 실제 위협을 다루지 않는다. `firmware` 한 건이 **실제 수집**에서 서는지만 본다 — DMI 가 있는 기계면 판정이 서고(2),
+# 없는 자리(WSL2 · 그 위 컨테이너)면 서지 않는다(0 · 거부 없음). 고칠 것이 없는 점검 룰이라 치료 계획은 비어 있다.
+#
+# - `verify-linux.sh` 의 FW1 ~ FW3: 컨테이너 안에서 이 룰로 수집한 칸을 같은 자리의 `cat` 값과 견주고 scan 을 본다.
+#   FW4 · FW5: `firmware-vm.sh` 가 QEMU + OVMF 가상 머신 안에서 돌려 `uefi` · `network_boot` 를 본다.
+# - `crates/remedy-cli/tests/running_firmware.rs`(H2): CI 리눅스 잡의 `cargo test` 가 러너 호스트에서 돈다.
+#
+# 칸이나 이름을 바꾸면 세 자리를 함께 고친다.
+
+schema_version: 1
+id: remedy-lab-firmware
+version: 1.0.0
+min_core: "1.31.0"
+platforms: [linux]
+kind: check
+name:
+  ko: "펌웨어 읽기 실험 룰"
+  en: "firmware read lab rule"
+
+# `firmware` 는 `scan_roots` 를 보지 않는다(커널이 정한 자리). 상한은 비울 수 없으므로 리눅스에 늘 있는 자리 하나를
+# 적는다 — DMI 자리를 적으면 DMI 가 없는 기계에서 *점검 대상이 없다* 안내 줄이 선다. 파일 subject 를 선언하지 않았으므로
+# 걷지 않는다.
+scan_roots:
+  - "/proc/sys/kernel/osrelease"
+
+subjects: [firmware]
+
+detect:
+  - id: fw
+    subject: firmware
+    where:
+      - { field: vendor, op: exists }
+
+verdict:
+  require: "fw"

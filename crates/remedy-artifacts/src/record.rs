@@ -610,6 +610,38 @@ pub struct DirRecord {
     pub path: String,
 }
 
+/// 이 기계의 펌웨어 (Linux · `/sys/class/dmi/id` · `/sys/firmware/efi/efivars` · 코어 1.31.0).
+///
+/// 펌웨어 결함은 OS 의 패키지로 가릴 수 없다 — 제조사의 고친 판 표와 **이 기계의 공급사 · 보드 · 판**을 견준다.
+/// 앞의 일곱 칸은 DMI(SMBIOS)의 그 자리 원문이고, 펌웨어가 내지 않은 칸(파일이 없는 자리)은 빈 문자열이다 — QEMU 의
+/// OVMF 는 보드 칸을 내지 않는다(실측). 부팅 두 칸은 닫힌 셋이라 빈 값이 없다.
+///
+/// DMI 가 없는 자리(WSL2 · DMI 를 가린 컨테이너)에서는 레코드가 없다 — **거부가 아니다**. 있는데 열리지 않는
+/// 칸이 있으면 레코드를 담지 않고 거부 · 잘림으로 남긴다(빈 칸은 *"펌웨어가 내지 않았다"* 로 읽히기 때문이다).
+///
+/// 찾기 전용이다 — 펌웨어 · 부팅 순서를 바꾸는 Op 은 없고 있어서도 안 된다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirmwareRecord {
+    /// `bios_vendor` — 펌웨어를 만든 쪽(`American Megatrends International, LLC.` · `EFI Development Kit II / OVMF`).
+    pub vendor: String,
+    /// `bios_version` — 펌웨어 판(`2.1a` · `6.00` · OVMF 는 `0.0.0`).
+    pub version: String,
+    /// `bios_date` — 펌웨어 날짜 원문(`MM/DD/YYYY`).
+    pub date: String,
+    /// `board_vendor` · `board_name` — 메인보드(제조사의 고친 판 표가 보드마다다).
+    pub board_vendor: String,
+    pub board_name: String,
+    /// `sys_vendor` · `product_name` — 시스템(`VMware, Inc.` · `QEMU`).
+    pub system_vendor: String,
+    pub product_name: String,
+    /// `uefi` · `bios` · `unknown` — 이번 부팅의 방식(`/sys/firmware/efi` 가 있는가). `/sys/firmware` 가 가려진
+    /// 자리(컨테이너)는 `unknown` 이다.
+    pub boot_mode: String,
+    /// `yes` · `no` · `unknown` — UEFI 부팅 순서(`BootOrder`)의 켜진 항목에 네트워크 부팅(장치 경로의 MAC · IPv4 ·
+    /// IPv6 · URI 마디)이 있는가. 옛 BIOS · 읽지 못한 자리는 `unknown` 이다 — 거부로 세지 않는다.
+    pub network_boot: String,
+}
+
 /// 프록시 설정.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxyConfigRecord {
