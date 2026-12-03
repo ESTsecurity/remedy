@@ -1,22 +1,31 @@
-# EDK II PXE 네트워크 부팅 드라이버 점검 — 리눅스의 가상 머신 펌웨어(OVMF) 패키지
+# EDK II PXE 네트워크 부팅 드라이버 점검 — 리눅스 서버의 펌웨어와 가상 머신 펌웨어(OVMF) 패키지
 #
 # TianoCore 가 2026-10-22 에 알린 CVE-2026-97631(GHSA-99cj-7hg9-mp4m · CVSS 4.0 9.5)은 EDK II 의 PXE 드라이버
 # (NetworkPkg/UefiPxeBcDxe)가 네트워크 부팅 중 받은 ICMP 오류를 고정 크기 칸(Mode.IcmpError)에 옮기다 넘치는 결함이다 —
 # 네트워크 부팅 중인 기계에 같은 망에서 꾸민 ICMP 오류를 보내면 운영체제가 뜨기 전 펌웨어에서 코드를 실행할 수 있다.
-# 상류는 edk2-stable202611 에 고쳤고, 서버 제조사의 고친 펌웨어는 아직 없다(2026-12-02). **고치지 않는다** — 패키지를
-# 올리는 것은 배포판의 일이다.
+# 상류는 edk2-stable202611 에 고쳤다. 서버 펌웨어는 Supermicro 가 보드마다 고친 BIOS 를 공지했다(2026년 10월 공지 · 2026-12-03
+# 받은 표 282행). **고치지 않는다** — 패키지를 올리는 것은 배포판의, 펌웨어를 올리는 것은 제조사 도구의 일이다.
 #
-# # 판정 (2차 — 가상 머신 펌웨어 패키지만)
+# # 판정 (3차 — 서버 펌웨어 + 가상 머신 펌웨어 패키지)
 #
 # | 무엇 | 결과 |
 # |---|---|
+# | Supermicro 보드의 BIOS 가 Supermicro 공지(2026년 10월)의 그 보드의 고친 판 아래 | 취약(2) |
 # | RHEL · AlmaLinux · Rocky 8 의 `edk2-ovmf` · `edk2-aarch64` 가 RHSA-2026:105069 의 판(20220126gitbb1bba3d77-13.el8_10.12) 아래 | 취약(2) |
 # | RHEL · AlmaLinux · Rocky 9 의 `edk2-ovmf` · `edk2-aarch64` 가 RHSA-2026:100717 의 판(20241117-9.el9_9.2) 아래 | 취약(2) |
 # | RHEL · AlmaLinux · Rocky 10 이 RHSA-2026:100687 의 판(20260221-7.el10_3.2) 아래 · RHEL 10.2 EUS(`el10_2`)가 RHSA-2026:96240 의 판(20251114-5.el10_2.3) 아래 | 취약(2) |
 # | Oracle Linux 8 · 9 · 10 이 그 ELSA 의 판 아래 — 8 은 RHEL 과 같은 판(ELSA-2026-105069), 9 · 10 은 끝에 `.0.1` 을 단 Oracle 의 판(ELSA-2026-100717 · 100687 · 96240), KVM 저장소의 에포크 줄(8 은 `1:` · 9 는 `30:`)은 Oracle 자체 판(ELSA-2026-500676 · 500677 — 20261104-1) | 취약(2) |
 # | Amazon Linux 2 의 `edk2-ovmf` · `edk2-aarch64` 가 ALAS2-2026-4047 의 판(20240813-315.amzn2) 아래 | 취약(2) |
+# | 펌웨어를 읽지 못함(컨테이너 · WSL · DMI 를 내지 않는 기계) | 확인 필요(6) |
+# | 하이퍼바이저가 준 EDK II 펌웨어(OVMF 등)로 떠 있는 가상 머신 — 호스트에서 점검 | 확인 필요(6) |
+# | Supermicro 표에서 고친 BIOS 를 요청해 받는(By request) 보드 | 확인 필요(6) |
+# | 그 밖의 펌웨어 — 고친 판 표가 없는 제조사 · 표에 없는 보드 · 판 꼴이 다름 · 고친 판이 CPU 에 따라 갈리는 보드의 그 사이 판 | 확인 필요(6) |
 # | 그 밖의 OVMF 패키지 — Debian · Ubuntu · SUSE · Fedora · CentOS Stream · RHEL 의 EUS 갈래(8.2 · 8.4 · 8.6 · 8.8 · 9.2 · 9.4 · 9.6 · 9.8 · 10.0) · Oracle Linux 의 8 · 9 · 10 이 아닌 판 | 확인 필요(6) |
-# | 위 판 이상 · Amazon Linux 2023(ALAS — Not Affected) · OVMF 패키지 없음 | 0 |
+# | Supermicro 표의 보드가 고친 판 이상이고, OVMF 패키지가 위 판 이상 · Amazon Linux 2023(ALAS — Not Affected) · 없음 | 0 |
+#
+# **0 은 Supermicro 표의 보드에서만 나온다** — 펌웨어는 1차 출처의 제조사 고친 판 표가 있는 곳만 판으로 가르고, 나머지는
+# 펌웨어 정보(공급사 · 판 · 날짜 · 보드 · 네트워크 부팅)를 보이며 확인 필요로 낸다(2026-12-03 결정). 표가 없는 제조사의
+# 판을 지어내지 않는다.
 #
 # 배포판의 OVMF 패키지는 상류 판 번호에 고침만 얹어 고친다(백포트 — RHEL 의 `el9_9.2` · Debian 의 `+deb12u2` · Ubuntu 의
 # `ubuntu0.N`). 그래서 배포판이 낸 고친 패키지의 판과 견주고, 그 공지가 아직 없는 배포판은 확인 필요다(2026-12-02 —
@@ -29,15 +38,15 @@
 #
 # # 이 룰이 보지 않는 것
 #
-# - **서버 자신의 펌웨어(BIOS · UEFI)** — 엔진이 펌웨어의 판과 네트워크 부팅 설정을 읽지 못한다. 제조사의 고친 펌웨어도
-#   아직 없다. 0 은 '서버 펌웨어가 안전하다' 가 아니다 — 위협별 안내의 꼭 할 일(쓰지 않는 네트워크 부팅 끄기 · 설치망 분리)
+# - 네트워크 부팅이 켜졌는가 — 판정은 펌웨어 판으로만 한다. 근거 줄에 부팅 항목의 네트워크 부팅 유무가 보인다(`no` 만 '없다')
+# - BMC(IPMI · Redfish) · 네트워크 카드의 옵션 ROM 의 판 — 운영체제 밖이라 엔진이 읽지 않는다
 # - 패키지 밖 OVMF 파일(직접 빌드 · 하이퍼바이저 제품이 함께 싣는 펌웨어 · 컨테이너 안) · Alpine 의 `ovmf`
 # - 떠 있는 가상 머신이 옛 펌웨어를 실었는가 — 패키지를 올린 뒤 가상 머신을 다시 켜야 새 펌웨어를 싣는다
 # - Windows(Hyper-V 2세대 가상 머신 펌웨어 · 서버 펌웨어) — 다음 차수 후보
 schema_version: 1
 id: edk2-pxe-check-linux
-version: 0.2.0
-min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · rpm_version_lt 는 1.3.0
+version: 0.3.0
+min_core: "1.31.0"  # firmware 는 1.31.0 · added 는 1.25.0 · product 는 1.21.0 · rpm_version_lt 는 1.3.0
 platforms: [linux]
 
 kind: check
@@ -45,11 +54,12 @@ product: EDK II
 added: "2026-12-02"
 
 name:
-  ko: "EDK II PXE 점검 — 가상 머신 펌웨어 OVMF (CVE-2026-97631)"
-  en: "EDK II PXE check - OVMF VM firmware (CVE-2026-97631)"
+  ko: "EDK II PXE 점검 — 서버 펌웨어 · 가상 머신 펌웨어 OVMF (CVE-2026-97631)"
+  en: "EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)"
 
 references:
   - "https://github.com/tianocore/edk2/security/advisories/GHSA-99cj-7hg9-mp4m"
+  - "https://www.supermicro.com/en/support/security_BIOS_Oct_2026"
   - "https://access.redhat.com/errata/RHSA-2026:100717"
   - "https://access.redhat.com/errata/RHSA-2026:100687"
   - "https://access.redhat.com/errata/RHSA-2026:96240"
@@ -58,10 +68,11 @@ references:
   - "https://alas.aws.amazon.com/AL2/ALAS2-2026-4047.html"
   - "CVE-2026-97631"
 
-# 패키지 DB 는 자리가 정해져 있어 `scan_roots` 를 보지 않는다. `subjects` 에 file 이 없어 아래 자리도 걷지 않는다 — 비울 수
-# 없는 칸(읽기 권한의 상한)이라 이 룰이 읽는 패키지 DB 의 자리(dpkg · rpm 의 옛 자리와 새 자리)를 적는다(NFS2ROOT 룰과 같은 꼴).
+# 패키지 DB 는 자리가 정해져 있어 `scan_roots` 를 보지 않는다. `firmware` 도 보지 않는다(`/sys/class/dmi/id` · UEFI 변수를
+# 읽는다). `subjects` 에 file 이 없어 아래 자리도 걷지 않는다 — 비울 수 없는 칸(읽기 권한의 상한)이라 이 룰이 읽는 패키지
+# DB 의 자리(dpkg · rpm 의 옛 자리와 새 자리)를 적는다(NFS2ROOT 룰과 같은 꼴).
 scan_roots: ["/var/lib/dpkg", "/var/lib/rpm", "/usr/lib/sysimage/rpm"]
-subjects: [package]
+subjects: [package, firmware]
 
 detect:
   # ── 취약(2) — 배포판이 고친 패키지를 낸 갈래 ──────────────────────────────────────────────────────
@@ -343,10 +354,419 @@ detect:
       ko: "가상 머신 펌웨어(OVMF) 패키지 — 이 Amazon Linux 버전(2 · 2023 이 아님)의 공지를 견주지 않습니다"
       en: "OVMF virtual machine firmware package - this rule does not compare advisories for this Amazon Linux release (not 2 or 2023)"
 
+  # ── 서버 펌웨어(3차 · 코어 1.31.0 의 firmware) ──────────────────────────────────────────────────
+  # 이 기계의 펌웨어 한 건. DMI 를 내지 않는 자리(컨테이너 · WSL2)는 0건이다 — 아래 `not fw` 가 확인 필요로 낸다.
+  - id: fw
+    subject: firmware
+    where:
+      - { field: vendor, op: exists }
+  # 하이퍼바이저가 준 EDK II 펌웨어(OVMF · AAVMF) — 안에서 보이는 판(`0.0.0`)은 패키지 판을 담지 않는다(2026-12-03 실측
+  # QEMU + OVMF 의 `EFI Development Kit II / OVMF`). 판으로 0 · 2 를 내지 않고 호스트 점검을 안내한다.
+  - id: edk2_guest
+    subject: firmware
+    where:
+      - { field: vendor, op: matches, value: '(?i)EFI Development Kit II|\bEDK ?II\b|OVMF|AAVMF' }
+    label:
+      ko: "하이퍼바이저가 준 EDK II 펌웨어(OVMF 등)로 떠 있는 가상 머신입니다"
+      en: "a virtual machine running on EDK II firmware supplied by the hypervisor (OVMF or similar)"
+  # Supermicro — 공지 "PXE Network Boot Buffer Overflow in EDK II Vulnerability, October 2026" 의 보드 표(2026-12-03 받음 ·
+  # 282행: 고친 판 198 · By request 84). 보드 칸의 묶음 이름(`X13SAN-H/-E/-L/-C` · `X14SBI-(T)F`)은 펼친 이름과 공지 칸
+  # 그대로를 함께 견준다 — DMI 가 묶은 이름을 그대로 내는 보드가 있다(`X9SRH-7F/7TF` · 공개 하드웨어 기록). 대소문자는 가리지
+  # 않는다(공지 `H11DSI` · DMI `H11DSi`). 판은 `pkg_version_lt` 로 견준다 — DMI 의 판은 앞머리 `v` 없이 `3.0` · `2.5` 꼴이고
+  # (공개 하드웨어 기록의 H11DSi · X11SSH-F), 공지의 `v 5.3a` 는 `5.3a` 다. 그 꼴(숫자.숫자 + 소문자 하나)이 아니면 견주지 않는다.
+  # 고친 판이 CPU 에 따라 갈리는 셋(`3.7 (Milan)/3.8 (Rome)`)과 판 꼴이 다른 하나(X12DPG-U6 의 `v 2.4.a`)는 아래 판 미만만
+  # 취약으로 보고 그 위는 견주지 않는다(확인 필요).
+  - id: smc_vuln
+    subject: firmware
+    where:
+      all:
+        - { field: board_vendor, op: matches, value: '(?i)^super ?micro' }
+        - { field: version, op: matches, value: '^[0-9]+\.[0-9]+[a-z]?$' }
+        - any:
+            # 1.0 — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H15DPH | H15SPF | H15SPT-G )$
+                - { field: version, op: pkg_version_lt, value: "1.0" }
+            # 1.0a — X14-Granite Rapids Workstation
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X14SRA-F )$
+                - { field: version, op: pkg_version_lt, value: "1.0a" }
+            # 1.1 — R14-AmpereOne M · AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H14SSF-OM | H15SPHM | R14SPD )$
+                - { field: version, op: pkg_version_lt, value: "1.1" }
+            # 1.2 — X14-Panther Lake
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X14SPN )$
+                - { field: version, op: pkg_version_lt, value: "1.2" }
+            # 1.3 — X14-Granite Rapids Workstation
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X14SRA-T | X14SRG-TF )$
+                - { field: version, op: pkg_version_lt, value: "1.3" }
+            # 1.4a — X14-Kaseyville
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X14SDW-SP9F )$
+                - { field: version, op: pkg_version_lt, value: "1.4a" }
+            # 1.5c — X14-Birch Stream
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X14DBT-G )$
+                - { field: version, op: pkg_version_lt, value: "1.5c" }
+            # 1.6 — A4-Amston Lake
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: A4SAN-E | A4SAN-H | A4SAN-H/-E/-L/-WOHS | A4SAN-L | A4SAN-WOHS | A4SAP-E | A4SAP-H |
+                    A4SAP-H/E/L | A4SAP-L )$
+                - { field: version, op: pkg_version_lt, value: "1.6" }
+            # 1.6a — X14-Kaseyville · R13-AmpereOne
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: R13SPD | X14SDV-SP3F )$
+                - { field: version, op: pkg_version_lt, value: "1.6a" }
+            # 1.7 — X14-Kaseyville
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X14SDI )$
+                - { field: version, op: pkg_version_lt, value: "1.7" }
+            # 1.9 — Client Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: M11SDV-4/8C\(T\)-LN4F | M11SDV-4C-LN4F | M11SDV-4CT-LN4F | M11SDV-8C-LN4F |
+                    M11SDV-8CT-LN4F )$
+                - { field: version, op: pkg_version_lt, value: "1.9" }
+            # 2.0 — X14-Birch Stream · Client Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13SRD-F | X14DBG-GD | X14DBG-MAP | X14DBG-XAP | X14DBHM | X14DBI | X14DBI-\(T\) |
+                    X14DBI-T | X14DBM-AP | X14DBM-SP | X14DBT-FAP | X14DBT-FAP-TEST | X14DBT-FLAP | X14SBH |
+                    X14SBH-AP | X14SBHM | X14SBI-\(T\)F | X14SBI-F | X14SBI-TF | X14SBM-TF | X14SBM-TF/TP4F |
+                    X14SBM-TP4F | X14SBSC | X14SBT-G | X14SBT-GAP | X14SBW-F | X14SBW-F/-TF | X14SBW-TF )$
+                - { field: version, op: pkg_version_lt, value: "2.0" }
+            # 2.0a — X14-Arrow Lake · X14-Birch Stream · AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H14DSH | H14DST-F | H14DST-F/FL | H14DST-FL | X14DBT-B | X14SAV-F | X14SAV-TLN4F |
+                    X14SAV-TLN4F/F | X14SAZ-F | X14SAZ-TLN4F | X14SAZ-TLN4F/F )$
+                - { field: version, op: pkg_version_lt, value: "2.0a" }
+            # 2.1 — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H14DSG-OD | H14DSG-OM | H14SSL-N | H14SSL-N/NT | H14SSL-NT | H14SST-GE )$
+                - { field: version, op: pkg_version_lt, value: "2.1" }
+            # 2.1a — X14-Arrow Lake · AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H14SHM | H14SST-G | X14SAE | X14SAE-F | X14SAV-LVDS )$
+                - { field: version, op: pkg_version_lt, value: "2.1a" }
+            # 2.2 — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13SVW-N | H13SVW-N/NT | H13SVW-NT )$
+                - { field: version, op: pkg_version_lt, value: "2.2" }
+            # 2.2a — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H14DSG-O-CPU )$
+                - { field: version, op: pkg_version_lt, value: "2.2a" }
+            # 2.3a — X12-Idaville · X12-Whitley
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: B3SD1 | X12DPG-QBT6 | X12SDV-SP6F | X12SDV-SPT4F | X12SDV-SPT8F )$
+                - { field: version, op: pkg_version_lt, value: "2.3a" }
+            # 2.4a — X12-Cedar Island · X12-Whitley
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X12DPG-QT6 | X12DPG-U6 | X12QCH\+ )$
+                - { field: version, op: pkg_version_lt, value: "2.4a" }
+            # 2.4b — Client Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: M12SWA-TF )$
+                - { field: version, op: pkg_version_lt, value: "2.4b" }
+            # 2.7 — X13-Catlow · X12-Tatlow · X12-Whitley
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: B12DPE-6 | B12DPT-6 | B12SPE-CPU | B3ST1 | B4SC1 | X12DAi-N6 | X12DDW-A6 | X12DGO-6 |
+                    X12DGQ-R | X12DGU | X12DHM-6 | X12DPD-A | X12DPD-A/AM25 | X12DPD-AM25 | X12DPFR-AN6 | X12DPG-AR |
+                    X12DPG-OA6 | X12DPG-OA6-GD2 | X12DPG-QR | X12DPi | X12DPi-N\(T\)6 | X12DPi-N6 | X12DPi-NT6 |
+                    X12DPL-i6 | X12DPL-i6/NT6 | X12DPL-NT6 | X12DPT-B6 | X12DPT-PT46 | X12DPT-PT6 | X12DPT-PT6/-PT46 |
+                    X12DPU-6 | X12DSC-6 | X12DSC-A6 | X12SPA-TF | X12SPED-F | X12SPG-NF | X12SPi-TF | X12SPL-LN4F |
+                    X12SPM-[0-9A-Z]+ | X12SPO-\(NT\)F | X12SPO-F | X12SPO-NTF | X12SPT-G | X12SPT-G\(C\) | X12SPT-GC |
+                    X12SPT-PT | X12SPW-\(T\)F | X12SPW-F | X12SPW-TF | X12SPZ-LN4F | X12SPZ-SPLN6F |
+                    X12SPZ-SPLN6F/LN4F | X12STD | X12STE | X12STH | X12STL-F | X12STL-IF | X12STW | X13SCD-F |
+                    X13SCH | X13SCL-F | X13SCL-IF | X13SCW )$
+                - { field: version, op: pkg_version_lt, value: "2.7" }
+            # 2.8 — X13-FishHawk Falls · Client Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13SRA-F | H13SRA-TF | H13SRH | X13SRA-TF | X13SWA-T | X13SWA-T\(F\) | X13SWA-TF )$
+                - { field: version, op: pkg_version_lt, value: "2.8" }
+            # 2.9 — Client Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: CARAM5-M | H13SAE-MF | H13SRE-F | H14SRV-HLN4F )$
+                - { field: version, op: pkg_version_lt, value: "2.9" }
+            # 2.9a — X13-Eagle Stream
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X13DEG-R | X13SEED-F | X13SEED-F/SF | X13SEED-SF )$
+                - { field: version, op: pkg_version_lt, value: "2.9a" }
+            # 3.1 — X13-Eagle Stream
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X13DEH )$
+                - { field: version, op: pkg_version_lt, value: "3.1" }
+            # 3.1a — X13-Eagle Stream
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: X13SEDW-F | X13SEW )$
+                - { field: version, op: pkg_version_lt, value: "3.1a" }
+            # 3.2 — X13-Eagle Stream
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: B13DEE | B13DET | B13SEE-CPU-25G | B13SEG | X13DAi-T | X13DDW | X13DEG-M | X13DEG-OA |
+                    X13DEG-OAD | X13DEG-PVC | X13DEG-QT | X13DEi | X13DEi\(-T\) | X13DEi-T | X13DEM | X13DET-B |
+                    X13DGU | X13DSF-A | X13OEi | X13QEH\+ | X13SEFR-A | X13SEI-F | X13SEI-TF | X13SEI-TF/-F |
+                    X13SEM-TF | X13SET-G | X13SET-G/-GC | X13SET-GC | X13SET-PT | X13SEVR-SP13F | X13SEW-TF-OS1 )$
+                - { field: version, op: pkg_version_lt, value: "3.2" }
+            # 3.6a — X12-Comet Lake
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: C9Z490-PGW | X12SCV-LVDS | X12SCV-W )$
+                - { field: version, op: pkg_version_lt, value: "3.6a" }
+            # 3.7 — X12-Comet Lake · AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H12DGO-6 | H12DGQ-NT6 | H12DSG-O-CPU | H12DSG-Q-CPU6 | H12SSG-ANP6 | X12SAE |
+                    X12SAE/X12SCA-F | X12SCA-F | X12SCQ | X12SCZ-F | X12SCZ-QF | X12SCZ-TLN4F | X12SCZ-TLN4F/QF/F )$
+                - { field: version, op: pkg_version_lt, value: "3.7" }
+            # 3.7a — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: BH12SSi-M25 | H11DSI | H11DSI-NT | H11DSI/-NT | H11DST-B | H11DSU-IN | H11SSL | H11SSW |
+                    H12DSi-N6 | H12DSi-N6/NT6 | H12DSi-NT6 | H12DST-B | H12DSU-iN | H12DSU-iNR | H12SSFF-AN6 |
+                    H12SSFR-AN6 | H12SSG-AN6 | H12SSL-C | H12SSL-CT | H12SSL-i | H12SSL-i/C/CT/NT | H12SSL-NT |
+                    H12SST-PS | H12SSW-AN6 | H12SSW-iN | H12SSW-iN/NT | H12SSW-iNL | H12SSW-iNL/NTL | H12SSW-iNR |
+                    H12SSW-iNR/NTR | H12SSW-NT | H12SSW-NTL | H12SSW-NTR )$
+                - { field: version, op: pkg_version_lt, value: "3.7a" }
+            # 3.8 — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13SST-G | H13SST-G/GC | H13SST-GC )$
+                - { field: version, op: pkg_version_lt, value: "3.8" }
+            # 3.8a — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13SSF )$
+                - { field: version, op: pkg_version_lt, value: "3.8a" }
+            # 4.0 — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13DSG-O-CPU-D )$
+                - { field: version, op: pkg_version_lt, value: "4.0" }
+            # 4.0a — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13DSH )$
+                - { field: version, op: pkg_version_lt, value: "4.0a" }
+            # 4.1 — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13DSG-O-CPU | H13DSG-OM | H13SSH-E )$
+                - { field: version, op: pkg_version_lt, value: "4.1" }
+            # 4.1a — AMD Motherboard
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: H13SSH | H13SSL-N | H13SSL-N/NT | H13SSL-NT | H13SSW )$
+                - { field: version, op: pkg_version_lt, value: "4.1a" }
+            # 5.3a — X13-Alder Lake · X13-Raptor Lake
+            - all:
+                - field: board_name
+                  op: matches
+                  value: >-
+                    (?ix)^(?: B4SA1-CPU | X13SAE | X13SAE-F | X13SAN-C | X13SAN-E | X13SAN-H | X13SAN-H/-E/-L/-C |
+                    X13SAN-L | X13SAQ | X13SAV-LVDS | X13SAV-PS | X13SAW | X13SAZ-F | X13SAZ-Q | X13SRN-E | X13SRN-H |
+                    X13SRN-H/-E/-WOHS | X13SRN-WOHS )$
+                - { field: version, op: pkg_version_lt, value: "5.3a" }
+    label:
+      ko: "Supermicro 보드의 BIOS 가 Supermicro 공지(2026년 10월)의 고친 버전보다 낮습니다"
+      en: "the Supermicro board's BIOS is older than the fixed version in Supermicro's October 2026 advisory"
+  # 위 표의 고친 판이 하나인 보드(판 꼴을 견줄 수 있는 것) — `not smc_vuln` 과 함께 '고친 판 이상' 이다.
+  - id: smc_listed
+    subject: firmware
+    where:
+      all:
+        - { field: board_vendor, op: matches, value: '(?i)^super ?micro' }
+        - { field: version, op: matches, value: '^[0-9]+\.[0-9]+[a-z]?$' }
+        - field: board_name
+          op: matches
+          value: >-
+            (?ix)^(?: A4SAN-E | A4SAN-H | A4SAN-H/-E/-L/-WOHS | A4SAN-L | A4SAN-WOHS | A4SAP-E | A4SAP-H |
+            A4SAP-H/E/L | A4SAP-L | B12DPE-6 | B12DPT-6 | B12SPE-CPU | B13DEE | B13DET | B13SEE-CPU-25G | B13SEG |
+            B3SD1 | B3ST1 | B4SA1-CPU | B4SC1 | BH12SSi-M25 | C9Z490-PGW | CARAM5-M | H11DSI | H11DSI-NT |
+            H11DSI/-NT | H11DST-B | H11DSU-IN | H11SSL | H11SSW | H12DGO-6 | H12DGQ-NT6 | H12DSi-N6 | H12DSi-N6/NT6 |
+            H12DSi-NT6 | H12DST-B | H12DSU-iN | H12DSU-iNR | H12SSFF-AN6 | H12SSFR-AN6 | H12SSG-AN6 | H12SSL-C |
+            H12SSL-CT | H12SSL-i | H12SSL-i/C/CT/NT | H12SSL-NT | H12SST-PS | H12SSW-AN6 | H12SSW-iN | H12SSW-iN/NT |
+            H12SSW-iNL | H12SSW-iNL/NTL | H12SSW-iNR | H12SSW-iNR/NTR | H12SSW-NT | H12SSW-NTL | H12SSW-NTR |
+            H13DSG-O-CPU | H13DSG-O-CPU-D | H13DSG-OM | H13DSH | H13SAE-MF | H13SRA-F | H13SRA-TF | H13SRD-F |
+            H13SRE-F | H13SRH | H13SSF | H13SSH | H13SSH-E | H13SSL-N | H13SSL-N/NT | H13SSL-NT | H13SST-G |
+            H13SST-G/GC | H13SST-GC | H13SSW | H13SVW-N | H13SVW-N/NT | H13SVW-NT | H14DSG-O-CPU | H14DSG-OD |
+            H14DSG-OM | H14DSH | H14DST-F | H14DST-F/FL | H14DST-FL | H14SHM | H14SRV-HLN4F | H14SSF-OM | H14SSL-N |
+            H14SSL-N/NT | H14SSL-NT | H14SST-G | H14SST-GE | H15DPH | H15SPF | H15SPHM | H15SPT-G |
+            M11SDV-4/8C\(T\)-LN4F | M11SDV-4C-LN4F | M11SDV-4CT-LN4F | M11SDV-8C-LN4F | M11SDV-8CT-LN4F | M12SWA-TF |
+            R13SPD | R14SPD | X12DAi-N6 | X12DDW-A6 | X12DGO-6 | X12DGQ-R | X12DGU | X12DHM-6 | X12DPD-A |
+            X12DPD-A/AM25 | X12DPD-AM25 | X12DPFR-AN6 | X12DPG-AR | X12DPG-OA6 | X12DPG-OA6-GD2 | X12DPG-QBT6 |
+            X12DPG-QR | X12DPG-QT6 | X12DPi | X12DPi-N\(T\)6 | X12DPi-N6 | X12DPi-NT6 | X12DPL-i6 | X12DPL-i6/NT6 |
+            X12DPL-NT6 | X12DPT-B6 | X12DPT-PT46 | X12DPT-PT6 | X12DPT-PT6/-PT46 | X12DPU-6 | X12DSC-6 | X12DSC-A6 |
+            X12QCH\+ | X12SAE | X12SAE/X12SCA-F | X12SCA-F | X12SCQ | X12SCV-LVDS | X12SCV-W | X12SCZ-F | X12SCZ-QF |
+            X12SCZ-TLN4F | X12SCZ-TLN4F/QF/F | X12SDV-SP6F | X12SDV-SPT4F | X12SDV-SPT8F | X12SPA-TF | X12SPED-F |
+            X12SPG-NF | X12SPi-TF | X12SPL-LN4F | X12SPM-[0-9A-Z]+ | X12SPO-\(NT\)F | X12SPO-F | X12SPO-NTF |
+            X12SPT-G | X12SPT-G\(C\) | X12SPT-GC | X12SPT-PT | X12SPW-\(T\)F | X12SPW-F | X12SPW-TF | X12SPZ-LN4F |
+            X12SPZ-SPLN6F | X12SPZ-SPLN6F/LN4F | X12STD | X12STE | X12STH | X12STL-F | X12STL-IF | X12STW | X13DAi-T |
+            X13DDW | X13DEG-M | X13DEG-OA | X13DEG-OAD | X13DEG-PVC | X13DEG-QT | X13DEG-R | X13DEH | X13DEi |
+            X13DEi\(-T\) | X13DEi-T | X13DEM | X13DET-B | X13DGU | X13DSF-A | X13OEi | X13QEH\+ | X13SAE | X13SAE-F |
+            X13SAN-C | X13SAN-E | X13SAN-H | X13SAN-H/-E/-L/-C | X13SAN-L | X13SAQ | X13SAV-LVDS | X13SAV-PS |
+            X13SAW | X13SAZ-F | X13SAZ-Q | X13SCD-F | X13SCH | X13SCL-F | X13SCL-IF | X13SCW | X13SEDW-F | X13SEED-F |
+            X13SEED-F/SF | X13SEED-SF | X13SEFR-A | X13SEI-F | X13SEI-TF | X13SEI-TF/-F | X13SEM-TF | X13SET-G |
+            X13SET-G/-GC | X13SET-GC | X13SET-PT | X13SEVR-SP13F | X13SEW | X13SEW-TF-OS1 | X13SRA-TF | X13SRN-E |
+            X13SRN-H | X13SRN-H/-E/-WOHS | X13SRN-WOHS | X13SWA-T | X13SWA-T\(F\) | X13SWA-TF | X14DBG-GD |
+            X14DBG-MAP | X14DBG-XAP | X14DBHM | X14DBI | X14DBI-\(T\) | X14DBI-T | X14DBM-AP | X14DBM-SP | X14DBT-B |
+            X14DBT-FAP | X14DBT-FAP-TEST | X14DBT-FLAP | X14DBT-G | X14SAE | X14SAE-F | X14SAV-F | X14SAV-LVDS |
+            X14SAV-TLN4F | X14SAV-TLN4F/F | X14SAZ-F | X14SAZ-TLN4F | X14SAZ-TLN4F/F | X14SBH | X14SBH-AP | X14SBHM |
+            X14SBI-\(T\)F | X14SBI-F | X14SBI-TF | X14SBM-TF | X14SBM-TF/TP4F | X14SBM-TP4F | X14SBSC | X14SBT-G |
+            X14SBT-GAP | X14SBW-F | X14SBW-F/-TF | X14SBW-TF | X14SDI | X14SDV-SP3F | X14SDW-SP9F | X14SPN |
+            X14SRA-F | X14SRA-T | X14SRG-TF )$
+  # 위 표에서 고친 BIOS 를 요청해 받는(By request) 보드 — 판으로 가르지 못한다.
+  - id: smc_request
+    subject: firmware
+    where:
+      all:
+        - { field: board_vendor, op: matches, value: '(?i)^super ?micro' }
+        - field: board_name
+          op: matches
+          value: >-
+            (?ix)^(?: A3SEV | A3SPI-4C-HLN4F | A3SPI-4C-LN6PF | A3SPI-4C/8C-LN6PF/HLN4F | A3SPI-8C-HLN4F |
+            A3SPI-8C-LN6PF | A3SSV-16C-SPLN10F | A3SSV-24C-SPLN10F | A3SSV-8C-SPLN10F | A3SSV-8C/16C/24C-SPLN10F |
+            B11DPE | B11DPT | B11SCG-CTF | B11SCG-ZTF | B11SPE | B11SRE | B2SC1 | B2SC2 | B2SS1-CF | B2SS1-CPU |
+            B2SS1-CPU/-\(C\)F | B2SS1-F | B2SS1-H-MTF | B2SS1-MTF | B2SS1/2\(-H\)-MTF | B2SS2-F | B2SS2-H-MTF |
+            B2SS2-MTF | C9Z590-CG | C9Z590-CG\(W\) | C9Z590-CGW | X11DAC | X11DAi-N | X11DDW-L | X11DDW-L/N\(T\) |
+            X11DDW-N | X11DDW-NT | X11DGO | X11DGQ-R | X11DPD-L | X11DPD-L/M25 | X11DPD-M25 | X11DPFF-SN | X11DPFR-S |
+            X11DPFR-S\(N\) | X11DPFR-SN | X11DPG-HGX2 | X11DPG-OT | X11DPG-QT | X11DPH-T | X11DPH-T\(Q\)\(F\) |
+            X11DPH-TF | X11DPH-TQ | X11DPH-TQF | X11DPi-N | X11DPi-N/NT/Ni | X11DPi-Ni | X11DPi-NT | X11DPL-i |
+            X11DPS-RE | X11DPT-B | X11DPT-PS | X11DPU | X11DPU-R | X11DPU-V | X11DPU-Z\+ | X11DPX-T | X11DSC\+ |
+            X11OPi | X11QPH\+ | X11QPL | X11SAE | X11SAE\(-F\) | X11SAE-F | X11SAE-M | X11SAT-F | X11SCA-F | X11SCD |
+            X11SCE | X11SCH | X11SCL-F | X11SCL-IF | X11SCL-LN4F | X11SCM | X11SCQ | X11SCQ-L | X11SCQ/L | X11SCV-L |
+            X11SCV-Q | X11SCV-Q/L | X11SCW | X11SCZ-F | X11SCZ-F/Q | X11SCZ-Q | X11SPG-TF | X11SPH-nCT\(P\)F |
+            X11SPH-nCTF | X11SPH-nCTPF | X11SPi-TF | X11SPL-F | X11SPM-\(T\)F/TPF | X11SPM-F | X11SPM-TF |
+            X11SPM-TPF | X11SPW-\(C\)TF | X11SPW-CTF | X11SPW-TF | X11SRi-IF | X11SSA-F | X11SSA-F/X11SSi-LN4F |
+            X11SSD-F | X11SSE-F | X11SSH-\(C\)TF | X11SSH-\(LN4\)F | X11SSH-CTF | X11SSH-F |
+            X11SSH-G\(T\)F-1585\(L\) | X11SSH-GF-1585 | X11SSH-GF-1585L | X11SSH-GTF-1585 | X11SSH-GTF-1585L |
+            X11SSH-LN4F | X11SSH-TF | X11SSi-LN4F | X11SSL | X11SSL\(-F\) | X11SSL-C | X11SSL-C/nF | X11SSL-F |
+            X11SSL-nF | X11SSM | X11SSM\(-F\) | X11SSM-F | X11SSQ | X11SSQ-L | X11SSV-LVDS | X11SSV-M4F | X11SSV-Q |
+            X11SSV-Q/LVDS | X11SSW-\(4\)TF | X11SSW-4TF | X11SSW-F | X11SSW-TF | X11SSZ-\(Q\)F/TLN4F | X11SSZ-F |
+            X11SSZ-QF | X11SSZ-TLN4F | X11SWN | X12SAE-5 | X12SCA-5F | X12STN )$
+    label:
+      ko: "Supermicro 공지(2026년 10월)에서 이 보드의 고친 BIOS 는 요청해 받습니다(By request)"
+      en: "Supermicro's October 2026 advisory lists the fixed BIOS for this board as available by request"
+
 verdict:
-  require: "rhel8_vuln or rebuild8_vuln or rhel9_vuln or rhel10_2_vuln or rhel10_vuln or rebuild9_vuln or rebuild10_vuln or oracle8_vuln or oracle9_vuln or oracle10_2_vuln or oracle10_vuln or oracle_kvm_vuln or al2_vuln"
+  require: "rhel8_vuln or rebuild8_vuln or rhel9_vuln or rhel10_2_vuln or rhel10_vuln or rebuild9_vuln or rebuild10_vuln or oracle8_vuln or oracle9_vuln or oracle10_2_vuln or oracle10_vuln or oracle_kvm_vuln or al2_vuln or smc_vuln"
   unconfirmed:
     - when: "other_ovmf or rhel_other or oracle_epoch_other or rhel_eus or amazon_other"
       why:
         ko: "가상 머신 펌웨어(OVMF) 패키지(위)는 배포판이 CVE-2026-97631 을 고친 패키지를 아직 내지 않았거나 이 룰이 그 버전을 견주지 않습니다 — 배포판의 보안 공지로 확인하고, 고친 패키지가 나오면 올린 뒤 가상 머신을 다시 켜십시오. 그 전에는 가상 머신의 네트워크 부팅(PXE)을 끄는 것이 막는 길입니다"
         en: "the OVMF virtual machine firmware package above has no fixed package for CVE-2026-97631 from its distribution yet, or this rule does not compare its version - check the distribution's security advisory, update when a fixed package is out and restart the virtual machines; until then, turning off network boot (PXE) in the virtual machines blocks it"
+    - when: "not fw"
+      why:
+        ko: "이 기계의 펌웨어(BIOS · UEFI)를 읽지 못했습니다(컨테이너 · WSL · 펌웨어 정보를 내지 않는 기계) — 컨테이너면 그 호스트에서 점검하십시오. 그 밖에는 서버 제조사의 CVE-2026-97631 공지로 펌웨어를 확인하고, 고칠 때까지 쓰지 않는 네트워크 부팅(PXE)을 펌웨어 설정에서 끄십시오"
+        en: "this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings"
+    - when: "edk2_guest"
+      why:
+        ko: "이 가상 머신의 펌웨어는 하이퍼바이저가 준 것이라 안에서 보이는 버전으로 고쳤는지 가르지 못합니다 — 가상 머신을 띄운 호스트에서 이 점검을 돌려 그 펌웨어 패키지(OVMF)를 확인하고, 고친 뒤 가상 머신을 다시 켜십시오"
+        en: "this virtual machine's firmware comes from the hypervisor, so the version visible inside cannot tell whether it is fixed - run this check on the host that runs the virtual machine to check its firmware package (OVMF), and restart the virtual machine after fixing it"
+    - when: "smc_request"
+      why:
+        ko: "Supermicro 공지(2026년 10월)는 이 보드의 고친 BIOS 를 요청해 받도록 적었습니다(By request) — Supermicro 에 요청해 BIOS 를 올리고, 그 전에는 쓰지 않는 네트워크 부팅(PXE)을 BIOS 설정에서 끄십시오"
+        en: "Supermicro's October 2026 advisory lists the fixed BIOS for this board as available by request - request it from Supermicro and update the BIOS; until then turn off unused network boot (PXE) in the BIOS settings"
+    - when: "fw and not (smc_vuln or smc_listed or smc_request or edk2_guest)"
+      why:
+        ko: "이 펌웨어(위)가 CVE-2026-97631 을 고친 버전인지 이 룰이 견주지 못합니다(제조사의 고친 버전 표가 없거나 · 표에 없는 보드거나 · 버전 꼴이 다릅니다) — 서버 제조사의 CVE-2026-97631 공지로 확인하고, 고칠 때까지 쓰지 않는 네트워크 부팅(PXE)을 펌웨어 설정에서 끄십시오"
+        en: "this rule cannot compare whether the firmware above is a version that fixes CVE-2026-97631 (no fixed-version table from its vendor, a board not in the table, or a different version format) - check the server vendor's CVE-2026-97631 advisory, and until it is fixed turn off unused network boot (PXE) in the firmware settings"
