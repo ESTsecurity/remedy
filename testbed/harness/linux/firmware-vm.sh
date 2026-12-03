@@ -143,7 +143,9 @@ run_case() {
     cp "$VARS" "$vars"
     local q=(qemu-system-x86_64 -machine "q35,accel=$ACC" -m 1024 -nographic -no-reboot
              -drive "if=pflash,format=raw,readonly=on,file=$CODE" -drive "if=pflash,format=raw,file=$vars" "$@")
-    # 첫 부팅 — 부팅 항목을 지은 뒤 첫 항목을 시도하면 끈다(SIGTERM — QEMU 가 변수 저장소를 닫고 나간다).
+    # 첫 부팅 — 부팅 항목을 지은 뒤 첫 항목을 시도하면 끈다(SIGTERM — QEMU 가 변수 저장소를 닫고 나간다). 직렬 기록을
+    # 먼저 만든다 — 뒤에서 띄운 쪽이 파일을 열기 전에 아래 grep 이 돌면 '없는 파일' 줄이 선다(2026-12-03 잼).
+    : > "$s1"
     "${q[@]}" < /dev/null > "$s1" 2>&1 &
     pid=$!
     for t in $(seq 1 180); do
