@@ -85,7 +85,9 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
         write_json(out, &scan)?;
         outln!("{} -> {out}", ui().lang.t("재평가", "Re-evaluation"));
     }
-    report_scan(&scan, m.kind, m.remediate.is_none());
+    report_scan(&scan, m);
+    // 아래 네 갈래의 점검 문장은 그 룰의 낱말 묶음이다(코어 1.32.0) — 치료의 문장은 그대로다.
+    let voice = Voice::of(m);
 
     use remedy_core::pipeline::VerifyOutcome;
     // 분류를 여기서 한 번 다시 묶는다. 아래 매핑 **앞**이라 기록의 `outcome`
@@ -108,21 +110,17 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             let lang = ui().lang;
             outln!(
                 "\n{}",
-                if m.kind == Some(PluginKind::Check) {
+                match voice.check() {
                     // **점검은 치료하지 않는다.** *"치료 성공"* 은 이 룰이 한 적
                     // 없는 일을 했다고 말하는 것이다 (B-2).
-                    lang.t(
-                        "다시 점검했습니다. 취약한 곳을 찾지 못했습니다.",
-                        "Re-checked: no vulnerability was found.",
-                    )
-                } else {
+                    Some(w) => lang.t(w.verify_clean.0, w.verify_clean.1),
                     // **받는 사람의 말로** (2026-11-12) — 전에는 *"같은 플러그인이 더 이상 판정하지
                     // 않습니다"* 라 '플러그인' · '판정' 이 고객 화면에 섰다. 하네스(`Invoke-ObsVerify`)가
                     // 읽는 앞 구절 `치료 성공. ` 은 그대로 둔다.
-                    lang.t(
+                    None => lang.t(
                         "치료 성공. 같은 검사에서 위협이 다시 나오지 않았습니다.",
                         "Treatment succeeded. The same check no longer finds the threat.",
-                    )
+                    ),
                 }
             );
         }
@@ -133,16 +131,12 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             let lang = ui().lang;
             errln!(
                 "\n{}",
-                if m.kind == Some(PluginKind::Check) {
-                    lang.t(
-                        "취약 판정은 서지 않으나 원래 근거의 일부가 남아 있습니다.",
-                        "No vulnerability verdict stands, but some of the original evidence remains.",
-                    )
-                } else {
-                    lang.t(
+                match voice.check() {
+                    Some(w) => lang.t(w.verify_partial.0, w.verify_partial.1),
+                    None => lang.t(
                         "부분 치료. 판정은 서지 않으나 원래 증거의 일부가 남아 있습니다.",
                         "Partial treatment. No verdict stands, but some of the original evidence remains.",
-                    )
+                    ),
                 }
             );
         }
@@ -151,25 +145,22 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             // 결과가 나올 가능성이 높고, 재발은 우리가 놓친 지속성 경로가
             // 있다는 신호이므로 사람의 판단이 필요하다 (설계-03 §8).
             let lang = ui().lang;
-            let check = m.kind == Some(PluginKind::Check);
+            let check = voice.check();
             errln!(
                 "\n{}",
-                if check {
-                    // 점검에 *"재발"* 은 없다 — 고친 적이 없으므로 **여전히** 취약한 것이다.
-                    lang.t(
-                        "여전히 취약합니다. 같은 룰이 다시 판정했습니다.",
-                        "Still vulnerable. The same rule reports it again.",
-                    )
-                } else {
-                    lang.t(
+                match check {
+                    // 점검에 *"재발"* 은 없다 — 고친 적이 없으므로 **여전히** 그대로인 것이다.
+                    Some(w) => lang.t(w.verify_recurred.0, w.verify_recurred.1),
+                    None => lang.t(
                         "재발. 같은 플러그인이 다시 판정했습니다.",
                         "Recurrence. The same plugin reports a threat again.",
-                    )
+                    ),
                 }
             );
+            // 둘째 줄은 두 점검 묶음이 함께 쓴다 — *적용* 이 '조치를 적용했다' 는 뜻이라 그대로 읽힌다.
             errln!(
                 "  {}",
-                if check {
+                if check.is_some() {
                     lang.t(
                         "이 룰은 바꾸지 않습니다. 조치가 실제로 적용됐는지 확인한 뒤 다시 점검하십시오.",
                         "This rule changes nothing. Confirm the fix was actually applied, then check again.",
@@ -187,25 +178,18 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             // 위 '주의' 줄들(`report_scan`)이 말한다. "치료 성공" 을 말하지 않는다
             // (결정 2026-10-26). 재부팅 회차라면 기록에 그 관측이 함께 남는다.
             let lang = ui().lang;
-            let check = m.kind == Some(PluginKind::Check);
             errln!(
                 "\n{}",
-                if check && scan.body.observation.only_unconfirmed() {
+                match voice.check() {
                     // 다 **보았다** — 룰이 *확인 필요* 를 선언했다(`verdict.unconfirmed` · 2026-11-09).
-                    lang.t(
-                        "다시 점검했습니다. 판정은 서지 않았지만 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
-                        "Re-checked: no verdict stands, but there is no basis to call the items listed above not vulnerable.",
-                    )
-                } else if check {
-                    lang.t(
-                        "점검을 마치지 못했습니다. 판정은 서지 않았지만 다 보지 못해 '취약하지 않다' 를 말할 수 없습니다.",
-                        "The check could not be completed. No verdict stands, but not everything could be seen, so 'not vulnerable' cannot be declared.",
-                    )
-                } else {
-                    lang.t(
+                    Some(w) if scan.body.observation.only_unconfirmed() => {
+                        lang.t(w.verify_review.0, w.verify_review.1)
+                    }
+                    Some(w) => lang.t(w.verify_incomplete.0, w.verify_incomplete.1),
+                    None => lang.t(
                         "치료를 확인하지 못했습니다. 판정은 서지 않았지만 다 보지 못해 '치료 성공' 을 말할 수 없습니다.",
                         "The treatment could not be confirmed. No verdict stands, but not everything could be seen, so 'treatment succeeded' cannot be declared.",
-                    )
+                    ),
                 }
             );
         }
@@ -343,7 +327,7 @@ pub(super) fn cmd_resume(
             &gate,
             integrity,
             std::time::Instant::now(),
-            None,
+            Voice::Threat,
             false,
         )?;
         if code.code() > worst.code() {

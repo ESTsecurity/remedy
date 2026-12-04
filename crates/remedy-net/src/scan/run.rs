@@ -271,7 +271,7 @@ impl Finish<'_> {
                 outcome.exit(),
                 0,
                 lang,
-                Some(remedy_sdk::manifest::PluginKind::Check),
+                remedy_report::Voice::Vulnerability,
                 all_seen,
             ))
         );

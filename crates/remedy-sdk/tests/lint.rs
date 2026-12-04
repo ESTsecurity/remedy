@@ -393,6 +393,135 @@ fn an_added_date_needs_core_1_25_0() {
     );
 }
 
+// ───────────────────────────── 판정 낱말 묶음 (`terms` · 2026-12-04 · 코어 1.32.0)
+
+/// 점검 룰에 낱말 묶음을 단 모양 — 각 시험이 한 곳만 비튼다. 제품 이름도 적어 경고까지 0 이다.
+fn with_terms() -> String {
+    BASE.replace("min_core: '1.0.0'", "min_core: '1.32.0'")
+        .replace(
+            "name: {",
+            "kind: check\nterms: adoption\nproduct: PHP\nname: {",
+        )
+}
+
+fn terms_refused(yaml: &str) -> bool {
+    errors(yaml).iter().any(|x| x.starts_with("terms ::"))
+}
+
+#[test]
+fn a_check_rule_with_terms_is_clean() {
+    let y = with_terms();
+    let issues = lint(&parse(&y));
+    assert!(issues.is_empty(), "오류도 경고도 없어야 한다: {issues:#?}");
+    assert_eq!(
+        parse(&y).terms,
+        Some(remedy_sdk::manifest::VerdictTerms::Adoption)
+    );
+    // 키가 없으면 `None` 이다 — 기존 룰은 그대로 *취약* 이다.
+    assert!(parse(BASE).terms.is_none());
+}
+
+#[test]
+fn terms_belong_to_check_rules_only() {
+    // 치료 룰 — 화면이 이 칸을 읽지 않는다.
+    let e = errors(
+        &with_terms()
+            .replace("kind: check\n", "")
+            .replace("product: PHP\n", ""),
+    );
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("terms ::") && x.contains("점검 룰")),
+        "{e:?}"
+    );
+    // 데이터 룰 — 그 갈래는 일찍 끝나지만 이 검사는 그 앞이다.
+    let data = DATA.replace("min_core: '1.12.0'", "min_core: '1.32.0'") + "terms: adoption\n";
+    assert!(terms_refused(&data), "{:?}", errors(&data));
+}
+
+#[test]
+fn terms_are_not_yet_for_network_checks() {
+    // 원격 점검의 화면은 동반 프로그램이 짓고, 1.32.0 의 동반 프로그램은 이 칸을 읽지 않는다.
+    let y = NETWORK.replace("min_core: '1.4.0'", "min_core: '1.32.0'") + "terms: adoption\n";
+    let e = errors(&y);
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("terms ::") && x.contains("네트워크")),
+        "{e:?}"
+    );
+    // 칸이 없는 원격 점검은 그대로 통과한다.
+    assert!(!terms_refused(NETWORK));
+}
+
+#[test]
+fn an_empty_or_unknown_terms_value_is_refused_not_silently_dropped() {
+    // `kind:` 와 같은 까닭 — 값을 비우면 키를 지운 것과 같아져 조용히 *취약* 으로 돌아간다. 기본 묶음을 뜻하는 값
+    // (`vulnerability`)은 일부러 열지 않았다.
+    for bad in [
+        "terms:\n",
+        "terms: null\n",
+        "terms: ~\n",
+        "terms: adopt\n",
+        "terms: Adoption\n",
+        "terms: vulnerability\n",
+        "terms: [adoption]\n",
+    ] {
+        let y = with_terms().replace("terms: adoption\n", bad);
+        assert!(
+            serde_yaml_ng::from_str::<PluginManifest>(&y).is_err(),
+            "{bad:?} 를 받았다"
+        );
+    }
+}
+
+#[test]
+fn terms_need_core_1_32_0() {
+    // 낮은 코어는 이 칸을 모른다(매니페스트를 읽다 멈춘다) — 요구 판을 적어야 로드 단계가 그 차이를 말한다.
+    let e = errors(&with_terms().replace("min_core: '1.32.0'", "min_core: '1.31.0'"));
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("min_core ::") && x.contains("1.32.0")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn the_public_schema_offers_adoption_only_and_no_null() {
+    // 외부 검증기가 `terms: null` 을 통과시키지 않게 — `kind` 와 같은 까닭(공개 스키마도 같은 말을 해야 한다).
+    let schema: serde_json::Value =
+        serde_json::from_str(&remedy_sdk::generate::plugin_schema()).expect("스키마 JSON");
+    let mut prop = schema["properties"]["terms"].clone();
+    assert!(prop.is_object(), "terms 칸이 스키마에 없다");
+    if let Some(o) = prop.as_object_mut() {
+        o.remove("description");
+    }
+    assert!(
+        !prop.to_string().contains("null"),
+        "terms 가 null 을 받는다: {prop}"
+    );
+    let def = &schema["definitions"]["VerdictTerms"];
+    let mut values: Vec<String> = Vec::new();
+    for v in def["oneOf"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(std::iter::once(def))
+    {
+        for e in v["enum"].as_array().into_iter().flatten() {
+            values.push(e.as_str().expect("글").to_string());
+        }
+    }
+    assert_eq!(values, ["adoption"], "{def}");
+    assert!(
+        !schema["required"]
+            .as_array()
+            .expect("required")
+            .iter()
+            .any(|r| r == "terms"),
+        "키가 없으면 기본 묶음이다 — 필수가 아니다"
+    );
+}
+
 // ───────────────────────────── 글롭 폴더 칸의 토큰 (`collect_extra` · 2026-11-27 · 코어 1.27.0)
 
 /// `collect_extra` 글롭 하나를 더한 모양. 폴더는 BASE 의 `scan_roots` 안이다.

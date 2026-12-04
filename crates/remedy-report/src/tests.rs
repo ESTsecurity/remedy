@@ -586,8 +586,8 @@ fn every_op_has_a_label_in_both_languages() {
 #[test]
 fn result_line_keeps_the_phrase_the_harness_reads() {
     use remedy_sdk::artifact::ExitCode as C;
-    assert!(result_line(C::Remediated, 6, Lang::Ko, None).contains("6건 수행 완료"));
-    assert!(result_line(C::NoThreat, 0, Lang::En, None).contains("No threat"));
+    assert!(result_line(C::Remediated, 6, Lang::Ko, Voice::Threat).contains("6건 수행 완료"));
+    assert!(result_line(C::NoThreat, 0, Lang::En, Voice::Threat).contains("No threat"));
 }
 
 /// 확인 필요만 남은 점검(`verdict.unconfirmed` · 2026-11-09)은 *"다 보지 못해"* 가 아니라 *"확인이
@@ -595,8 +595,7 @@ fn result_line_keeps_the_phrase_the_harness_reads() {
 #[test]
 fn a_review_only_check_says_review_needed_and_nothing_else_changes() {
     use remedy_sdk::artifact::ExitCode as C;
-    use remedy_sdk::manifest::PluginKind;
-    let check = Some(PluginKind::Check);
+    let check = Voice::Vulnerability;
     for lang in [Lang::Ko, Lang::En] {
         let review = result_line_for(C::IncompleteObservation, 0, lang, check, true);
         assert_eq!(review, review_line(lang));
@@ -607,15 +606,15 @@ fn a_review_only_check_says_review_needed_and_nothing_else_changes() {
             result_line(C::IncompleteObservation, 0, lang, check)
         );
         // 점검이 아니거나 6 이 아니면 `review` 를 보지 않는다.
-        for (code, kind) in [
-            (C::IncompleteObservation, None),
+        for (code, voice) in [
+            (C::IncompleteObservation, Voice::Threat),
             (C::FoundNotRemediated, check),
             (C::NoThreat, check),
         ] {
             assert_eq!(
-                result_line_for(code, 0, lang, kind, true),
-                result_line(code, 0, lang, kind),
-                "{code:?} {kind:?}"
+                result_line_for(code, 0, lang, voice, true),
+                result_line(code, 0, lang, voice),
+                "{code:?} {voice:?}"
             );
         }
     }
@@ -1005,8 +1004,7 @@ fn each_list_shows_only_the_rules_its_expression_names() {
 #[test]
 fn a_check_plugin_says_vulnerable_not_threat() {
     use remedy_sdk::artifact::ExitCode as C;
-    use remedy_sdk::manifest::PluginKind;
-    let check = Some(PluginKind::Check);
+    let check = Voice::Vulnerability;
 
     // B-2. 점검에서 2 는 *"감염됐다"* 가 아니라 *"취약하다"* 다.
     for (code, ko_has, ko_hasnt) in [
@@ -1044,7 +1042,7 @@ fn a_check_plugin_says_vulnerable_not_threat() {
     ] {
         for lang in [Lang::Ko, Lang::En] {
             assert_eq!(
-                result_line(code, 3, lang, None),
+                result_line(code, 3, lang, Voice::Threat),
                 result_line_before_b2(code, 3, lang),
                 "{code:?} {lang:?} 의 치료 문구가 바뀌었다"
             );
@@ -1062,7 +1060,7 @@ fn a_check_plugin_says_vulnerable_not_threat() {
         for lang in [Lang::Ko, Lang::En] {
             assert_eq!(
                 result_line(code, 3, lang, check),
-                result_line(code, 3, lang, None),
+                result_line(code, 3, lang, Voice::Threat),
                 "{code:?} {lang:?} 가 점검에서 갈라졌다"
             );
         }
@@ -1075,11 +1073,11 @@ fn a_check_plugin_says_vulnerable_not_threat() {
 fn a_failure_that_changed_nothing_does_not_say_partial() {
     use remedy_sdk::artifact::ExitCode as C;
     assert_eq!(
-        result_line(C::PartialFailure, 0, Lang::Ko, None),
+        result_line(C::PartialFailure, 0, Lang::Ko, Voice::Threat),
         "치료하지 못했습니다 (바꾼 것 없음)"
     );
     assert_eq!(
-        result_line(C::PartialFailure, 1, Lang::Ko, None),
+        result_line(C::PartialFailure, 1, Lang::Ko, Voice::Threat),
         "일부 실패 (1건 수행 완료)"
     );
 }
@@ -1154,7 +1152,7 @@ fn closing_carries_undo_and_copyright() {
         run_id: Some("run-1"),
         quarantine: Some("q.rq"),
         journal: None,
-        kind: None,
+        voice: Voice::Threat,
         state_dir: None,
         review: false,
     };
@@ -1179,7 +1177,7 @@ fn closing_names_a_non_default_state_dir_on_both_hints() {
         run_id: Some("run-1"),
         quarantine: Some("q.rq"),
         journal: None,
-        kind: None,
+        voice: Voice::Threat,
         state_dir: Some("\"C:\\remedy x\\state\""),
         review: false,
     };
@@ -1205,7 +1203,7 @@ fn closing_offers_undo_only_when_something_was_quarantined() {
         run_id: Some("run-1"),
         quarantine: None,
         journal: Some("j.jsonl"),
-        kind: None,
+        voice: Voice::Threat,
         state_dir: None,
         review: false,
     };
@@ -1237,7 +1235,7 @@ fn labels_align_by_display_width_in_both_languages() {
         run_id: Some("r"),
         quarantine: Some("q"),
         journal: Some("j"),
-        kind: None,
+        voice: Voice::Threat,
         state_dir: None,
         review: false,
     };
@@ -1264,7 +1262,7 @@ fn sub_second_runs_do_not_say_zero() {
         run_id: None,
         quarantine: None,
         journal: None,
-        kind: None,
+        voice: Voice::Threat,
         state_dir: None,
         review: false,
     };
@@ -1893,16 +1891,371 @@ fn no_groups_falls_back_to_evidence() {
     assert!(out[0].contains("php8.1-cli"));
 }
 
-/// 결론 줄이 **JSON 을 가리키지 않는다** (기준 3).
+/// 결론 줄이 **JSON 을 가리키지 않는다** (기준 3) — 점검의 묶음마다.
 #[test]
 fn the_check_verdict_line_no_longer_sends_people_to_json() {
+    for voice in [Voice::Vulnerability, Voice::Adoption] {
+        for lang in [Lang::Ko, Lang::En] {
+            let s = result_line(
+                remedy_sdk::artifact::ExitCode::FoundNotRemediated,
+                0,
+                lang,
+                voice,
+            );
+            assert!(!s.contains("scan.json"), "아직 JSON 을 가리킨다: {s}");
+        }
+    }
+}
+
+// ───────────────────────────────────────── 판정 낱말 묶음 (`terms` · 코어 1.32.0)
+//
+// 재는 것은 셋 — **칸이 없는 점검 룰의 화면이 한 글자도 바뀌지 않았다**(옛 판의 리터럴 사본과 견준다), **adoption
+// 의 문장이 정한 그대로다**, **묶음이 판정 낱말 밖의 줄을 건드리지 않는다**.
+
+/// 1.31.0 의 점검 문장 열 짝(ko, en) — `git show v1.31.0:` 의 세 파일에서 **글자 그대로 옮긴 고정 사본**이다:
+/// 결과 줄 셋 · 확인 필요 줄(`crates/remedy-report/src/lib.rs`), `주의` 머리(`crates/remedy-cli/src/main.rs`),
+/// `verify` 다섯(`crates/remedy-cli/src/recheck.rs`). 표를 표 자신과 견주면 아무것도 재지 못한다 —
+/// [`result_line_before_b2`] 와 같은 까닭이다. 차례는 [`CheckWords`] 의 칸 차례(판정 칸 낱말은 [`tally_before_terms`]).
+const CHECK_WORDS_BEFORE_TERMS: [(&str, &str); 10] = [
+    ("취약한 곳을 찾지 못했습니다.", "No vulnerability was found."),
+    (
+        "취약합니다. 위에 적은 항목을 확인하십시오.",
+        "Vulnerable. Review the items listed above.",
+    ),
+    (
+        "다 보지 못해 '취약하지 않다' 를 말할 수 없습니다.",
+        "Observation incomplete: cannot declare 'not vulnerable'.",
+    ),
+    (
+        "확인이 필요합니다. 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
+        "Review needed: there is no basis to call the items listed above not vulnerable.",
+    ),
+    (
+        "아래 까닭으로 '취약하지 않다' 고 판단할 수 없습니다:",
+        "'not vulnerable' cannot be concluded, for these reasons:",
+    ),
+    (
+        "다시 점검했습니다. 취약한 곳을 찾지 못했습니다.",
+        "Re-checked: no vulnerability was found.",
+    ),
+    (
+        "취약 판정은 서지 않으나 원래 근거의 일부가 남아 있습니다.",
+        "No vulnerability verdict stands, but some of the original evidence remains.",
+    ),
+    (
+        "여전히 취약합니다. 같은 룰이 다시 판정했습니다.",
+        "Still vulnerable. The same rule reports it again.",
+    ),
+    (
+        "다시 점검했습니다. 판정은 서지 않았지만 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
+        "Re-checked: no verdict stands, but there is no basis to call the items listed above not vulnerable.",
+    ),
+    (
+        "점검을 마치지 못했습니다. 판정은 서지 않았지만 다 보지 못해 '취약하지 않다' 를 말할 수 없습니다.",
+        "The check could not be completed. No verdict stands, but not everything could be seen, so 'not vulnerable' cannot be declared.",
+    ),
+];
+
+/// 1.31.0 의 요약 줄 판정 칸(`crates/remedy-cli/src/main.rs` 의 `report_scan`) — 옮긴 고정 사본.
+fn tally_before_terms(n: usize, lang: Lang) -> String {
+    match lang {
+        Lang::Ko => format!("취약 {}건", n),
+        Lang::En => format!("{} vulnerable", n),
+    }
+}
+
+#[test]
+fn vulnerability_words_did_not_move() {
+    use remedy_sdk::artifact::ExitCode as C;
+    let w = &VULNERABILITY;
+    let now = [
+        w.clean,
+        w.found,
+        w.incomplete,
+        w.review,
+        w.cannot_conclude,
+        w.verify_clean,
+        w.verify_partial,
+        w.verify_recurred,
+        w.verify_review,
+        w.verify_incomplete,
+    ];
+    for (i, (got, want)) in now.iter().zip(CHECK_WORDS_BEFORE_TERMS).enumerate() {
+        assert_eq!(*got, want, "{i}번째 칸의 글자가 바뀌었다");
+    }
+    for n in [0, 1, 12] {
+        for lang in [Lang::Ko, Lang::En] {
+            assert_eq!(
+                w.count(n, lang),
+                tally_before_terms(n, lang),
+                "{n} {lang:?}"
+            );
+        }
+    }
+    // 결과 줄 함수가 칸 없는 점검 룰에 내는 줄도 옛 문장 그대로다 — 종류만 가진 자리(`From`)도 같은 칸에 닿는다.
+    let [clean, found, incomplete, review, ..] = CHECK_WORDS_BEFORE_TERMS;
+    for voice in [
+        Voice::Vulnerability,
+        Voice::from(Some(remedy_sdk::manifest::PluginKind::Check)),
+    ] {
+        for lang in [Lang::Ko, Lang::En] {
+            for (code, want) in [
+                (C::NoThreat, clean),
+                (C::FoundNotRemediated, found),
+                (C::IncompleteObservation, incomplete),
+            ] {
+                assert_eq!(result_line(code, 0, lang, voice), lang.t(want.0, want.1));
+            }
+            assert_eq!(
+                result_line_for(C::IncompleteObservation, 0, lang, voice, true),
+                lang.t(review.0, review.1)
+            );
+            assert_eq!(review_line(lang), lang.t(review.0, review.1));
+        }
+    }
+}
+
+/// adoption 묶음의 열 짝(ko, en) — 확정한 문장(2026-12-04)을 **글자 그대로 옮긴 고정 사본**이다. 표를 표 자신과
+/// 견주면 아무것도 재지 못한다([`CHECK_WORDS_BEFORE_TERMS`] 와 같은 까닭). 차례도 그 표와 같다(판정 칸 낱말은
+/// `count` 로 따로 견준다).
+const ADOPTION_WORDS_FIXED: [(&str, &str); 10] = [
+    ("미적용 항목을 찾지 못했습니다.", "No unapplied item was found."),
+    (
+        "미적용 항목이 있습니다. 위에 적은 항목을 확인하십시오.",
+        "Some items are not applied. Review the items listed above.",
+    ),
+    (
+        "다 보지 못해 '미적용 항목이 없다' 를 말할 수 없습니다.",
+        "Observation incomplete: cannot declare 'no unapplied item'.",
+    ),
+    (
+        "확인이 필요합니다. 위에 적은 항목은 적용 여부를 가릴 근거가 없습니다.",
+        "Review needed: there is no basis to tell whether the items listed above are applied.",
+    ),
+    (
+        "아래 까닭으로 '미적용 항목이 없다' 고 판단할 수 없습니다:",
+        "'no unapplied item' cannot be concluded, for these reasons:",
+    ),
+    (
+        "다시 점검했습니다. 미적용 항목을 찾지 못했습니다.",
+        "Re-checked: no unapplied item was found.",
+    ),
+    (
+        "미적용 판정은 서지 않으나 원래 근거의 일부가 남아 있습니다.",
+        "No 'not applied' verdict stands, but some of the original evidence remains.",
+    ),
+    (
+        "여전히 미적용 항목이 있습니다. 같은 룰이 다시 판정했습니다.",
+        "Some items are still not applied. The same rule reports it again.",
+    ),
+    (
+        "다시 점검했습니다. 판정은 서지 않았지만 위에 적은 항목은 적용 여부를 가릴 근거가 없습니다.",
+        "Re-checked: no verdict stands, but there is no basis to tell whether the items listed above are applied.",
+    ),
+    (
+        "점검을 마치지 못했습니다. 판정은 서지 않았지만 다 보지 못해 '미적용 항목이 없다' 를 말할 수 없습니다.",
+        "The check could not be completed. No verdict stands, but not everything could be seen, so 'no unapplied item' cannot be declared.",
+    ),
+];
+
+#[test]
+fn adoption_words_are_fixed() {
+    use remedy_sdk::artifact::ExitCode as C;
+    let w = &ADOPTION;
+    let now = [
+        w.clean,
+        w.found,
+        w.incomplete,
+        w.review,
+        w.cannot_conclude,
+        w.verify_clean,
+        w.verify_partial,
+        w.verify_recurred,
+        w.verify_review,
+        w.verify_incomplete,
+    ];
+    for (i, (got, want)) in now.iter().zip(ADOPTION_WORDS_FIXED).enumerate() {
+        assert_eq!(*got, want, "{i}번째 칸의 글자가 정한 문장과 다르다");
+    }
+    // 결과 줄 함수도 그 칸에 닿는다.
+    let a = Voice::Adoption;
+    let [clean, found, incomplete, review, ..] = ADOPTION_WORDS_FIXED;
+    for (code, is_review, (ko, en)) in [
+        (C::NoThreat, false, clean),
+        (C::FoundNotRemediated, false, found),
+        (C::IncompleteObservation, false, incomplete),
+        (C::IncompleteObservation, true, review),
+    ] {
+        assert_eq!(result_line_for(code, 0, Lang::Ko, a, is_review), ko);
+        assert_eq!(result_line_for(code, 0, Lang::En, a, is_review), en);
+    }
+    assert_eq!(ADOPTION.count(1, Lang::Ko), "미적용 1건");
+    assert_eq!(ADOPTION.count(1, Lang::En), "1 not applied");
+    // 묶음의 어느 칸에도 기본 묶음 · 치료의 낱말이 남지 않는다.
+    for (ko, en) in [
+        w.clean,
+        w.found,
+        w.incomplete,
+        w.review,
+        w.tally,
+        w.cannot_conclude,
+        w.verify_clean,
+        w.verify_partial,
+        w.verify_recurred,
+        w.verify_review,
+        w.verify_incomplete,
+    ] {
+        for s in [ko, en] {
+            let low = s.to_lowercase();
+            for bad in ["취약", "vulnerab", "위협", "threat"] {
+                assert!(!low.contains(bad), "{bad} 가 남았다: {s}");
+            }
+        }
+        assert!(ko.chars().any(|c| ('가'..='힣').contains(&c)), "{ko}");
+        assert!(!en.chars().any(|c| ('가'..='힣').contains(&c)), "{en}");
+    }
+}
+
+#[test]
+fn adoption_does_not_touch_other_codes() {
+    use remedy_sdk::artifact::ExitCode as C;
+    for code in [
+        C::Remediated,
+        C::PartialFailure,
+        C::UsageError,
+        C::GuardStop,
+        C::InternalError,
+    ] {
+        for done in [0, 3] {
+            for lang in [Lang::Ko, Lang::En] {
+                let threat = result_line(code, done, lang, Voice::Threat);
+                for voice in [Voice::Vulnerability, Voice::Adoption] {
+                    assert_eq!(
+                        result_line(code, done, lang, voice),
+                        threat,
+                        "{code:?} {voice:?}"
+                    );
+                    assert_eq!(
+                        result_line_for(code, done, lang, voice, true),
+                        threat,
+                        "{code:?} {voice:?}"
+                    );
+                }
+            }
+        }
+    }
+    // 치료의 6 은 `review` 를 보지 않는다 — 묶음이 없는 자리다.
     for lang in [Lang::Ko, Lang::En] {
-        let s = result_line(
-            remedy_sdk::artifact::ExitCode::FoundNotRemediated,
-            0,
-            lang,
-            Some(remedy_sdk::manifest::PluginKind::Check),
+        assert_eq!(
+            result_line_for(C::IncompleteObservation, 0, lang, Voice::Threat, true),
+            result_line_before_b2(C::IncompleteObservation, 0, lang)
         );
-        assert!(!s.contains("scan.json"), "아직 JSON 을 가리킨다: {s}");
+    }
+}
+
+#[test]
+fn voice_of() {
+    use remedy_sdk::manifest::{PluginKind, PluginManifest};
+    let manifest = |extra: serde_json::Value| -> PluginManifest {
+        let mut m = serde_json::json!({
+            "schema_version": 1, "id": "t", "version": "1.0.0", "min_core": "1.32.0",
+            "platforms": ["linux"], "name": { "en": "t" },
+            "scan_roots": [], "subjects": [], "detect": []
+        });
+        for (k, v) in extra.as_object().expect("객체") {
+            m[k] = v.clone();
+        }
+        serde_json::from_value(m).expect("매니페스트")
+    };
+    for (extra, want) in [
+        (serde_json::json!({}), Voice::Threat),
+        (serde_json::json!({ "kind": "check" }), Voice::Vulnerability),
+        (
+            serde_json::json!({ "kind": "check", "terms": "adoption" }),
+            Voice::Adoption,
+        ),
+        (serde_json::json!({ "kind": "data" }), Voice::Threat),
+    ] {
+        assert_eq!(Voice::of(&manifest(extra.clone())), want, "{extra}");
+    }
+    // 판정 규칙이 보는 종류는 묶음과 상관없이 점검이다.
+    assert_eq!(Voice::Threat.kind(), None);
+    assert_eq!(Voice::Vulnerability.kind(), Some(PluginKind::Check));
+    assert_eq!(Voice::Adoption.kind(), Some(PluginKind::Check));
+    assert_eq!(Voice::from(None), Voice::Threat);
+    assert_eq!(Voice::from(Some(PluginKind::Data)), Voice::Threat);
+    assert_eq!(Voice::from(Some(PluginKind::Check)), Voice::Vulnerability);
+    // 점검 묶음은 전부 `CHECK_WORDS` 에 있다 — 화면의 역할 색이 그 목록을 돈다.
+    assert!(Voice::Threat.check().is_none());
+    for v in [Voice::Vulnerability, Voice::Adoption] {
+        let w = v.check().expect("점검 묶음");
+        assert!(CHECK_WORDS.iter().any(|c| **c == *w), "{v:?}");
+    }
+    assert_ne!(VULNERABILITY, ADOPTION);
+}
+
+#[test]
+fn closing_uses_the_voice() {
+    use remedy_sdk::artifact::ExitCode as C;
+    for (code, review, ko, en) in [
+        (C::NoThreat, false, ADOPTION.clean.0, ADOPTION.clean.1),
+        (
+            C::FoundNotRemediated,
+            false,
+            ADOPTION.found.0,
+            ADOPTION.found.1,
+        ),
+        (
+            C::IncompleteObservation,
+            true,
+            ADOPTION.review.0,
+            ADOPTION.review.1,
+        ),
+        (
+            C::IncompleteObservation,
+            false,
+            ADOPTION.incomplete.0,
+            ADOPTION.incomplete.1,
+        ),
+    ] {
+        let c = Closing {
+            code,
+            done: 0,
+            elapsed_secs: 1,
+            run_id: None,
+            quarantine: None,
+            journal: None,
+            voice: Voice::Adoption,
+            state_dir: None,
+            review,
+        };
+        for (lang, want) in [(Lang::Ko, ko), (Lang::En, en)] {
+            for text in [render_closing(&c, lang), render_closing_brief(&c, lang)] {
+                assert!(text.contains(want), "{code:?} {lang:?}\n{text}");
+                assert!(!text.contains("취약"), "{text}");
+                assert!(!text.to_lowercase().contains("vulnerab"), "{text}");
+            }
+        }
+        // 메뉴의 결과 한 줄은 `결과` 로 시작한다 — 화면의 역할 색이 그 머리로 줄을 고른다.
+        assert!(render_closing_brief(&c, Lang::Ko).starts_with("결과"));
+    }
+}
+
+#[test]
+fn every_bundle_keeps_warn_markers() {
+    // 다 보지 못한 6 의 결과 줄은 화면의 역할 색이 `다 보지 못해` · `incomplete` 로 주의를 칠한다 — 묶음이 그
+    // 낱말을 빠뜨리면 6 이 색 없이 나간다.
+    for w in CHECK_WORDS {
+        assert!(
+            w.incomplete.0.contains("다 보지 못해"),
+            "{}",
+            w.incomplete.0
+        );
+        assert!(w.incomplete.1.contains("incomplete"), "{}", w.incomplete.1);
+        assert!(
+            w.verify_incomplete.0.contains("다 보지 못해"),
+            "{}",
+            w.verify_incomplete.0
+        );
     }
 }
