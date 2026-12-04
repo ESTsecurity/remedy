@@ -1264,7 +1264,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.3
+ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.4
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1298,9 +1298,9 @@ Choose a number (0-18): Quick scan — 14 items. Nothing is changed.
 [1/14] Post-quantum (PQC) key exchange check (TLS, SSH)
 
 Starting scan.
-Scan done : 1 trace(s) · 0 vulnerable
+Scan done : 1 trace(s) · 0 not applied
 
-No vulnerability was found.
+No unapplied item was found.
 
 [2/14] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
@@ -1404,7 +1404,7 @@ No vulnerability was found.
 
 ────────────────────────────────────────────────────────
 Quick scan results — 14 items · nothing was changed
-  Post-quantum (PQC) key exchange check (TLS, SSH) — No vulnerability was found.
+  Post-quantum (PQC) key exchange check (TLS, SSH) — No unapplied item was found.
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
   CWPdoor check (detect only) — not applicable (the paths to scan do not exist on this machine)
   CWPdoor Removal — not applicable (the paths to scan do not exist on this machine)
@@ -1426,7 +1426,7 @@ Next
   To look at whole disks too — 2. Full scan (15 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.3
+ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.4
 Running with root rights.
 
 What would you like to check? (16 items)
@@ -1510,7 +1510,7 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.3
+ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.4
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1544,9 +1544,9 @@ Choose a number (0-18): Quick scan — 14 items. Nothing is changed.
 [1/14] Post-quantum (PQC) key exchange check (TLS, SSH)
 
 Starting scan.
-Scan done : 1 trace(s) · 0 vulnerable
+Scan done : 1 trace(s) · 0 not applied
 
-No vulnerability was found.
+No unapplied item was found.
 
 [2/14] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
@@ -1658,7 +1658,7 @@ No vulnerability was found.
 
 ────────────────────────────────────────────────────────
 Quick scan results — 14 items · nothing was changed
-  Post-quantum (PQC) key exchange check (TLS, SSH) — No vulnerability was found.
+  Post-quantum (PQC) key exchange check (TLS, SSH) — No unapplied item was found.
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
   CWPdoor check (detect only) — Threat found, not treated.
   CWPdoor Removal — Threat found, not treated.
@@ -1682,7 +1682,7 @@ Next
   To look at whole disks too — 2. Full scan (15 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.3
+ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.4
 Running with root rights.
 
 What would you like to check? (16 items)
@@ -1774,7 +1774,7 @@ Next
     /tmp/console-capture/scan-all/pkg/plugins/cwpdoor-2-clean/RELEASE.md
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.3
+ESTsecurity Dedicated Cleaner 1.32.0 · rules 2026.12.04.4
 Running with root rights.
 
 What would you like to check? (16 items)
