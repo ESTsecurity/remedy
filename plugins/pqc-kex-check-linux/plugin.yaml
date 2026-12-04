@@ -1,0 +1,312 @@
+# 양자 내성 암호(PQC) 키 교환 점검 — 리눅스 (TLS · SSH)
+#
+# 서버의 TLS · SSH 가 양자 내성 하이브리드 키 교환(ML-KEM 등)을 쓸 수 있는지 판 · 설정으로 본다. 쓰지 못하면 지금 오가는
+# 암호문을 저장해 두었다가 양자 컴퓨터로 나중에 해독하는 공격(Harvest Now, Decrypt Later)에 노출된다. **범위는 키 교환
+# 뿐이다** — 공개 인증서는 아직 PQC 서명으로 발급되지 않는다. OpenSSL 은 3.5(2025-04-08)부터 TLS 의 기본 키 공유에
+# X25519MLKEM768 을 싣고, OpenSSH 는 9.0 부터 sntrup761x25519-sha512 · 10.0 부터 mlkem768x25519-sha256 을 기본으로 쓴다
+# (8.9 부터 sshd 의 기본 목록 뒤쪽에 sntrup761x25519-sha512@openssh.com — 8.5 에서는 기본으로 꺼져 있었다 · 출시 노트).
+#
+# # 판정 (1차 — 판 · 설정으로)
+#
+# | 무엇 | 결과 |
+# |---|---|
+# | TLS 서버 패키지(nginx · Apache · HAProxy · lighttpd)가 있고 시스템 OpenSSL 라이브러리가 모두 3.5 아래 | 취약(2) |
+# | 위 서버가 있고 OpenSSL 이 3.5 이상인데 시스템 암호 정책(crypto-policies)의 그룹에 ML-KEM 이 없다(RHEL 9 · Amazon Linux 2023 의 DEFAULT) | 취약(2) |
+# | openssh-server 가 8.9 아래(기본 목록에 PQC 키 교환이 없다) | 취약(2) |
+# | sshd 설정 · sshd 가 싣는 시스템 암호 정책의 KexAlgorithms 가 PQC 하이브리드 없는 목록으로 기본을 갈음한다 | 취약(2) |
+# | OpenSSL 라이브러리 패키지를 찾지 못함 · 정책이 DEFAULT 가 아닌 미리 지은 정책 · PQC 가 있는 줄과 없는 줄이 함께 있음 · PQC 를 빼는 줄(`-`) · openssh-server 판을 읽지 못함 | 확인 필요(6) |
+# | 그 밖(OpenSSL 3.5 이상 · OpenSSH 8.9 이상이고 PQC 를 빼지 않은 설정) · 두 서버 모두 없음 | 0 |
+#
+# 기능을 켰는지(TLS 를 실제로 내는 서버 블록 · sshd 가 도는지)는 판정에 넣지 않는다 — 판 · 설정으로만 본다.
+#
+# # 이 룰이 보지 않는 것
+#
+# - 서버 설정의 그룹 지정(nginx `ssl_ecdh_curve` · Apache `SSLOpenSSLConfCmd Curves` · HAProxy `curves`) — 다음 차수
+# - 자기 TLS 구현을 쓰는 서버(Java · Go · Node.js 등) · 메일 서버 · 패키지 밖 직접 빌드 · 컨테이너 안
+# - 실제로 연결해 보는 원격 점검(2차 — remedy-net) · Windows(Schannel · Windows OpenSSH — 다음 차수)
+schema_version: 1
+id: pqc-kex-check-linux
+version: 0.1.0
+min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
+platforms: [linux]
+
+kind: check
+product: "OpenSSL · OpenSSH"
+added: "2026-12-04"
+
+name:
+  ko: "양자 내성 암호(PQC) 키 교환 점검 (TLS · SSH)"
+  en: "Post-quantum (PQC) key exchange check (TLS, SSH)"
+
+references:
+  - "https://openssl-library.org/news/openssl-3.5-notes/"
+  - "https://www.openssh.org/txt/release-8.9"
+  - "https://www.openssh.org/txt/release-9.0"
+  - "https://www.openssh.org/txt/release-10.0"
+  - "https://www.openssh.org/pq.html"
+
+# 패키지 DB 는 자리가 정해져 있어 `scan_roots` 를 보지 않는다. 파일은 sshd 설정과 시스템 암호 정책의 이 이름들만 기록한다.
+# 정책의 back-ends 파일은 대개 `/usr/share/crypto-policies/<정책>/` 로 가는 링크라(2026-12-04 Rocky 9 · AlmaLinux 10 실측)
+# 엔진이 본문을 담지 않는다 — 그때는 정책 이름이 DEFAULT 인지 보고 DEFAULT 의 원본을 읽는다.
+scan_roots:
+  - "/etc/ssh"
+  - "/etc/crypto-policies"
+  - "/usr/share/crypto-policies/DEFAULT"
+file_names: ["sshd_config", "*.conf", "config", "opensslcnf.config", "opensshserver.config", "opensslcnf.txt", "opensshserver.txt"]
+subjects: [package, file]
+
+detect:
+  # ── TLS — 서버 패키지와 시스템 OpenSSL 라이브러리 ──────────────────────────────────────
+  - id: tls_server
+    subject: package
+    where:
+      any:
+        - all:
+            - { field: manager, op: equals, value: dpkg }
+            - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras", "apache2", "apache2-bin", "haproxy", "lighttpd"] }
+        - all:
+            - { field: manager, op: equals, value: rpm }
+            - { field: name, op: in, value: ["nginx", "nginx-core", "httpd", "mod_ssl", "apache2", "haproxy", "lighttpd"] }
+        - all:
+            - { field: manager, op: equals, value: apk }
+            - { field: name, op: in, value: ["nginx", "apache2", "haproxy", "lighttpd"] }
+    label:
+      ko: "TLS 서버 프로그램(nginx · Apache · HAProxy · lighttpd)이 깔려 있습니다 — 시스템 OpenSSL 로 TLS 를 냅니다"
+      en: "a TLS server program (nginx, Apache, HAProxy or lighttpd) is installed - it serves TLS with the system OpenSSL"
+
+  # 시스템 OpenSSL 라이브러리 — 3.5 아래는 ML-KEM 그룹이 없다. 옛 호환 라이브러리가 함께 깔린 기계가 있어 3.5 이상이 하나도
+  # 없을 때만 취약으로 본다(판정식).
+  - id: ssl_lib_old
+    subject: package
+    where:
+      all:
+        - any:
+            - all:
+                - { field: manager, op: equals, value: dpkg }
+                - { field: name, op: matches, value: '^libssl[0-9]' }
+            - all:
+                - { field: manager, op: equals, value: rpm }
+                - { field: name, op: in, value: ["openssl-libs", "libopenssl3", "libopenssl1_1", "libopenssl1_0_0"] }
+            - all:
+                - { field: manager, op: equals, value: apk }
+                - { field: name, op: in, value: ["libssl3", "libssl1.1"] }
+        - { field: upstream_version, op: matches, value: '^[0-9]' }
+        - { field: upstream_version, op: version_lt, value: "3.5" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — OpenSSL 라이브러리가 3.5 아래라 ML-KEM 을 쓰지 못해, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다 · OpenSSL 3.5 이상이 필요합니다"
+      en: "post-quantum key exchange not applied - the OpenSSL library is below 3.5 and cannot use ML-KEM, exposed to harvest-now-decrypt-later; OpenSSL 3.5 or later is needed"
+  - id: ssl_lib_new
+    subject: package
+    where:
+      all:
+        - any:
+            - all:
+                - { field: manager, op: equals, value: dpkg }
+                - { field: name, op: matches, value: '^libssl[0-9]' }
+            - all:
+                - { field: manager, op: equals, value: rpm }
+                - { field: name, op: in, value: ["openssl-libs", "libopenssl3", "libopenssl1_1", "libopenssl1_0_0"] }
+            - all:
+                - { field: manager, op: equals, value: apk }
+                - { field: name, op: in, value: ["libssl3", "libssl1.1"] }
+        - { field: upstream_version, op: matches, value: '^[0-9]' }
+    exclude:
+      - { field: upstream_version, op: version_lt, value: "3.5" }
+    label:
+      ko: "OpenSSL 라이브러리가 3.5 이상입니다 — 기본으로 양자 내성 키 교환(X25519MLKEM768)을 냅니다"
+      en: "the OpenSSL library is 3.5 or later - it offers post-quantum key exchange (X25519MLKEM768) by default"
+
+  # ── 시스템 암호 정책(crypto-policies — RHEL 계열 · Amazon Linux 2023 · Fedora · SUSE 16) ──────────────
+  - id: cp_default
+    subject: file
+    where:
+      all:
+        - { field: path, op: equals, value: "/etc/crypto-policies/config" }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:crypto_policy_is_default" }
+    label:
+      ko: "시스템 암호 정책이 DEFAULT 입니다"
+      en: "the system crypto policy is DEFAULT"
+  - id: cp_tls_file_nopq
+    subject: file
+    where:
+      all:
+        - { field: path, op: equals, value: "/etc/crypto-policies/back-ends/opensslcnf.config" }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:openssl_groups_without_mlkem" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책의 TLS 그룹에 ML-KEM 이 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
+      en: "post-quantum key exchange not applied - the system crypto policy's TLS groups have no ML-KEM, exposed to harvest-now-decrypt-later"
+  - id: cp_tls_link
+    subject: file
+    where:
+      - { field: path, op: equals, value: "/etc/crypto-policies/back-ends/opensslcnf.config" }
+    exclude:
+      - { field: sha256, op: exists }
+    label:
+      ko: "시스템 암호 정책의 OpenSSL 몫이 미리 지은 정책으로 이어져 있습니다"
+      en: "the system crypto policy's OpenSSL part links to a prebuilt policy"
+  - id: cp_tls_default_nopq
+    subject: file
+    where:
+      all:
+        - { field: path, op: equals, value: "/usr/share/crypto-policies/DEFAULT/opensslcnf.txt" }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:openssl_groups_without_mlkem" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책 DEFAULT 의 TLS 그룹에 ML-KEM 이 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
+      en: "post-quantum key exchange not applied - the TLS groups of the DEFAULT crypto policy have no ML-KEM, exposed to harvest-now-decrypt-later"
+
+  # ── SSH — openssh-server 와 sshd 의 키 교환 목록 ─────────────────────────────────────────
+  - id: sshd_pkg
+    subject: package
+    where:
+      any:
+        - all:
+            - { field: manager, op: in, value: ["dpkg", "rpm"] }
+            - { field: name, op: equals, value: openssh-server }
+        - all:
+            - { field: manager, op: equals, value: apk }
+            - { field: name, op: in, value: ["openssh-server", "openssh-server-pam"] }
+    label:
+      ko: "openssh-server 가 깔려 있습니다"
+      en: "openssh-server is installed"
+  - id: sshd_old
+    subject: package
+    where:
+      all:
+        - any:
+            - all:
+                - { field: manager, op: in, value: ["dpkg", "rpm"] }
+                - { field: name, op: equals, value: openssh-server }
+            - all:
+                - { field: manager, op: equals, value: apk }
+                - { field: name, op: in, value: ["openssh-server", "openssh-server-pam"] }
+        - { field: upstream_version, op: matches, value: '^[0-9]' }
+        - { field: upstream_version, op: version_lt, value: "8.9" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — openssh-server 가 8.9 아래라 PQC 키 교환이 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다 · OpenSSH 10 이상이 필요합니다"
+      en: "post-quantum key exchange not applied - openssh-server is below 8.9 and has no PQC key exchange, exposed to harvest-now-decrypt-later; OpenSSH 10 or later is needed"
+  - id: sshd_ver_unknown
+    subject: package
+    where:
+      any:
+        - all:
+            - { field: manager, op: in, value: ["dpkg", "rpm"] }
+            - { field: name, op: equals, value: openssh-server }
+        - all:
+            - { field: manager, op: equals, value: apk }
+            - { field: name, op: in, value: ["openssh-server", "openssh-server-pam"] }
+    exclude:
+      - { field: upstream_version, op: matches, value: '^[0-9]' }
+    label:
+      ko: "openssh-server 의 판을 읽지 못했습니다"
+      en: "the openssh-server version could not be read"
+  - id: kex_nopq
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^/etc/ssh/sshd_config(\.d/[^/]+\.conf)?$' }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:sshd_kex_list_without_pq" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — sshd 설정의 KexAlgorithms 가 PQC 하이브리드(mlkem · sntrup) 없는 목록으로 기본을 갈음해, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
+      en: "post-quantum key exchange not applied - a KexAlgorithms line in the sshd configuration replaces the default with a list without a PQC hybrid (mlkem, sntrup), exposed to harvest-now-decrypt-later"
+  - id: kex_pq
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^/etc/ssh/sshd_config(\.d/[^/]+\.conf)?$' }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:sshd_kex_list_with_pq" }
+    label:
+      ko: "sshd 설정의 KexAlgorithms 가 PQC 하이브리드가 든 목록입니다"
+      en: "a KexAlgorithms line in the sshd configuration has a PQC hybrid"
+  - id: kex_remove_pq
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^/etc/ssh/sshd_config(\.d/[^/]+\.conf)?$' }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:sshd_kex_removes_pq" }
+    label:
+      ko: "sshd 설정에 PQC 키 교환을 기본 목록에서 빼는 줄(KexAlgorithms -…)이 있습니다"
+      en: "a line in the sshd configuration removes a PQC key exchange from the default list (KexAlgorithms -...)"
+  - id: sshd_cp_include
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^/etc/ssh/sshd_config(\.d/[^/]+\.conf)?$' }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:sshd_includes_crypto_policy" }
+    label:
+      ko: "sshd 가 시스템 암호 정책의 키 교환 목록을 싣습니다"
+      en: "sshd loads the key exchange list of the system crypto policy"
+  - id: cp_ssh_file_nopq
+    subject: file
+    where:
+      all:
+        - { field: path, op: equals, value: "/etc/crypto-policies/back-ends/opensshserver.config" }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:sshd_kex_list_without_pq" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책의 sshd 키 교환에 PQC 하이브리드가 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
+      en: "post-quantum key exchange not applied - the system crypto policy's sshd key exchange has no PQC hybrid, exposed to harvest-now-decrypt-later"
+  - id: cp_ssh_link
+    subject: file
+    where:
+      - { field: path, op: equals, value: "/etc/crypto-policies/back-ends/opensshserver.config" }
+    exclude:
+      - { field: sha256, op: exists }
+    label:
+      ko: "시스템 암호 정책의 sshd 몫이 미리 지은 정책으로 이어져 있습니다"
+      en: "the system crypto policy's sshd part links to a prebuilt policy"
+  - id: cp_ssh_default_nopq
+    subject: file
+    where:
+      all:
+        - { field: path, op: equals, value: "/usr/share/crypto-policies/DEFAULT/opensshserver.txt" }
+        - { field: sha256, op: exists }
+        - { yara: "rules/pqc.yar:sshd_kex_list_without_pq" }
+    label:
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책 DEFAULT 의 sshd 키 교환에 PQC 하이브리드가 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
+      en: "post-quantum key exchange not applied - the sshd key exchange of the DEFAULT crypto policy has no PQC hybrid, exposed to harvest-now-decrypt-later"
+
+verdict:
+  require: >-
+    (tls_server and ssl_lib_old and not ssl_lib_new)
+    or (tls_server and ssl_lib_new and (cp_tls_file_nopq or (cp_tls_link and cp_default and cp_tls_default_nopq)))
+    or (sshd_pkg and sshd_old and not kex_pq)
+    or (sshd_pkg and not kex_pq and not kex_remove_pq and (kex_nopq or (sshd_cp_include and (cp_ssh_file_nopq or (cp_ssh_link and cp_default and cp_ssh_default_nopq)))))
+  unconfirmed:
+    - when: "tls_server and not ssl_lib_old and not ssl_lib_new"
+      why:
+        ko: "TLS 서버 프로그램이 있는데 시스템 OpenSSL 라이브러리 패키지를 찾지 못했습니다 — openssl version 으로 확인하십시오(3.5 아래면 양자 내성 키 교환을 쓰지 못합니다)"
+        en: "a TLS server program is installed but no system OpenSSL library package was found - check with openssl version (below 3.5 cannot use post-quantum key exchange)"
+    - when: "(tls_server and ssl_lib_new and cp_tls_link and not cp_default) or (sshd_pkg and sshd_cp_include and cp_ssh_link and not cp_default)"
+      why:
+        ko: "시스템 암호 정책이 DEFAULT 가 아닙니다(FUTURE · LEGACY · FIPS 등) — update-crypto-policies --show 로 정책을 보고, 그 정책의 TLS 그룹 · sshd 키 교환에 ML-KEM(mlkem)이 드는지 확인하십시오"
+        en: "the system crypto policy is not DEFAULT (FUTURE, LEGACY, FIPS and so on) - check the policy with update-crypto-policies --show and whether its TLS groups and sshd key exchange include ML-KEM (mlkem)"
+    - when: "sshd_pkg and kex_pq and (kex_nopq or (sshd_cp_include and (cp_ssh_file_nopq or (cp_ssh_link and cp_default and cp_ssh_default_nopq))))"
+      why:
+        ko: "sshd 설정에 PQC 하이브리드가 든 KexAlgorithms 줄과 없는 줄이 함께 있습니다 — 먼저 읽히는 줄이 이깁니다. sshd -T | grep kexalgorithms 로 실제 목록에 mlkem · sntrup 이 드는지 확인하십시오"
+        en: "the sshd configuration has KexAlgorithms lines both with and without a PQC hybrid - the first one read wins; check with sshd -T | grep kexalgorithms whether the effective list has mlkem or sntrup"
+    - when: "sshd_pkg and kex_remove_pq"
+      why:
+        ko: "sshd 설정에 PQC 키 교환을 기본 목록에서 빼는 줄이 있습니다 — sshd -T | grep kexalgorithms 로 실제 목록에 mlkem · sntrup 이 남았는지 확인하십시오"
+        en: "the sshd configuration removes a PQC key exchange from the default list - check with sshd -T | grep kexalgorithms whether mlkem or sntrup remains"
+    - when: "sshd_ver_unknown"
+      why:
+        ko: "openssh-server 의 판을 읽지 못했습니다 — ssh -V 로 확인하십시오(8.9 아래면 양자 내성 키 교환이 없습니다 · OpenSSH 10 이상을 권합니다)"
+        en: "the openssh-server version could not be read - check with ssh -V (below 8.9 has no post-quantum key exchange; OpenSSH 10 or later is recommended)"
+
+# YARA 는 본문을 본다 — 작은 설정 파일만 담는다. **전부 `glob` 형이다** — 없으면 담을 것이 없는 것이지 미해소가 아니다
+# (대부분의 기계에 정책 파일이 없다). 링크는 담지 않는다(엔진이 링크의 본문을 담지 않는다).
+collect_extra:
+  - { glob: "/etc/ssh/sshd_config", max_size: 1MB }
+  - { glob: "/etc/ssh/sshd_config.d/*.conf", max_size: 1MB }
+  - { glob: "/etc/crypto-policies/config", max_size: 1MB }
+  - { glob: "/etc/crypto-policies/back-ends/opensslcnf.config", max_size: 1MB }
+  - { glob: "/etc/crypto-policies/back-ends/opensshserver.config", max_size: 1MB }
+  - { glob: "/usr/share/crypto-policies/DEFAULT/opensslcnf.txt", max_size: 1MB }
+  - { glob: "/usr/share/crypto-policies/DEFAULT/opensshserver.txt", max_size: 1MB }
