@@ -418,7 +418,7 @@ fn style_of(line: &str, brand: &str) -> Option<&'static str> {
         return Some(GOOD);
     }
     if starts(&["검사 완료", "Scan done"]) {
-        let clean = has(&["위협 0건", "취약 0건", " 0 threat", " 0 vulnerable"]);
+        let clean = has(&["위협 0건", " 0 threat"]) || clean_check_tally(t);
         return Some(if clean { GOOD } else { BAD });
     }
     if starts(&["결과", "Result"]) {
@@ -458,6 +458,17 @@ fn style_of(line: &str, brand: &str) -> Option<&'static str> {
         return Some(BRAND);
     }
     None
+}
+
+/// 요약 줄의 점검 판정 칸이 0 인가 — 토큰(`취약 0건` · ` 0 vulnerable` …)을 점검 묶음마다([`CHECK_WORDS`]) 요약 줄과
+/// 같은 함수로 짓는다. 묶음이 늘어도 이 자리를 고치지 않고, 빠뜨려 깨끗한 줄이 나쁨으로 칠해지는 일이 없다.
+///
+/// [`CHECK_WORDS`]: remedy_core::report::CHECK_WORDS
+fn clean_check_tally(t: &str) -> bool {
+    use remedy_core::report::{Lang, CHECK_WORDS};
+    CHECK_WORDS.iter().any(|w| {
+        t.contains(&w.count(0, Lang::Ko)) || t.contains(&format!(" {}", w.count(0, Lang::En)))
+    })
 }
 
 /// 가르는 줄 — `────` 또는 `----` 만으로 된 줄.
@@ -1053,6 +1064,36 @@ mod tests {
         assert_eq!(style_of(" ESTsecurity 전용백신 1.0.0", b), Some(BRAND));
         assert_eq!(style_of("  1. 검사하고 치료하기", b), None);
         assert_eq!(style_of("", b), None);
+    }
+
+    /// 요약 줄의 판정 칸은 점검 묶음마다 0건이 좋음, 그 밖은 나쁨이다 — 토큰을 묶음에서 짓는다(코어 1.32.0). 빠뜨리면
+    /// 깨끗한 adoption 요약 줄이 나쁨으로 칠해진다. 다 보지 못한 6 의 결과 줄은 묶음마다 주의다.
+    #[test]
+    fn every_check_bundle_colours_its_tally_and_its_incomplete_line() {
+        use super::{style_of, BAD, GOOD, WARN};
+        use remedy_core::report::{Lang, CHECK_WORDS};
+        let b = "ESTsecurity 전용백신";
+        // 1.31.0 의 토큰 넷은 그대로 좋음이다.
+        for line in [
+            "검사 완료 : 흔적 0건 · 위협 0건",
+            "검사 완료 : 흔적 3건 · 취약 0건",
+            "Scan done : 3 trace(s) · 0 threat(s)",
+            "Scan done : 3 trace(s) · 0 vulnerable",
+        ] {
+            assert_eq!(style_of(line, b), Some(GOOD), "{line}");
+        }
+        for w in CHECK_WORDS {
+            for (n, want) in [(0, GOOD), (1, BAD), (10, BAD)] {
+                let ko = format!("검사 완료 : 흔적 3건 · {}", w.count(n, Lang::Ko));
+                assert_eq!(style_of(&ko, b), Some(want), "{ko}");
+                let en = format!("Scan done : 10 trace(s) · {}", w.count(n, Lang::En));
+                assert_eq!(style_of(&en, b), Some(want), "{en}");
+            }
+            for (head, line) in [("결과", w.incomplete.0), ("Result", w.incomplete.1)] {
+                let l = format!("{head} — {line}");
+                assert_eq!(style_of(&l, b), Some(WARN), "{l}");
+            }
+        }
     }
 
     #[test]

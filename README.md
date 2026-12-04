@@ -107,6 +107,7 @@ for operators and rule authors are under **More** at the end of the menu.
 | Threat found, not treated. | You only scanned, or you did not approve. |
 | Partial failure | The *failed* lines just above say what could not be done and why — fix the cause, then scan and treat again. |
 | Vulnerable. | The check found a vulnerable version — update the listed program to the fixed version and restart the service. |
+| Some items are not applied. | A check that looks at whether something is applied found a place where it is not — follow the guidance for the items listed above (fixed version · setting). |
 | Review needed | An installation or setting with no basis for a verdict — the *note* lines above say what to check. |
 | … not everything could be seen … | Not every place could be checked — the reason is in the *note* lines above. |
 | not applicable | The product that item looks at is not on this machine (summary of a quick or full scan). |

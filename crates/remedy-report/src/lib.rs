@@ -289,17 +289,6 @@ pub fn op_effect(op: remedy_sdk::catalog::Op, lang: Lang) -> &'static str {
     }
 }
 
-/// 치료가 끝난 뒤의 한 줄 결과. 종료 코드가 말하는 것을 사람의 문장으로.
-///
-/// # 점검은 다른 낱말을 쓴다 (B-2 · 2026-10-26)
-///
-/// 같은 종료 코드가 두 가지를 뜻한다. 치료 플러그인의 2 는 *"감염됐다"* 이고
-/// 점검 플러그인의 2 는 *"취약하다"* 다 — 고객에게 그 둘은 전혀 다른 일이고,
-/// 취약한 서버에 *"위협 발견"* 이라고 말하면 감염된 줄 알고 기계를 내린다.
-/// 반대로 0 은 치료에서는 *"깨끗하다"* 이지만 점검에서는 *"그 취약점이 없다"* 다.
-///
-/// **치료의 문구는 한 글자도 바뀌지 않는다.** `kind` 가 `None` 이면 지금까지와
-/// 같은 문자열이다 — 콘솔 기준선 4벌과 하네스가 그 꼴로 돌고 있다.
 /// 점검 화면이 한 번에 늘어놓는 항목 수 (2026-10-28).
 ///
 /// **상한이 있는 이유는 결론이 화면 밖으로 밀리지 않게 하는 것**이다 — 작을수록
@@ -816,68 +805,258 @@ fn field_word(field: &str, lang: Lang) -> Option<String> {
     Some(lang.pick(ko.to_string(), en.to_string()))
 }
 
-/// 점검 룰이 **확인 필요만** 남겼을 때의 결과 줄(`verdict.unconfirmed` · 2026-11-09).
-///
-/// 6 의 점검 문장(*"다 보지 못해 '취약하지 않다' 를 말할 수 없습니다"*)은 이 경우 틀린 말이다 —
-/// 다 **보았고**, 본 것이 '취약하지 않다' 를 가릴 근거가 아니었다. 고르는 쪽은 [`result_line_for`].
-pub fn review_line(lang: Lang) -> String {
-    lang.t(
-        "확인이 필요합니다. 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
-        "Review needed: there is no basis to call the items listed above not vulnerable.",
-    )
-    .to_string()
+// ─────────────────────────────────────────── 판정 낱말 묶음 (코어 1.32.0)
+
+/// 화면이 판정을 말하는 낱말 묶음 — 명령마다 매니페스트에서 **한 번** 고르고([`Voice::of`]) 출력 자리로 넘긴다.
+/// 결과 파일(`scan.json` · `plan.json`)에는 싣지 않는다 — 낱말은 화면의 것이고 종료 코드는 그대로다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Voice {
+    /// 치료 룰(`kind` 없음) — *위협*.
+    Threat,
+    /// 점검 룰(`kind: check`)의 기본 — *취약* ([`VULNERABILITY`]).
+    Vulnerability,
+    /// 점검 룰이 `terms: adoption` 을 적었다 — *적용 · 미적용* ([`ADOPTION`]).
+    Adoption,
 }
 
-/// [`result_line`] 이되 **확인 필요만 남은 점검**이면 [`review_line`] 을 고른다. `review` 는
+impl Voice {
+    /// 매니페스트가 고른 묶음. 새 묶음 · 새 종류가 생기면 빠진 갈래가 컴파일 오류로 드러나게 `_` 를 쓰지 않는다.
+    pub fn of(m: &remedy_sdk::manifest::PluginManifest) -> Self {
+        use remedy_sdk::manifest::{PluginKind, VerdictTerms};
+        match m.kind {
+            Some(PluginKind::Check) => match m.terms {
+                None => Voice::Vulnerability,
+                Some(VerdictTerms::Adoption) => Voice::Adoption,
+            },
+            // 데이터 룰은 이 기계를 보는 명령에 서지 않는다(`open_local` 이 막는다) — 온다면 치료와 같은 말이다.
+            None | Some(remedy_sdk::manifest::PluginKind::Data) => Voice::Threat,
+        }
+    }
+
+    /// 종료 코드 · 해당 없음 같은 **판정 규칙**이 보는 종류 — 낱말 묶음과 상관없이 점검은 점검이다. 데이터 룰은
+    /// `None` 으로 접힌다(완전성 판단이 둘을 같게 다룬다).
+    pub fn kind(self) -> Option<remedy_sdk::manifest::PluginKind> {
+        match self {
+            Voice::Threat => None,
+            Voice::Vulnerability | Voice::Adoption => Some(remedy_sdk::manifest::PluginKind::Check),
+        }
+    }
+
+    /// 점검의 낱말 — 치료면 `None`(치료의 문장은 [`result_line`] 의 표 그대로다).
+    pub fn check(self) -> Option<&'static CheckWords> {
+        match self {
+            Voice::Threat => None,
+            Voice::Vulnerability => Some(&VULNERABILITY),
+            Voice::Adoption => Some(&ADOPTION),
+        }
+    }
+}
+
+/// 종류만 가진 자리(치료 목록 · 수행)의 묶음 — 점검이면 기본 묶음이다.
+impl From<Option<remedy_sdk::manifest::PluginKind>> for Voice {
+    fn from(kind: Option<remedy_sdk::manifest::PluginKind>) -> Self {
+        use remedy_sdk::manifest::PluginKind;
+        match kind {
+            Some(PluginKind::Check) => Voice::Vulnerability,
+            None | Some(PluginKind::Data) => Voice::Threat,
+        }
+    }
+}
+
+/// 점검 결과의 판정 낱말 — 칸마다 `(ko, en)`. **기본값이 없다** — 새 묶음이 한 칸이라도 빠뜨리면 컴파일되지 않는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckWords {
+    /// 결과 줄 — 종료 0.
+    pub clean: (&'static str, &'static str),
+    /// 결과 줄 — 종료 2. 찾은 항목은 바로 위에 적힌다([`check_findings`]).
+    pub found: (&'static str, &'static str),
+    /// 결과 줄 — 종료 6, 다 보지 못함. 화면의 역할 색이 `다 보지 못해` · `incomplete` 로 주의를 칠한다.
+    pub incomplete: (&'static str, &'static str),
+    /// 결과 줄 — 종료 6, 룰이 선언한 확인 필요만 남음([`result_line_for`]).
+    pub review: (&'static str, &'static str),
+    /// 요약 줄 판정 칸의 낱말 — `검사 완료 : 흔적 N건 · <낱말> M건` · `<M> <word>` ([`CheckWords::count`]).
+    pub tally: (&'static str, &'static str),
+    /// 표준 오류 `주의:` 의 머리 — 다 보지 못한 까닭을 적기 전에.
+    pub cannot_conclude: (&'static str, &'static str),
+    /// `verify` — 0.
+    pub verify_clean: (&'static str, &'static str),
+    /// `verify` — 3(치료 전 증거의 일부가 남음). 점검 룰은 바꾸지 않아 계획이 상태 폴더에 남지 않으므로 닿지 않는다.
+    pub verify_partial: (&'static str, &'static str),
+    /// `verify` — 2 의 첫 줄.
+    pub verify_recurred: (&'static str, &'static str),
+    /// `verify` — 6, 확인 필요만 남음.
+    pub verify_review: (&'static str, &'static str),
+    /// `verify` — 6, 다 보지 못함.
+    pub verify_incomplete: (&'static str, &'static str),
+}
+
+impl CheckWords {
+    /// 요약 줄의 판정 칸 — `취약 3건` · `3 vulnerable`. 화면의 역할 색이 0건 토큰을 같은 함수로 짓는다.
+    pub fn count(&self, n: usize, lang: Lang) -> String {
+        lang.pick(
+            format!("{} {n}건", self.tally.0),
+            format!("{n} {}", self.tally.1),
+        )
+    }
+}
+
+/// 점검의 기본 묶음 — *취약*. 1.31.0 까지 화면 세 파일(이 크레이트 · `main.rs` · `recheck.rs`)에 흩어져 있던 문장을
+/// **글자 그대로** 옮겼다. 칸이 없는 점검 룰의 화면은 한 글자도 바뀌지 않는다(시험이 옛 판의 리터럴 사본과 견준다).
+pub const VULNERABILITY: CheckWords = CheckWords {
+    clean: ("취약한 곳을 찾지 못했습니다.", "No vulnerability was found."),
+    // **`위` 라고 쓸 수 있게 됐다** (2026-10-28). 그전에는 이 줄이
+    // 화면의 마지막이라 *"근거는 산출 폴더의 scan.json 에 있습니다"* 로
+    // 끝났다 — **사람에게 JSON 을 읽으라는 말**이었고, 그 사이에
+    // `check_findings` 가 취약한 항목을 바로 위에 적는다.
+    found: (
+        "취약합니다. 위에 적은 항목을 확인하십시오.",
+        "Vulnerable. Review the items listed above.",
+    ),
+    incomplete: (
+        "다 보지 못해 '취약하지 않다' 를 말할 수 없습니다.",
+        "Observation incomplete: cannot declare 'not vulnerable'.",
+    ),
+    review: (
+        "확인이 필요합니다. 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
+        "Review needed: there is no basis to call the items listed above not vulnerable.",
+    ),
+    tally: ("취약", "vulnerable"),
+    cannot_conclude: (
+        "아래 까닭으로 '취약하지 않다' 고 판단할 수 없습니다:",
+        "'not vulnerable' cannot be concluded, for these reasons:",
+    ),
+    verify_clean: (
+        "다시 점검했습니다. 취약한 곳을 찾지 못했습니다.",
+        "Re-checked: no vulnerability was found.",
+    ),
+    verify_partial: (
+        "취약 판정은 서지 않으나 원래 근거의 일부가 남아 있습니다.",
+        "No vulnerability verdict stands, but some of the original evidence remains.",
+    ),
+    // 점검에 *"재발"* 은 없다 — 고친 적이 없으므로 **여전히** 취약한 것이다.
+    verify_recurred: (
+        "여전히 취약합니다. 같은 룰이 다시 판정했습니다.",
+        "Still vulnerable. The same rule reports it again.",
+    ),
+    verify_review: (
+        "다시 점검했습니다. 판정은 서지 않았지만 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
+        "Re-checked: no verdict stands, but there is no basis to call the items listed above not vulnerable.",
+    ),
+    verify_incomplete: (
+        "점검을 마치지 못했습니다. 판정은 서지 않았지만 다 보지 못해 '취약하지 않다' 를 말할 수 없습니다.",
+        "The check could not be completed. No verdict stands, but not everything could be seen, so 'not vulnerable' cannot be declared.",
+    ),
+};
+
+/// 적용 여부를 보는 점검의 묶음(`terms: adoption` · 코어 1.32.0) — *적용 · 미적용*. 한 개념은 한 이름이다 — 결과 줄과
+/// 판정 칸이 모두 *미적용* 이다. 6 의 문장은 기본 묶음의 꼴(*다 보지 못해 '…' 를 말할 수 없습니다*)을 그대로 따른다.
+pub const ADOPTION: CheckWords = CheckWords {
+    clean: ("미적용 항목을 찾지 못했습니다.", "No unapplied item was found."),
+    found: (
+        "미적용 항목이 있습니다. 위에 적은 항목을 확인하십시오.",
+        "Some items are not applied. Review the items listed above.",
+    ),
+    incomplete: (
+        "다 보지 못해 '미적용 항목이 없다' 를 말할 수 없습니다.",
+        "Observation incomplete: cannot declare 'no unapplied item'.",
+    ),
+    review: (
+        "확인이 필요합니다. 위에 적은 항목은 적용 여부를 가릴 근거가 없습니다.",
+        "Review needed: there is no basis to tell whether the items listed above are applied.",
+    ),
+    tally: ("미적용", "not applied"),
+    cannot_conclude: (
+        "아래 까닭으로 '미적용 항목이 없다' 고 판단할 수 없습니다:",
+        "'no unapplied item' cannot be concluded, for these reasons:",
+    ),
+    verify_clean: (
+        "다시 점검했습니다. 미적용 항목을 찾지 못했습니다.",
+        "Re-checked: no unapplied item was found.",
+    ),
+    verify_partial: (
+        "미적용 판정은 서지 않으나 원래 근거의 일부가 남아 있습니다.",
+        "No 'not applied' verdict stands, but some of the original evidence remains.",
+    ),
+    verify_recurred: (
+        "여전히 미적용 항목이 있습니다. 같은 룰이 다시 판정했습니다.",
+        "Some items are still not applied. The same rule reports it again.",
+    ),
+    verify_review: (
+        "다시 점검했습니다. 판정은 서지 않았지만 위에 적은 항목은 적용 여부를 가릴 근거가 없습니다.",
+        "Re-checked: no verdict stands, but there is no basis to tell whether the items listed above are applied.",
+    ),
+    verify_incomplete: (
+        "점검을 마치지 못했습니다. 판정은 서지 않았지만 다 보지 못해 '미적용 항목이 없다' 를 말할 수 없습니다.",
+        "The check could not be completed. No verdict stands, but not everything could be seen, so 'no unapplied item' cannot be declared.",
+    ),
+};
+
+/// 점검의 묶음 전부 — 화면의 역할 색처럼 **묶음마다 같은 일을 하는 자리**가 돈다(묶음을 더하면 여기에도).
+pub const CHECK_WORDS: [&CheckWords; 2] = [&VULNERABILITY, &ADOPTION];
+
+/// 점검 룰이 **확인 필요만** 남겼을 때의 결과 줄(`verdict.unconfirmed` · 2026-11-09) — **기본(취약) 묶음에
+/// 고정**이다([`VULNERABILITY`] 의 `review`).
+///
+/// 6 의 점검 문장(*"다 보지 못해 '취약하지 않다' 를 말할 수 없습니다"*)은 이 경우 틀린 말이다 —
+/// 다 **보았고**, 본 것이 '취약하지 않다' 를 가릴 근거가 아니었다. 화면의 결과 줄은 이 함수가 아니라
+/// [`result_line_for`] 가 룰의 묶음([`Voice::check`])에서 고른다 — 그 함수는 이것을 부르지 않는다.
+pub fn review_line(lang: Lang) -> String {
+    lang.t(VULNERABILITY.review.0, VULNERABILITY.review.1)
+        .to_string()
+}
+
+/// [`result_line`] 이되 **확인 필요만 남은 점검**이면 그 묶음의 확인 필요 줄을 고른다. `review` 는
 /// [`remedy_sdk::artifact::Observation::only_unconfirmed`] 를 부르는 쪽이 준다 — 이 칸이 거짓이면 줄은
 /// 전과 한 글자도 같다.
 pub fn result_line_for(
     code: remedy_sdk::artifact::ExitCode,
     done: usize,
     lang: Lang,
-    kind: Option<remedy_sdk::manifest::PluginKind>,
+    voice: Voice,
     review: bool,
 ) -> String {
     use remedy_sdk::artifact::ExitCode as C;
-    use remedy_sdk::manifest::PluginKind;
-    if review && kind == Some(PluginKind::Check) && code == C::IncompleteObservation {
-        return review_line(lang);
+    if let Some(w) = voice.check() {
+        if review && code == C::IncompleteObservation {
+            return lang.t(w.review.0, w.review.1).to_string();
+        }
     }
-    result_line(code, done, lang, kind)
+    result_line(code, done, lang, voice)
 }
 
+/// 치료가 끝난 뒤의 한 줄 결과. 종료 코드가 말하는 것을 사람의 문장으로.
+///
+/// # 점검은 다른 낱말을 쓴다 (B-2 · 2026-10-26)
+///
+/// 같은 종료 코드가 두 가지를 뜻한다. 치료 플러그인의 2 는 *"감염됐다"* 이고
+/// 점검 플러그인의 2 는 *"취약하다"* 다 — 고객에게 그 둘은 전혀 다른 일이고,
+/// 취약한 서버에 *"위협 발견"* 이라고 말하면 감염된 줄 알고 기계를 내린다.
+/// 반대로 0 은 치료에서는 *"깨끗하다"* 이지만 점검에서는 *"그 취약점이 없다"* 다.
+/// 점검의 낱말은 룰의 묶음([`Voice::check`])이 정한다 — 기본은 *취약*, `terms: adoption` 이면 *미적용*.
+///
+/// **치료의 문구는 한 글자도 바뀌지 않는다.** `voice` 가 [`Voice::Threat`] 이면 지금까지와
+/// 같은 문자열이다 — 콘솔 기준선 4벌과 하네스가 그 꼴로 돌고 있다.
 pub fn result_line(
     code: remedy_sdk::artifact::ExitCode,
     done: usize,
     lang: Lang,
-    kind: Option<remedy_sdk::manifest::PluginKind>,
+    voice: Voice,
 ) -> String {
     use remedy_sdk::artifact::ExitCode as C;
-    use remedy_sdk::manifest::PluginKind;
-    if kind == Some(PluginKind::Check) {
+    if let Some(w) = voice.check() {
         // 점검에 **치료가 없다.** 그래서 2 는 "치료하지 않았습니다" 가 아니고,
         // 6 은 "'위협 없음' 을 말할 수 없습니다" 가 아니다. 나머지 코드는
         // 점검에서 나오지 않거나(1·3) 뜻이 같다(4·5·7) — 그대로 떨어진다.
-        match (code, lang) {
-            (C::NoThreat, Lang::Ko) => return "취약한 곳을 찾지 못했습니다.".to_string(),
-            (C::NoThreat, Lang::En) => return "No vulnerability was found.".to_string(),
-            // **`위` 라고 쓸 수 있게 됐다** (2026-10-28). 그전에는 이 줄이
-            // 화면의 마지막이라 *"근거는 산출 폴더의 scan.json 에 있습니다"* 로
-            // 끝났다 — **사람에게 JSON 을 읽으라는 말**이었고, 그 사이에
-            // `check_findings` 가 취약한 항목을 바로 위에 적는다.
-            (C::FoundNotRemediated, Lang::Ko) => {
-                return "취약합니다. 위에 적은 항목을 확인하십시오.".to_string()
+        let pair = match code {
+            C::NoThreat => Some(w.clean),
+            C::FoundNotRemediated => Some(w.found),
+            C::IncompleteObservation => Some(w.incomplete),
+            C::Remediated | C::PartialFailure | C::UsageError | C::GuardStop | C::InternalError => {
+                None
             }
-            (C::FoundNotRemediated, Lang::En) => {
-                return "Vulnerable. Review the items listed above.".to_string()
-            }
-            (C::IncompleteObservation, Lang::Ko) => {
-                return "다 보지 못해 '취약하지 않다' 를 말할 수 없습니다.".to_string()
-            }
-            (C::IncompleteObservation, Lang::En) => {
-                return "Observation incomplete: cannot declare 'not vulnerable'.".to_string()
-            }
-            _ => {}
+        };
+        if let Some((ko, en)) = pair {
+            return lang.t(ko, en).to_string();
         }
     }
     match (code, lang) {
@@ -931,14 +1110,15 @@ pub struct Closing<'a> {
     pub run_id: Option<&'a str>,
     pub quarantine: Option<&'a str>,
     pub journal: Option<&'a str>,
-    /// 점검 플러그인이면 결과 줄이 점검 어휘를 쓴다 ([`result_line`]).
-    pub kind: Option<remedy_sdk::manifest::PluginKind>,
+    /// 결과 줄의 낱말 묶음 — 점검 플러그인이면 점검 어휘를 쓴다 ([`result_line`]).
+    pub voice: Voice,
     /// 되돌리기 · 신고 안내에 붙일 상태 폴더(따옴표까지 씌운 인자). **기본 자리가 아닐
     /// 때만** 준다 — 메뉴는 받은 폴더의 `state` 에 쓰는데 안내가 그것을 빼면, 그 줄을 그대로
     /// 친 사람은 기본 자리를 찾다 종료 4 로 끝난다(2026-11-07 실측). 기본이면 `None` 이고
     /// 줄은 전과 한 글자도 같다(무인 배포 출력 · 불변식 I1).
     pub state_dir: Option<&'a str>,
-    /// 점검 룰이 **확인 필요만** 남겼는가 — 결과 줄이 [`review_line`] 이 된다([`result_line_for`]).
+    /// 점검 룰이 **확인 필요만** 남겼는가 — 결과 줄이 `voice` 묶음의 확인 필요 줄([`CheckWords::review`])이 된다
+    /// ([`result_line_for`]).
     pub review: bool,
 }
 
@@ -951,7 +1131,7 @@ pub fn render_closing(c: &Closing<'_>, lang: Lang) -> String {
     out.push_str(&format!(
         " {} : {}\n",
         pad(lang.t("결과", "Result"), w),
-        result_line_for(c.code, c.done, lang, c.kind, c.review)
+        result_line_for(c.code, c.done, lang, c.voice, c.review)
     ));
     out.push_str(&format!(
         " {} : {}\n",
@@ -1003,7 +1183,7 @@ pub fn render_closing_brief(c: &Closing<'_>, lang: Lang) -> String {
         "{}{}{} · {}\n",
         lang.t("결과", "Result"),
         d.dash(),
-        result_line_for(c.code, c.done, lang, c.kind, c.review),
+        result_line_for(c.code, c.done, lang, c.voice, c.review),
         elapsed(c.elapsed_secs, lang)
     );
     // 메뉴의 복원 정보는 실행 파일 옆(`<exe>/state`)에 쌓인다 — "이 폴더" 로는 어느 폴더인지 화면에 없다.

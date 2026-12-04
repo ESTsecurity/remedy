@@ -439,6 +439,35 @@ fn scanning_with_every_rule_keeps_the_eight_codes() {
     assert_eq!(all_scans_code(&[]), C::NoThreat);
 }
 
+/// *모두 검사만* 의 요약 줄이 룰의 낱말 묶음을 잇는다(코어 1.32.0) — 찾은 줄 · 확인 필요 줄 · 깨끗한 줄. 해당 없음은
+/// 묶음과 상관없다.
+#[test]
+fn the_all_scan_line_carries_the_rules_voice() {
+    let lang = ui().lang;
+    let a = remedy_core::report::ADOPTION;
+    for (code, review, want) in [
+        (Code::FoundNotRemediated, false, a.found),
+        (Code::IncompleteObservation, true, a.review),
+        (Code::IncompleteObservation, false, a.incomplete),
+        (Code::NoThreat, false, a.clean),
+    ] {
+        assert_eq!(
+            scan_all_result(code, Voice::Adoption, false, review),
+            lang.t(want.0, want.1),
+            "{code:?}"
+        );
+    }
+    let v = remedy_core::report::VULNERABILITY;
+    assert_eq!(
+        scan_all_result(Code::FoundNotRemediated, Voice::Vulnerability, false, false),
+        lang.t(v.found.0, v.found.1)
+    );
+    assert_eq!(
+        scan_all_result(Code::IncompleteObservation, Voice::Adoption, true, false),
+        scan_all_result(Code::IncompleteObservation, Voice::Threat, true, false)
+    );
+}
+
 /// 선언한 자리가 전부 없으면 **그 아래를 가리킨** `collect_extra` 줄은 말하지 않는다 — 까닭은
 /// 검사 끝의 *주의* 줄이 한 번 말한다. 경계가 아닌 접두 · 없는 차례 · 자리를 알 수 없는
 /// 것 · 루트가 있을 때는 말한다.

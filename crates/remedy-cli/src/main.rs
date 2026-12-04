@@ -7,6 +7,7 @@
 //! `apply` 하나뿐이다 (P6). `restore` 는 그것을 되돌린다 (P5).
 #![forbid(unsafe_code)]
 
+use remedy_core::report::Voice;
 use remedy_core::{Pipeline, RunMeta};
 use remedy_sdk::artifact::{ExitCode as Code, Observation};
 use remedy_sdk::manifest::{PluginKind, PluginManifest};
@@ -1376,12 +1377,13 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
     let out = a.need("out")?;
     let meta = RunMeta::now();
 
-    // 종류는 match 밖으로 꺼낸다 — 아래 종료 코드 갈래가 그것을 본다.
-    let mut kind = None;
+    // 낱말 묶음은 match 밖으로 꺼낸다 — 아래 종료 코드 갈래와 `주의` 머리가 그것을 본다. `--root` 진단은 룰이 없어
+    // 치료와 같다.
+    let mut voice = Voice::Threat;
     let env = match a.single.get("plugin") {
         Some(p) => {
             let m = discover::open_local(p, EMBEDDED_ANCHOR)?.manifest;
-            kind = m.kind;
+            voice = Voice::of(&m);
             warn_unsupported(&m);
             // `collect` 단독에는 증거가 없다. `ref` 형은 여기서 풀리지 않으므로
             // 그 사실을 지금 보고한다 — `scan`·`run` 은 평가 뒤에 푼다.
@@ -1428,7 +1430,8 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
     // 못 본 것을 없는 것으로 읽으면 안 된다. 수집만 한 실행도 "완전한 스냅샷을
     // 떴다" 와 "절반만 봤다" 를 종료 코드로 구분해야 한다.
     let obs = env.body.observation();
-    warn_incomplete(&obs, kind);
+    let kind = voice.kind();
+    warn_incomplete(&obs, voice);
     note_not_applicable(&obs, kind, &[]);
     note_skipped_denied(&obs, kind);
     Ok(outcome(&[], &obs, kind))
@@ -1444,7 +1447,7 @@ fn cmd_evaluate(raw: &[String]) -> Result<Code, Failure> {
     let rules = rule.rules()?;
     let scan = remedy_core::pipeline::evaluate_with_rules(&artifacts, m, &rules)?;
     write_json(out, &scan)?;
-    report_scan(&scan, m.kind, m.remediate.is_none());
+    report_scan(&scan, m);
     Ok(outcome(&scan.body.verdicts, &scan.body.observation, m.kind))
 }
 
@@ -1574,10 +1577,12 @@ enum Keep {
 /// `scan` 한 번 — *모두 검사만* 이 요약 줄과 결과 폴더를 정하는 재료.
 struct ScanOne {
     code: Code,
-    kind: Option<PluginKind>,
+    /// 요약 줄의 낱말 묶음([`Voice::of`]).
+    voice: Voice,
     /// 다 보지 못한 까닭이 *검사할 경로가 전부 없음* 하나뿐 — **해당 없음**.
     absent: bool,
-    /// 다 보지 못한 까닭이 *룰이 선언한 확인 필요* 하나뿐 — [`remedy_core::report::review_line`].
+    /// 다 보지 못한 까닭이 *룰이 선언한 확인 필요* 하나뿐 — 결과 줄은 `voice` 묶음의 확인 필요 줄이다
+    /// ([`remedy_core::report::result_line_for`]).
     review: bool,
     /// 결과 파일을 남겼다.
     kept: bool,
@@ -1644,12 +1649,13 @@ fn scan_one(raw: &[String], keep: Keep) -> Result<ScanOne, Failure> {
         // 비어 있을 때만 지운다 — 다른 무엇이 들어 있으면 그대로 둔다.
         let _ = std::fs::remove_dir(dir);
     }
-    report_scan(&scan, m.kind, m.remediate.is_none());
+    report_scan(&scan, m);
     report_plan(&plan, lang(&a), &a, true);
+    let voice = Voice::of(m);
     outln!();
     outln!(
         "{}",
-        remedy_core::report::result_line_for(code, 0, ui().lang, m.kind, review)
+        remedy_core::report::result_line_for(code, 0, ui().lang, voice, review)
     );
     let fixes = if m.kind == Some(PluginKind::Check) && code == Code::FoundNotRemediated {
         product::fixes_of(&scan.body)
@@ -1658,7 +1664,7 @@ fn scan_one(raw: &[String], keep: Keep) -> Result<ScanOne, Failure> {
     };
     Ok(ScanOne {
         code,
-        kind: m.kind,
+        voice,
         absent,
         review,
         kept,
@@ -2006,7 +2012,7 @@ fn cmd_apply(
         &gate,
         integrity,
         std::time::Instant::now(),
-        None,
+        Voice::Threat,
         false,
     )
 }
@@ -2017,7 +2023,7 @@ fn cmd_run(
     integrity: &remedy_core::integrity::SelfIntegrity,
 ) -> Result<Code, Failure> {
     let p = prepare_run(raw, true)?;
-    run_apply(&p.a, &p.plan, &p.gate, integrity, p.started, p.kind, true)
+    run_apply(&p.a, &p.plan, &p.gate, integrity, p.started, p.voice, true)
 }
 
 /// 실행 전 다시 검사([`remedy_core::apply::admit`])에 넘길 것 — 계획을 실행기에 넘기기 전에 부른다.
@@ -2081,7 +2087,10 @@ struct Prepared {
     plan: remedy_sdk::artifact::PlanEnvelope,
     /// 실행 전 다시 검사 — 계획 단계와 같은 상한 · 같은 읽기 상한이다.
     gate: Gate,
+    /// 수행([`execute`])이 보는 종류 — *찾은 것 모두 치료하기* 가 이것을 넘긴다.
     kind: Option<PluginKind>,
+    /// 마무리 화면의 낱말 묶음([`Voice::of`]).
+    voice: Voice,
     started: std::time::Instant,
 }
 
@@ -2128,12 +2137,13 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
             output_dir_line(dir);
         }
     }
-    report_scan(&scan, m.kind, m.remediate.is_none());
+    report_scan(&scan, m);
     Ok(Prepared {
         a,
         plan,
         gate,
         kind: m.kind,
+        voice: Voice::of(m),
         started,
     })
 }
@@ -2142,8 +2152,8 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
 /// 검사하고(그 자리의 주석이 이유를 적고 있다) 그 값이 여기까지 내려온다 —
 /// 도중에 다시 부르면 같은 파일을 여러 번 읽고, 결과가 갈리면 어느 쪽이
 /// 참인지 알 수 없다.
-/// `kind` 는 **부르는 쪽이 매니페스트를 갖고 있을 때만** 온다. `run` 은 갖고 있고,
-/// `apply --plan` 은 계획 파일만 읽으므로 `None` 이다 — 계획 봉투에 플러그인 종류를
+/// `voice` 는 **부르는 쪽이 매니페스트를 갖고 있을 때만** 점검의 것이다. `run` 은 갖고 있고,
+/// `apply --plan` 은 계획 파일만 읽으므로 [`Voice::Threat`] 다(종류는 `None`) — 계획 봉투에 플러그인 종류를
 /// 싣는 것은 산출물 스키마 변경이라 B-7 로 미뤘다. 그래서 점검 플러그인의 계획을
 /// `apply --plan` 으로 부으면 루트 전부 없음이 **여전히 6** 이다. 그 계획의
 /// `actions` 는 비어 있으므로(점검은 바꾸지 않는다) 치료가 갈리는 일은 없다.
@@ -2158,10 +2168,11 @@ fn run_apply(
     gate: &Gate,
     integrity: &remedy_core::integrity::SelfIntegrity,
     started: std::time::Instant,
-    kind: Option<PluginKind>,
+    voice: Voice,
     scan_warned: bool,
 ) -> Result<Code, Failure> {
     let lang = ui().lang;
+    let kind = voice.kind();
     gate.admit(plan)?;
 
     outln!();
@@ -2170,7 +2181,7 @@ fn run_apply(
     // `run` 은 검사 단계(`report_scan`)가 같은 관측으로 이미 말했다 — 두 번 찍지 않는다.
     // `apply --plan` · `resume` 은 검사 단계가 없으니 여기서 말한다.
     if !scan_warned {
-        warn_incomplete(&plan.body.observation, kind);
+        warn_incomplete(&plan.body.observation, voice);
         note_skipped_denied(&plan.body.observation, kind);
     }
 
@@ -2199,7 +2210,7 @@ fn run_apply(
                     run_id: None,
                     quarantine: None,
                     journal: None,
-                    kind,
+                    voice,
                     state_dir: None,
                     review: plan.body.observation.only_unconfirmed(),
                 },
@@ -2401,7 +2412,8 @@ fn execute(
                 run_id: Some(&plan.run_id),
                 quarantine: quarantine.as_deref(),
                 journal: Some(&journal),
-                kind,
+                // 점검 룰은 바꿀 것이 없어 여기 오지 않는다([`run_apply`] 가 먼저 끝낸다) — 종류의 기본 묶음이면 된다.
+                voice: Voice::from(kind),
                 state_dir: at.as_deref(),
                 // 치료를 수행한 회차다 — 확인 필요는 점검(바꾸지 않는 룰)에만 있다.
                 review: false,
@@ -3050,13 +3062,14 @@ fn indent(s: &str) -> String {
         )
 }
 
-fn report_scan(
-    scan: &remedy_sdk::artifact::ScanEnvelope,
-    kind: Option<PluginKind>,
-    detect_only: bool,
-) {
+/// 검사 화면 — 요약 줄 · 찾은 항목 · 확인 필요 · `주의` · 안내. 낱말 묶음([`Voice::of`])과 종류 · 찾기만 하는 룰인가를
+/// 같은 매니페스트에서 읽는다.
+fn report_scan(scan: &remedy_sdk::artifact::ScanEnvelope, m: &PluginManifest) {
     let lang = ui().lang;
     let d = remedy_sdk::i18n::deco();
+    let voice = Voice::of(m);
+    let kind = voice.kind();
+    let detect_only = m.remediate.is_none();
     // 고객에게는 **흔적 몇 건, 위협 몇 건**이면 된다. 증거·그룹·판정 통과는
     // 룰 엔진의 낱말이고 `--verbose` 뒤에 둔다.
     outln!(
@@ -3070,17 +3083,13 @@ fn report_scan(
         // **`검사 완료` 와 `흔적` 은 바꾸지 않는다.** 하네스 둘이 이 줄로
         // *"한 회차는 한 언어"* 를 재고(`Invoke-P10FVerify` · `reboot-verify` 가
         // `검사 완료|Scan done` 줄 **수**를 센다), `trunc-verify` 가
-        // `흔적 [0-9]*건` 을 읽는다. 갈라지는 것은 판정 칸 하나다 (B-2).
-        if kind == Some(PluginKind::Check) {
-            lang.pick(
-                format!("취약 {}건", scan.body.verdicts.len()),
-                format!("{} vulnerable", scan.body.verdicts.len()),
-            )
-        } else {
-            lang.pick(
+        // `흔적 [0-9]*건` 을 읽는다. 갈라지는 것은 판정 칸 하나다 (B-2) — 점검은 그 룰의 낱말 묶음으로(코어 1.32.0).
+        match voice.check() {
+            Some(w) => w.count(scan.body.verdicts.len(), lang),
+            None => lang.pick(
                 format!("위협 {}건", scan.body.verdicts.len()),
                 format!("{} threat(s)", scan.body.verdicts.len()),
-            )
+            ),
         }
     );
     // **점검은 수만 내고 끝났다** (2026-10-28 까지). 무엇이 취약한지는
@@ -3154,7 +3163,7 @@ fn report_scan(
     for i in &scan.body.issues {
         errln!("  {} {i}", lang.t("주의", "Note"));
     }
-    warn_incomplete(&scan.body.observation, kind);
+    warn_incomplete(&scan.body.observation, voice);
     note_not_applicable(&scan.body.observation, kind, &scan.body.verdicts);
     note_skipped_denied(&scan.body.observation, kind);
 }
@@ -3256,7 +3265,8 @@ const DENIED_SHOWN: usize = 3;
 
 /// 관측이 불완전하면 왜 그런지 전부 적는다. 한 줄로 뭉뚱그리면 무엇을 고쳐야
 /// 하는지 알 수 없다.
-fn warn_incomplete(obs: &Observation, kind: Option<PluginKind>) {
+fn warn_incomplete(obs: &Observation, voice: Voice) {
+    let kind = voice.kind();
     if complete_enough(obs, kind) {
         return;
     }
@@ -3264,16 +3274,12 @@ fn warn_incomplete(obs: &Observation, kind: Option<PluginKind>) {
     errln!(
         "  {} {}",
         lang.t("주의:", "Note:"),
-        if kind == Some(PluginKind::Check) {
-            lang.t(
-                "아래 까닭으로 '취약하지 않다' 고 판단할 수 없습니다:",
-                "'not vulnerable' cannot be concluded, for these reasons:",
-            )
-        } else {
-            lang.t(
+        match voice.check() {
+            Some(w) => lang.t(w.cannot_conclude.0, w.cannot_conclude.1),
+            None => lang.t(
                 "아래 까닭으로 '위협 없음' 이라고 판단할 수 없습니다:",
                 "'no threat' cannot be concluded, for these reasons:",
-            )
+            ),
         }
     );
     for l in reason_lines(obs, lang, kind == Some(PluginKind::Check)) {

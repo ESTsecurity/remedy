@@ -105,6 +105,7 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
     // 데이터 · 네트워크 룰의 갈래보다 먼저 본다 — 그 갈래는 아래에서 일찍 끝난다.
     check_product(m, &mut issues);
     check_added(m, &mut issues);
+    check_terms(m, &mut issues);
 
     // 동반 프로그램의 이름은 룰이 쓰지 못한다 — 본체는 그 이름으로 서명된 폴더의 실행 파일을 띄운다
     // (설계-04 §1 *동반 모듈*). 룰에 그 이름의 서명이 생기는 길을 문법에서 닫는다.
@@ -406,6 +407,54 @@ fn check_added(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                 "설계-02 §10",
             )
             .with_valid("min_core: \"1.25.0\" 이상".to_string()),
+        );
+    }
+}
+
+/// `terms` — 화면이 판정을 말하는 낱말 묶음 (2026-12-04 · 코어 1.32.0).
+///
+/// - **점검 룰(`kind: check`)에만.** 치료 룰 · 데이터 룰의 화면은 이 칸을 읽지 않는다 — 적으면 아무 데도 쓰이지 않는데
+///   쓰인 줄 안다.
+/// - **네트워크 점검 룰에는 아직 적지 않는다.** 그 화면은 동반 프로그램(`remedy-net`)이 짓고, 1.32.0 의 동반 프로그램은
+///   이 칸을 읽지 않는다 — 적으면 화면이 그대로 *취약* 이다.
+/// - **`min_core` 는 1.32.0 이상.** 낮은 코어는 이 칸을 모른다(매니페스트를 읽다 멈춘다).
+fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
+    const GUIDE: &str = "docs/plugin-guide/24-check-plugins.md";
+    if m.terms.is_none() {
+        return;
+    }
+    if m.kind != Some(crate::manifest::PluginKind::Check) {
+        issues.push(
+            SchemaIssue::new(
+                "terms",
+                "점검 룰(kind: check)만 쓸 수 있다 — 치료 룰 · 데이터 룰의 화면은 이 칸을 읽지 않는다",
+                GUIDE,
+            )
+            .with_valid("kind: check 를 적거나 terms 를 빼라".to_string()),
+        );
+    }
+    if m.network.is_some() {
+        issues.push(
+            SchemaIssue::new(
+                "terms",
+                "네트워크 점검 룰은 아직 쓸 수 없다 — 그 화면은 동반 프로그램(remedy-net)이 짓고 이 칸을 읽지 않는다",
+                GUIDE,
+            )
+            .with_valid("terms 를 빼라".to_string()),
+        );
+    }
+    const SINCE: (u64, u64, u64) = (1, 32, 0);
+    if semver3(&m.min_core).is_some_and(|v| v < SINCE) {
+        issues.push(
+            SchemaIssue::new(
+                "min_core",
+                format!(
+                    "terms 는 코어 1.32.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                    m.min_core
+                ),
+                "설계-02 §10",
+            )
+            .with_valid("min_core: \"1.32.0\" 이상".to_string()),
         );
     }
 }

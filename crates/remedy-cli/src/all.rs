@@ -90,19 +90,19 @@ pub(super) fn scan_all(
         // 결과 파일은 찾은 룰 · 확인 필요 룰의 것만 남긴다(D11) — 깨끗한 룰 · 해당 없는 룰은 요약과 회차 로그에만.
         let one = scan_one(&args, Keep::Findings);
         tee::quiet(false);
-        let (code, kind, absent, review, kept, product, fixes) = match one {
+        let (code, voice, absent, review, kept, product, fixes) = match one {
             Ok(s) => (
-                s.code, s.kind, s.absent, s.review, s.kept, s.product, s.fixes,
+                s.code, s.voice, s.absent, s.review, s.kept, s.product, s.fixes,
             ),
             Err(f) => {
                 errln!("{}: {}", lang.t("실패", "Error"), f.message);
-                // 표시 전용 — 요약 줄의 낱말(검사 · 점검)만 정한다.
-                let kind = discover::peek(path).and_then(|m| m.kind);
-                (f.code, kind, false, false, false, None, Vec::new())
+                // 표시 전용 — 요약 줄의 낱말(검사 · 점검)만 정한다. 읽지 못하는 룰은 치료와 같은 말이다.
+                let voice = discover::peek(path).map_or(Voice::Threat, |m| Voice::of(&m));
+                (f.code, voice, false, false, false, None, Vec::new())
             }
         };
         if many {
-            let result = scan_all_result(code, kind, absent, review);
+            let result = scan_all_result(code, voice, absent, review);
             tee::progress(format!("{head}{}{result}", d.dash()));
         }
         let treats = guided::treats(path);
@@ -119,7 +119,7 @@ pub(super) fn scan_all(
         done.push(ScanAllRow {
             label,
             code,
-            kind,
+            voice,
             absent,
             review,
             out: kept.then_some(out),
@@ -156,7 +156,7 @@ pub(super) fn scan_all(
             }
             continue;
         }
-        let result = scan_all_result(row.code, row.kind, row.absent, row.review);
+        let result = scan_all_result(row.code, row.voice, row.absent, row.review);
         outln!("  {}{}{result}", row.label, d.dash());
         if many {
             if let Some(o) = &row.out {
@@ -236,12 +236,7 @@ pub(super) fn scan_all(
 /// 없는 서버다(2026-11-07 결정). *"관측이 불완전해 '위협 없음' 을 말할 수 없습니다"* 로 끝나면 CWP 가 없는
 /// 서버의 점검자가 '이상 없음' 으로 보고하지 못했다. 이 줄은 메뉴 화면에만 있고 종료 코드(6)와 룰마다의
 /// 결과 화면은 그대로다.
-pub(super) fn scan_all_result(
-    code: Code,
-    kind: Option<PluginKind>,
-    absent: bool,
-    review: bool,
-) -> String {
+pub(super) fn scan_all_result(code: Code, voice: Voice, absent: bool, review: bool) -> String {
     let lang = ui().lang;
     if absent {
         lang.t(
@@ -250,7 +245,7 @@ pub(super) fn scan_all_result(
         )
         .to_string()
     } else {
-        remedy_core::report::result_line_for(code, 0, lang, kind, review)
+        remedy_core::report::result_line_for(code, 0, lang, voice, review)
     }
 }
 
@@ -501,14 +496,15 @@ pub(super) fn treat_all(
         )
     );
     for row in &rows {
-        let result =
-            remedy_core::report::result_line_for(row.code, row.done, lang, row.kind, false);
+        // 치료하는 룰만 여기 온다 — 종류의 기본 묶음이면 된다.
+        let voice = Voice::from(row.kind);
+        let result = remedy_core::report::result_line_for(row.code, row.done, lang, voice, false);
         outln!("  {}{}{result}", row.label, d.dash());
         if let Some(c) = row.rescan {
             outln!(
                 "    {}{}",
                 lang.t("다시 검사: ", "Scanned again: "),
-                remedy_core::report::result_line_for(c, 0, lang, row.kind, false)
+                remedy_core::report::result_line_for(c, 0, lang, voice, false)
             );
         }
     }
@@ -578,10 +574,12 @@ pub(super) fn treat_all_code(codes: &[Code]) -> Code {
 pub(super) struct ScanAllRow<'a> {
     label: &'a str,
     code: Code,
-    kind: Option<PluginKind>,
+    /// 결과 줄의 낱말 묶음([`ScanOne`] 그대로 · 검사를 마치지 못했으면 매니페스트를 다시 읽어서).
+    voice: Voice,
     /// 다 보지 못한 까닭이 *검사할 경로가 전부 없음* 하나뿐 — **해당 없음**.
     absent: bool,
-    /// 다 보지 못한 까닭이 *룰이 선언한 확인 필요* 하나뿐 — [`remedy_core::report::review_line`].
+    /// 다 보지 못한 까닭이 *룰이 선언한 확인 필요* 하나뿐 — 결과 줄은 `voice` 묶음의 확인 필요 줄이다
+    /// ([`remedy_core::report::result_line_for`]).
     review: bool,
     /// 남긴 결과 폴더 — 찾은 룰 · 확인 필요 룰만(D11).
     out: Option<std::path::PathBuf>,

@@ -86,6 +86,7 @@
 | Threat found, not treated. | 只进行了扫描，或者您没有批准。 |
 | Partial failure | 正上方的 *failed* 行说明了哪些操作未能完成及其原因 — 解决原因后重新扫描并清除。 |
 | Vulnerable. | 检查项目发现了存在漏洞的版本 — 请将所列程序升级到已修复的版本，并重启服务。 |
+| Some items are not applied. | 检查是否已应用的检查项目发现了未应用的位置 — 请按照上方所列项目的指南（已修复的版本 · 设置）操作。 |
 | Review needed | 没有判定依据的安装或设置 — 上方的 *note* 行说明需要确认什么。 |
 | … not everything could be seen … | 未能检查所有应检查的位置 — 原因见上方的 *note* 行。 |
 | not applicable | 该项目检查的产品不在本机上（快速扫描 · 全面扫描的摘要）。 |

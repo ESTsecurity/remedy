@@ -55,8 +55,9 @@ pub mod report {
         brand, check_findings, evidence_label, impact_line, no_target, op_label, pad, pretty_time,
         render_banner, render_closing, render_closing_brief, render_plan, render_plan_preview,
         render_result, render_self_sufficiency, result_line, result_line_for, review_line,
-        self_sufficiency, threat_findings, unconfirmed_findings, AfterReboot, Banner, Closing,
-        Lang, SelfSufficiency, Shortfall, FINDINGS_SHOWN,
+        self_sufficiency, threat_findings, unconfirmed_findings, AfterReboot, Banner, CheckWords,
+        Closing, Lang, SelfSufficiency, Shortfall, Voice, ADOPTION, CHECK_WORDS, FINDINGS_SHOWN,
+        VULNERABILITY,
     };
 }
 pub mod platform {

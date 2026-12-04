@@ -67,6 +67,22 @@ pub struct PluginManifest {
     #[schemars(with = "PluginKind")]
     pub kind: Option<PluginKind>,
 
+    /// **화면이 판정을 말하는 낱말 묶음**(선택 · 점검 룰만 · 코어 1.32.0). 적지 않으면 점검은 *취약* 이다.
+    /// `adoption` 은 *적용 · 미적용* — 취약점이 아니라 조치(설정 · 기능)가 적용됐는지를 보는 점검의 말이다. 결과 줄 ·
+    /// 판정 칸 · `주의` 머리 · `verify` 의 문장이 그 묶음으로 나간다. 종료 코드와 결과 파일은 바뀌지 않는다.
+    ///
+    /// 기본 묶음을 뜻하는 값은 열지 않는다 — 열면 기존 룰마다 그 값을 적는 길이 생긴다([`PluginManifest::kind`] 가
+    /// 치료를 뜻하는 값을 열지 않은 것과 같은 까닭). 네트워크 점검 룰(`network`)에는 아직 적지 않는다 — 그 화면은
+    /// 동반 프로그램이 짓는다. 키가 있으면 값이 있어야 한다([`PluginManifest::kind`] 와 같은 까닭이다 — 값을 비우면
+    /// 조용히 *취약* 으로 돌아간다).
+    #[serde(
+        default,
+        deserialize_with = "terms_if_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "VerdictTerms")]
+    pub terms: Option<VerdictTerms>,
+
     /// **같은 제품의 점검 룰을 묶는 열쇠**(선택 · 점검 룰만 · 코어 1.21.0). 제품 이름을 그대로 적는다 — `PHP` ·
     /// `Node.js` · `Apache HTTP Server` · `Log4j` · `OpenSSH`. 화면이 같은 값(대소문자는 가리지 않는다)의 발견을 한
     /// 덩어리로 묶어 '어디까지 올리면 모두 해결되는가' 를 한 번 적는다(목표 remedy_기본검사_룰관리 결정 ③④). 판정은
@@ -370,6 +386,22 @@ where
     NetworkCheck::deserialize(d).map(Some)
 }
 
+/// `terms:` 가 있으면 값이 열거값이어야 한다 — [`kind_if_present`] 와 같다.
+fn terms_if_present<'de, D>(d: D) -> Result<Option<VerdictTerms>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    VerdictTerms::deserialize(d).map(Some)
+}
+
+/// 화면이 판정을 말하는 낱말 묶음. [`PluginManifest::terms`] 를 보라.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VerdictTerms {
+    /// 조치(설정 · 기능)가 적용됐는지를 보는 점검의 말 — **적용 · 미적용**. 찾으면 *미적용 항목이 있습니다* 다.
+    Adoption,
+}
+
 /// 네트워크로 하는 점검의 종류. [`PluginManifest::network`] 를 보라.
 ///
 /// 값 하나가 동반 프로그램의 명령 하나다 — 본체가 그 대응을 안다(`remedy-net <명령>`).
@@ -398,7 +430,8 @@ pub enum PluginKind {
     /// 이 선언이 코어에게 주는 것은 둘이다. ① 선언한 자리가 전부 없으면
     /// *"다 보지 못했다"* 가 아니라 **해당 없음**이다 — 제품이 설치되지 않은
     /// 기계가 가장 흔한 경우인데 그것이 *확인 필요*(종료 6)로 나갔다.
-    /// ② 화면이 *위협* 이 아니라 **취약**이라고 말한다.
+    /// ② 화면이 *위협* 이 아니라 **취약**이라고 말한다 — 최상위 `terms` 가 고르면 그 묶음이다(`adoption` — 적용 ·
+    /// 미적용 · 코어 1.32.0).
     Check,
     /// **아무것도 보지 않는다.** 동반 프로그램(`remedy-net`)이 읽는 판정 기준만 담는다 (코어 1.12.0).
     ///
