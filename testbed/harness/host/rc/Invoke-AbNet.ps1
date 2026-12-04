@@ -96,15 +96,35 @@ Note ('url: A ' + ($rtA -join ' ') + ' / B ' + ($rtB -join ' '))
 $port = 18370
 foreach ($v in '8.3.38', '8.3.2', '8.2.35-1~deb12u1', '8.2.32-1~deb12u1') {
     $port++
+    # 그 포트에 리스너가 이미 있으면 멈춘다 — 앞 회차가 남긴 모의 서버가 대신 답하지 않게(2026-12-04 · 11-25 회차가 남긴
+    # 서버가 9일 돌았다). 이 기계의 HTTPServer 는 주소 재사용을 켜서 둘째 서버도 같은 포트에 그냥 붙는다.
+    $held = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
+    if ($held.Count -gt 0) {
+        $owners = ($held | ForEach-Object { $_.OwningProcess } | Sort-Object -Unique) -join ','
+        Note ('url-{0} : 포트 {1} 에 리스너가 이미 있다(pid {2}) — 멈춘다' -f $v, $port, $owners)
+        throw ('포트 {0} 에 리스너가 이미 있다(pid {1})' -f $port, $owners)
+    }
     # 5.1 의 Start-Process 는 빈칸이 든 인자를 감싸 주지 않는다 — 경로는 따옴표로
     $mock = Start-Process -FilePath python -ArgumentList @('-I', '-X', 'utf8', ('"' + $mockPy + '"'), $port, $v) -PassThru -WindowStyle Hidden
-    Start-Sleep -Milliseconds 700
-    $oa = Join-Path $OutDir "out-url-a-$port"
-    $ob = Join-Path $OutDir "out-url-b-$port"
-    $argA = @('url') + $rtA + @('--url', "http://127.0.0.1:$port/", '--consent', 'y', '--out-dir', $oa)
-    $argB = @('url') + $rtB + @('--url', "http://127.0.0.1:$port/", '--consent', 'y', '--out-dir', $ob)
-    Compare-Case "url-$v" $argA $argB $oa $ob
-    Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
+    # 서버는 finally 에서 끝낸다 — 도중의 예외 · 멈춤(Ctrl+C)에도 남지 않게. 셸째 죽이면 finally 도 돌지 않는다 — 그 서버는
+    # 다음 회차가 위의 리스너 확인에서 잡는다. try 안에서는 메서드 예외(파일을 못 읽는 등)가 Compare-Case 를 도중에 끊는다
+    # (밖에서는 다음 줄로 갔다) — 그 경우가 요약에서 빠지지 않게 catch 가 DIFFERENT 로 적는다.
+    try {
+        Start-Sleep -Milliseconds 700
+        $oa = Join-Path $OutDir "out-url-a-$port"
+        $ob = Join-Path $OutDir "out-url-b-$port"
+        $argA = @('url') + $rtA + @('--url', "http://127.0.0.1:$port/", '--consent', 'y', '--out-dir', $oa)
+        $argB = @('url') + $rtB + @('--url', "http://127.0.0.1:$port/", '--consent', 'y', '--out-dir', $ob)
+        Compare-Case "url-$v" $argA $argB $oa $ob
+    } catch {
+        $script:diff++
+        Note ('{0,-34} 예외 — {1} DIFFERENT' -f "url-$v", $_.Exception.Message)
+    } finally {
+        if ($mock) {
+            Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
+            $mock.WaitForExit(5000) | Out-Null
+        }
+    }
 }
 
 # -- image --

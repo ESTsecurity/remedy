@@ -40,8 +40,18 @@ url_rt() { "$W/$1/remedy-net/remedy-net" url --help 2>/dev/null | grep -q -- '--
 declare -A RT=([a]="$(url_rt a)" [b]="$(url_rt b)")
 note "url: A ${RT[a]:-(기본 · PHP 만)} · B ${RT[b]:-(기본 · PHP 만)}"
 port=18360
+# 도중에 끝나도(set -u · Ctrl+C · TERM · HUP) 모의 서버를 남기지 않는다 — EXIT trap 하나가 세 신호에서도 돈다(2026-12-04 잼:
+# 묶음 전체 INT · TERM · HUP 모두 뒤의 자식을 치웠다). 뒤에서 띄운 서버는 SIGINT 를 무시하므로 Ctrl+C 만으로는 끝나지 않는다.
+mock=
+trap '[ -z "$mock" ] || kill "$mock" 2>/dev/null' EXIT
 for v in 8.3.38 8.3.2 8.2.35-1~deb12u1 8.2.32-1~deb12u1; do
     port=$((port + 1))
+    # 그 포트에 리스너가 이미 있으면 멈춘다 — 앞 회차가 남긴 서버가 대신 답하지 않게(리눅스는 둘째 서버가 바인드에 실패하고
+    # 앞 서버가 답한다 · 2026-12-04 Windows 짝에서 9일 남은 서버를 끝냈다)
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+        note "url $v: 포트 $port 에 리스너가 이미 있다 — 멈춘다"
+        exit 9
+    fi
     python3 -I -X utf8 "$HERE/net-mock.py" "$port" "$v" &
     mock=$!
     sleep 0.5
@@ -54,6 +64,7 @@ for v in 8.3.38 8.3.2 8.2.35-1~deb12u1 8.2.32-1~deb12u1; do
     done
     kill "$mock" 2>/dev/null
     wait "$mock" 2>/dev/null
+    mock=
     compare "url $v" "$W/url-a-$port" "$W/url-b-$port" "$W/out-url-a-$port" "$W/out-url-b-$port"
 done
 
