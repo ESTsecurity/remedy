@@ -48,7 +48,8 @@ CHANNEL=$(sed -n 's/^channel *= *"\([0-9.]*\)".*/\1/p' "$REPO/rust-toolchain.tom
 TC="$CHANNEL-x86_64-unknown-linux-gnu"
 IMAGE="rust:${CHANNEL%.*}-bookworm"
 [ -d "$HOME/.rustup/toolchains/$TC" ] || { echo "WSL 툴체인이 없다: ~/.rustup/toolchains/$TC" >&2; exit 2; }
-docker info >/dev/null 2>&1 || { echo "docker 가 돌지 않는다" >&2; exit 2; }
+# docker info 가 아니라 version — info 는 세션 버스를 남긴다(clean-install.sh 의 엔진 확인 참고)
+docker version --format '{{.Server.Version}}' >/dev/null 2>&1 || { echo "docker 가 돌지 않는다" >&2; exit 2; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "$IMAGE 이미지가 없다 — docker pull $IMAGE" >&2; exit 2; }
 mkdir -p "$OUTDIR"
 OUTDIR=$(cd "$OUTDIR" && pwd)

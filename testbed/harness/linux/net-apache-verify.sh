@@ -62,7 +62,8 @@ done
     echo "--bin · --criteria · --images · --out 이 필요하다" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 CASES="$HERE/net-apache-cases.txt"
-docker info >/dev/null 2>&1 || { echo "docker 가 돌지 않는다" >&2; exit 2; }
+# docker info 가 아니라 version — info 는 세션 버스를 남긴다(clean-install.sh 의 엔진 확인 참고)
+docker version --format '{{.Server.Version}}' >/dev/null 2>&1 || { echo "docker 가 돌지 않는다" >&2; exit 2; }
 for i in remedy-harness/apache:rocky9 remedy-harness/apache:debian12 remedy-harness/apache:ubuntu2404 \
     remedy-harness/apache:ubuntu2204 remedy-harness/apache:alpine322 remedy-harness/apache:al2023 remedy-harness/apache:rocky8 remedy-harness/apache:alma9 \
     remedy-harness/apache:leap156 remedy-harness/apache:ol9 remedy-harness/apache:al2 \

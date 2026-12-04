@@ -495,7 +495,9 @@ if [ -e "$OUT" ]; then
     [ -z "$(ls -A "$OUT" 2>/dev/null)" ] || { echo "--out 이 비어 있지 않다(회차를 섞지 않는다): $OUT" >&2; exit 2; }
 fi
 command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
-docker info >/dev/null 2>&1 || { echo "docker 엔진에 닿지 못했다" >&2; exit 2; }
+# docker info 가 아니라 version — info 는 CLI 플러그인을 묻고, Docker Desktop 의 docker-agent 가 그때마다 끝나지 않는
+# 세션 버스 둘을 띄워 WSL 세션 · wslhost 를 붙잡는다(2026-12-04 526개 쌓임 · version 은 0개)
+docker version --format '{{.Server.Version}}' >/dev/null 2>&1 || { echo "docker 엔진에 닿지 못했다" >&2; exit 2; }
 
 # 개발 꾸러미 — 맨 위 remedy-linux-x64/ 에 remedy 와 고른 룰 폴더만 담아 임시 폴더에 묶는다(--out 을 만든 뒤 그 안
 # package/ 로 옮긴다). 같은 id 가 두 폴더에 있으면 어느 쪽을 쟀는지 흐려지므로 멈춘다.
