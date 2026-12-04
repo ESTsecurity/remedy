@@ -475,7 +475,7 @@ selftest() {
 # 생성물 PR 의 검사(CHK 는 붙은 검사 수 — 비면 붙지 않음), CREATE · MERGE 는 PR 열기 · 병합, PUB 는 공개 실행의 결과, DRAFT 는 그
 # 뒤 Release 가 초안인가, OPEN 은 열린 생성물 PR 줄이다. 대역 셸은 errexit 를 켠다 — 명령 치환 안의 하위 셸은 errexit 가 꺼진다.
 selftest_views() {
-    local v VW=ok CI=ok CHK=2 CREATE=ok MERGE=ok PUB=ok DRAFT=true OPEN='' SCR=off out rc br sha
+    local v VW=ok CI=ok CHK=2 CREATE=ok MERGE=ok PUB=ok DRAFT=true OPEN='' SCR=off ADV=off out rc br sha
     # 화면 받기 실행 고르기 — 제목이 '화면 <태그>' 이고 띄우기 전 시각 뒤에 만든 첫 줄(새것부터).
     t "화면 — 그 태그로 띄운 뒤의 첫 실행을 고른다" "$( (screens_runs() {
         printf '3\t화면 rules-b\t2026-12-02T07:00:00Z\n2\t화면 rules-a\t2026-12-02T06:59:00Z\n1\t화면 rules-a\t2026-12-02T05:00:00Z\n'
@@ -501,17 +501,34 @@ selftest_views() {
     printf a >"$v/assets/remedy-linux-x64.tar.gz"
     printf b >"$v/assets/remedy-windows-x64.zip"
     printf c >"$v/assets/SHA256SUMS"
+    # 실행 상태를 묻는 대역(gh api …/runs/<id>)의 답 — 한 줄씩 차례로 내고 마지막 줄은 되풀이한다. ERR 은 묻지 못함(종료 1).
+    printf 'completed failure\n' >"$v/api"
     vw() {
         (
             set -e
             cd "$v/w"
             export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-            sleep() { :; }
+            # ADV=on 이면 잔 만큼 SECONDS 를 늘린다(감시의 시한 갈래). timeout 은 시한 없이 그대로 부른다(대역 gh 는 함수다).
+            sleep() {
+                [ "$ADV" != on ] || SECONDS=$((SECONDS + $1))
+                return 0
+            }
+            timeout() {
+                shift
+                "$@"
+            }
             gh() {
+                local r
                 echo "gh $*" >>"$v/calls"
                 case "$1 $2" in
                 "run list") case " $* " in *" --event "*) echo 77 ;; esac ;;
                 "run watch") [ "$PUB" = ok ] ;;
+                "api "*)
+                    r=$(head -1 "$v/api")
+                    [ "$(wc -l <"$v/api")" -le 1 ] || sed -i 1d "$v/api"
+                    [ "$r" != ERR ] || return 1
+                    echo "$r"
+                    ;;
                 "run view") echo success ;;
                 "release view") echo "$DRAFT" ;;
                 "release list") printf 'rules-B\t프로그램 1.0.0 · 룰 B\t2026-12-02T01:00:00Z\n' ;;
@@ -654,7 +671,7 @@ selftest_views() {
     PUB=fail
     vrun approve_and_publish rules-B "$v/assets" false runner approved
     t "공개 뒤 — 공개가 실패하면 종료 1 · 생성물 걸음으로 가지 않는다" "$rc|$(vcalls)|$(grep -c '이미 초안이 아니다' <<<"$out")" \
-        "1|run list|workflow run|run list|run watch|release view||0"
+        "1|run list|workflow run|run list|run watch|api repos/{owner}/{repo}/actions/runs/77|release view||0"
     # 공개 걸음 뒤(익명 확인 · 노출)에서 실패하면 Release 는 이미 초안이 아니다 — 종료는 그대로 1 이고 할 일을 한 줄 남긴다.
     DRAFT=false
     vrun approve_and_publish rules-B "$v/assets" false runner approved
@@ -664,6 +681,35 @@ selftest_views() {
     PUB=ok DRAFT=true
     vrun approve_and_publish rules-B "$v/assets" true runner approved
     t "공개 뒤 — 시험판(공개하지 않음)은 생성물 걸음으로 가지 않는다" "$rc|$(vcalls)" "0|run list|workflow run|run list|run watch|run view|"
+    # 감시가 끊긴 실행(2026-12-04 — gh run watch 가 API 502 에 1)을 실패로 읽지 않는다 — 상태를 다시 묻고 끝까지 본다.
+    PUB=fail
+    printf 'in_progress -\ncompleted success\n' >"$v/api"
+    vrun approve_and_publish rules-B "$v/assets" false runner approved
+    t "감시 — API 오류로 끊겨도 실행이 성공으로 끝나면 공개 뒤 걸음까지 간다 · 종료 0" \
+        "$rc|$(grep -c '^gh api repos/{owner}/{repo}/actions/runs/77 ' "$v/calls")|$(grep -c '^gh run watch' "$v/calls")|$(grep -c '^gh pr merge' "$v/calls")|$(grep -c '감시가 끊겼다(GitHub API 오류일 수 있다) — 실행은 in_progress · 다시 지켜본다' <<<"$out")" \
+        "0|2|2|1|1"
+    printf 'completed failure\n' >"$v/api"
+    vrun watch_run 77 15
+    t "감시 — 실행이 실패로 끝났으면 1(상태를 한 번 묻는다)" "$rc|$(vcalls)" "1|run watch|api repos/{owner}/{repo}/actions/runs/77|"
+    printf 'ERR\n' >"$v/api"
+    vrun watch_run 77 15
+    t "감시 — 상태를 잇따라 20번 묻지 못하면 2 · 실패라고 하지 않는다" \
+        "$rc|$(grep -c '^gh api ' "$v/calls")|$(grep -c '20번 묻지 못했다 — 실행이 실패했다는 뜻은 아니다' <<<"$out")" "2|20|1"
+    printf 'in_progress -\n' >"$v/api"
+    ADV=on
+    vrun watch_run 77 30 60
+    t "감시 — 시한(60초)을 넘기면 2" "$rc|$(grep -c '^gh run watch' "$v/calls")|$(grep -c '60초 안에 끝까지 보지 못했다' <<<"$out")" "2|2|1"
+    ADV=off
+    printf 'ERR\n' >"$v/api"
+    vrun wait_release_run rules-B
+    t "배포 감시 — 끝을 확인하지 못하면 초안을 치우라고 하지 않고 publish 로 잇게 한다" \
+        "$rc|$(grep -c '배포 실행 77 의 끝을 확인하지 못했다 — 초안을 치우지 않는다.*bash ci/batch.sh publish rules-B' <<<"$out")|$(grep -c 'clean rules-B' <<<"$out")" \
+        "1|1|0"
+    printf 'completed failure\n' >"$v/api"
+    vrun wait_release_run rules-B
+    t "배포 감시 — 실행이 실패로 끝났으면 지금처럼 clean 으로 치우라고 한다" \
+        "$rc|$(grep -c '배포 실행 77 가 실패했다 — .*clean rules-B 로 초안을 치우고 다시' <<<"$out")" "1|1"
+    PUB=ok
     # 이미 있는 가지 · 열린 생성물 PR — 같은 이름이 이 사본이나 origin 에 있으면 꼬리를 붙이고, 방금 연 PR 의 가지는 닫지 않는다.
     OPEN='8\tviews/x\n7\tviews/old\n6\tviews/gone\n'
     (cd "$v/w" && git push -q origin work:refs/heads/views/x work:refs/heads/views/old) >/dev/null 2>&1
@@ -973,9 +1019,48 @@ clean_line() {
     echo "$CLEAN_HEAD: 재지 못했다 — 그 걸음이 든 main 실행이 아직 없다"
 }
 
-# 그 태그의 release.yml push 실행을 끝까지 본다.
+# 실행 하나를 끝까지 본다 — 0 은 성공으로 끝남, 1 은 성공이 아닌 결론으로 끝남, 2 는 끝을 확인하지 못함(시한 · 상태를 잇따라
+# 묻지 못함)이다(2026-12-05). `gh run watch --exit-status` 는 GitHub API 오류에도 실행 실패와 같은 종료 1 을 낸다(cli/cli #14948 —
+# 2026-12-04 rules-2026.12.04.4 의 배포 감시가 'failed to get jobs: HTTP 502' 로 멈췄고 실행은 2분 뒤 성공했다). 그래서 감시가 0 이
+# 아니면 그 실행의 상태 · 결론을 작업 목록 없는 질의로 다시 묻고, 아직 돌면 다시 지켜본다. 감시가 0 이면 묻지 않는다(정상 흐름은
+# 그대로다). 시한은 초(0 이면 없음)다. 알림은 표준 오류로 쓴다 — 부르는 자리가 표준 출력을 버린다.
+watch_run() {
+    local id=$1 every=$2 limit=${3:-0} start=$SECONDS left st fails=0
+    while :; do
+        if [ "$limit" -gt 0 ]; then
+            left=$((limit - (SECONDS - start)))
+            if [ "$left" -le 0 ]; then
+                echo "batch: 실행 $id 를 ${limit}초 안에 끝까지 보지 못했다" >&2
+                return 2
+            fi
+            timeout "$left" gh run watch "$id" --exit-status --interval "$every" >/dev/null && return 0
+        else
+            gh run watch "$id" --exit-status --interval "$every" >/dev/null && return 0
+        fi
+        st=$(gh api "repos/{owner}/{repo}/actions/runs/$id" --jq '.status + " " + (.conclusion // "-")' 2>/dev/null) || st=""
+        case "$st" in
+        "completed success") return 0 ;;
+        "completed "*) return 1 ;;
+        "queued "* | "in_progress "* | "waiting "* | "requested "* | "pending "*)
+            fails=0
+            echo "batch: 실행 $id 의 감시가 끊겼다(GitHub API 오류일 수 있다) — 실행은 ${st% *} · 다시 지켜본다" >&2
+            ;;
+        *)
+            fails=$((fails + 1))
+            if [ "$fails" -ge 20 ]; then
+                echo "batch: 실행 $id 의 상태를 잇따라 20번 묻지 못했다 — 실행이 실패했다는 뜻은 아니다(gh api repos/{owner}/{repo}/actions/runs/$id 로 본다)" >&2
+                return 2
+            fi
+            ;;
+        esac
+        sleep "$every"
+    done
+}
+
+# 그 태그의 release.yml push 실행을 끝까지 본다. 끝을 확인하지 못했으면(2) 초안을 치우라고 하지 않는다 — 실행이 성공했으면 초안
+# 그대로 publish 로 잇는다.
 wait_release_run() {
-    local tag=$1 id="" i
+    local tag=$1 id="" i rc=0
     for i in $(seq 1 30); do
         id=$(gh run list --workflow release.yml --event push --limit 20 --json databaseId,headBranch \
             --jq ".[] | select(.headBranch == \"$tag\") | .databaseId" | head -1)
@@ -984,7 +1069,11 @@ wait_release_run() {
     done
     [ -n "$id" ] || die "$tag 의 배포 실행을 찾지 못했다"
     say "배포 실행 $id 를 기다린다(태그 → 자산 셋 약 4 ~ 5분)"
-    gh run watch "$id" --exit-status --interval 15 >/dev/null || die "배포 실행 $id 가 실패했다 — gh run view $id --log-failed · 고친 뒤 bash ci/batch.sh clean $tag 로 초안을 치우고 다시"
+    watch_run "$id" 15 || rc=$?
+    if [ "$rc" = 2 ]; then
+        die "배포 실행 $id 의 끝을 확인하지 못했다 — 초안을 치우지 않는다. gh run view $id 로 보고 성공이면 bash ci/batch.sh publish $tag 로 잇는다"
+    fi
+    [ "$rc" = 0 ] || die "배포 실행 $id 가 실패했다 — gh run view $id --log-failed · 고친 뒤 bash ci/batch.sh clean $tag 로 초안을 치우고 다시"
 }
 
 # 초안의 자산을 받아 잰다 — <폴더>/{자산 셋} · win/ · linux/ 에 푼다.
@@ -1189,7 +1278,7 @@ checks_runner() {
     done
     [ -n "$id" ] || die "점검 실행을 찾지 못했다 — gh run list --workflow checks.yml"
     say "점검 실행 $id 를 기다린다(두 잡)"
-    gh run watch "$id" --exit-status --interval 15 >/dev/null || ok=false
+    watch_run "$id" 15 || ok=false
     echo
     echo "── 필수 점검 결과(러너 · 실행 $id) ─────────────────────────"
     local log
@@ -1301,7 +1390,7 @@ approve_and_publish() {
     done
     [ -n "$id" ] || die "공개 실행을 찾지 못했다 — gh run list --workflow publish.yml"
     say "공개 실행 $id 를 기다린다($( [ "$dry" = true ] && echo '시험 — 공개하지 않는다' || echo '공개 · 180초 뒤 익명 확인'))"
-    gh run watch "$id" --exit-status --interval 15 >/dev/null || publish_failed "$tag" "$id" "$dry"
+    watch_run "$id" 15 || publish_failed "$tag" "$id" "$dry"
     say "공개 실행 $id 끝 — $(gh run view "$id" --json conclusion --jq .conclusion)"
     if [ "$dry" != true ]; then views_after_publish "$tag"; fi
 }
@@ -1498,7 +1587,7 @@ screens_start() {
 # 실행이 성공으로 끝나면 산출물을 받아 그린다(넷 가운데 하나라도 없으면 shots 가 아무것도 쓰지 않는다).
 screens_finish() {
     local id=$1 dir rc=0
-    timeout 5400 gh run watch "$id" --interval 30 --exit-status >/dev/null || return 1
+    watch_run "$id" 30 5400 || return 1
     dir=$(mktemp -d)
     gh run download "$id" -n screens -D "$dir" >/dev/null && cargo xtask shots --from "$dir" || rc=1
     rm -rf "$dir"
