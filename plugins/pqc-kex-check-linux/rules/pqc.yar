@@ -50,13 +50,14 @@ rule sshd_includes_crypto_policy
 }
 
 // 시스템 암호 정책의 OpenSSL 몫 — `Groups = …` 줄에 ML-KEM 그룹이 없으면 그 정책을 따르는 TLS 서버는 PQC 그룹을 내지
-// 않는다(RHEL 9 의 DEFAULT · 2026-12-04 실측). Groups 줄이 없으면 OpenSSL 의 기본 목록이다.
+// 않는다(RHEL 9 의 DEFAULT · 2026-12-04 실측). Groups 줄이 없으면 OpenSSL 의 기본 목록이다. 줄은 그룹 이름(X25519 · secp ·
+// ffdhe 등)이 든 것만 센다 — 소스 코드의 `groups = …` 는 그 뜻의 줄이 아니다(2026-12-04 G9).
 rule openssl_groups_without_mlkem
 {
     meta:
         description = "an OpenSSL Groups line without an ML-KEM group"
     strings:
-        $groups = /(^|\n)[ \t]*Groups[ \t]*=[^\r\n]*/ nocase
+        $groups = /(^|\n)[ \t]*Groups[ \t]*=[^\r\n]*(x25519|x448|secp|prime256|ffdhe|brainpool|mlkem)/ nocase
         $groups_pq = /(^|\n)[ \t]*Groups[ \t]*=[^\r\n]*mlkem/ nocase
     condition:
         #groups > #groups_pq
