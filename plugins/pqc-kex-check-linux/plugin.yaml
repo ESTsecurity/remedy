@@ -26,7 +26,7 @@
 # - 실제로 연결해 보는 원격 점검(2차 — remedy-net) · Windows(Schannel · Windows OpenSSH — 다음 차수)
 schema_version: 1
 id: pqc-kex-check-linux
-version: 0.1.0
+version: 0.1.1
 min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
 platforms: [linux]
 
@@ -93,8 +93,8 @@ detect:
         - { field: upstream_version, op: matches, value: '^[0-9]' }
         - { field: upstream_version, op: version_lt, value: "3.5" }
     label:
-      ko: "양자 내성 키 교환 미적용 — OpenSSL 라이브러리가 3.5 아래라 ML-KEM 을 쓰지 못해, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다 · OpenSSL 3.5 이상이 필요합니다"
-      en: "post-quantum key exchange not applied - the OpenSSL library is below 3.5 and cannot use ML-KEM, exposed to harvest-now-decrypt-later; OpenSSL 3.5 or later is needed"
+      ko: "양자 내성 키 교환 미적용 — OpenSSL 라이브러리가 3.5 아래라 ML-KEM 을 쓰지 않습니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 통신이면 OpenSSL 3.5 이상으로 올리기를 권합니다"
+      en: "post-quantum key exchange not applied - the OpenSSL library is below 3.5 and does not use ML-KEM. current encryption is not broken today; for traffic that must stay protected for long, upgrading to OpenSSL 3.5 or later is recommended"
   - id: ssl_lib_new
     subject: package
     where:
@@ -135,8 +135,8 @@ detect:
         - { field: sha256, op: exists }
         - { yara: "rules/pqc.yar:openssl_groups_without_mlkem" }
     label:
-      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책의 TLS 그룹에 ML-KEM 이 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
-      en: "post-quantum key exchange not applied - the system crypto policy's TLS groups have no ML-KEM, exposed to harvest-now-decrypt-later"
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책의 TLS 그룹에 ML-KEM 이 없습니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 통신이면 ML-KEM 을 쓰는 정책으로 옮기기를 권합니다"
+      en: "post-quantum key exchange not applied - the system crypto policy's TLS groups have no ML-KEM. current encryption is not broken today; for traffic that must stay protected for long, moving to a policy that uses ML-KEM is recommended"
   - id: cp_tls_link
     subject: file
     where:
@@ -154,8 +154,8 @@ detect:
         - { field: sha256, op: exists }
         - { yara: "rules/pqc.yar:openssl_groups_without_mlkem" }
     label:
-      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책 DEFAULT 의 TLS 그룹에 ML-KEM 이 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
-      en: "post-quantum key exchange not applied - the TLS groups of the DEFAULT crypto policy have no ML-KEM, exposed to harvest-now-decrypt-later"
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책 DEFAULT 의 TLS 그룹에 ML-KEM 이 없습니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 통신이면 ML-KEM 을 쓰는 정책으로 옮기기를 권합니다"
+      en: "post-quantum key exchange not applied - the TLS groups of the DEFAULT crypto policy have no ML-KEM. current encryption is not broken today; for traffic that must stay protected for long, moving to a policy that uses ML-KEM is recommended"
 
   # ── SSH — openssh-server 와 sshd 의 키 교환 목록 ─────────────────────────────────────────
   - id: sshd_pkg
@@ -185,8 +185,8 @@ detect:
         - { field: upstream_version, op: matches, value: '^[0-9]' }
         - { field: upstream_version, op: version_lt, value: "8.9" }
     label:
-      ko: "양자 내성 키 교환 미적용 — openssh-server 가 8.9 아래라 PQC 키 교환이 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다 · OpenSSH 10 이상이 필요합니다"
-      en: "post-quantum key exchange not applied - openssh-server is below 8.9 and has no PQC key exchange, exposed to harvest-now-decrypt-later; OpenSSH 10 or later is needed"
+      ko: "양자 내성 키 교환 미적용 — openssh-server 가 8.9 아래라 PQC 키 교환이 없습니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 접속이면 OpenSSH 10 이상으로 올리기를 권합니다"
+      en: "post-quantum key exchange not applied - openssh-server is below 8.9 and has no PQC key exchange. current encryption is not broken today; for sessions that must stay protected for long, upgrading to OpenSSH 10 or later is recommended"
   - id: sshd_ver_unknown
     subject: package
     where:
@@ -210,8 +210,8 @@ detect:
         - { field: sha256, op: exists }
         - { yara: "rules/pqc.yar:sshd_kex_list_without_pq" }
     label:
-      ko: "양자 내성 키 교환 미적용 — sshd 설정의 KexAlgorithms 가 PQC 하이브리드(mlkem · sntrup) 없는 목록으로 기본을 갈음해, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
-      en: "post-quantum key exchange not applied - a KexAlgorithms line in the sshd configuration replaces the default with a list without a PQC hybrid (mlkem, sntrup), exposed to harvest-now-decrypt-later"
+      ko: "양자 내성 키 교환 미적용 — sshd 설정의 KexAlgorithms 가 PQC 하이브리드(mlkem · sntrup) 없는 목록으로 기본을 갈음합니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 접속이면 그 줄을 지우거나 mlkem768x25519-sha256 을 맨 앞에 넣기를 권합니다"
+      en: "post-quantum key exchange not applied - a KexAlgorithms line in the sshd configuration replaces the default with a list without a PQC hybrid (mlkem, sntrup). current encryption is not broken today; for sessions that must stay protected for long, removing that line or putting mlkem768x25519-sha256 first is recommended"
   - id: kex_pq
     subject: file
     where:
@@ -250,8 +250,8 @@ detect:
         - { field: sha256, op: exists }
         - { yara: "rules/pqc.yar:sshd_kex_list_without_pq" }
     label:
-      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책의 sshd 키 교환에 PQC 하이브리드가 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
-      en: "post-quantum key exchange not applied - the system crypto policy's sshd key exchange has no PQC hybrid, exposed to harvest-now-decrypt-later"
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책의 sshd 키 교환에 PQC 하이브리드가 없습니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 접속이면 PQC 를 쓰는 정책으로 옮기기를 권합니다"
+      en: "post-quantum key exchange not applied - the system crypto policy's sshd key exchange has no PQC hybrid. current encryption is not broken today; for sessions that must stay protected for long, moving to a policy that uses PQC is recommended"
   - id: cp_ssh_link
     subject: file
     where:
@@ -269,8 +269,8 @@ detect:
         - { field: sha256, op: exists }
         - { yara: "rules/pqc.yar:sshd_kex_list_without_pq" }
     label:
-      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책 DEFAULT 의 sshd 키 교환에 PQC 하이브리드가 없어, 지금 저장해 두었다가 나중에 해독하는 공격에 노출됩니다"
-      en: "post-quantum key exchange not applied - the sshd key exchange of the DEFAULT crypto policy has no PQC hybrid, exposed to harvest-now-decrypt-later"
+      ko: "양자 내성 키 교환 미적용 — 시스템 암호 정책 DEFAULT 의 sshd 키 교환에 PQC 하이브리드가 없습니다. 지금 쓰는 암호가 바로 풀리는 것은 아니며, 오래 보호해야 할 접속이면 PQC 를 쓰는 정책으로 옮기기를 권합니다"
+      en: "post-quantum key exchange not applied - the sshd key exchange of the DEFAULT crypto policy has no PQC hybrid. current encryption is not broken today; for sessions that must stay protected for long, moving to a policy that uses PQC is recommended"
 
 verdict:
   require: >-
