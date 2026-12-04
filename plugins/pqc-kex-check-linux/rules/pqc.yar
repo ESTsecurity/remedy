@@ -63,7 +63,8 @@ rule openssl_groups_without_mlkem
         #groups > #groups_pq
 }
 
-// /etc/crypto-policies/config — 지금 정책의 이름이 DEFAULT 그대로인가(하위 정책 `DEFAULT:…` 은 아니다).
+// /etc/crypto-policies/config — 지금 정책의 이름이 DEFAULT 그대로인가(하위 정책 `DEFAULT:…` 은 아니다). 그 파일은 주석 몇
+// 줄과 정책 이름 한 줄이다 — 큰 문서의 `DEFAULT` 한 줄은 그 뜻이 아니다(2026-12-04 G9 · bash 설명서 HTML).
 rule crypto_policy_is_default
 {
     meta:
@@ -71,5 +72,5 @@ rule crypto_policy_is_default
     strings:
         $d = /(^|\n)[ \t]*DEFAULT[ \t]*(\r?\n|$)/
     condition:
-        $d
+        filesize < 4096 and $d
 }

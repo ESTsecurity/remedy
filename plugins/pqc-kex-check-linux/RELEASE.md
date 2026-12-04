@@ -85,7 +85,7 @@ SUSE 15.6 `40-suse-crypto-policies.conf`)의 `Include` 로 정책을 싣는다.
 |---|---|---|---|
 | lint | 지금 Latest 엔진(1.31.0) | 오류 0 · 경고 0 | `remedy plugin lint plugins/pqc-kex-check-linux/plugin.yaml` |
 | G1 | 청정 환경 무해성 | (커밋 전 검사 — PR 본문의 *잰 것*) | `cargo xtask g1` |
-| G9 | 룰의 검체 오탐(YARA) | (PR CI 를 기다리는 동안 — PR 본문의 *잰 것*) | 출시 전 필수 점검 ④ |
+| G9 | 룰의 검체 오탐(YARA) | 통과(2026-12-04 14:04 KST) — 하네스 이미지 일곱(Debian 12 · 13 · Ubuntu 24.04 · Rocky 9 · Alma 10 · Amazon Linux 2023 · Alpine 3.22)을 푼 정상 설치 43,422 파일에 규칙 여섯. 맞음은 모두 그 뜻의 파일 — 시스템 암호 정책의 ssh · openssl 몫(`/usr/share/crypto-policies/**`)과 정책 이름 파일 · sshd 의 정책 Include 파일(`sshd_config.d/40-redhat-crypto-policies.conf` · `50-redhat.conf`). 못 훑음 6123 = 이미지의 링크 수 | 출시 전 필수 점검 ④ — 처음 잰 판에서 OpenSSL Groups 규칙이 Python 소스 · xkb 파일에, 정책 이름 규칙이 bash 설명서 HTML 에 맞아 좁혔다 |
 | 하네스 | `testbed/harness/linux/pqc-kex-verify.sh` | 34/34(PR 전 · 개발 빌드 1.31.0 · 2026-12-04 13:33 KST) — PR CI 가 러너에서 다시 돈다 | 칸 25 · 점검 34 — A 9 · T 9 · S 12 · R 4 |
 
 ### 다음 차수 후보
