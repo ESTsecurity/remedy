@@ -118,6 +118,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `linux/node2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | node2shell 리눅스 점검의 판정 — 공식 빌드 해시 · 기준 밖 node · 배포판 패키지 |
 | `linux/php-session-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | php-session 리눅스 점검의 판정 — 설정(켬 · 끔 · 없음)과 판(고침 · 고치지 않음 · 모름)의 조합 · 설정 자리와 세 꼴 · 패키지 밖과 자리 밖의 PHP |
 | `linux/php2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | php2shell 리눅스 점검의 판정 — 배포판 · RPM 공급사 줄의 경계 · 공식 빌드 해시 · 패키지 밖과 자리 밖의 PHP |
+| `linux/pqc-kex-verify.sh` | WSL · docker(이미지를 지을 때만 망 · 경우마다 네트워크 없는 컨테이너) | 양자 내성(PQC) 키 교환 점검의 판정 — 깐 그대로의 배포판 7 은 그 안에서 nginx 에 PQC 그룹만 제시한 연결과 sshd -T 로 잰 정답과 견주고, 시스템 암호 정책 · sshd 설정 · 라이브러리 판 갈래는 자리 채우기로 |
 | `host/Initialize-RunnerLab.ps1` | GitHub 호스팅 Windows 러너 | 러너를 랩으로 세운다 — 출시 전 필수 점검(`.github/workflows/checks.yml`)의 Windows 잡이 하네스 앞에 부른다 |
 | `host/Invoke-MenuKeysVerify.ps1` | Windows(이 기계 · 러너) · 가상 콘솔(ConPTY) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 |
 | `host/Invoke-ReadmeScreens.ps1` | GitHub 호스팅 Windows 러너 | README 화면 넷(첫 화면 · 빠른 검사 결과 · 치료 · 되돌리기)을 공개본으로 한국어 · 영어로 받는다 — 화면 받기 워크플로(`.github/workflows/screens.yml`)가 러너 랩 · 시연 감염 뒤 부른다 |
