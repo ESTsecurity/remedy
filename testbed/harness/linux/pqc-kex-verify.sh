@@ -16,7 +16,7 @@
 #
 # **실검체는 없다.** 이미지는 배포판 저장소의 패키지를 그대로 깐 것이다. 그 밖의 경우는 **자리 채우기**다 — 패키지 기록의
 # 판 줄 · 이름 줄만 바꾸거나, 설정 파일 한 줄을 쓰거나, 한쪽 서버 패키지를 지운다. 경우마다 네트워크 없는 일회용
-# 컨테이너에서 remedy 가 읽기만 한다. 정답을 재는 `pqc-kex-truth.sh` 는 루프백에 TLS 서버 하나를 잠깐 띄운다.
+# 컨테이너에서 remedy 가 읽기만 한다. 정답을 재는 `fixtures/pqc-kex/truth.sh` 는 루프백에 TLS 서버 하나를 잠깐 띄운다.
 #
 # # 무엇을 재나
 #
@@ -53,7 +53,7 @@ RULE=pqc-kex-check-linux
 HERE=$(cd "$(dirname "$0")" && pwd)
 [ -n "$BIN" ] && [ -x "$BIN" ] || { echo "--bin <remedy 실행 파일 · musl 정적> 이 필요하다" >&2; exit 2; }
 [ -f "$PLUGINS/$RULE/plugin.yaml" ] || { echo "--plugins 에 $RULE 이 없다: $PLUGINS" >&2; exit 2; }
-[ -f "$HERE/pqc-kex-truth.sh" ] || { echo "정답 스크립트가 없다: $HERE/pqc-kex-truth.sh" >&2; exit 2; }
+[ -f "$HERE/fixtures/pqc-kex/truth.sh" ] || { echo "정답 스크립트가 없다: $HERE/fixtures/pqc-kex/truth.sh" >&2; exit 2; }
 command -v docker >/dev/null || { echo "docker 가 없다" >&2; exit 2; }
 for base in debian:12 debian:13 ubuntu:24.04 rockylinux:9 almalinux:10 amazonlinux:2023 alpine:3.22; do
     docker image inspect "$base" >/dev/null 2>&1 || { echo "$base 이미지가 없다 — docker pull $base" >&2; exit 2; }
@@ -105,7 +105,7 @@ cleanup() { # 컨테이너가 root 로 쓴 결과는 컨테이너로 지운다
 trap cleanup EXIT
 mkdir -p "$W/b/plugins" "$W/res"
 cp "$BIN" "$W/b/remedy"
-cp "$HERE/pqc-kex-truth.sh" "$W/b/truth.sh"
+cp "$HERE/fixtures/pqc-kex/truth.sh" "$W/b/truth.sh"
 cp -r "$PLUGINS/$RULE" "$W/b/plugins/"
 
 # 정답에서 기대 종료 코드 — 잰 쪽 가운데 하나라도 nopq 면 2 · 잰 쪽이 모두 pq(또는 그 서버 없음)면 0 · 재지 못했으면 97.

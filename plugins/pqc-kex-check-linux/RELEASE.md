@@ -45,7 +45,7 @@ openssh-server 의 판과 시스템 암호 정책 · sshd 설정 · **점검**(�
 | 위 *0 을 내는 갈래* | 0 | 위 표 |
 
 깐 그대로의 일곱 칸(`a01` ~ `a07`)은 기대 종료 코드를 그 컨테이너에서 잰 정답으로 정한다 — nginx 에 X25519MLKEM768 하나만
-제시해 붙는지와 `sshd -T` 의 키 교환에 mlkem · sntrup 이 드는지(`testbed/harness/linux/pqc-kex-truth.sh`). 배포판이 판 ·
+제시해 붙는지와 `sshd -T` 의 키 교환에 mlkem · sntrup 이 드는지(`testbed/harness/linux/fixtures/pqc-kex/truth.sh`). 배포판이 판 ·
 정책을 고치면 정답과 룰이 함께 0 이 되어야 지난다.
 
 **sntrup761x25519 도 양자 내성 하이브리드로 센다** — OpenSSH 가 그렇게 센다(pq.html *"OpenSSH has offered post-quantum key

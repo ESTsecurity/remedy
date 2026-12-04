@@ -1,8 +1,7 @@
 #!/bin/sh
-# 하네스 표: 컨테이너 안(`linux/pqc-kex-verify.sh` 가 붙여 부른다) | PQC 키 교환 점검의 정답 — 그 기계의 nginx 에 PQC 그룹 하나만 제시해 붙는가 · `sshd -T` 의 키 교환 목록에 PQC 가 있는가
 # pqc-kex-verify.sh 가 경우마다 컨테이너 안에서 부른다 — 그 기계의 실제 동작을 잰다(룰 판정과 견줄 정답).
 #
-#   sh /b/pqc-kex-truth.sh            # 한 줄: tls=<pq|nopq|none|broken> ssh=<pq|nopq|none|broken>
+#   sh /b/truth.sh                     # 한 줄: tls=<pq|nopq|none|broken> ssh=<pq|nopq|none|broken>
 #
 # - tls — nginx 가 깔렸으면 127.0.0.1:8443 에 TLS 서버 하나를 띄우고(일회용 자체 서명 인증서 · 설정은 /tmp 에), 그 기계의
 #   openssl 로 X25519MLKEM768 하나만 제시해 붙는지 본다. 그룹 없이 붙는 것(고전 연결)이 먼저 돼야 잰 것으로 친다 — 서버가
