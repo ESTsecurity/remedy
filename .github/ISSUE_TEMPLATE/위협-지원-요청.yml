@@ -20,6 +20,7 @@ body:
       options:
         - 취약점
         - 악성코드
+        - 보안 설정 점검(적용 여부 — 양자 내성 암호 전환 등)
         - 모르겠습니다
     validations:
       required: true
