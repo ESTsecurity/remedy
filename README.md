@@ -88,7 +88,7 @@ The program shows Korean screens on a Korean system and English screens everywhe
 | EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) | Finds only | — | `edk2-pxe-check-linux` 0.3.0 | [github.com](https://github.com/tianocore/edk2/security/advisories/GHSA-99cj-7hg9-mp4m) |
 | NFS2ROOT check (CVE-2026-99362) | Finds only | — | `nfs2root-check` 0.3.0 | [opensec.in](https://opensec.in/blog/nfs2root-cve-2026-99362) |
 | OpenSSH check (CVE-2026-123158, Alpine) | Finds only | — | `openssh-musl-check` 0.1.2 | [github.com](https://github.com/advisories/GHSA-4fcc-vm97-gx3x) |
-| Post-quantum (PQC) key exchange check (TLS, SSH) | Finds only | — | `pqc-kex-check-linux` 0.1.1 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
+| Post-quantum (PQC) key exchange check (TLS, SSH) | Finds only | — | `pqc-kex-check-linux` 0.1.2 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
 <!-- threats:end -->
 
 What to do after a treatment, and what this tool cannot see, differ by threat — see
