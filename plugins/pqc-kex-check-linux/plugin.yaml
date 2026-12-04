@@ -1,7 +1,8 @@
 # 양자 내성 암호(PQC) 키 교환 점검 — 리눅스 (TLS · SSH)
 #
-# 서버의 TLS · SSH 가 양자 내성 하이브리드 키 교환(ML-KEM 등)을 쓸 수 있는지 판 · 설정으로 본다. 쓰지 못하면 지금 오가는
-# 암호문을 저장해 두었다가 양자 컴퓨터로 나중에 해독하는 공격(Harvest Now, Decrypt Later)에 노출된다. **범위는 키 교환
+# 서버의 TLS · SSH 가 양자 내성 하이브리드 키 교환(ML-KEM 등)을 쓸 수 있는지 판 · 설정으로 본다. 쓰지 못해도 지금 쓰는
+# 암호가 바로 풀리는 것은 아니나, 오가는 암호문을 저장해 두었다가 양자 컴퓨터가 실용화된 뒤 해독하는 위협(Harvest Now,
+# Decrypt Later)에는 대비하지 못한다. 화면은 결과를 *적용 · 미적용* 으로 말한다(`terms: adoption`). **범위는 키 교환
 # 뿐이다** — 공개 인증서는 아직 PQC 서명으로 발급되지 않는다. OpenSSL 은 3.5(2025-04-08)부터 TLS 의 기본 키 공유에
 # X25519MLKEM768 을 싣고, OpenSSH 는 9.0 부터 sntrup761x25519-sha512 · 10.0 부터 mlkem768x25519-sha256 을 기본으로 쓴다
 # (8.9 부터 sshd 의 기본 목록 뒤쪽에 sntrup761x25519-sha512@openssh.com — 8.5 에서는 기본으로 꺼져 있었다 · 출시 노트).
@@ -10,10 +11,10 @@
 #
 # | 무엇 | 결과 |
 # |---|---|
-# | TLS 서버 패키지(nginx · Apache · HAProxy · lighttpd)가 있고 시스템 OpenSSL 라이브러리가 모두 3.5 아래 | 취약(2) |
-# | 위 서버가 있고 OpenSSL 이 3.5 이상인데 시스템 암호 정책(crypto-policies)의 그룹에 ML-KEM 이 없다(RHEL 9 · Amazon Linux 2023 의 DEFAULT) | 취약(2) |
-# | openssh-server 가 8.9 아래(기본 목록에 PQC 키 교환이 없다) | 취약(2) |
-# | sshd 설정 · sshd 가 싣는 시스템 암호 정책의 KexAlgorithms 가 PQC 하이브리드 없는 목록으로 기본을 갈음한다 | 취약(2) |
+# | TLS 서버 패키지(nginx · Apache · HAProxy · lighttpd)가 있고 시스템 OpenSSL 라이브러리가 모두 3.5 아래 | 미적용(2) |
+# | 위 서버가 있고 OpenSSL 이 3.5 이상인데 시스템 암호 정책(crypto-policies)의 그룹에 ML-KEM 이 없다(RHEL 9 · Amazon Linux 2023 의 DEFAULT) | 미적용(2) |
+# | openssh-server 가 8.9 아래(기본 목록에 PQC 키 교환이 없다) | 미적용(2) |
+# | sshd 설정 · sshd 가 싣는 시스템 암호 정책의 KexAlgorithms 가 PQC 하이브리드 없는 목록으로 기본을 갈음한다 | 미적용(2) |
 # | OpenSSL 라이브러리 패키지를 찾지 못함 · 정책이 DEFAULT 가 아닌 미리 지은 정책 · PQC 가 있는 줄과 없는 줄이 함께 있음 · PQC 를 빼는 줄(`-`) · openssh-server 판을 읽지 못함 | 확인 필요(6) |
 # | 그 밖(OpenSSL 3.5 이상 · OpenSSH 8.9 이상이고 PQC 를 빼지 않은 설정) · 두 서버 모두 없음 | 0 |
 #
@@ -26,11 +27,12 @@
 # - 실제로 연결해 보는 원격 점검(2차 — remedy-net) · Windows(Schannel · Windows OpenSSH — 다음 차수)
 schema_version: 1
 id: pqc-kex-check-linux
-version: 0.1.1
-min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
+version: 0.1.2
+min_core: "1.32.0"  # terms 는 1.32.0 · added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
 platforms: [linux]
 
 kind: check
+terms: adoption   # 화면의 판정 낱말 — 적용 · 미적용(취약점이 아니라 PQC 키 교환을 적용했는지를 본다). 종료 코드는 그대로
 product: "OpenSSL · OpenSSH"
 added: "2026-12-04"
 
@@ -75,7 +77,7 @@ detect:
       en: "a TLS server program (nginx, Apache, HAProxy or lighttpd) is installed - it serves TLS with the system OpenSSL"
 
   # 시스템 OpenSSL 라이브러리 — 3.5 아래는 ML-KEM 그룹이 없다. 옛 호환 라이브러리가 함께 깔린 기계가 있어 3.5 이상이 하나도
-  # 없을 때만 취약으로 본다(판정식).
+  # 없을 때만 미적용으로 본다(판정식).
   - id: ssl_lib_old
     subject: package
     where:

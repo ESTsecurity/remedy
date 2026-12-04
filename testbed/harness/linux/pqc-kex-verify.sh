@@ -30,8 +30,9 @@
 #   S  SSH 만 10 — Rocky 9 깐 그대로(정답) · Rocky 9 에 PQC 가 든 목록 줄을 더해 6 · PQC 없는 목록 줄 2(정답도 nopq) · `+`
 #      줄 0(정답도 pq) · `-` 로 PQC 를 빼는 줄 6 · PQC 가 든 줄과 없는 줄 6 · 8.8 2 · 판을 읽지 못함 6 · AlmaLinux 10 깐
 #      그대로(정답) · 주석 줄 0
-#   R  화면 4 — 취약 줄의 '양자 내성 키 교환 미적용' 문구 · 확인 필요 까닭(정책 · 줄이 함께 · 빼는 줄 · 라이브러리 없음) ·
-#      미해소 경고 0 · 0 칸에는 취약 문구가 서지 않는다
+#   R  화면 8 — 미적용 줄의 '양자 내성 키 교환 미적용' 문구 · 확인 필요 까닭(정책 · 줄이 함께 · 빼는 줄 · 라이브러리 없음) ·
+#      미해소 경고 0 · 0 칸에는 미적용 문구가 서지 않는다 · 판정 낱말(`terms: adoption` · 코어 1.32.0) — 2 칸의 결과 줄과
+#      판정 칸(미적용 N건) · 0 칸의 결과 줄 · 6 칸의 결과 줄 · 어느 칸의 화면에도 '취약' 이 없다
 #
 # 준비 셸이 실패하면(판 줄을 바꾸지 못함 등) 그 경우의 종료 코드를 97 로 적는다 — 기대와 달라 실패로 센다. 판 줄을 바꾸는
 # 셸은 바꾼 뒤 그 판이 실제로 읽히는지 확인한다(sed 는 맞는 줄이 없어도 0 이다).
@@ -168,7 +169,7 @@ check "A8 정답을 두 쪽 모두 쟀다(서버 없음 · 재지 못함 0)" "$a
 n2=$(awk -F'\t' '$1 ~ /^a0/ && $2 == 2' "$OUT/cases.tsv" | wc -l)
 n0=$(awk -F'\t' '$1 ~ /^a0/ && $2 == 0' "$OUT/cases.tsv" | wc -l)
 [ "$n2" -ge 1 ] && [ "$n0" -ge 1 ] && a=1 || a=0
-check "A9 깐 그대로에 취약 · 해당 없음 정답이 둘 다 있다" "$a" "정답 2 가 $n2 칸 · 0 이 $n0 칸"
+check "A9 깐 그대로에 미적용 · 해당 없음 정답이 둘 다 있다" "$a" "정답 2 가 $n2 칸 · 0 이 $n0 칸"
 
 echo "── T TLS 만 ──"
 run_case t01-rocky9-tls rocky9 truth "$RPM_NO_SSHD" "Rocky 9 의 nginx 만 — 정책 DEFAULT 원본(링크)을 읽는다"
@@ -216,7 +217,7 @@ for c in t04-rocky9-file-nopq t07-alpine-ssl33 s03-deb13-nopq s07-deb12-ssh88; d
     grep -q "$hit" "$OUT/cases/$c/screen.txt" 2>/dev/null || n=$((n + 1))
 done
 [ "$n" = 0 ] && a=1 || a=0
-check "R1 취약 줄의 '$hit' 문구" "$a" "t04 · t07 · s03 · s07 가운데 $n 칸에 없다"
+check "R1 미적용 줄의 '$hit' 문구" "$a" "t04 · t07 · s03 · s07 가운데 $n 칸에 없다"
 grep -q '시스템 암호 정책이 DEFAULT 가 아닙니다' "$OUT/cases/t02-rocky9-future/screen.txt" 2>/dev/null \
     && grep -q '먼저 읽히는 줄이 이깁니다' "$OUT/cases/s06-deb13-mixed/screen.txt" 2>/dev/null \
     && grep -q '기본 목록에서 빼는 줄' "$OUT/cases/s05-deb13-minus/screen.txt" 2>/dev/null \
@@ -230,7 +231,32 @@ for c in t03-rocky9-file-pq t06-deb13-compat t08-debian12-bare s04-deb13-plus s1
     grep -q "$hit" "$OUT/cases/$c/screen.txt" 2>/dev/null && n=$((n + 1))
 done
 [ "$n" = 0 ] && a=1 || a=0
-check "R4 0 칸에는 취약 문구가 서지 않는다" "$a" "0 칸 다섯 가운데 $n 칸"
+check "R4 0 칸에는 미적용 문구가 서지 않는다" "$a" "0 칸 다섯 가운데 $n 칸"
+
+# 화면의 판정 낱말(terms: adoption) — 결과 줄 · 판정 칸이 적용 · 미적용으로 말하고, '취약' 은 어느 화면에도 없다
+n=0
+for c in t04-rocky9-file-nopq t07-alpine-ssl33 s03-deb13-nopq s07-deb12-ssh88; do
+    f="$OUT/cases/$c/screen.txt"
+    { grep -q '미적용 항목이 있습니다\.' "$f" && grep -q '미적용 [0-9][0-9]*건' "$f"; } 2>/dev/null || n=$((n + 1))
+done
+[ "$n" = 0 ] && a=1 || a=0
+check "R5 2 칸의 결과 줄 · 판정 칸이 미적용으로 말한다" "$a" "t04 · t07 · s03 · s07 가운데 $n 칸에 없다"
+n=0
+for c in t03-rocky9-file-pq t06-deb13-compat t08-debian12-bare s04-deb13-plus s10-deb13-comment; do
+    grep -q '미적용 항목을 찾지 못했습니다\.' "$OUT/cases/$c/screen.txt" 2>/dev/null || n=$((n + 1))
+done
+[ "$n" = 0 ] && a=1 || a=0
+check "R6 0 칸의 결과 줄이 '미적용 항목을 찾지 못했습니다'" "$a" "0 칸 다섯 가운데 $n 칸에 없다"
+n=0
+for c in t02-rocky9-future t05-deb13-nolib s02-rocky9-ssh-pqline s05-deb13-minus s06-deb13-mixed s08-deb12-sshver; do
+    grep -qE "적용 여부를 가릴 근거가 없습니다|'미적용 항목이 없다' 를 말할 수 없습니다" "$OUT/cases/$c/screen.txt" 2>/dev/null \
+        || n=$((n + 1))
+done
+[ "$n" = 0 ] && a=1 || a=0
+check "R7 6 칸의 결과 줄이 적용 여부로 말한다" "$a" "6 칸 여섯 가운데 $n 칸에 없다"
+n=$(cat "$OUT"/cases/*/screen.txt 2>/dev/null | grep -c '취약' || true)
+[ "$n" = 0 ] && a=1 || a=0
+check "R8 어느 칸의 화면에도 '취약' 이 없다" "$a" "모든 경우의 화면에서 $n 줄"
 
 pass=$(awk -F'\t' '$2 == 1' "$OUT/checks.tsv" | wc -l)
 total=$(wc -l <"$OUT/checks.tsv")
