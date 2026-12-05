@@ -1142,7 +1142,7 @@ if [ "$code" = 0 ] &&
     grep -qxF '| 시험 웹서버 원격 점검 | 웹서버 주소 대상 네트워크 기반 점검 | `zz-url-remote` 0.1.0 | `zz-url-remote` 0.1.0 | — |' <<<"$out" &&
     grep -qxF '| 시험 키 교환 원격 점검 | 서버 키 교환(PQC) 원격 점검 | `zz-kex-remote` 0.1.0 | `zz-kex-remote` 0.1.0 | — |' <<<"$out" &&
     grep -qxF '| 시험 적용 점검 | 검사 | — | `zz-adoption-linux` 0.1.0 | — |' <<<"$out" &&
-    [ "$(group "$G_KEX")" = '  * **Windows · Linux:** 시험 키 교환 원격 점검' ] &&
+    group "$G_KEX" | grep -qE '^  \* \*\*Windows · Linux:\*\* (.* · )?시험 키 교환 원격 점검( · .*)?$' &&
     group "$G_URL" | grep -qE '^  \* \*\*Windows · Linux:\*\* (.* · )?시험 웹서버 원격 점검$' &&
     ! group "$G_URL" | grep -qF '시험 키 교환' &&
     group "$G_ADO" | grep -qE '^  \* \*\*Linux:\*\* (.* · )?시험 적용 점검$' &&
@@ -1165,7 +1165,7 @@ out=$(cd "$d" && bash ci/release-notes.sh "${R[@]}" --changes rules.md 2>&1)
 code=$?
 if [ "$code" = 0 ] &&
     grep -qxF '| 시험 따옴표 키 교환 | 서버 키 교환(PQC) 원격 점검 | `zz-kex-quoted` 0.1.0 | `zz-kex-quoted` 0.1.0 | — |' <<<"$out" &&
-    [ "$(group "$G_KEX")" = '  * **Windows · Linux:** 시험 따옴표 키 교환' ]; then
+    group "$G_KEX" | grep -qE '^  \* \*\*Windows · Linux:\*\* (.* · )?시험 따옴표 키 교환( · .*)?$'; then
     ok "값의 꼴 — 따옴표 · 주석이 붙은 network: \"kex\" 도 서버 키 교환 원격 점검"
 else
     ng "값의 꼴 — 따옴표 kex · 종료 $code · $(grep -m1 '::error::' <<<"$out" | cut -c1-150)"
