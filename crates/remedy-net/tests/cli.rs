@@ -166,6 +166,7 @@ fn a_closed_screen_does_not_crash_the_program() {
         &["--version"][..],
         &["--help"][..],
         &["url", "--help"][..],
+        &["kex", "--help"][..],
         &["image", "--help"][..],
     ] {
         let (reader, writer) = std::io::pipe().expect("파이프");
@@ -186,6 +187,7 @@ fn a_closed_screen_does_not_crash_the_program() {
 fn every_command_has_its_own_help() {
     for (cmd, line) in [
         ("url", "Usage: remedy-net url"),
+        ("kex", "Usage: remedy-net kex"),
         ("image", "Usage: remedy-net image"),
         ("container", "Usage: remedy-net container"),
     ] {

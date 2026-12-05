@@ -753,7 +753,7 @@ cargo deny check
 | `arch` | 금지 의존 10건 · 본체 의존 트리에 HTTP · TLS · 소켓 크레이트 0 · 제품 바이너리 이름 |
 | `unsafe` | 20 중 18 이 `#![forbid(unsafe_code)]` — 예외 둘(`remedy-wintrust` · `remedy-winmods`) |
 | `trace` | 설계 인벤토리가 Phase 계획에 전부 반영됐는가 |
-| `schema` | 생성물 10개가 생성기(SDK · `remedy-net`)와 일치하는가 |
+| `schema` | 생성물 11개가 생성기(SDK · `remedy-net`)와 일치하는가 |
 | `가이드` | 문서 18개의 크기 예산과 헤더 |
 | `console-doc` | `콘솔은-이렇게-보인다.md` 가 인용한 화면이 **기준선에 실제로 있는가** |
 | `screens` | 고객이 읽는 화면에 쓰지 않기로 한 말이 돌아왔는가 |

@@ -10,7 +10,7 @@
 //!
 //! # 누가 띄우는가 (2026-11-10)
 //!
-//! 사용자는 `remedy` 하나만 실행한다. 고른 룰이 네트워크 점검이면(`network: url`) 본체가 **서명을 확인한 뒤**
+//! 사용자는 `remedy` 하나만 실행한다. 고른 룰이 네트워크 점검이면(`network: url` · `kex`) 본체가 **서명을 확인한 뒤**
 //! 이 프로그램을 띄우고, 네트워크를 쓴다는 것을 먼저 알린다. 이 프로그램은 약관을 보이고 동의를 받고,
 //! 주소를 묻고(`--ask`), 점검하고, 결과를 화면과 파일에 남긴다. 본체는 종료 코드만 받는다 — 여기서 나온
 //! 것으로 본체가 무엇을 바꾸는 길은 없다. 이 프로그램을 따로 띄워도 같은 일을 한다.
@@ -21,9 +21,9 @@
 //! 것으로 돌려주고, 무인 배포 스크립트가 두 바이너리를 같은 코드로 읽는다. 판정 어휘는 *양호 · 취약 ·
 //! 확인 필요* 이고 [`Outcome`] 이 그 대응이다.
 //!
-//! 점검 명령은 셋이다 — `url`(웹서버 응답 헤더) · `image`(이미지 파일) · `container`(이 기계의 컨테이너 엔진).
-//! 본체가 띄우는 것은 `url` 뿐이고, `image` · `container` 는 이 프로그램을 직접 실행한다. 명령의 코드는
-//! 라이브러리 쪽(`src/lib.rs`)에 있다.
+//! 점검 명령은 넷이다 — `url`(웹서버 응답 헤더) · `kex`(서버의 TLS · SSH 키 교환 · 1.33.0) · `image`(이미지 파일) ·
+//! `container`(이 기계의 컨테이너 엔진). 본체가 띄우는 것은 `url` · `kex` 이고, `image` · `container` 는 이 프로그램을
+//! 직접 실행한다. 명령의 코드는 라이브러리 쪽(`src/lib.rs`)에 있다.
 //!
 //! [`ExitCode`]: remedy_sdk::artifact::ExitCode
 #![forbid(unsafe_code)]
@@ -98,6 +98,7 @@ fn run(args: &[String], lang: Lang) -> Outcome {
         Some("url") => remedy_net::url::run(&args[1..], lang),
         Some("image") => remedy_net::image::run(&args[1..], lang),
         Some("container") => remedy_net::container::run(&args[1..], lang),
+        Some("kex") => remedy_net::kex::run(&args[1..], lang),
         Some(other) => {
             let why = lang.pick(
                 format!(
@@ -131,16 +132,18 @@ fn help(lang: Lang) -> String {
         ),
     ));
     s.push_str(lang.t(
-        "본체 remedy 가 하지 않는 점검을 맡는 프로그램이다 — 웹서버 원격 확인 · 이미지 파일 · 컨테이너. 본체는\n\
-         통신하지 않는다 — 네트워크 점검 항목을 고르면 remedy 가 이 프로그램을 실행해 맡기고, 종료 코드만\n\
-         받는다. image · container 는 이 프로그램을 직접 실행한다.\n\n",
-        "Runs the checks the main program (remedy) does not do — remote web server checks, image files and\n\
-         containers. remedy does not communicate — when a network check is picked, remedy starts this\n\
-         program and takes only its exit code. image and container are run directly with this program.\n\n",
+        "본체 remedy 가 하지 않는 점검을 맡는 프로그램이다 — 웹서버 원격 확인 · 서버 키 교환 · 이미지 파일 ·\n\
+         컨테이너. 본체는 통신하지 않는다 — 네트워크 점검 항목을 고르면 remedy 가 이 프로그램을 실행해 맡기고,\n\
+         종료 코드만 받는다. image · container 는 이 프로그램을 직접 실행한다.\n\n",
+        "Runs the checks the main program (remedy) does not do — remote web server checks, server key exchanges,\n\
+         image files and containers. remedy does not communicate — when a network check is picked, remedy\n\
+         starts this program and takes only its exit code. image and container are run directly with this\n\
+         program.\n\n",
     ));
     s.push_str(lang.t("쓰는 법:\n", "Usage:\n"));
     s.push_str(lang.t(
         "  remedy-net url URL ...         웹서버 응답 헤더의 PHP 버전을 PHP2Shell 수정 버전과 견준다\n\
+         \x20 remedy-net kex 주소 ...        서버의 TLS · SSH 키 교환이 양자 내성 암호(PQC)를 쓰는지 잰다\n\
          \x20 remedy-net image 파일 ...      이미지 파일의 PHP · Node.js · Apache 를 수정 버전 · 공식 빌드와 견준다\n\
          \x20 remedy-net container ID ...    실행 중인 컨테이너의 PHP · Node.js · Apache 를 같은 기준과 견준다\n\
          \x20 remedy-net <명령> --help       그 명령의 옵션\n\
@@ -150,6 +153,8 @@ fn help(lang: Lang) -> String {
          \x20 --ascii                        기호를 ASCII 로\n\n",
         "  remedy-net url URL ...         compare the PHP version in a web server's response headers with\n\
          \x20                                the PHP2Shell fixed versions\n\
+         \x20 remedy-net kex ADDRESS ...     check whether a server's TLS · SSH key exchange uses\n\
+         \x20                                post-quantum cryptography\n\
          \x20 remedy-net image FILE ...      compare PHP, Node.js and Apache in image files with the fixed\n\
          \x20                                versions and official builds\n\
          \x20 remedy-net container ID ...    compare PHP, Node.js and Apache in running containers with the\n\
@@ -167,6 +172,10 @@ fn help(lang: Lang) -> String {
     for o in Outcome::ALL {
         s.push_str(&format!("  {}  {}\n", o.exit().code(), o.meaning(lang)));
     }
+    s.push_str(lang.t(
+        "  (kex 는 0 을 적용, 2 를 미적용으로 읽는다)\n",
+        "  (for kex, 0 reads as applied and 2 as not applied)\n",
+    ));
     s
 }
 

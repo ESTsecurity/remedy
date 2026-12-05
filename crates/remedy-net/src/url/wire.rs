@@ -138,6 +138,10 @@ pub(crate) struct Dialer {
 }
 
 impl Dialer {
+    pub(crate) fn system() -> Dialer {
+        Dialer::resolving(system_resolve())
+    }
+
     /// 시험은 모든 이름을 시험 서버로 돌린다.
     pub(crate) fn resolving(resolve: Resolve) -> Dialer {
         Dialer { resolve }
