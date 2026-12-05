@@ -210,6 +210,33 @@ selftest() {
     t "룰 폴더 — Windows 는 그 OS 를 보는 룰만" "$(cd "$d" && cmd_rule_dirs HEAD windows 2>/dev/null | tr '\n' ' ')" "r2 r5 "
     t "룰 폴더 — 없는 리비전은 멈춘다" "$( (cd "$d" && cmd_rule_dirs no-such-rev linux) >/dev/null 2>&1; echo $?)" 1
     rm -rf "$d"
+    # 원격 점검 룰(network:) — 그 OS 의 하네스가 없어도 그 룰이 보는 다른 OS 에 '# 룰:' 하네스가 있으면 알림만 하고 지난다(n1).
+    # 두 OS 모두 없거나(n2) · 하네스가 있는 OS 를 그 룰이 보지 않으면(n3 — 그 OS 의 ① 이 그 룰을 건너뛴다) 지금처럼 멈춘다.
+    # HEAD~1 은 n1 만, HEAD 는 n2 · n3 만 고친다.
+    d=$(mktemp -d)
+    (
+        cd "$d"
+        git -c init.defaultBranch=main init -q .
+        mkdir -p plugins/n1 plugins/n2 plugins/n3 testbed/harness/linux testbed/harness/host
+        printf 'platforms: [windows, linux]\nnetwork: kex\n' >plugins/n1/plugin.yaml
+        printf 'platforms: [windows, linux]\nnetwork: url\n' >plugins/n2/plugin.yaml
+        printf 'platforms: [windows]\nnetwork: url\n' >plugins/n3/plugin.yaml
+        for r in n1 n3; do printf '#!/bin/bash\n# 룰: %s — 시험\n' "$r" >"testbed/harness/linux/$r-verify.sh"; done
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm base
+        printf 'platforms: [windows, linux]\nnetwork: kex\nx: 1\n' >plugins/n1/plugin.yaml
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm remote
+        printf 'platforms: [windows, linux]\nnetwork: url\nx: 1\n' >plugins/n2/plugin.yaml
+        printf 'platforms: [windows]\nnetwork: url\nx: 1\n' >plugins/n3/plugin.yaml
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm bare
+    ) >/dev/null 2>&1
+    t "원격 점검 룰 — 다른 OS 의 하네스가 보면 알림만 하고 지난다(목록 없음 · 종료 0)" \
+        "$( { (cd "$d" && cmd_pr_harnesses HEAD~2 HEAD~1 windows) 2>&1; echo "종료 $?"; } | tr '\n' ' ')" \
+        "① n1 는 원격 점검 룰이다 — 판정은 remedy-net 이 하고 linux 하네스가 본다 종료 0 "
+    t "원격 점검 룰 — 두 OS 모두 하네스가 없거나 하네스의 OS 를 그 룰이 보지 않으면 멈춘다" \
+        "$( (cd "$d" && cmd_pr_harnesses HEAD~1 HEAD windows) >/dev/null 2>&1; echo $?)" 1
+    t "원격 점검 룰 — 멈출 때 그 룰과 OS 를 적는다" \
+        "$( (cd "$d" && cmd_pr_harnesses HEAD~1 HEAD windows) 2>&1 >/dev/null | grep -c '하네스가 없다: n2(windows) n3(windows) —')" 1
+    rm -rf "$d"
     d=$(mktemp -d)
     (
         cd "$d"
@@ -1108,10 +1135,12 @@ records_only() {
 # 바뀐 룰의 하네스 — 점검 잡(checks.yml)이 스스로 셈한다(R2 — 입력으로 받지 않아 뺄 수 없다). stdout 에 하네스 경로를 한
 # 줄씩 낸다. 판정 파일을 고친 룰에 그 OS 의 하네스(머리의 `# 룰:` 줄)가 없으면 멈춘다 — 2026-11-22 까지는 알림만 하고 지나가
 # 그 룰은 어떤 하네스도 돌지 않았다. 데이터 룰(`kind: data` — 판정 기준)은 하네스가 아니라
-# `cargo xtask net-criteria` 가 본다. 첫 인자가 all 이면 그 OS 의 `# 룰:` 줄을 단 하네스 전부다(견주기).
+# `cargo xtask net-criteria` 가 본다. 원격 점검 룰(`network:`)은 한 OS 의 하네스로 족하다 — 판정은 룰 파일이 아니라
+# remedy-net 이 하므로, 그 룰이 보는 다른 OS 에 `# 룰:` 하네스가 있으면 알림만 하고 지난다(2026-12-05). 첫 인자가 all 이면
+# 그 OS 의 `# 룰:` 줄을 단 하네스 전부다(견주기).
 cmd_harnesses() {
-    local base=${1:?지난 공개본 태그 | all} commit=${2:?커밋} os=${3:?linux | windows} id plat h list=" " missing=()
-    case "$os" in linux | windows) ;; *) die "harnesses 의 OS 는 linux | windows 다: $os" ;; esac
+    local base=${1:?지난 공개본 태그 | all} commit=${2:?커밋} os=${3:?linux | windows} id plat h other list=" " missing=()
+    case "$os" in linux) other=windows ;; windows) other=linux ;; *) die "harnesses 의 OS 는 linux | windows 다: $os" ;; esac
     if [ "$base" = all ]; then
         for h in $(harness_files "$os"); do
             if sed -n '1,10p' "$h" | grep -q '^# 룰: '; then echo "$h"; fi
@@ -1133,6 +1162,9 @@ cmd_harnesses() {
             case "$list" in *" $h "*) ;; *) list+="$h "; echo "$h" ;; esac
         elif git show "$commit:plugins/$id/plugin.yaml" | grep -q '^kind: data'; then
             echo "① $id 는 데이터 룰이다 — 하네스 대신 cargo xtask net-criteria 가 본다" >&2
+        elif grep -q '^network:' < <(git show "$commit:plugins/$id/plugin.yaml") && [[ "$plat" == *"$other"* ]] &&
+            harness_of "$id" "$other" >/dev/null; then
+            echo "① $id 는 원격 점검 룰이다 — 판정은 remedy-net 이 하고 $other 하네스가 본다" >&2
         else
             missing+=("$id($os)")
         fi

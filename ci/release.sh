@@ -226,29 +226,32 @@ verify_gate() {
         '서명이 없어 쓰지 않았습니다' 'is not signed, so it was not used'
 }
 
-# 꾸러미 안의 서명된 네트워크 점검 룰 폴더를 NET_RULE 에 둔다 — `plugins/` 아래 `network:` 를 적은 첫 룰(이름순 ·
-# 지금은 php2shell-url-check). 배포 빌드는 명령줄로 준 룰도 서명을 확인하고 서명이 없거나 바뀐 룰 폴더를 종료 5 로
-# 쓰지 않으므로, 동반 프로그램을 띄워 보는 룰은 그 자리에서 만들지 않고 꾸러미의 것을 폴더째 쓴다. 없으면 멈춘다.
+# 꾸러미 안의 서명된 웹 주소 점검 룰 폴더를 NET_RULE 에 둔다 — `plugins/` 아래 `network: url` 을 적은 첫 룰(이름순 ·
+# 지금은 php2shell-url-check). 아래 주소가 http 라 url 룰로 고정한다 — kex 룰은 http 주소를 약관 전에 4 로 거절하므로,
+# 이름순으로 kex 룰이 앞서면 띄워 보기가 멈춘다. 배포 빌드는 명령줄로 준 룰도 서명을 확인하고 서명이 없거나 바뀐 룰
+# 폴더를 종료 5 로 쓰지 않으므로, 동반 프로그램을 띄워 보는 룰은 그 자리에서 만들지 않고 꾸러미의 것을 폴더째 쓴다.
+# 없으면 멈춘다.
 find_net_rule() {
     local f
     NET_RULE=
     for f in "${1:?꾸러미 폴더}"/plugins/*/plugin.yaml; do
-        if [ -f "$f" ] && tr -d '\r' <"$f" | grep -qE '^network:'; then
+        if [ -f "$f" ] && tr -d '\r' <"$f" | grep -qE '^network:[[:space:]]*url[[:space:]]*(#.*)?$'; then
             NET_RULE=$(dirname "$f")
             return 0
         fi
     done
-    echo "::error::$1/plugins 에 네트워크 점검 룰(network:)이 없다 — 동반 프로그램을 띄워 볼 서명된 룰이 있어야 한다"
+    echo "::error::$1/plugins 에 웹 주소 점검 룰(network: url)이 없다 — 동반 프로그램을 띄워 볼 서명된 룰이 있어야 한다"
     exit 1
 }
 
 # 네트워크 점검 룰 하나로 본체를 띄워 종료 코드를 받는다 — 주소는 이 기계의 닫힌 포트다(밖으로 나가는
-# 요청이 없다). 룰은 꾸러미 안의 서명된 룰 폴더다(`find_net_rule`). 여기서 재는 것은 **동반 프로그램의 서명**이다.
+# 요청이 없다 · 넷째 인자가 없으면 url 룰의 꼴). 룰은 꾸러미 안의 서명된 룰 폴더다(`find_net_rule`). 여기서 재는 것은
+# **동반 프로그램의 서명**이다.
 net_check() {
-    local exe=$1 rule=$2 out=$3 rc=0
+    local exe=$1 rule=$2 out=$3 url=${4:-http://127.0.0.1:9/} rc=0
     rm -rf "$out"
     "$exe" scan --plugin "$rule/plugin.yaml" --out-dir "$out" \
-        --url http://127.0.0.1:9/ --consent y >"$KEYS/net.txt" 2>&1 || rc=$?
+        --url "$url" --consent y >"$KEYS/net.txt" 2>&1 || rc=$?
     tr -d '\r' <"$KEYS/net.txt" | tail -n 6
     return "$rc"
 }
@@ -275,6 +278,27 @@ verify_companion() {
         exit 1
     fi
     echo "동반 프로그램: 띄웠다(종료 6 · 결과 파일)"
+
+    # 1b) 꾸러미의 `network: kex` 룰마다 — 본체 → 룰 → kex 를 같은 닫힌 포트의 `호스트:포트`(TLS) 꼴로 띄운다. 연결
+    #     거부라 '다 보지 못해 → 확인 필요(6)' 가 정상이다(`net-kex-verify.sh` 의 닫힌 포트 칸 · `kex_e2e.rs`). 없으면 건너뛴다.
+    local f kr kexes=0
+    for f in "$pkg"/plugins/*/plugin.yaml; do
+        [ -f "$f" ] && tr -d '\r' <"$f" | grep -qE '^network:[[:space:]]*kex[[:space:]]*(#.*)?$' || continue
+        kexes=$((kexes + 1))
+        kr=$(basename "$(dirname "$f")")
+        rc=0
+        net_check "$exe" "$(dirname "$f")" "$KEYS/netout-kex-$kr" 127.0.0.1:9 || rc=$?
+        if [ "$rc" -ne 6 ]; then
+            echo "::error::키 교환 점검($kr): 종료 $rc — 6(확인 필요)이어야 한다"
+            exit 1
+        fi
+        if ! ls "$KEYS/netout-kex-$kr"/remedy-net-kex-*.json >/dev/null 2>&1; then
+            echo "::error::키 교환 점검($kr): 동반 프로그램이 결과 파일을 쓰지 않았다"
+            exit 1
+        fi
+        echo "동반 프로그램 kex($kr): 띄웠다(종료 6 · 결과 파일)"
+    done
+    [ "$kexes" -gt 0 ] || echo "동반 프로그램 kex: 꾸러미에 network: kex 룰이 없다 — 건너뜀"
 
     # 2) 반대 확인 — 꾸러미의 사본에서 동반 프로그램만 바꾼다. 띄우지 않고 5 로 끝나야 한다. 룰 폴더는 서명 그대로
     #    옮기고, 그 사본을 본체가 받는지(`plugin verify` 0) 먼저 본다 — 5 가 동반 프로그램 쪽에서만 나오게.
