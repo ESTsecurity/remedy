@@ -158,8 +158,10 @@ impl Run {
         let _ = writeln!(out, "{}", ascii_safe(start_line(total, lang)));
         let rx = spawn(raw, &w, &pacer, lang);
         let (shown, finished, interrupted) = watch(&rx, &w.cancel, &pacer, total, lang, out);
-        let targets = match (finished, interrupted) {
-            (Some(all), _) => all,
+        // 점검 스레드가 유예 안에 끝났으면 대상은 다 있지만 멈춘 까닭이 어디에도 없다 — 한계 문장 맨 앞에 싣는다.
+        // 유예를 넘긴 실행은 남은 주소마다 까닭에 싣는다.
+        let (targets, stop) = match (finished, interrupted) {
+            (Some(all), why) => (all, why),
             (None, None) => {
                 return fail(
                     lang,
@@ -169,15 +171,20 @@ impl Run {
                     ),
                 )
             }
-            (None, Some(why)) => unfinished(shown, raw, pacer.partial(), why, lang, out),
+            (None, Some(why)) => (
+                unfinished(shown, raw, pacer.partial(), why, lang, out),
+                None,
+            ),
         };
-        self.finish(targets, interrupted.is_some(), &pacer, out)
+        self.finish(targets, interrupted.is_some(), stop, &pacer, out)
     }
 
+    /// `stop` 은 한계 문장 맨 앞에 실을 멈춘 까닭이다.
     fn finish(
         &self,
         targets: Vec<Target>,
         interrupted: bool,
+        stop: Option<&str>,
         pacer: &Pacer,
         out: &mut dyn Write,
     ) -> Outcome {
@@ -189,7 +196,10 @@ impl Run {
                 .iter()
                 .filter(|t| t.verdict == Verdict::ReviewRequired)
                 .all(|t| t.answered);
-        let limitations = limitations(&targets, lang);
+        let mut limitations = limitations(&targets, lang);
+        if let Some(why) = stop {
+            limitations.insert(0, why.to_string());
+        }
         let report = self.report(targets, verdict, interrupted, pacer, &limitations);
         let _ = writeln!(out);
         for line in &limitations {
@@ -346,7 +356,8 @@ fn unfinished(
 ) -> Vec<Target> {
     let endpoints = scan::unique(raw);
     let total = endpoints.len();
-    // 하다 만 대상은 제 까닭 아래에 멈춘 까닭을 한 줄 더 적고, 손대지 못한 주소는 멈춘 까닭이 곧 까닭이다.
+    // 하다 만 대상은 제 까닭 아래에 멈춘 까닭을 한 줄 더 적고, 손대지 못한 주소는 멈춘 까닭이 곧 까닭이자 보지
+    // 못한 것이다(화면은 까닭과 같은 gaps 줄을 다시 세우지 않는다).
     let partial = partial.into_iter().map(|mut t| {
         t.gaps.push(why.to_string());
         t
@@ -354,6 +365,8 @@ fn unfinished(
     let blanks = endpoints.iter().map(|ep| {
         let mut t = scan::blank(ep, lang);
         t.reason = why.to_string();
+        t.gaps.push(why.to_string());
+        t.action = judge::stopped_action(lang).to_string();
         t
     });
     let mut ts = shown;

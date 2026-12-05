@@ -153,6 +153,8 @@ pub struct Target {
     pub exchanges: Vec<Exchange>,
     /// SSH 서버 KEXINIT 의 첫 목록 — 인쇄 가능한 ASCII · 이름당 64자로 거른 앞 64개.
     pub server_kex: Vec<String>,
+    /// 서버가 보낸 키 교환 이름 수 — `server_kex` 를 64개로 자르기 전. KEXINIT 을 받지 않았으면 0.
+    pub server_kex_total: usize,
     /// 실제로 연결한 상대 IP(차례대로).
     pub addresses: Vec<String>,
     /// 서버가 판정에 쓴 답을 보냈는가 — 연결 실패 · 시간 초과 · 받기 전 끊김 · 중단이면 거짓.
@@ -311,7 +313,7 @@ fn kind_short(kind: AnswerKind, lang: Lang) -> &'static str {
     match kind {
         AnswerKind::Downgrade => lang.t("TLS 1.2 · 하향 표시", "TLS 1.2 · downgrade mark"),
         AnswerKind::KexInit => "KEXINIT",
-        AnswerKind::NotAllowed => "Not allowed at this time",
+        AnswerKind::NotAllowed => lang.t("연결 제한", "connection limit"),
         AnswerKind::Disconnect => "SSH_MSG_DISCONNECT",
         AnswerKind::NotSsh2 => lang.t("SSH 2 아님", "not SSH 2"),
         AnswerKind::NotTls => lang.t("TLS 아님", "not TLS"),
@@ -321,7 +323,10 @@ fn kind_short(kind: AnswerKind, lang: Lang) -> &'static str {
         AnswerKind::Timeout => lang.t("시간 초과", "timed out"),
         AnswerKind::Refused => lang.t("연결 거부", "refused"),
         AnswerKind::Dns => lang.t("DNS 실패", "DNS failure"),
-        AnswerKind::Stopped | AnswerKind::Cancelled => lang.t("연결하지 않음", "not connected"),
+        // 연결은 맺었고, 멈춘 서버의 IP 라 아무것도 보내지 않고 닫았다.
+        AnswerKind::Stopped => lang.t("보내지 않음", "nothing sent"),
+        // 연결한 뒤에도 온다 — 연결했는지를 단정하지 않는다.
+        AnswerKind::Cancelled => lang.t("멈춤", "stopped"),
         _ => lang.t("연결 실패", "connection failed"),
     }
 }
@@ -364,27 +369,29 @@ pub(crate) fn render(t: &Target, n: usize, total: usize, lang: Lang) -> String {
         s.push_str(&format!("  · {}\n", e.line(lang)));
     }
     if !t.server_kex.is_empty() {
-        s.push_str(&format!("  · {}\n", server_kex_line(&t.server_kex, lang)));
+        let line = server_kex_line(&t.server_kex, t.server_kex_total, lang);
+        s.push_str(&format!("  · {line}\n"));
     }
-    for g in &t.gaps {
+    // 손대지 못한 주소는 멈춘 까닭이 곧 까닭이자 보지 못한 것이다 — 같은 문장을 두 번 세우지 않는다.
+    for g in t.gaps.iter().filter(|g| **g != t.reason) {
         s.push_str(&format!("  · {g}\n"));
     }
     s.push_str(&format!("  {}: {}\n", lang.t("할 일", "next"), t.action));
     s
 }
 
-/// 서버의 키 교환 목록 — 앞 8개까지. 남이 보낸 글자라 한 번 더 거른다.
-fn server_kex_line(names: &[String], lang: Lang) -> String {
+/// 서버의 키 교환 목록 — 앞 8개까지. 남이 보낸 글자라 한 번 더 거른다. `total` 은 64개로 자르기 전의 수다.
+fn server_kex_line(names: &[String], total: usize, lang: Lang) -> String {
     let shown: Vec<String> = names
         .iter()
         .take(SHOWN_SERVER_KEX)
         .map(|n| plain(n, 64))
         .collect();
     let mut list = shown.join(", ");
-    if names.len() > SHOWN_SERVER_KEX {
+    if total > SHOWN_SERVER_KEX {
         list.push_str(&lang.pick(
-            format!(", … (모두 {}개)", names.len()),
-            format!(", … ({} in all)", names.len()),
+            format!(", … (모두 {total}개)"),
+            format!(", … ({total} in all)"),
         ));
     }
     format!(

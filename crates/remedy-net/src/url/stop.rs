@@ -37,6 +37,13 @@ impl Stopped {
         }
     }
 
+    /// IP 하나를 멈춘다 — 그 IP 로 연결되는 이름은 [`observe`](Stopped::observe) 에서 멈춘다. `ip` 는
+    /// `observe` 가 받는 꼴(한 꼴로 접은 `IpAddr` 의 글)이어야 한다. 연결 단계에서 멈춰 상대 IP 를 적지 못한,
+    /// IP 를 그대로 적은 주소에 쓴다.
+    pub(crate) fn stop_ip(&mut self, ip: &str, reason: &str) {
+        self.ips.insert(ip.to_string(), reason.to_string());
+    }
+
     /// 이 호스트로 맺은 연결의 상대 IP 를 적는다. 그 IP 가 이미 멈춘 서버면 이 호스트도 멈추고 까닭을 준다 —
     /// 부르는 쪽은 TLS · HTTP 바이트를 보내기 전에 연결을 닫는다.
     pub(crate) fn observe(&mut self, host: &str, ip: &str) -> Option<String> {
@@ -71,5 +78,23 @@ mod tests {
         );
         assert_eq!(s.reason("fresh.example").as_deref(), Some("HTTP 503"));
         assert_eq!(s.reason("other.example"), None);
+    }
+
+    /// 연결도 하기 전에 멈춘 IP — 그 IP 로 처음 연결되는 이름도 그 순간 멈춘다.
+    #[test]
+    fn a_stopped_ip_stops_a_name_that_connects_to_it() {
+        let mut s = Stopped::default();
+        s.stop("192.0.2.10", "timeout");
+        // `stop` 만으로는 IP 를 모른다 — 관찰한 연결이 없다.
+        assert_eq!(s.observe("before.example", "192.0.2.10"), None);
+        s.stop_ip("192.0.2.10", "timeout");
+        assert_eq!(s.reason("192.0.2.10").as_deref(), Some("timeout"));
+        assert_eq!(s.reason("srv.example"), None);
+        assert_eq!(
+            s.observe("srv.example", "192.0.2.10").as_deref(),
+            Some("timeout")
+        );
+        assert_eq!(s.reason("srv.example").as_deref(), Some("timeout"));
+        assert_eq!(s.observe("other.example", "192.0.2.11"), None);
     }
 }

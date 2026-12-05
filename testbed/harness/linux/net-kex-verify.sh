@@ -185,7 +185,7 @@ tls_cell t03-classic 2 not_applied false 'X25519 를 골랐고, X25519MLKEM768 �
     https://127.0.0.1:8443 '-accept 8443 -groups X25519:secp256r1'
 tls_cell t04-pq-supported 2 not_applied true 'X25519MLKEM768 대신 X25519 를 골랐습니다' https://127.0.0.1 \
     '-accept 443 -groups X25519/X25519MLKEM768'
-tls_cell t05-tls12 2 not_applied false 'TLS 1.2 로 답했습니다' https://127.0.0.1 '-accept 443 -tls1_2'
+tls_cell t05-tls12 2 not_applied false 'TLS 1.2 이하로 답했습니다' https://127.0.0.1 '-accept 443 -tls1_2'
 tls_cell t06-hrr 2 not_applied false 'secp384r1 를 골랐고' https://127.0.0.1 '-accept 443 -groups secp384r1'
 tls_cell t07-closed 6 review_required null '연결을 거부했습니다' 127.0.0.1:9 '-accept 443 -groups X25519MLKEM768:X25519'
 cell t08-ssh-on-tls 6 review_required null 'SSH 서버가 답했습니다' "$IMG:alpine322" 'Server listening' "$SSHD -p 22" \

@@ -11,8 +11,10 @@ use super::probe::Fault;
 pub(crate) const IDENT: &[u8] =
     concat!("SSH-2.0-remedy_net_", env!("CARGO_PKG_VERSION"), "\r\n").as_bytes();
 
-/// OpenSSH 가 MaxStartups · PerSourcePenalties 로 받지 않을 때 보내는 줄.
+/// OpenSSH 가 MaxStartups · PerSourcePenalties 로 받지 않을 때 보내는 줄(9.8 부터).
 const NOT_ALLOWED: &[u8] = b"Not allowed at this time";
+/// 같은 거절의 옛 줄 — OpenSSH 9.7 까지 MaxStartups 에 걸리면 이렇게 쓰고 닫는다.
+const EXCEEDED_MAXSTARTUPS: &[u8] = b"Exceeded MaxStartups";
 /// 줄 하나(LF 포함)의 상한.
 const MAX_LINE: usize = 8192;
 /// 식별 줄 앞의 줄 수 상한(RFC 4253 4.2 는 서버가 앞에 다른 줄을 보낼 수 있게 한다).
@@ -29,7 +31,7 @@ const MAX_NAME: usize = 64;
 pub(crate) enum SshAnswer {
     /// KEXINIT 의 첫 목록(kex_algorithms) — 서버 차례 그대로.
     KexInit { kex: Vec<String> },
-    /// 'Not allowed at this time' — 지금은 연결을 받지 않는다.
+    /// 'Not allowed at this time' · 'Exceeded MaxStartups' — 지금은 연결을 받지 않는다.
     NotAllowed,
     /// KEXINIT 앞의 SSH_MSG_DISCONNECT.
     Disconnect,
@@ -82,7 +84,7 @@ fn head(buf: &[u8]) -> Result<Head, Fault> {
                 end: pos,
             });
         }
-        if text == NOT_ALLOWED {
+        if text == NOT_ALLOWED || text == EXCEEDED_MAXSTARTUPS {
             return Ok(Head::NotAllowed);
         }
         lines += 1;
@@ -178,7 +180,7 @@ fn name_list(payload: &[u8], p: usize) -> Result<(Vec<String>, usize), Fault> {
 pub(crate) struct SshChoice {
     /// 기준 클라이언트 차례로 서버 목록과 처음 겹치는 것(RFC 4253 7.1). 겹치는 것이 없으면 `None`.
     pub(crate) chosen: Option<&'static str>,
-    /// 서버 목록 가운데 PQC 로 세는 이름 — 서버 차례 그대로.
+    /// 서버 목록 가운데 PQC 로 세는 이름 — 서버 차례 그대로, 중복 없이(그래서 [`SSH_PQ`] 의 수를 넘지 않는다).
     pub(crate) pq: Vec<String>,
 }
 
@@ -188,11 +190,13 @@ pub(crate) fn choose(server: &[String]) -> SshChoice {
         .iter()
         .find(|n| server.iter().any(|s| s == *n))
         .copied();
-    let pq = server
-        .iter()
-        .filter(|s| SSH_PQ.contains(&s.as_str()))
-        .cloned()
-        .collect();
+    // 서버가 같은 이름을 되풀이해도 지원 줄 · pq_names 가 부풀지 않게 한 번씩만 싣는다.
+    let mut pq: Vec<String> = Vec::new();
+    for s in server {
+        if SSH_PQ.contains(&s.as_str()) && !pq.contains(s) {
+            pq.push(s.clone());
+        }
+    }
     SshChoice { chosen, pq }
 }
 
@@ -292,6 +296,37 @@ pub(crate) mod tests {
     #[test]
     fn not_allowed_at_this_time_is_its_own_answer() {
         assert_eq!(read(&sample("SSH_NOT_ALLOWED")), Ok(SshAnswer::NotAllowed));
+    }
+
+    /// OpenSSH 9.7 까지의 MaxStartups 거절 — 9.8 부터의 'Not allowed at this time' 과 같은 답이다.
+    #[test]
+    fn exceeded_maxstartups_is_the_same_answer() {
+        assert_eq!(read(b"Exceeded MaxStartups\r\n"), Ok(SshAnswer::NotAllowed));
+        assert_eq!(read(b"Exceeded MaxStartups\n"), Ok(SshAnswer::NotAllowed));
+        // 비슷하기만 한 줄은 식별 줄 앞의 줄로 센다.
+        assert_eq!(server_kexinit(b"Exceeded MaxStartups now\r\n"), Ok(None));
+    }
+
+    /// 같은 PQC 이름을 1000번 되풀이한 KEXINIT — 이름은 한 번씩만 싣고 지원 줄이 부풀지 않는다.
+    #[test]
+    fn a_repeated_pq_name_is_kept_once() {
+        let mut list = vec!["curve25519-sha256"];
+        list.extend(std::iter::repeat_n("mlkem768nistp256-sha256", 1000));
+        list.extend(["mlkem1024nistp384-sha384", "mlkem768nistp256-sha256"]);
+        let buf = with_ident(&packet(&kexinit_payload(&list.join(","), &[])));
+        let kex = kex_of(read(&buf));
+        assert_eq!(kex.len(), 1003);
+        let c = choose(&kex);
+        assert_eq!(c.chosen, Some("curve25519-sha256"));
+        assert_eq!(
+            c.pq,
+            vec!["mlkem768nistp256-sha256", "mlkem1024nistp384-sha384"]
+        );
+        let j = crate::kex::judge::ssh(&Ok(SshAnswer::KexInit { kex }));
+        assert_eq!(j.pq_names, c.pq);
+        let line = j.support(remedy_sdk::i18n::Lang::Ko).unwrap();
+        assert_eq!(line.matches("mlkem768nistp256-sha256").count(), 1, "{line}");
+        assert!(line.len() < 300, "{}", line.len());
     }
 
     #[test]

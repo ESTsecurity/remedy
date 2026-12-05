@@ -25,8 +25,11 @@ const DOWNGRADE_12: [u8; 8] = [0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x01];
 const DOWNGRADE_11: [u8; 8] = [0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x00];
 
 const CS13: [u16; 3] = [0x1301, 0x1302, 0x1303];
-const CS_COMMON: [u16; 9] = [
-    0x1301, 0x1302, 0x1303, 0xC02B, 0xC02F, 0xC02C, 0xC030, 0xCCA9, 0xCCA8,
+/// TLS 1.3 셋 · ECDHE+AEAD 여섯 · Chrome 의 꼬리 여섯(ECDHE CBC · RSA GCM · RSA CBC) — 꼬리가 없으면 ECDHE+AEAD
+/// 가 없는 TLS 1.2 이하 서버가 겹치는 스위트 없이 경보로 답한다. TLS 1.3 의 선택은 [`CS13`] 으로 거른다.
+const CS_COMMON: [u16; 15] = [
+    0x1301, 0x1302, 0x1303, 0xC02B, 0xC02F, 0xC02C, 0xC030, 0xCCA9, 0xCCA8, 0xC013, 0xC014, 0x009C,
+    0x009D, 0x002F, 0x0035,
 ];
 const SIGALGS: [u16; 8] = [
     0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601,
@@ -400,6 +403,8 @@ fn hello13(
     let key_share = h.find(EXT_KEYSHARE);
     if retry {
         return match key_share {
+            // RFC 8446 4.1.4 — ClientHello 를 바꾸게 하지 않는 HRR 은 규약 위반이다.
+            None if h.find(EXT_COOKIE).is_none() => Err(Fault::Malformed),
             None => Ok(Answer::Retry { group: None }),
             Some(g) if g.len() == 2 => Ok(Answer::Retry {
                 group: Some(be16(g)),
@@ -537,8 +542,8 @@ mod tests {
             (
                 Offer::Common,
                 None,
-                1428,
-                "725bc0fe176d19c3526736405e15790715cc54c02423dd04d791e1cf2e193bc9",
+                1440,
+                "46486a99453b7129adda00619f03dd3e999373fae568d87cd24b10cb32bcca07",
             ),
             (
                 Offer::PqOnly,
@@ -549,8 +554,8 @@ mod tests {
             (
                 Offer::Common,
                 Some("example.com"),
-                1448,
-                "c3133e3e1377c2bf647a4844513471dbe6dafe8c6b857ac83a7e9ab1a998fcd1",
+                1460,
+                "b0cd6f2912e90a844b3cf3d15e50968ac2d89314f1a66ad0648bc9b23564e530",
             ),
             (
                 Offer::PqOnly,
@@ -596,6 +601,21 @@ mod tests {
                 group: X25519MLKEM768
             })
         );
+    }
+
+    /// 연결 1 은 TLS 1.2 전용 스위트도 제시한다 — TLS 1.3 이라 말하면서 그런 스위트를 고른 답은 받지 않는다(CS13 검사).
+    #[test]
+    fn a_tls13_hello_with_a_tls12_suite_is_malformed() {
+        for suite in [0xC02Bu16, 0xC013, 0x002F] {
+            let mut body = sh_body("TLS_SH13_X25519MLKEM768");
+            let at = 35 + usize::from(body[34]);
+            body[at..at + 2].copy_from_slice(&suite.to_be_bytes());
+            assert_eq!(
+                read(&records(&body), Offer::Common),
+                Err(Fault::Malformed),
+                "{suite:#06x}"
+            );
+        }
     }
 
     #[test]
@@ -724,6 +744,21 @@ mod tests {
         assert_eq!(a, Ok(Answer::Hello12 { version: 0x0303 }));
     }
 
+    /// ECDHE+AEAD 가 없는 서버 — Chrome 의 꼬리(TLS_RSA_WITH_AES_128_CBC_SHA)를 고른 TLS 1.0 답도 읽는다.
+    #[test]
+    fn a_tls10_hello_with_a_suite_from_the_chrome_tail_is_read() {
+        let mut body = sh_body("TLS_SH12");
+        body[..2].copy_from_slice(&[0x03, 0x01]);
+        let at = 35 + usize::from(body[34]);
+        body[at..at + 2].copy_from_slice(&0x002Fu16.to_be_bytes());
+        assert_eq!(
+            read(&records(&body), Offer::Common),
+            Ok(Answer::Hello12 { version: 0x0301 })
+        );
+        // 연결 2 는 TLS 1.3 셋만 제시했다.
+        assert_eq!(read(&records(&body), Offer::PqOnly), Err(Fault::Malformed));
+    }
+
     #[test]
     fn one_warning_112_is_skipped_but_not_two() {
         let warning = record(REC_ALERT, &[1, 112]);
@@ -766,23 +801,35 @@ mod tests {
         );
     }
 
-    /// key_share 를 빼고 cookie 를 넣은 HRR — 그룹 없이 다시 요청한다.
-    #[test]
-    fn a_cookie_only_retry_has_no_group() {
+    /// 확장 `exts` 를 단 HRR 몸.
+    fn retry_body(exts: &[u8]) -> Vec<u8> {
         let mut body = vec![0x03, 0x03];
         body.extend_from_slice(&HRR_RANDOM);
         body.push(32);
         body.extend_from_slice(&FIXED_SID);
         body.extend_from_slice(&[0x13, 0x01, 0x00]);
-        let exts = [
-            0x00, 0x2b, 0x00, 0x02, 0x03, 0x04, 0x00, 0x2c, 0x00, 0x04, 0x00, 0x02, 0xab, 0xcd,
-        ];
         body.extend_from_slice(&(exts.len() as u16).to_be_bytes());
-        body.extend_from_slice(&exts);
+        body.extend_from_slice(exts);
+        body
+    }
+
+    /// key_share 를 빼고 cookie 를 넣은 HRR — 그룹 없이 다시 요청한다.
+    #[test]
+    fn a_cookie_only_retry_has_no_group() {
+        let body = retry_body(&[
+            0x00, 0x2b, 0x00, 0x02, 0x03, 0x04, 0x00, 0x2c, 0x00, 0x04, 0x00, 0x02, 0xab, 0xcd,
+        ]);
         assert_eq!(
             read(&records(&body), Offer::Common),
             Ok(Answer::Retry { group: None })
         );
+    }
+
+    /// key_share 도 cookie 도 없는 HRR — 바꿀 것을 말하지 않는 다시 요청은 규약 위반이다(RFC 8446 4.1.4).
+    #[test]
+    fn a_retry_with_neither_share_nor_cookie_is_malformed() {
+        let body = retry_body(&[0x00, 0x2b, 0x00, 0x02, 0x03, 0x04]);
+        assert_eq!(read(&records(&body), Offer::Common), Err(Fault::Malformed));
     }
 
     #[test]

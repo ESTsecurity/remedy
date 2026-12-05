@@ -260,6 +260,7 @@
         "protocol",
         "reason",
         "server_kex",
+        "server_kex_total",
         "verdict"
       ],
       "properties": {
@@ -332,6 +333,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "server_kex_total": {
+          "description": "서버가 보낸 키 교환 이름 수 — `server_kex` 를 64개로 자르기 전. KEXINIT 을 받지 않았으면 0.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
         },
         "support": {
           "description": "지원 줄 — 미적용인데 PQC 를 받는 서버일 때만.",

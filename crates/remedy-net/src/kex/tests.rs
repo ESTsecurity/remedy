@@ -20,26 +20,28 @@ mod wire {
     use super::sample;
     use crate::kex::hello::{Answer, Offer};
     use crate::kex::input::Endpoint;
-    use crate::kex::judge::{fault_reason, Why, Wire};
+    use crate::kex::judge::{fault_reason, halt_reason, Why, Wire};
     use crate::kex::names::{SECP256R1, X25519};
-    use crate::kex::pace::Pacer;
+    use crate::kex::pace::{Gate, Pacer};
     use crate::kex::probe::{Fault, Net, Probe};
-    use crate::kex::report::{Target, Verdict};
-    use crate::kex::scan::Scan;
+    use crate::kex::report::{render, Target, Verdict};
+    use crate::kex::scan::{not_allowed_sentence, timeout_sentence, Scan};
     use crate::kex::ssh::tests::{kexinit_payload, packet};
-    use crate::kex::ssh::IDENT;
-    use crate::url::policy::Cancel;
+    use crate::kex::ssh::{SshAnswer, IDENT};
+    use crate::url::policy::{Cancel, Halt};
     use crate::url::wire::Failure;
     use remedy_sdk::i18n::Lang;
     use std::collections::BTreeMap;
     use std::io::{Read, Write};
-    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     const SECOND: Duration = Duration::from_secs(1);
     const SHORT: Duration = Duration::from_millis(300);
+    /// 같은 서버를 앞서 멈춘 주소의 할 일.
+    const SAME_SERVER: &str = "같은 서버를 적은 위 줄의 할 일을 따른 뒤 다시 점검하십시오.";
 
     /// 답한 뒤 연결을 끝내는 법.
     #[derive(Debug, Clone, Copy)]
@@ -223,10 +225,19 @@ mod wire {
     fn check_with(probe: &dyn Probe, addresses: &[&str], timeout: Duration) -> Vec<Target> {
         let far = Instant::now() + 60 * SECOND;
         let pacer = Pacer::with(Duration::ZERO, 100, far, Lang::Ko);
+        scan_with(probe, &pacer, addresses, timeout)
+    }
+
+    fn scan_with(
+        probe: &dyn Probe,
+        gate: &dyn Gate,
+        addresses: &[&str],
+        timeout: Duration,
+    ) -> Vec<Target> {
         let cancel = Cancel::default();
         let scan = Scan {
             probe,
-            gate: &pacer,
+            gate,
             cancel: &cancel,
             timeout,
             lang: Lang::Ko,
@@ -438,9 +449,132 @@ mod wire {
         let out = check(&server, &["a.example", "b.example"], SHORT);
         assert_eq!(out[0].reason, tls_fault(Fault::Wire(Failure::Timeout)));
         assert_eq!(out[1].reason, tls_fault(Fault::Wire(Failure::Stopped)));
+        assert_eq!(out[1].action, SAME_SERVER);
         assert_eq!(out[1].addresses, vec!["127.0.0.1"]);
         assert!(server.received(1).is_empty(), "멈춘 IP 가 바이트를 받았다");
         assert_eq!(server.connections(), 2);
+    }
+
+    /// 연결 단계에서 시간 초과를 내는 IP 주소와, 그 IP 로 풀리는 이름 — 이름 쪽이 바이트를 보낸 수를 센다.
+    struct ConnectTimeout {
+        ip: IpAddr,
+        sent: AtomicUsize,
+    }
+
+    impl ConnectTimeout {
+        fn fault(&self, ep: &Endpoint, connected: &mut dyn FnMut(IpAddr) -> bool) -> Fault {
+            if ep.ip.is_some() {
+                // TCP 연결을 맺기 전에 시한이 지났다 — `connected` 를 부르지 않는다.
+                return Fault::Wire(Failure::Timeout);
+            }
+            if !connected(self.ip) {
+                return Fault::Wire(Failure::Stopped);
+            }
+            self.sent.fetch_add(1, Ordering::SeqCst);
+            Fault::Wire(Failure::Closed)
+        }
+    }
+
+    impl Probe for ConnectTimeout {
+        fn tls(
+            &self,
+            ep: &Endpoint,
+            _offer: Offer,
+            _deadline: Instant,
+            _cancel: &Cancel,
+            connected: &mut dyn FnMut(IpAddr) -> bool,
+        ) -> Result<Answer, Fault> {
+            Err(self.fault(ep, connected))
+        }
+
+        fn ssh(
+            &self,
+            ep: &Endpoint,
+            _deadline: Instant,
+            _cancel: &Cancel,
+            connected: &mut dyn FnMut(IpAddr) -> bool,
+        ) -> Result<SshAnswer, Fault> {
+            Err(self.fault(ep, connected))
+        }
+    }
+
+    /// IP 를 그대로 적은 주소가 연결 단계에서 시간을 넘겼다 — 상대 IP 를 적지 못했어도 같은 IP 로 풀리는
+    /// 이름은 아무것도 보내지 않는다.
+    #[test]
+    fn a_connect_timeout_on_an_ip_address_stops_names_that_reach_that_ip() {
+        let probe = ConnectTimeout {
+            ip: IpAddr::from([192, 0, 2, 10]),
+            sent: AtomicUsize::new(0),
+        };
+        let out = check_with(&probe, &["192.0.2.10:443", "ssh://srv.example"], SECOND);
+        assert_eq!(out[0].reason, tls_fault(Fault::Wire(Failure::Timeout)));
+        assert!(out[0].addresses.is_empty(), "{:?}", out[0]);
+        assert_eq!(
+            out[1].reason,
+            fault_reason(Fault::Wire(Failure::Stopped), Wire::Ssh, Lang::Ko),
+            "{:?}",
+            out[1]
+        );
+        assert_eq!(out[1].addresses, vec!["192.0.2.10"]);
+        assert_eq!(probe.sent.load(Ordering::SeqCst), 0, "멈춘 IP 에 보냈다");
+    }
+
+    /// 관문이 실행 10분 제한으로 멈췄다 — 같은 서버의 뒤 주소는 서버가 답하지 않았다고 적지 않는다.
+    #[test]
+    fn a_run_deadline_stop_names_the_deadline_for_the_same_server() {
+        let server = serve(vec![close(sample("TLS_SH13_X25519MLKEM768"))]);
+        let passed = Pacer::with(Duration::ZERO, 100, Instant::now(), Lang::Ko);
+        let out = scan_with(
+            &net(server.addr),
+            &passed,
+            &["a.example", "ssh://a.example"],
+            SECOND,
+        );
+        let deadline = halt_reason(Halt::RunDeadline, Lang::Ko);
+        assert_eq!(out[0].reason, deadline);
+        assert_eq!(out[1].reason, deadline, "{:?}", out[1]);
+        assert_ne!(out[1].reason, timeout_sentence(Lang::Ko));
+        assert_eq!(out[1].action, SAME_SERVER);
+        assert_eq!(server.connections(), 0);
+    }
+
+    /// OpenSSH 9.7 까지의 MaxStartups 거절 — 'Not allowed at this time' 처럼 같은 서버에 더 붙지 않는다.
+    #[test]
+    fn exceeded_maxstartups_stops_the_host_like_not_allowed() {
+        let server = serve(vec![close(b"Exceeded MaxStartups\r\n".to_vec())]);
+        let out = check(
+            &server,
+            &[
+                "ssh://busy.example",
+                "ssh://busy.example:2222",
+                "busy.example",
+            ],
+            SECOND,
+        );
+        assert_eq!(out[0].verdict, Verdict::ReviewRequired, "{:?}", out[0]);
+        assert_eq!(out[0].reason, Why::NotAllowed.reason(Lang::Ko));
+        assert_eq!(out[0].action, "잠시 뒤 다시 점검하십시오.");
+        assert!(out[0].answered);
+        for t in &out[1..] {
+            assert_eq!(t.reason, not_allowed_sentence(Lang::Ko), "{t:?}");
+            assert_eq!(t.action, SAME_SERVER, "{t:?}");
+        }
+        assert_eq!(server.connections(), 1, "멈춘 서버에 다시 붙었다");
+    }
+
+    /// 서버가 이름을 64개 넘게 보냈다 — 결과 파일은 앞 64개를 싣고, 화면의 수는 자르기 전의 것이다.
+    #[test]
+    fn the_server_kex_count_is_taken_before_the_cap() {
+        let names: Vec<String> = (0..70).map(|i| format!("kex{i}@example.com")).collect();
+        let mut bytes = b"SSH-2.0-OpenSSH_8.0\r\n".to_vec();
+        bytes.extend(packet(&kexinit_payload(&names.join(","), &[])));
+        let (t, _) = one(vec![close(bytes)], "ssh://many.example", SECOND);
+        assert_eq!(t.server_kex.len(), 64, "{t:?}");
+        assert_eq!(t.server_kex_total, 70);
+        let ko = render(&t, 1, 1, Lang::Ko);
+        assert!(ko.contains("(모두 70개)"), "{ko}");
+        let en = render(&t, 1, 1, Lang::En);
+        assert!(en.contains("(70 in all)"), "{en}");
     }
 
     #[test]
@@ -729,12 +863,49 @@ mod flow {
         assert!(r.screen.contains("[3/3]"), "{}", r.screen);
         let j = r.report.expect("결과 파일이 없다");
         assert_eq!(j["interrupted"], true);
+        let why = "사용자가 취소해 점검을 멈췄습니다.";
         let targets = j["targets"].as_array().unwrap();
         assert_eq!(targets.len(), 3);
         for t in targets {
             assert_eq!(t["verdict"], "review_required", "{t}");
-            assert_eq!(t["reason"], "사용자가 취소해 점검을 멈췄습니다.", "{t}");
+            assert_eq!(t["reason"], why, "{t}");
+            // 손대지 못한 주소도 보지 못한 것에 멈춘 까닭을 싣는다.
+            assert_eq!(t["gaps"], serde_json::json!([why]), "{t}");
+            // 할 일은 주소 · 포트가 아니라 멈춘 까닭을 본다.
+            assert_eq!(
+                t["action"], "중단한 까닭을 확인한 뒤 같은 주소로 다시 점검하십시오.",
+                "{t}"
+            );
         }
+        // 화면은 주소마다 한 번만 적는다 — 까닭과 같은 gaps 줄을 다시 세우지 않는다.
+        assert_eq!(r.screen.matches(why).count(), 3, "{}", r.screen);
+    }
+
+    /// 취소한 뒤 점검 스레드가 유예 안에 끝난 실행 — 대상은 다 있고, 멈춘 까닭은 한계 문장 맨 앞에 선다.
+    #[test]
+    fn a_cancelled_run_that_finishes_in_grace_says_why_it_stopped() {
+        let r = run_with(
+            &["a.example", "b.example", "c.example"],
+            Consent::Yes,
+            Lang::Ko,
+            Duration::from_millis(300),
+            Some(Duration::from_millis(100)),
+        );
+        let why = "사용자가 취소해 점검을 멈췄습니다.";
+        let j = r.report.expect("결과 파일이 없다");
+        assert_eq!(j["interrupted"], true, "{j}");
+        assert_eq!(j["limitations"][0], why, "{j}");
+        let targets = j["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), 3);
+        // 유예 안에 끝났다 — 뒤 주소의 까닭은 점검 스레드가 적은 취소 문장이다.
+        let cancelled = "점검을 취소했거나 실행 시한이 지나 서버의 답을 받기 전에 멈췄습니다.";
+        for t in &targets[1..] {
+            assert_eq!(t["reason"], cancelled, "{t}");
+        }
+        assert_eq!(r.calls, 1, "취소한 뒤에 연결했다");
+        let end = r.screen.split("\n\n").last().unwrap_or_default();
+        assert!(end.starts_with(why), "{}", r.screen);
+        assert!(r.screen.contains("다 보지 못해"), "{}", r.screen);
     }
 
     #[test]
@@ -847,11 +1018,16 @@ mod style {
             },
             Why::Tls12,
             Why::FirstAlert { alert: 80 },
+            Why::CookieRetry,
             Why::OddRetry,
             Why::Downgrade,
             Why::SecondUnclear {
                 group: X25519,
                 second: Err(Fault::Wire(Failure::Closed)),
+            },
+            Why::SecondUnclear {
+                group: X25519,
+                second: Err(Fault::Wire(Failure::Cancelled)),
             },
             Why::SecondUnclear {
                 group: SECP256R1,

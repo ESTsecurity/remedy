@@ -1,8 +1,10 @@
 //! 판정 표 — 받은 답을 적용 · 미적용 · 확인 필요로 옮기고, 화면에 낼 까닭 · 지원 줄 · 할 일을 고른다. 통신은 없다.
 //!
-//! TLS 는 연결 1(보통 클라이언트 꼴)에서 서버가 X25519MLKEM768 을 고르면 적용이다. 고전 그룹을 고르면 연결 2
-//! (X25519MLKEM768 만)로 지원 여부만 더 잰다 — 판정은 미적용 그대로고, 연결 2 는 '지원' 줄을 정한다. SSH 는
-//! 기준 클라이언트(OpenSSH 10.x 기본)가 서버와 맺을 키 교환으로 센다. 화면 문장은 '취약' 을 쓰지 않는다.
+//! TLS 는 연결 1(보통 클라이언트 꼴)에서 서버가 X25519MLKEM768 을 고르면 적용이다. 연결 1 이 고전 그룹이면
+//! 연결 2(X25519MLKEM768 만)를 한 번 더 한다 — 연결 2 가 받거나 경보 40 · 71 로 거절하면 미적용이고(연결 2 가
+//! '지원' 줄을 정한다), 연결 2 의 그 밖의 답은 확인 필요다. 연결 1 이 TLS 1.2 이하면 연결 2 와 무관하게
+//! 미적용이다. SSH 는 기준 클라이언트(OpenSSH 10.x 기본)가 서버와 맺을 키 교환으로 센다. 화면 문장은 '취약' 을
+//! 쓰지 않는다.
 
 use super::hello::{alert_name, Answer, Offer};
 use super::names::{group_name, SSH_PQ, X25519MLKEM768};
@@ -35,6 +37,9 @@ pub(crate) enum Why {
     FirstAlert {
         alert: u8,
     },
+    /// 그룹 없이 cookie 만 담은 HRR(RFC 8446 4.1.4 · 4.2.2) — 두 번째 ClientHello 를 보내지 않으므로 가릴 수 없다.
+    CookieRetry,
+    /// 규약과 맞지 않는 그룹의 HRR.
     OddRetry,
     Downgrade,
     SecondUnclear {
@@ -132,6 +137,13 @@ impl Judgement {
                     format!("PQC key exchange ({names}) is supported — putting mlkem768x25519-sha256 first in KexAlgorithms applies it."),
                 )
             }
+            // 연결 1 이 TLS 1.2 이하 — 그룹 순서가 아니라 버전이 걸린다.
+            Why::Tls12 => lang
+                .t(
+                    "X25519MLKEM768 만 제시한 연결은 TLS 1.3 으로 받았습니다 — 보통의 클라이언트에게도 TLS 1.3 으로 답하고 그룹 순서의 맨 앞에 X25519MLKEM768 을 두면 적용됩니다.",
+                    "A connection offering only X25519MLKEM768 was accepted with TLS 1.3 — answering typical clients with TLS 1.3 and putting X25519MLKEM768 first in the group order applies it.",
+                )
+                .to_string(),
             _ => lang
                 .t(
                     "PQC 를 지원합니다 — 그룹 순서에서 X25519MLKEM768 을 앞에 두면 적용됩니다.",
@@ -157,7 +169,35 @@ impl Judgement {
                 "Turn on TLS 1.3 and put X25519MLKEM768 first in the group order.",
             ),
             (Why::SshClassic { .. }, _) => ssh_action(self.pq_supported == Some(true), lang),
-            (Why::NotAllowed, _) => lang.t("잠시 뒤 다시 점검하십시오.", "Check again a little later."),
+            _ => self.review_action(lang),
+        }
+    }
+
+    /// 확인 필요의 할 일.
+    fn review_action(&self, lang: Lang) -> &'static str {
+        match self.why {
+            Why::NotAllowed => lang.t("잠시 뒤 다시 점검하십시오.", "Check again a little later."),
+            // 점검이 멈췄다(취소 · 실행 시한 · 연결 상한) — 서버의 설정이나 도달성과는 상관이 없다.
+            Why::Halted { .. }
+            | Why::Fault {
+                fault: Fault::Wire(Failure::Cancelled),
+                ..
+            }
+            | Why::SecondUnclear {
+                second: Err(Fault::Wire(Failure::Cancelled)),
+                ..
+            } => stopped_action(lang),
+            // 연결 1 이 방금 답했다 — 연결이 아니라 설정을 본다.
+            Why::SecondUnclear { .. } => unanswered_action(true, lang),
+            // 같은 서버를 앞서 멈췄다 — 그 까닭과 할 일은 위 줄에 있다.
+            Why::Skipped { .. }
+            | Why::Fault {
+                fault: Fault::Wire(Failure::Stopped),
+                ..
+            } => lang.t(
+                "같은 서버를 적은 위 줄의 할 일을 따른 뒤 다시 점검하십시오.",
+                "Follow the action given above for the same server, then check again.",
+            ),
             _ => unanswered_action(self.answered, lang),
         }
     }
@@ -175,6 +215,14 @@ fn ssh_action(supported: bool, lang: Lang) -> &'static str {
             "Update to OpenSSH 9.9 or later and put mlkem768x25519-sha256 first in KexAlgorithms — 10.0 and later do so by default.",
         )
     }
+}
+
+/// 점검이 멈춘 주소의 할 일 — url 의 중단 문장과 같은 뜻.
+pub(crate) fn stopped_action(lang: Lang) -> &'static str {
+    lang.t(
+        "중단한 까닭을 확인한 뒤 같은 주소로 다시 점검하십시오.",
+        "Check why it stopped, then check the same addresses again.",
+    )
 }
 
 /// 확인 필요의 할 일 — 서버가 답했으면 설정을, 답하지 않았으면 연결을 본다.
@@ -216,6 +264,7 @@ pub(crate) fn tls_first(r1: &Result<Answer, Fault>) -> TlsStep {
             group: Some(0x0017 | 0x0018),
         })
         | Ok(Answer::Hello12 { .. }) => TlsStep::Second,
+        Ok(Answer::Retry { group: None }) => done(Judgement::review(Why::CookieRetry, true)),
         Ok(Answer::Retry { .. }) => done(Judgement::review(Why::OddRetry, true)),
         Ok(Answer::Downgrade) => done(Judgement::review(Why::Downgrade, true)),
         Ok(Answer::Alert { description, .. }) => done(Judgement::review(
@@ -353,8 +402,12 @@ impl Why {
     fn fixed_tls_reason(&self, lang: Lang) -> &'static str {
         match self {
             Why::Tls12 => lang.t(
-                "서버가 TLS 1.3 대신 TLS 1.2 로 답했습니다 — X25519MLKEM768 은 TLS 1.3 에서만 씁니다.",
-                "The server answered with TLS 1.2 instead of TLS 1.3 — X25519MLKEM768 is used only with TLS 1.3.",
+                "서버가 TLS 1.3 대신 TLS 1.2 이하로 답했습니다 — X25519MLKEM768 은 TLS 1.3 에서만 씁니다.",
+                "The server answered with TLS 1.2 or earlier instead of TLS 1.3 — X25519MLKEM768 is used only with TLS 1.3.",
+            ),
+            Why::CookieRetry => lang.t(
+                "서버가 쿠키를 담아 다시 요청(HRR)했습니다 — 이 점검은 두 번째 제시를 보내지 않아 키 교환을 가릴 수 없습니다.",
+                "The server asked again with a cookie (HRR); this check does not send a second offer, so the key exchange cannot be told.",
             ),
             Why::OddRetry => lang.t(
                 "서버가 TLS 규약과 맞지 않게 다시 요청(HRR)해 키 교환을 가릴 수 없습니다.",
@@ -385,8 +438,8 @@ impl Why {
                 .to_string(),
             Why::NotAllowed => lang
                 .t(
-                    "서버가 지금은 연결을 받지 않는다는 답(Not allowed at this time)을 보냈습니다.",
-                    "The server answered that it does not accept connections now (Not allowed at this time).",
+                    "서버가 지금은 이 PC 의 연결을 받지 않는다고 답했습니다 — 동시 연결 제한이나 접속 벌점 때문일 수 있습니다.",
+                    "The server answered that it is not accepting connections from this PC right now — a concurrent connection limit or a per-source penalty may be the cause.",
                 )
                 .to_string(),
             Why::Disconnect => lang
@@ -467,12 +520,13 @@ pub(crate) fn fault_reason(fault: Fault, wire: Wire, lang: Lang) -> &'static str
 fn wire_reason(f: Failure, lang: Lang) -> &'static str {
     match f {
         Failure::Stopped => lang.t(
-            "앞서 답하지 않은 서버와 IP 가 같아 아무것도 보내지 않고 연결을 닫았습니다.",
-            "Closed the connection without sending anything: the IP belongs to a server that stopped answering earlier.",
+            "이 실행에서 앞서 더 연결하지 않기로 한 서버와 IP 가 같아 아무것도 보내지 않고 연결을 닫았습니다.",
+            "Closed the connection without sending anything: the IP belongs to a server this run had already stopped contacting.",
         ),
+        // 연결 전에도, 연결해 답을 기다리는 중에도 온다 — 연결했는지를 단정하지 않는다.
         Failure::Cancelled => lang.t(
-            "점검을 취소해 연결하지 않았습니다.",
-            "The check was cancelled, so no connection was made.",
+            "점검을 취소했거나 실행 시한이 지나 서버의 답을 받기 전에 멈췄습니다.",
+            "Stopped before the server answered: the check was cancelled or the run's time limit passed.",
         ),
         Failure::Timeout => lang.t(
             "제한 시간(10초) 안에 서버의 답을 받지 못했습니다.",
@@ -534,10 +588,15 @@ mod tests {
             Ok(Answer::Retry {
                 group: Some(0x1234),
             }),
-            Ok(Answer::Retry { group: None }),
         ] {
             assert_eq!(first(r1).why, Why::OddRetry, "{r1:?}");
         }
+        // 쿠키만 담은 HRR 은 규약이 허용한다 — 규약 위반이라 적지 않는다.
+        let cookie = first(Ok(Answer::Retry { group: None }));
+        assert_eq!(
+            (cookie.verdict, &cookie.why, cookie.answered),
+            (R, &Why::CookieRetry, true)
+        );
         assert_eq!(first(Ok(Answer::Downgrade)).why, Why::Downgrade);
         let alert = first(Ok(Answer::Alert {
             level: 2,
@@ -681,5 +740,117 @@ mod tests {
         );
         assert_eq!((j.verdict, &j.why), (N, &Why::Tls12));
         assert!(j.action(Lang::Ko).contains("TLS 1.3 을 켜고"));
+    }
+
+    /// 연결 1 이 TLS 1.2 이하이고 연결 2 가 TLS 1.3 으로 받았다 — 지원 줄은 그룹 순서가 아니라 버전을 짚는다.
+    #[test]
+    fn the_tls12_support_line_names_the_version() {
+        let j = tls_second(
+            &Answer::Hello12 { version: 0x0303 },
+            &Ok(Answer::Hello13 {
+                group: X25519MLKEM768,
+            }),
+        );
+        assert_eq!((j.verdict, &j.why), (N, &Why::Tls12));
+        // 버전과 함께 그룹 순서도 짚는다 — PQC 만 제시받아 받은 서버도 보통 꼴에는 고전 그룹을 고를 수 있다(t04).
+        let ko = j.support(Lang::Ko).unwrap();
+        assert!(ko.contains("TLS 1.3 으로 받았습니다"), "{ko}");
+        assert!(
+            ko.contains("TLS 1.3 으로 답하고 그룹 순서의 맨 앞에"),
+            "{ko}"
+        );
+        let en = j.support(Lang::En).unwrap();
+        assert!(
+            en.contains("answering typical clients with TLS 1.3 and putting X25519MLKEM768 first"),
+            "{en}"
+        );
+        // 고전 그룹이면 여전히 그룹 순서다.
+        let c = tls_second(
+            &Answer::Hello13 { group: X25519 },
+            &Ok(Answer::Hello13 {
+                group: X25519MLKEM768,
+            }),
+        );
+        assert!(c.support(Lang::Ko).unwrap().contains("그룹 순서"));
+    }
+
+    /// 연결 1 은 답했다 — 연결 2 가 끊기거나 시간을 넘겨도 할 일은 주소 · 포트가 아니라 설정을 본다.
+    #[test]
+    fn an_unclear_second_offer_points_to_the_settings() {
+        let c = Answer::Hello13 { group: X25519 };
+        for r2 in [
+            Err(Fault::Wire(Failure::Closed)),
+            Err(Fault::Wire(Failure::Timeout)),
+        ] {
+            let j = tls_second(&c, &r2);
+            assert_eq!(j.verdict, R, "{r2:?}");
+            assert_eq!(j.action(Lang::Ko), unanswered_action(true, Lang::Ko));
+            assert_eq!(j.action(Lang::En), unanswered_action(true, Lang::En));
+        }
+        // 연결 2 를 하지 못하고 멈췄다(취소 · 실행 시한 · 관문) — 설정이 아니라 멈춘 까닭을 본다.
+        let j = tls_second(&c, &Err(Fault::Wire(Failure::Cancelled)));
+        assert_eq!(j.verdict, R);
+        assert_eq!(j.action(Lang::Ko), stopped_action(Lang::Ko));
+    }
+
+    /// 점검이 멈춘 주소(관문 · 취소) — 서버의 설정이나 도달성이 아니라 멈춘 까닭을 보라고 한다.
+    #[test]
+    fn a_stopped_check_points_to_why_it_stopped() {
+        let stop = "중단한 까닭을 확인한 뒤 같은 주소로 다시 점검하십시오.";
+        let halted = Judgement::unchecked(Why::Halted {
+            halt: Halt::RunDeadline,
+        });
+        let cancelled = Judgement::fault(Fault::Wire(Failure::Cancelled), Wire::Ssh);
+        for j in [&halted, &cancelled] {
+            assert_eq!(j.verdict, R, "{j:?}");
+            assert_eq!(j.action(Lang::Ko), stop, "{j:?}");
+            assert_eq!(
+                j.action(Lang::En),
+                "Check why it stopped, then check the same addresses again."
+            );
+        }
+    }
+
+    /// 같은 서버를 앞서 멈춘 주소 — 까닭은 멈춘 까닭을 단정하지 않고, 할 일은 위 줄을 가리킨다.
+    #[test]
+    fn a_stopped_or_skipped_address_points_to_the_line_above() {
+        let same = "같은 서버를 적은 위 줄의 할 일을 따른 뒤 다시 점검하십시오.";
+        let stopped = Judgement::fault(Fault::Wire(Failure::Stopped), Wire::Ssh);
+        let skipped = Judgement::unchecked(Why::Skipped {
+            sentence: "x".to_string(),
+        });
+        for j in [&stopped, &skipped] {
+            assert_eq!(j.action(Lang::Ko), same, "{j:?}");
+            assert_eq!(
+                j.action(Lang::En),
+                "Follow the action given above for the same server, then check again."
+            );
+        }
+        let ko = stopped.reason(Lang::Ko);
+        assert!(ko.contains("더 연결하지 않기로 한 서버"), "{ko}");
+        assert!(!ko.contains("답하지 않은"), "{ko}");
+        // 시간 초과 · 연결 거부는 그대로 주소와 포트를 본다.
+        let refused = Judgement::fault(Fault::Wire(Failure::Refused), Wire::Tls);
+        assert_eq!(refused.action(Lang::Ko), unanswered_action(false, Lang::Ko));
+    }
+
+    /// 취소는 연결한 뒤에도 온다 — '연결하지 않았다' 고 단정하지 않는다.
+    #[test]
+    fn a_cancel_does_not_claim_no_connection_was_made() {
+        let j = Judgement::fault(Fault::Wire(Failure::Cancelled), Wire::Tls);
+        let ko = j.reason(Lang::Ko);
+        assert_eq!(
+            ko,
+            "점검을 취소했거나 실행 시한이 지나 서버의 답을 받기 전에 멈췄습니다."
+        );
+        assert!(!ko.contains("연결하지 않았습니다"), "{ko}");
+        assert!(!j.reason(Lang::En).contains("no connection was made"));
+        // 교환 줄의 짧은 말도 단정하지 않는다 — 취소는 '멈춤', 멈춘 서버의 IP 라 닫은 연결은 '보내지 않음'(맺기는 했다).
+        let short =
+            |f: Failure, lang: Lang| Exchange::tls(Offer::Common, &Err(Fault::Wire(f))).short(lang);
+        assert_eq!(short(Failure::Cancelled, Lang::Ko), "멈춤");
+        assert_eq!(short(Failure::Cancelled, Lang::En), "stopped");
+        assert_eq!(short(Failure::Stopped, Lang::Ko), "보내지 않음");
+        assert_eq!(short(Failure::Stopped, Lang::En), "nothing sent");
     }
 }

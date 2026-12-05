@@ -1,7 +1,7 @@
 //! 주소를 적은 차례대로 하나씩 — 중복은 한 번, 50개까지. TLS 는 연결 1(보통 클라이언트 꼴)에서 고전 그룹을
 //! 고르면 연결 2(X25519MLKEM768 만)를 한 번 더 하고, SSH 는 연결 한 번이다.
 //!
-//! 시간 안에 답하지 않은 서버와 'Not allowed at this time' 으로 답한 SSH 서버에는 **더 연결하지 않는다** —
+//! 시간 안에 답하지 않은 서버와 지금은 연결을 받지 않는다고 답한 SSH 서버에는 **더 연결하지 않는다** —
 //! 규약 · 포트가 달라도, 이름이 달라도 연결한 IP 가 같으면 같은 서버다(url 과 같은 [`Stopped`]). 끊김 · RST ·
 //! 경보는 TLS 의 정상적인 거절일 수 있어 멈추지 않는다.
 
@@ -12,6 +12,7 @@ use super::pace::{Gate, MAX_TARGETS};
 use super::probe::{Fault, Probe};
 use super::report::{Exchange, Protocol, Target, Verdict, MAX_SERVER_KEX};
 use super::ssh::SshAnswer;
+use crate::url::input::canonical;
 use crate::url::policy::{Cancel, Halt};
 use crate::url::stop::Stopped;
 use crate::url::wire::Failure;
@@ -78,7 +79,8 @@ impl Scan<'_> {
         let deadline = Instant::now() + self.timeout;
         if let Err(halt) = self.gate.before_connect(deadline, self.cancel) {
             if halt.stops_server() {
-                stopped.stop(host, timeout_sentence(self.lang));
+                // 서버가 아니라 관문이 멈췄다 — 같은 서버의 뒤 주소에도 그 까닭(예: 실행 10분 제한)을 싣는다.
+                stop_server(stopped, host, judge::halt_reason(halt, self.lang));
             }
             return Err(halt);
         }
@@ -93,7 +95,7 @@ impl Scan<'_> {
         let r = call(deadline, &mut connected);
         if let Err(f) = &r {
             if f.stops_server() {
-                stopped.stop(host, timeout_sentence(self.lang));
+                stop_server(stopped, host, timeout_sentence(self.lang));
             }
         }
         Ok(r)
@@ -144,12 +146,22 @@ impl Scan<'_> {
         match &r {
             Ok(SshAnswer::KexInit { kex }) => {
                 t.server_kex = kex.iter().take(MAX_SERVER_KEX).cloned().collect();
+                t.server_kex_total = kex.len();
             }
             // 더 붙으면 서버의 벌점(PerSourcePenalties)만 는다.
             Ok(SshAnswer::NotAllowed) => stopped.stop(host, not_allowed_sentence(self.lang)),
             _ => {}
         }
         judge::ssh(&r)
+    }
+}
+
+/// 이 서버에 더 연결하지 않는다. IP 를 그대로 적은 주소면 그 IP 로도 멈춘다 — 연결 단계에서 멈춰 상대 IP 를
+/// 적지 못했어도, 그 IP 로 풀리는 다른 이름이 바이트를 보내지 않게 한다. IP 는 `connected` 가 받는 꼴로 적는다.
+fn stop_server(stopped: &mut Stopped, host: &str, reason: &str) {
+    stopped.stop(host, reason);
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        stopped.stop_ip(&canonical(ip).to_string(), reason);
     }
 }
 
@@ -209,6 +221,7 @@ pub(crate) fn blank(ep: &Endpoint, lang: Lang) -> Target {
         pq_names: Vec::new(),
         exchanges: Vec::new(),
         server_kex: Vec::new(),
+        server_kex_total: 0,
         addresses: Vec::new(),
         answered: false,
         gaps: Vec::new(),
