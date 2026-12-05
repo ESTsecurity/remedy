@@ -145,7 +145,8 @@ inside() {
 
     # ── 원격 점검 — 본체가 동반 프로그램을 띄운다 (코어 1.4.0 · 설계-04 §1) ──────────
     #
-    # 고르는 화면에서 *네트워크 사용* 이 붙은 항목을 고르고 1번(원격 점검하기)으로 끝까지 간다 —
+    # 고르는 화면에서 `network: url` 룰의 이름(name.ko)에 *네트워크 사용* 이 붙은 항목을 고르고 1번(원격 점검하기)으로
+    # 끝까지 간다 — 첫 `[네트워크 사용]` 줄을 고르지 않는다(원격 룰이 둘이면 새로 추가된 쪽이 맨 위에 선다).
     # y = 이용 조건 동의 · 주소 한 줄 · 빈 줄 = 주소 끝 · 빈 줄 = 작업 뒤의 멈춤 · 0 = 그만두기.
     # 주소는 **닫힌 포트**(127.0.0.1:9)다: 컨테이너 밖으로 나가는 요청이 없고, 응답이 없어 판정은
     # *확인 필요*(6)다. 6 이 돌아오면 서명을 확인하고 띄워 결과 파일까지 쓴 것이다.
@@ -155,8 +156,11 @@ inside() {
     # 그 사용자이고, 넘긴 것은 결과 폴더 안의 `remedy-net/` 한 칸뿐이다(그 위 `out/<시각>/` 은 root).
     # 둘째는 **내리지 못하는 자리** — umask 077 로 지은 `out/` 은 그 사용자가 지나지 못한다. 그렇다고
     # 말하고 root 로 띄워야 하고, 넘겼던 칸은 root 에게 돌아와 있어야 한다.
-    local r
-    r=$(grep -m1 -E '^ +[0-9]+\. .*\[네트워크 사용\]' /out/scan-all.txt | sed -E 's/^ +([0-9]+)\..*/\1/')
+    local r="" url_yaml url_name=""
+    url_yaml=$(grep -l -E '^network:[[:space:]]*url[[:space:]]*(#.*)?$' "$w/all"/*/plugin.yaml 2>/dev/null | head -n 1)
+    [ -n "$url_yaml" ] && url_name=$(sed -n '/^name:/,/^[^ ]/s/^  ko: *"\(.*\)"[[:space:]]*$/\1/p' "$url_yaml" | head -n 1)
+    [ -n "$url_name" ] && r=$(grep -F -- "$url_name" /out/scan-all.txt | grep -m1 -E '^ +[0-9]+\. .*\[네트워크 사용\]' \
+        | sed -E 's/^ +([0-9]+)\..*/\1/')
     echo "net_item=${r:-없음}"
     if [ -n "$r" ]; then
         id -u nettester >/dev/null 2>&1 || useradd -M -u 4242 nettester
@@ -179,12 +183,13 @@ inside() {
 
         # 네트워크 점검 룰 **하나뿐인** 폴더를 터미널 없이 띄운다 — 주소를 물어볼 수 없는 자리다.
         # 권한 없는 사용자로 띄운다: 관리자 문(5)에 먼저 막히지 않고, 어떻게 돌리는지 말한 뒤
-        # 입력 오류(4)로 끝나야 한다 — 이 점검에는 권한이 필요 없다.
+        # 입력 오류(4)로 끝나야 한다 — 이 점검에는 권한이 필요 없다. `network: url` 룰만 남긴다 — 원격 룰이
+        # 둘이면 터미널 없는 고르기가 목록만 찍고 끝난다.
         rm -rf "$w/only-net"
         cp -a "$w/pkg-all" "$w/only-net"
         rm -rf "$w/only-net/out" "$w/only-net/state"
         for d in "$w/only-net/plugins"/*/; do
-            grep -q '^network:' "$d/plugin.yaml" || rm -rf "$d"
+            grep -q -E '^network:[[:space:]]*url[[:space:]]*(#.*)?$' "$d/plugin.yaml" || rm -rf "$d"
         done
         (cd "$w/only-net" && LANG=ko_KR.UTF-8 setpriv --reuid 4242 --regid 4242 --clear-groups \
             ./remedy </dev/null >/out/net-only-noterm.txt 2>&1)

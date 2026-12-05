@@ -27,10 +27,13 @@ for v in a b; do
     o=/out/$v
     mkdir -p "$o"
     chmod 777 "$o"
-    # 원격 항목의 메뉴 번호 — 첫 화면에서 읽는다(룰이 늘면 밀린다)
+    # 원격 항목의 메뉴 번호 — 첫 화면에서 $NET_RULE 의 name.ko 와 같은 줄을 읽는다(룰이 늘면 밀린다 · 원격 룰이 둘이면
+    # 새 항목이 맨 위에 서므로 첫 '[네트워크 사용]' 줄이 이 룰이 아닐 수 있다). 이름을 읽지 못하면 번호를 비운다.
     fresh "$v" /root/m0 root
     (cd /root/m0 && printf '0\n' | LANG=ko_KR.UTF-8 timeout 60 script -q -e -c "./remedy > $o/menu0.txt 2>&1" /dev/null)
-    r=$(grep -m1 -E '^ +[0-9]+\. .*\[네트워크 사용\]' "$o/menu0.txt" | sed -E 's/^ +([0-9]+)\..*/\1/')
+    net_name=$(sed -n '/^name:/,/^[^ ]/s/^  ko: *"\(.*\)"[[:space:]]*$/\1/p' "/pkgs/$v/$NET_RULE" | head -n 1)
+    r=""
+    [ -n "$net_name" ] && r=$(grep -F -- "$net_name" "$o/menu0.txt" | grep -m1 -E '^ +[0-9]+\. .*\[네트워크 사용\]' | sed -E 's/^ +([0-9]+)\..*/\1/')
     echo "net_item $r" > "$o/codes.txt"
     input="$r\\n$MENU_IN"
 
