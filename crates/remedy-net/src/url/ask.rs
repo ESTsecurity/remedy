@@ -6,99 +6,25 @@
 
 use super::input::Input;
 use super::policy::MAX_URLS;
+use crate::ask::{lines, Prompt};
 use remedy_sdk::i18n::Lang;
-use std::io::{BufRead, Read, Write};
-
-/// 한 줄의 상한 — 넘는 줄은 주소가 아니다.
-const MAX_LINE: u64 = 2048;
+use std::io::{BufRead, Write};
 
 /// 주소를 받는다. 하나도 받지 못했으면 빈 목록 — 부르는 쪽이 점검하지 않고 끝낸다.
 pub(crate) fn urls(lang: Lang, input: &mut dyn BufRead, out: &mut dyn Write) -> Vec<String> {
-    let _ = writeln!(
-        out,
-        "{}",
-        lang.t(
+    let prompt = Prompt {
+        intro: lang.t(
             "점검할 주소(URL)를 한 줄에 하나씩 적으십시오. 다 적었으면 빈 줄에서 Enter 를 누릅니다 (50개까지).",
             "Type the addresses (URLs) to check, one per line. Press Enter on an empty line when done (up to 50).",
-        )
-    );
-    let _ = writeln!(
-        out,
-        "{}",
-        lang.t(
+        ),
+        example: lang.t(
             "  http:// 또는 https:// 로 시작하게 적습니다 — 예: https://www.example.com/",
             "  Start each with http:// or https:// — e.g. https://www.example.com/",
-        )
-    );
-    let mut got: Vec<String> = Vec::new();
-    while got.len() < MAX_URLS {
-        let _ = write!(
-            out,
-            "{}",
-            lang.pick(
-                format!("주소 {}: ", got.len() + 1),
-                format!("URL {}: ", got.len() + 1)
-            )
-        );
-        let _ = out.flush();
-        let mut line = String::new();
-        let n = (&mut *input)
-            .take(MAX_LINE + 1)
-            .read_line(&mut line)
-            .unwrap_or(0);
-        if n == 0 {
-            // 입력이 닫혔다 — 끝난 것으로 본다.
-            let _ = writeln!(out);
-            break;
-        }
-        if n as u64 > MAX_LINE && !line.ends_with('\n') {
-            discard_line(input);
-            let _ = writeln!(
-                out,
-                "  {}",
-                lang.t(
-                    "너무 깁니다 — 주소 하나를 한 줄에 적으십시오.",
-                    "Too long — type one address per line."
-                )
-            );
-            continue;
-        }
-        let typed = line.trim();
-        if typed.is_empty() {
-            break;
-        }
-        match Input::parse(typed) {
-            Ok(_) => got.push(typed.to_string()),
-            Err(e) => {
-                let _ = writeln!(out, "  {}", e.message(lang));
-            }
-        }
-    }
-    if got.len() == MAX_URLS {
-        let _ = writeln!(
-            out,
-            "{}",
-            lang.t(
-                "50개를 다 받았습니다 — 여기까지 점검합니다.",
-                "50 addresses received — checking these."
-            )
-        );
-    }
-    got
-}
-
-/// 상한을 넘은 줄의 나머지를 버린다 — 다음 물음이 그 꼬리를 답으로 읽지 않게.
-fn discard_line(input: &mut dyn BufRead) {
-    loop {
-        let mut rest = String::new();
-        let n = (&mut *input)
-            .take(MAX_LINE)
-            .read_line(&mut rest)
-            .unwrap_or(0);
-        if n == 0 || rest.ends_with('\n') {
-            return;
-        }
-    }
+        ),
+        label: lang.t("주소", "URL"),
+    };
+    let check = |s: &str| Input::parse(s).map(|_| ()).map_err(|e| e.message(lang));
+    lines(lang, &prompt, MAX_URLS, &check, input, out)
 }
 
 #[cfg(test)]

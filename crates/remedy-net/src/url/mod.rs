@@ -15,13 +15,13 @@ mod ask;
 mod consent;
 mod criteria;
 mod headers;
-mod input;
-mod policy;
+pub(crate) mod input;
+pub(crate) mod policy;
 pub mod report;
 mod scan;
-mod stop;
+pub(crate) mod stop;
 mod trust;
-mod wire;
+pub(crate) mod wire;
 
 #[cfg(test)]
 mod tests;
