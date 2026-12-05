@@ -114,6 +114,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `linux/clean-install.sh` | WSL · 러너 · docker(이미지를 지을 때만 망 · scan 은 네트워크 없는 컨테이너) | 정상 설치 표와 게이트 — systemd · cron · dbus 를 깐 리눅스 이미지 7 에서 룰마다 scan 종료 코드를 재고 기대값 표로 판정한다(K1 · K2) |
 | `linux/edk2-pxe-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 서버 펌웨어(DMI 주입 · Supermicro 표) · 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래 |
 | `linux/menu-keys-verify.sh` | WSL · docker(네트워크 없는 컨테이너 · `script` 의 pty) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 |
+| `linux/net-kex-verify.sh` | WSL · docker(이미지를 지을 때만 망 · 서버는 네트워크 없는 컨테이너 · 클라이언트는 그 망 이름공간) | remedy-net kex 의 원격 키 교환 판정 — 망 없는 OpenSSL s_server · OpenSSH sshd 에 같은 망 이름공간의 일회용 컨테이너에서 kex 를 붙여 TLS(그룹 순서 · 묶음 · TLS 1.2 전용 · HRR · 닫힌 포트) · SSH(기본 · sntrup · 고전 · nistp256 하이브리드 · SSH 아닌 서버)의 적용 · 미적용 · 확인 필요와 화면 낱말 |
 | `linux/nfs2root-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 — 지금 도는 커널과 이은 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래 |
 | `linux/node2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | node2shell 리눅스 점검의 판정 — 공식 빌드 해시 · 기준 밖 node · 배포판 패키지 |
 | `linux/php-session-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | php-session 리눅스 점검의 판정 — 설정(켬 · 끔 · 없음)과 판(고침 · 고치지 않음 · 모름)의 조합 · 설정 자리와 세 꼴 · 패키지 밖과 자리 밖의 PHP |
