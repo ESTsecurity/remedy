@@ -4,7 +4,7 @@
 
   - 한 줄짜리 {{CHANGES}} · {{SUMMARY}} · {{TABLE}} 은 덩어리를 넣는 자리다 — 바뀐 내용은 이 태그가 지금 Latest 뒤에 새로
     실은 업데이트 내역 조각(docs/changes/ · cargo xtask changes), 묶음과 표는 태그 나무의 룰 매니페스트(cargo xtask threats
-    --print · kind · remediate · network)에서 짓는다. 그 밖의 {{…}} 는 값이다.
+    --print · kind · remediate · terms · network)에서 짓는다. 그 밖의 {{…}} 는 값이다.
   - 릴리스 본문은 줄바꿈을 그대로 그린다 — 한 문단 · 한 항목을 한 줄에 적는다. 항목 아래 두 칸 들여 쓴 줄은 그 항목 안의
     줄바꿈이다.
   - 말투는 합쇼체다 — 단계 안내는 '…합니다', 경고 · 금지만 '…하십시오'(2026-11-20 · 이슈 #120 의 개선안 — 2026-11-18 ~

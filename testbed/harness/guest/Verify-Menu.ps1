@@ -330,6 +330,28 @@ function Find-MenuNumber {
     return 0
 }
 
+# 꾸러미에서 `network: <종류>` 를 적은 룰의 name.ko 들 — 고르는 화면의 그 줄 이름이다(`-Lang ko`). 원격 점검 단계는
+# 첫 `[네트워크 사용]` 줄이 아니라 이 이름의 줄을 고른다 — 원격 룰이 둘이면 새로 추가된 쪽이 맨 위에 선다.
+function Get-NetRuleNames {
+    param([string] $Kind)
+    $netNames = @()
+    $plugins = Join-Path (Split-Path -Parent $Bin) "plugins"
+    foreach ($netYaml in @(Get-ChildItem -LiteralPath $plugins -Directory -ErrorAction SilentlyContinue |
+                           ForEach-Object { Join-Path $_.FullName "plugin.yaml" } |
+                           Where-Object { Test-Path -LiteralPath $_ })) {
+        $ylines = [System.IO.File]::ReadAllLines($netYaml, [System.Text.Encoding]::UTF8)
+        if (@($ylines | Where-Object { $_ -match "^network:\s*$Kind\s*(#.*)?$" }).Count -eq 0) { continue }
+        $inName = $false
+        foreach ($yl in $ylines) {
+            if ($yl -match '^name:\s*$') { $inName = $true; continue }
+            if (-not $inName) { continue }
+            if ($yl -match '^\S') { break }
+            if ($yl -match '^\s+ko:\s*"(.*)"\s*$') { $netNames += $Matches[1]; break }
+        }
+    }
+    $netNames
+}
+
 # 첫 화면의 마지막 줄 — 더 보기를 연다(목표 remedy_사용자메뉴 결정 2). 그 화면에 기록 보기 ·
 # 프로그램 · 룰 작성자 · 운영자 명령 열다섯이 묶음 제목 넷 아래 선다.
 $AuthorLine = "더 보기"
@@ -558,17 +580,19 @@ $report.chooser = $chooser
 
 # ── 원격 점검 — 네트워크 점검 룰이 든 꾸러미에서만 (코어 1.4.0) ──────────────────
 #
-# 고르는 화면에서 *네트워크 사용* 이 붙은 줄을 읽어 고르고, 작업 메뉴의 1 번(원격 점검하기)을 누른다.
+# 고르는 화면에서 꾸러미의 `network: url` 룰 이름(name.ko)에 *네트워크 사용* 이 붙은 줄을 읽어 고르고, 작업 메뉴의
+# 1 번(원격 점검하기)을 누른다. 첫 `[네트워크 사용]` 줄을 고르지 않는다 — 원격 룰이 둘이면 새로 추가된 쪽이 맨 위에 선다.
 # 본체는 통신하지 않는다 — 그렇다고 알린 뒤 서명을 확인한 `remedy-net` 을 띄우고, 약관 동의와 주소는
 # 그 프로그램이 같은 콘솔에서 묻는다. 주소는 이 기계의 닫힌 포트다(밖으로 나가는 요청이 없다) —
 # 연결이 거부되어 *확인 필요*(6)로 끝나는 것이 정상이다. 기계를 바꾸지 않으므로 다른 작업보다 먼저 돈다.
 $report.network = $null
 if ($chooserText -and (($Keys.Count -eq 0) -or ($Keys -contains "원격 점검"))) {
+    $urlNames = @(Get-NetRuleNames -Kind "url")
     $nno = 0
     $nname = ""
     foreach ($line in ($chooserText -split "`r?`n")) {
         # 꼬리표 뒤에 다른 꼬리표가 더 붙을 수 있다 — 새로 추가된 항목이면 *[11월 25일 추가]*(코어 1.25.0).
-        if ($line -match '^\s\s(\d+)\.\s+(.+?) \[네트워크 사용\](?: \[[^\]]+\])*\s*$') {
+        if ($line -match '^\s\s(\d+)\.\s+(.+?) \[네트워크 사용\](?: \[[^\]]+\])*\s*$' -and $urlNames -contains $Matches[2]) {
             $nno = [int]$Matches[1]
             $nname = $Matches[2]
             break
@@ -601,6 +625,41 @@ if ($chooserText -and (($Keys.Count -eq 0) -or ($Keys -contains "원격 점검")
         $tr.Add("=== 원격 점검 — 고르는 화면 $nno 번 ($nname) · 닫힌 포트 127.0.0.1:9 ===")
         $tr.Add($nt.TrimEnd())
         $tr.Add("")
+    }
+    # 원격 키 교환 점검 — 꾸러미에 `network: kex` 룰이 있을 때만(코어 1.33.0). 그 룰 이름의 줄로 같은 차례를 누른다 —
+    # 주소는 같은 닫힌 포트를 TLS 의 `호스트:포트` 꼴로 적는다(kex 는 http:// 를 받지 않는다). 연결이 거부되어
+    # *다 보지 못해*(6)로 끝나는 것이 정상이다. 룰이 있는데 그 줄을 찾지 못해도 결과에 남긴다 — 호스트가 실패로 센다.
+    $kexNames = @(Get-NetRuleNames -Kind "kex")
+    if ($kexNames.Count -gt 0) {
+        $kno = 0
+        $kname = ""
+        foreach ($line in ($chooserText -split "`r?`n")) {
+            if ($line -match '^\s\s(\d+)\.\s+(.+?) \[네트워크 사용\](?: \[[^\]]+\])*\s*$' -and $kexNames -contains $Matches[2]) {
+                $kno = [int]$Matches[1]
+                $kname = $Matches[2]
+                break
+            }
+        }
+        $kex = [ordered]@{ name = $kname; number = $kno; rules = $kexNames.Count; ok = $false }
+        if ($kno -gt 0) {
+            # 룰 번호 · 1 = 원격 점검하기 · y = 약관 동의 · 주소 · 빈 줄 = 주소 끝 · 빈 줄 = 작업 뒤의 멈춤 ·
+            # 0 = 고르는 화면에서 그만두기.
+            $klines = @("$kno", "1", "y", "127.0.0.1:9", "", "", "0")
+            $kr = Invoke-MenuRun -Lines $klines -TimeoutMs 120000
+            $kt = $kr.text
+            $kex = [ordered]@{
+                name = $kname; number = $kno; lines = $klines; exit = $kr.exit; expect = 6; timed_out = $kr.timed_out
+                incomplete = [bool]($kt -match "다 보지 못해")
+                saved = [bool]($kt -match "결과 파일: \S*remedy-net-kex-\S+\.json")
+                back_menu = [bool]($kt -match "메뉴로 돌아갑니다")
+                ok = $false
+            }
+            $kex.ok = (-not $kex.timed_out) -and ($kex.exit -eq 6) -and $kex.incomplete -and $kex.saved -and $kex.back_menu
+            $tr.Add("=== 원격 점검(kex) — 고르는 화면 $kno 번 ($kname) · 닫힌 포트 127.0.0.1:9 ===")
+            $tr.Add($kt.TrimEnd())
+            $tr.Add("")
+        }
+        $report.network_kex = $kex
     }
 }
 # 작업 뒤 다시 서는 첫 화면 — 룰이 하나면 작업 메뉴, 여럿이면 고르는 화면이다(`$Lead` 가 그 표지).

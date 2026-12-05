@@ -399,6 +399,19 @@ try {
         } else { "원격 점검 단계가 돌지 않았다" })
         Add-Check "2" "원격 점검이 메뉴에서 remedy-net 을 띄워 끝까지 돈다 (닫힌 포트 → 확인 필요)" `
                   ($null -ne $n -and [bool]$n.ok) $nev
+        # 꾸러미에 `network: kex` 룰이 있으면 그 줄도 remedy-net kex 를 띄워 끝까지 돌아야 한다 — 없는 꾸러미에는 이 칸이 없다.
+        $kexRuleCount = @(Get-ChildItem -LiteralPath (Join-Path $pkgSource "plugins") -Directory -ErrorAction SilentlyContinue |
+                          ForEach-Object { Join-Path $_.FullName "plugin.yaml" } |
+                          Where-Object { (Test-Path -LiteralPath $_) -and
+                                         (Select-String -LiteralPath $_ -Pattern '^network:\s*kex\s*(#.*)?$' -Quiet) }).Count
+        if ($kexRuleCount -gt 0) {
+            $kx = $r.network_kex
+            $kxev = $(if ($null -eq $kx) { "원격 키 교환 점검 단계가 돌지 않았다" }
+                      elseif ([int]$kx.number -le 0) { "고르는 화면에 kex 룰 줄이 없다 (룰 $kexRuleCount 개)" }
+                      else { "고르는 화면 $($kx.number)번 · exit=$($kx.exit) (기대 6) · 다 보지 못해 $($kx.incomplete) · 결과 파일 $($kx.saved) · 메뉴로 돌아옴 $($kx.back_menu)" })
+            Add-Check "2" "원격 키 교환 점검(kex)이 메뉴에서 remedy-net 을 띄워 끝까지 돈다 (닫힌 포트 → 다 보지 못함)" `
+                      ($null -ne $kx -and [bool]$kx.ok) $kxev
+        }
     }
 
     foreach ($s in $r.steps) {

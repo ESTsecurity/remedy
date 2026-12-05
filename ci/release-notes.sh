@@ -30,7 +30,8 @@
 #   {{TABLE}}                위협 표를 본문의 꼴로 — 정렬 표시와 '하는 일' 칸을 '방식' 칸으로(머리 · 값). Windows · Linux 칸의
 #                            차례가 다르거나 모르는 '하는 일' 문구면 멈춘다(아래 job_ko — 그 문구는 xtask/src/threats.rs 가 짓는다)
 #   {{SUMMARY}}              그 표의 줄마다 룰 매니페스트로 가른 묶음 — 악성코드 치료(remediate) · 악성코드 검사(그 밖) ·
-#                            취약한 버전 · 설정 검사(kind: check) · 네트워크 기반 점검(network). 묶음 안에서는 OS 로 다시 묶는다
+#                            취약한 버전 · 설정 검사(kind: check) · 보안 설정 적용 점검(terms: adoption) · 네트워크 기반 점검
+#                            (network: url) · 서버 키 교환 원격 점검(network: kex). 묶음 안에서는 OS 로 다시 묶는다
 #   {{REPO_URL}} · {{HISTORY_URL}}(릴리스 목록 — 업데이트 내역 파일은 하루 한 번 갈아 끼워 하루 늦을 수 있다)
 #
 # 다 채운 뒤 채우지 못한 자리 · 닫히지 않은 코드 블록 · 짝이 맞지 않는 <details> · 상대 링크가 있으면 멈춘다 — 2026-11-18
@@ -387,7 +388,6 @@ while IFS= read -r line; do
         echo "::error::README 위협 표의 '하는 일' 이 모르는 문구다: '$job' — ci/release-notes.sh 의 job_ko 에 본문 표의 '방식' 이름을 더한다" >&2
         exit 1
     fi
-    table+="| $name | $job2 | $win | $lin | $ref |"$'\n'
     # 그 줄의 룰 — 두 OS 칸 가운데 먼저 적힌 것. 두 OS 의 룰은 하는 일이 같다.
     id=$(printf '%s %s' "$win" "$lin" | sed -n 's/^[^`]*`\([^`]*\)`.*/\1/p')
     y="plugins/$id/plugin.yaml"
@@ -395,11 +395,23 @@ while IFS= read -r line; do
         echo "::error::위협 표 '$name' 줄의 룰 매니페스트가 없다: $y" >&2
         exit 1
     fi
-    if grep -q '^network:' "$y"; then c=4
+    # 서버 키 교환(network: kex)은 웹서버만이 아니라 SSH 서버도 본다 — README 표의 '하는 일' 은 url 과 같은 문구라
+    # (xtask/src/threats.rs 가 network 룰에 한 문구를 적는다) 방식 · 묶음을 매니페스트로 가른다. 적용 · 미적용으로 말하는
+    # 점검(terms: adoption)은 '취약' 묶음에 두지 않는다(공개 글의 문체 — docs/이슈-처리.md).
+    # 값은 따옴표를 쳐도 · 뒤에 주석이 붙어도 읽는다. 모르는 network 값은 url 묶음으로 조용히 넣지 않고 멈춘다(job_ko 와 같은 꼴).
+    if grep -q '^network:' "$y"; then
+        if grep -qE "^network:[[:space:]]*[\"']?kex([\"'[:space:]#]|$)" "$y"; then c=6 job2='서버 키 교환(PQC) 원격 점검'
+        elif grep -qE "^network:[[:space:]]*[\"']?url([\"'[:space:]#]|$)" "$y"; then c=5
+        else
+            echo "::error::위협 표 '$name' 줄의 룰($id)이 모르는 network 값을 적었다 — ci/release-notes.sh 의 묶음(titles)에 더한다" >&2
+            exit 1
+        fi
+    elif grep -qE "^terms:[[:space:]]*[\"']?adoption([\"'[:space:]#]|$)" "$y"; then c=4
     elif grep -q '^remediate:' "$y"; then c=1
     elif grep -qE '^kind:[[:space:]]*check' "$y"; then c=3
     else c=2
     fi
+    table+="| $name | $job2 | $win | $lin | $ref |"$'\n'
     if [ "$win" != "—" ] && [ "$lin" != "—" ]; then os='Windows · Linux'
     elif [ "$win" != "—" ]; then os=Windows
     else os=Linux
@@ -414,10 +426,12 @@ titles=(
     '**악성코드 치료 항목** (치료하기 전 원본을 보관해서 복원 가능)'
     '**악성코드 검사 항목** (치료가 아닌 탐지만 진행)'
     '**취약한 버전 · 설정 검사** (취약한 버전 · 설정 탐지만 진행)'
+    '**보안 설정 적용 점검** (적용 · 미적용 확인만 진행)'
     '**웹서버 주소 대상 네트워크 기반 점검** (네트워크 사용)'
+    '**서버 키 교환(PQC) 원격 점검** (네트워크 사용 · 적용 · 미적용 확인)'
 )
 summary=""
-for c in 1 2 3 4; do
+for c in 1 2 3 4 5 6; do
     shown=
     for os in 'Windows · Linux' Windows Linux; do
         k="$c|$os"

@@ -324,7 +324,8 @@ jobs:
           echo "정상 설치 게이트 룰: $(tr '\n' ' ' <"$RUNNER_TEMP/clean-rules.txt")"
           echo "clean_count=$(grep -c . "$RUNNER_TEMP/clean-rules.txt" || true)" >>"$GITHUB_OUTPUT"
       # 바뀐 리눅스 룰에는 하네스가 반드시 있어(`pr-harnesses` 가 없으면 멈춘다) 룰 PR 의 짓기는 늘지 않는다 — 게이트 도구 · 엔진만
-      # 고친 PR · 표만 고친 PR 이 이 짓기를 더 한다.
+      # 고친 PR · 표만 고친 PR 이 이 짓기를 더 한다. 머리에 `remedy-net` 이 든 하네스(network: kex 룰)는 동반 프로그램 짓기가 더
+      # 붙는다(아래 · 시간 미측정). 원격 점검 룰은 다른 OS 의 하네스로 족할 수 있다(batch.sh cmd_harnesses).
       - name: rule harnesses (build)
         if: >-
           (steps.harn.outputs.count != '' && steps.harn.outputs.count != '0') ||
@@ -337,6 +338,13 @@ jobs:
           fi
           cargo build -p remedy-cli --bin remedy --target x86_64-unknown-linux-musl
           target/x86_64-unknown-linux-musl/debug/remedy --version | head -1
+          # 원격 점검 룰의 하네스(머리 10줄에 `remedy-net` — net-kex-verify.sh)가 목록에 있을 때만 동반 프로그램도 짓는다. `--bin`
+          # 옆 파일이라 하네스가 그대로 찾는다. 그 밖의 `# 룰:` 하네스는 머리에 `remedy-net` 이 없어 다른 룰 PR 의 짓기는 그대로다.
+          mapfile -t hs <"$RUNNER_TEMP/pr-harnesses.txt"
+          if [ ${#hs[@]} -gt 0 ] && awk 'FNR <= 10 && /remedy-net/ { f = 1 } END { exit !f }' "${hs[@]}"; then
+            cargo build -p remedy-net --bin remedy-net --target x86_64-unknown-linux-musl
+            target/x86_64-unknown-linux-musl/debug/remedy-net --version | head -1
+          fi
       # 정상 설치 게이트 — 리눅스(첫머리). 판정 자가 시험 → (1) 바뀐 룰 + 음성 · 양성 픽스처를 정상 설치 이미지 둘에서 → (2) 바뀐
       # 룰 + 양성 픽스처를 필수 점검 ③ 의 맨 바탕 둘에서(짓지 않고 받기만 · 음성 픽스처는 넣지 않는다 — 맨 바탕에는 그 두 자리에
       # 링크가 없어 음성 픽스처가 0 이다) — 둘 다 pr 모드. (2) 는 바뀐 룰이 없는 도구 · 엔진 PR 에서도 양성 픽스처로 돈다 — 맨 바탕의
