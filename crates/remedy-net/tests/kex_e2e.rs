@@ -71,7 +71,15 @@ fn kex(args: &[&str], stdin: &str) -> Output {
         .spawn()
         .expect("remedy-net 을 띄우지 못했다");
     let mut input = child.stdin.take().unwrap();
-    input.write_all(stdin.as_bytes()).unwrap();
+    // 약관 전에 거절하는 실행(--cacert · 잘못된 주소)은 입력을 읽지 않고 끝나 파이프가 먼저 닫힐 수 있다 — 그 실행은 종료
+    // 코드와 출력으로 본다(2026-12-05 리눅스 CI 의 BrokenPipe). 그 밖의 쓰기 오류는 실패다.
+    if let Err(e) = input.write_all(stdin.as_bytes()) {
+        assert_eq!(
+            e.kind(),
+            std::io::ErrorKind::BrokenPipe,
+            "표준 입력에 쓰지 못했다: {e}"
+        );
+    }
     drop(input);
     child.wait_with_output().unwrap()
 }
