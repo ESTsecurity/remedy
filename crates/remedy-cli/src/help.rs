@@ -179,8 +179,10 @@ pub(super) fn usage_all() {
     say!("  scan     --plugin <plugin.yaml> --out-dir <디렉터리> [--config <설정.yaml>]");
     say!("  scan     --plugin <네트워크 점검 룰> --out-dir <디렉터리> --url <주소>...");
     say!("           [--consent y|n] [--cacert <파일>]");
-    say!("           바깥의 서버를 본다(network: url). remedy 는 통신하지 않는다 — 서명을");
+    say!("           바깥의 서버를 본다(network: url · kex). remedy 는 통신하지 않는다 — 서명을");
     say!("           확인한 remedy-net 을 띄워 맡기고 종료 코드만 받는다. 권한이 필요 없다.");
+    say!("           kex 의 주소는 https://호스트[:포트] · 호스트[:포트](TLS) · ssh://호스트[:포트](SSH) 이고");
+    say!("           --cacert 는 url 만 받는다.");
     say!("  apply    --plan <파일> [--yes] [--dry-run] [--events <파일|->]");
     say!(
         "           [--state-dir <디렉터리>] [--passphrase-file <파일>] [--org-public-file <파일>]"

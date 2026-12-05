@@ -94,7 +94,7 @@ impl Input {
         if authority.contains('@') {
             return Err(InputError::Credentials);
         }
-        let (host, ip, port) = split_authority(authority, https)?;
+        let (host, ip, port) = split_authority(authority, if https { 443 } else { 80 })?;
         let (path, query) = match tail.split_once('?') {
             Some((p, q)) => (p, Some(q)),
             None => (tail, None),
@@ -195,9 +195,10 @@ fn valid_scheme(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
-fn split_authority(
+/// `호스트[:포트]` · `[v6][:포트]` 를 가른다 — 포트가 없거나 비었으면 `default_port`. 호스트는 소문자로.
+pub(crate) fn split_authority(
     authority: &str,
-    https: bool,
+    default_port: u16,
 ) -> Result<(String, Option<IpAddr>, u16), InputError> {
     let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
         let (v6, after) = inner.split_once(']').ok_or(InputError::Syntax)?;
@@ -222,13 +223,7 @@ fn split_authority(
     }
     let host = host.to_ascii_lowercase();
     let port = match port {
-        None | Some("") => {
-            if https {
-                443
-            } else {
-                80
-            }
-        }
+        None | Some("") => default_port,
         Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => {
             let n: u32 = if p.len() > 5 {
                 0

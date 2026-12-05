@@ -18,6 +18,10 @@ pub fn all() -> Vec<Generated> {
             path: "url-report.schema.json",
             content: pretty(schemars::schema_for!(crate::url::report::Report)),
         },
+        Generated {
+            path: "kex-report.schema.json",
+            content: pretty(schemars::schema_for!(crate::kex::report::Report)),
+        },
         // `image` · `container` 는 같은 꼴의 결과를 낸다(`command` 칸이 가른다).
         Generated {
             path: "scan-report.schema.json",

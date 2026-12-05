@@ -119,42 +119,66 @@ pub(crate) trait Transport {
 /// 이름 풀이 — 실제로는 OS 의 것(`getaddrinfo`)이고, 시험은 모든 이름을 시험 서버로 돌린다.
 pub(crate) type Resolve = Arc<dyn Fn(&str, u16) -> io::Result<Vec<SocketAddr>> + Send + Sync>;
 
-/// 실제 통신.
-pub(crate) struct Net {
-    tls: Arc<ClientConfig>,
+/// OS 의 이름 풀이(`getaddrinfo`).
+fn system_resolve() -> Resolve {
+    Arc::new(|host, port| Ok((host, port).to_socket_addrs()?.collect()))
+}
+
+/// 연결할 상대 — 호스트 이름과, 주소가 IP 리터럴이면 그 IP.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Peer<'a> {
+    pub(crate) host: &'a str,
+    pub(crate) ip: Option<IpAddr>,
+    pub(crate) port: u16,
+}
+
+/// TCP 연결 하나를 맺는 쪽 — 이름 풀이 · 연결 · 멈춘 서버 확인까지. url 과 kex 가 함께 쓴다.
+pub(crate) struct Dialer {
     resolve: Resolve,
 }
 
-const USER_AGENT: &str = concat!("remedy-net/", env!("CARGO_PKG_VERSION"));
-/// 32 KiB 안에 들어갈 수 있는 헤더 줄의 최대 수(`a:` + CRLF = 4바이트) — 넘침 오류가 상한보다 먼저 나지 않게.
-const MAX_HEADERS: usize = MAX_HEADER_BYTES / 4 + 1;
-const MIN_TIMEOUT: Duration = Duration::from_millis(1);
-
-impl Net {
-    pub(crate) fn new(tls: Arc<ClientConfig>) -> Net {
-        Net::resolving(
-            tls,
-            Arc::new(|host, port| Ok((host, port).to_socket_addrs()?.collect())),
-        )
+impl Dialer {
+    pub(crate) fn system() -> Dialer {
+        Dialer::resolving(system_resolve())
     }
 
-    pub(crate) fn resolving(tls: Arc<ClientConfig>, resolve: Resolve) -> Net {
-        Net { tls, resolve }
+    /// 시험은 모든 이름을 시험 서버로 돌린다.
+    pub(crate) fn resolving(resolve: Resolve) -> Dialer {
+        Dialer { resolve }
+    }
+
+    /// TCP 연결 하나. 차례: 주소(IP 리터럴이면 풀이하지 않는다) → 연결(남은 시간을 주소에 나눈다) → 상대 IP →
+    /// `connected(canonical(ip))` 가 거짓이면 한 바이트도 보내지 않고 [`Failure::Stopped`] → nodelay.
+    pub(crate) fn open(
+        &self,
+        peer: Peer,
+        deadline: Instant,
+        cancel: &Cancel,
+        connected: &mut dyn FnMut(IpAddr) -> bool,
+    ) -> Result<TcpStream, Failure> {
+        let addrs = self.addresses(peer, deadline, cancel)?;
+        let sock = connect(&addrs, deadline, cancel)?;
+        let peer = sock.peer_addr().map_err(|e| classify(&e))?;
+        if !connected(canonical(peer.ip())) {
+            return Err(Failure::Stopped);
+        }
+        let _ = sock.set_nodelay(true);
+        Ok(sock)
     }
 
     fn addresses(
         &self,
-        input: &Input,
+        peer: Peer,
         deadline: Instant,
         cancel: &Cancel,
     ) -> Result<Vec<SocketAddr>, Failure> {
-        if let Some(ip) = input.ip {
-            return Ok(vec![SocketAddr::new(ip, input.port)]);
+        if let Some(ip) = peer.ip {
+            return Ok(vec![SocketAddr::new(ip, peer.port)]);
         }
         // OS 의 이름 풀이는 시한을 받지 않는다 — 따로 돌리고 시한까지만 기다린다.
         let (tx, rx) = mpsc::channel();
         let resolve = Arc::clone(&self.resolve);
-        let (host, port) = (input.host.clone(), input.port);
+        let (host, port) = (peer.host.to_string(), peer.port);
         std::thread::spawn(move || {
             let _ = tx.send(resolve(&host, port));
         });
@@ -171,6 +195,30 @@ impl Net {
                 Ok(_) | Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Failure::Dns),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
+        }
+    }
+}
+
+/// 실제 통신.
+pub(crate) struct Net {
+    tls: Arc<ClientConfig>,
+    dialer: Dialer,
+}
+
+const USER_AGENT: &str = concat!("remedy-net/", env!("CARGO_PKG_VERSION"));
+/// 32 KiB 안에 들어갈 수 있는 헤더 줄의 최대 수(`a:` + CRLF = 4바이트) — 넘침 오류가 상한보다 먼저 나지 않게.
+const MAX_HEADERS: usize = MAX_HEADER_BYTES / 4 + 1;
+pub(crate) const MIN_TIMEOUT: Duration = Duration::from_millis(1);
+
+impl Net {
+    pub(crate) fn new(tls: Arc<ClientConfig>) -> Net {
+        Net::resolving(tls, system_resolve())
+    }
+
+    pub(crate) fn resolving(tls: Arc<ClientConfig>, resolve: Resolve) -> Net {
+        Net {
+            tls,
+            dialer: Dialer::resolving(resolve),
         }
     }
 
@@ -225,13 +273,12 @@ impl Transport for Net {
         cancel: &Cancel,
         connected: &mut dyn FnMut(IpAddr) -> bool,
     ) -> Result<Head, Failure> {
-        let addrs = self.addresses(input, deadline, cancel)?;
-        let sock = connect(&addrs, deadline, cancel)?;
-        let peer = sock.peer_addr().map_err(|e| classify(&e))?;
-        if !connected(canonical(peer.ip())) {
-            return Err(Failure::Stopped);
-        }
-        let _ = sock.set_nodelay(true);
+        let peer = Peer {
+            host: &input.host,
+            ip: input.ip,
+            port: input.port,
+        };
+        let sock = self.dialer.open(peer, deadline, cancel, connected)?;
         let request = format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {USER_AGENT}\r\nConnection: close\r\n\r\n",
             method.as_str(),
@@ -251,7 +298,11 @@ impl Transport for Net {
 }
 
 /// 주소를 차례로 — 남은 시간을 남은 주소에 나눠 준다(한 번에 2초는 넘게).
-fn connect(addrs: &[SocketAddr], deadline: Instant, cancel: &Cancel) -> Result<TcpStream, Failure> {
+pub(crate) fn connect(
+    addrs: &[SocketAddr],
+    deadline: Instant,
+    cancel: &Cancel,
+) -> Result<TcpStream, Failure> {
     let mut first = None;
     for (i, addr) in addrs.iter().enumerate() {
         if cancel.is_set() {
@@ -276,7 +327,7 @@ fn connect(addrs: &[SocketAddr], deadline: Instant, cancel: &Cancel) -> Result<T
 }
 
 /// 다음 읽기 · 쓰기의 시한 — 읽기는 [`SLICE`] 씩 끊어 취소를 본다.
-fn arm(sock: &TcpStream, deadline: Instant, cancel: &Cancel) -> Result<(), Failure> {
+pub(crate) fn arm(sock: &TcpStream, deadline: Instant, cancel: &Cancel) -> Result<(), Failure> {
     if cancel.is_set() {
         return Err(Failure::Cancelled);
     }
@@ -369,7 +420,7 @@ fn tls_read(conn: &mut ClientConnection, io: &mut &TcpStream, buf: &mut [u8]) ->
 }
 
 /// 읽기 시한이 끝났을 뿐이다(Unix 는 `WouldBlock`, Windows 는 `TimedOut`).
-fn waiting(e: &io::Error) -> bool {
+pub(crate) fn waiting(e: &io::Error) -> bool {
     matches!(
         e.kind(),
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut

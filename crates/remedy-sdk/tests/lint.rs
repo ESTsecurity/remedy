@@ -440,17 +440,26 @@ fn terms_belong_to_check_rules_only() {
 }
 
 #[test]
-fn terms_are_not_yet_for_network_checks() {
-    // 원격 점검의 화면은 동반 프로그램이 짓고, 1.32.0 의 동반 프로그램은 이 칸을 읽지 않는다.
-    let y = NETWORK.replace("min_core: '1.4.0'", "min_core: '1.32.0'") + "terms: adoption\n";
-    let e = errors(&y);
+fn terms_follow_the_network_screen() {
+    // 원격 점검의 화면은 동반 프로그램이 짓는다 — url 은 *취약* 으로, kex 는 *적용 · 미적용* 으로 말한다.
+    let url = NETWORK.replace("min_core: '1.4.0'", "min_core: '1.33.0'") + "terms: adoption\n";
+    let e = errors(&url);
     assert!(
         e.iter()
-            .any(|x| x.starts_with("terms ::") && x.contains("네트워크")),
+            .any(|x| x.starts_with("terms ::") && x.contains("network: url")),
         "{e:?}"
     );
-    // 칸이 없는 원격 점검은 그대로 통과한다.
-    assert!(!terms_refused(NETWORK));
+    assert!(
+        !terms_refused(NETWORK),
+        "칸이 없는 url 점검은 그대로 통과한다"
+    );
+    assert!(!terms_refused(NETWORK_KEX));
+    let bare = errors(&NETWORK_KEX.replace("terms: adoption\n", ""));
+    assert!(
+        bare.iter()
+            .any(|x| x.starts_with("terms ::") && x.contains("network: kex")),
+        "kex 에 terms 가 없는데 받았다: {bare:?}"
+    );
 }
 
 #[test]
@@ -566,6 +575,58 @@ subjects: []
 detect: []
 "#;
 
+/// `network: kex` 의 온전한 모양 — 화면이 적용 · 미적용으로 말하므로 `terms: adoption` 을 적는다(코어 1.33.0).
+const NETWORK_KEX: &str = r#"
+schema_version: 1
+id: lint-network-kex
+version: 1.0.0
+min_core: '1.33.0'
+platforms: [windows, linux]
+name: { ko: '원격 점검', en: 'remote check' }
+kind: check
+network: kex
+terms: adoption
+scan_roots: []
+subjects: []
+detect: []
+"#;
+
+#[test]
+fn a_kex_check_rule_is_clean() {
+    let issues = lint(&parse(NETWORK_KEX));
+    assert_eq!(blocking(&issues), 0, "오류가 나오면 안 된다: {issues:#?}");
+    assert_eq!(parse(NETWORK_KEX).network.map(|n| n.id()), Some("kex"));
+}
+
+#[test]
+fn a_kex_check_needs_core_1_33_0() {
+    let e = errors(&NETWORK_KEX.replace("min_core: '1.33.0'", "min_core: '1.32.0'"));
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("min_core ::") && x.contains("1.33.0")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn the_public_schema_lists_every_network_check() {
+    let schema: serde_json::Value =
+        serde_json::from_str(&remedy_sdk::generate::plugin_schema()).expect("스키마 JSON");
+    let def = &schema["definitions"]["NetworkCheck"];
+    let mut values: Vec<String> = Vec::new();
+    for v in def["oneOf"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(std::iter::once(def))
+    {
+        for e in v["enum"].as_array().into_iter().flatten() {
+            values.push(e.as_str().expect("글").to_string());
+        }
+    }
+    assert_eq!(values, ["url", "kex"], "{def}");
+}
+
 #[test]
 fn a_network_check_rule_is_clean() {
     let issues = lint(&parse(NETWORK));
@@ -628,7 +689,15 @@ fn a_network_check_needs_core_1_4_0() {
 #[test]
 fn the_network_value_is_a_closed_set() {
     // 룰이 프로그램 이름 · 인자를 고르는 문이 되지 않게 — 아는 값만, 값 없는 키도 거부.
-    for bad in ["network: curl", "network:", "network: ~", "network: [url]"] {
+    for bad in [
+        "network: curl",
+        "network:",
+        "network: ~",
+        "network: [url]",
+        "network: KEX",
+        "network: tls",
+        "network: ssh",
+    ] {
         let y = NETWORK.replace("network: url", bad);
         assert!(
             serde_yaml_ng::from_str::<PluginManifest>(&y).is_err(),

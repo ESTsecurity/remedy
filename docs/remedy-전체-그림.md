@@ -729,7 +729,7 @@ flowchart TB
 위 그림에 없는 넷: `remedy-winmods`(Windows 의 안전 래퍼가 없는 호출 — 프로세스에 실린 모듈 · 권한을 올려 다시
 열기) · `remedy-enrich`(P13 · 사내 조회, **치료 경로에 링크되지
 않는다**) · `remedy-testkit`(시험 도우미) · `remedy-net`(동반 모듈 — 본체가 하지 않는
-점검을 맡는 별도 바이너리: 웹서버 원격 확인 `url` · 이미지 파일 `image` · 컨테이너 `container`. 본체는 링크하지
+점검을 맡는 별도 바이너리: 웹서버 원격 확인 `url` · 서버 키 교환 `kex` · 이미지 파일 `image` · 컨테이너 `container`. 본체는 링크하지
 않고, 네트워크 점검 룰을 고르면 서명을 확인한 그 실행 파일을 띄워 종료 코드만 받는다 — 설계-04 §1. `image` ·
 `container` 는 사람이 직접 실행한다).
 
@@ -753,7 +753,7 @@ cargo deny check
 | `arch` | 금지 의존 10건 · 본체 의존 트리에 HTTP · TLS · 소켓 크레이트 0 · 제품 바이너리 이름 |
 | `unsafe` | 20 중 18 이 `#![forbid(unsafe_code)]` — 예외 둘(`remedy-wintrust` · `remedy-winmods`) |
 | `trace` | 설계 인벤토리가 Phase 계획에 전부 반영됐는가 |
-| `schema` | 생성물 10개가 생성기(SDK · `remedy-net`)와 일치하는가 |
+| `schema` | 생성물 11개가 생성기(SDK · `remedy-net`)와 일치하는가 |
 | `가이드` | 문서 18개의 크기 예산과 헤더 |
 | `console-doc` | `콘솔은-이렇게-보인다.md` 가 인용한 화면이 **기준선에 실제로 있는가** |
 | `screens` | 고객이 읽는 화면에 쓰지 않기로 한 말이 돌아왔는가 |
