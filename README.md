@@ -21,8 +21,8 @@ captured again at every release.*
   starts only after you approve.
 - **Can be undone** — removed files are kept in quarantine and come back with *Undo a treatment* in the menu.
 - **Does not communicate** — the scan and treatment program has no network code, so it works as-is on isolated
-  networks. The one item that uses the network, the *remote check*, is handled by the separate `remedy-net`, and you are
-  told before you pick it.
+  networks. Items that use the network, the *remote checks*, are handled by the separate `remedy-net`, and you are
+  told before you pick one.
 - **Uses signed rules only** — the program checks rule signatures with the public key built into it. This applies to
   rules picked from the menu and to a rule folder given on the command line alike (since 1.29.0).
 

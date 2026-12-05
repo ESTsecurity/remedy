@@ -40,6 +40,7 @@
 //! 고르게 한다"*(2026-09-08 결정 · `discover`). 그래서 코어는 한 줄도 바뀌지
 //! 않는다.
 
+use remedy_sdk::manifest::NetworkCheck;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -91,7 +92,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             version,
             tree,
             treats: m.remediate.is_some(),
-            network: m.network.is_some(),
+            network: m.network,
             data: m.kind == Some(remedy_sdk::manifest::PluginKind::Data),
             full_disk: m.walks_whole_disks(),
         });
@@ -108,7 +109,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         _ => return Err(format!("--companion 은 하나만 준다\n{}", usage_line())),
     };
     if companion.is_none() {
-        if let Some(p) = plugins.iter().find(|p| p.network) {
+        if let Some(p) = plugins.iter().find(|p| p.network.is_some()) {
             return Err(format!(
                 "{} 는 네트워크 점검 룰인데 --companion 이 없다 — 동반 프로그램 없이 내면 받는 \
                  사람의 화면에서 그 항목이 꺼진다.\n  \
@@ -273,9 +274,10 @@ struct Packed {
     /// 치료하는 룰인가(`remediate` 가 있다). 찾기만 하는 룰에는 *"계획을 보여 주고 승인을
     /// 기다립니다"* 가 틀린 말이다 — 계획이 없다(2026-11-08 적대적 검토 4바퀴).
     treats: bool,
-    /// 네트워크로 점검하는 룰인가(`network`) — 이 기계를 보지 않고 동반 프로그램이 맡는다. 쓰는
-    /// 법이 다르다(관리자 권한이 필요 없고 주소를 준다).
-    network: bool,
+    /// 네트워크로 점검하는 룰이면 그 종류(`network`) — 이 기계를 보지 않고 동반 프로그램이 맡는다. 쓰는
+    /// 법이 다르다(관리자 권한이 필요 없고 주소를 준다). 종류마다 보는 서버 · 받는 주소의 꼴이 다르다(kex 는
+    /// 웹서버만이 아니라 SSH 서버도 본다).
+    network: Option<NetworkCheck>,
     /// 데이터 룰인가(`kind: data` · 코어 1.12.0) — 검사 항목이 아니라 동반 프로그램이 읽는 기준이다.
     /// README 의 검사 항목 · 실행 명령 · 할 일 안내에 서지 않고, 서명 확인 줄에만 선다.
     data: bool,
@@ -559,8 +561,11 @@ fn readme(
             let n = checks.len();
             // 화면의 그 줄은 **이 기계를 보는 항목**만 센다(`guided::choose`) — 네트워크 점검은
             // 주소를 적어야 돌아서 한꺼번에 돌리지 않는다. 글이 화면과 같은 수를 말해야 한다.
-            let local = checks.iter().filter(|p| !p.network).count();
-            let disk = checks.iter().filter(|p| !p.network && p.full_disk).count();
+            let local = checks.iter().filter(|p| p.network.is_none()).count();
+            let disk = checks
+                .iter()
+                .filter(|p| p.network.is_none() && p.full_disk)
+                .count();
             let two = disk > 0 && disk < local;
             s.push_str(&format!(
                 "   이 폴더에는 검사 항목이 {n}개 들어 있어, 먼저 어느 것을 볼지\r\n"
@@ -640,7 +645,11 @@ fn readme(
     //
     // 네트워크 점검 룰은 여기 적지 않는다 — 쓰는 법이 달라(관리자 권한이 필요 없고 주소를 준다)
     // 아래 *네트워크를 쓰는 점검* 절이 따로 적는다.
-    let local: Vec<&Packed> = checks.iter().copied().filter(|p| !p.network).collect();
+    let local: Vec<&Packed> = checks
+        .iter()
+        .copied()
+        .filter(|p| p.network.is_none())
+        .collect();
     for p in &local {
         s.push_str(&format!(
             "     {sudo}{here}{exe} run --plugin {here}plugins{sep}{}{sep}plugin.yaml\r\n",
@@ -730,14 +739,18 @@ fn readme(
     // **네트워크를 쓰는 항목은 따로 적는다** (코어 1.4.0 · 설계-04 §1 *동반 모듈*). 받는 사람이 알아야
     // 하는 것은 셋이다 — 그 항목이 무엇을 보는가 · 누가 통신하는가 · 끄는 법. 본체가 통신하지 않는다는
     // 것은 이 도구가 폐쇄망에 들어가는 근거라, 폴더에 통신하는 프로그램이 함께 있는 까닭을 여기서 말한다.
-    let remote: Vec<&Packed> = plugins.iter().filter(|p| p.network).collect();
+    let remote: Vec<&Packed> = plugins.iter().filter(|p| p.network.is_some()).collect();
     if companion && !remote.is_empty() {
         let net = crate::sign::COMPANION;
+        // 서버 키 교환(kex)은 웹서버만이 아니라 SSH 서버도 본다 — 그 룰이 든 꾸러미에서만 '서버' 라고 적는다. 웹서버를 보는
+        // 룰(url)만 든 꾸러미의 글은 그대로다.
+        let kex = remote.iter().any(|p| p.network == Some(NetworkCheck::Kex));
+        let server = if kex { "서버" } else { "웹서버" };
         s.push_str("네트워크를 쓰는 점검\r\n");
         s.push_str("----------------------\r\n");
-        s.push_str(
-            "'네트워크 사용' 이 붙은 항목은 이 기계가 아니라, 적어 주신 주소의 웹서버를\r\n",
-        );
+        s.push_str(&format!(
+            "'네트워크 사용' 이 붙은 항목은 이 기계가 아니라, 적어 주신 주소의 {server}를\r\n"
+        ));
         s.push_str(&format!(
             "바깥에서 봅니다. {exe} 는 통신하지 않습니다 — 그 항목을 고르면 그렇다고\r\n"
         ));
@@ -751,8 +764,16 @@ fn readme(
         s.push_str("나머지는 그대로 씁니다.\r\n\r\n");
         s.push_str("   명령으로 돌리려면 (--url 은 여러 번 줄 수 있습니다):\r\n\r\n");
         for p in &remote {
+            // kex 는 주소를 세 꼴로 받는다 — TLS 는 https://주소 · 주소:포트, SSH 는 ssh://주소[:포트](remedy-net 의 kex
+            // 입력 · 스킴 없는 주소:포트는 TLS 라 SSH 를 다른 포트에서 돌리면 ssh:// 에 포트를 붙인다).
+            let urls = match p.network {
+                Some(NetworkCheck::Kex) => {
+                    "--url https://<주소> --url <주소>:<포트> --url ssh://<주소>[:<포트>]"
+                }
+                Some(NetworkCheck::Url) | None => "--url https://<주소>",
+            };
             s.push_str(&format!(
-                "     {here}{exe} scan --plugin {here}plugins{sep}{}{sep}plugin.yaml --out-dir {here}out --url https://<주소>\r\n",
+                "     {here}{exe} scan --plugin {here}plugins{sep}{}{sep}plugin.yaml --out-dir {here}out {urls}\r\n",
                 p.name
             ));
         }
@@ -931,7 +952,7 @@ mod tests {
             version: "1.0.0".into(),
             tree: BTreeMap::new(),
             treats: true,
-            network: false,
+            network: None,
             data: false,
             full_disk: false,
         }
@@ -981,12 +1002,20 @@ mod tests {
         );
     }
 
-    /// 네트워크 점검 룰 하나 — 찾기만 하고(치료 없음) 이 기계를 보지 않는다.
+    /// 네트워크 점검 룰 하나(`network: url`) — 찾기만 하고(치료 없음) 이 기계를 보지 않는다.
     fn remote(name: &str) -> Packed {
         Packed {
             treats: false,
-            network: true,
+            network: Some(NetworkCheck::Url),
             ..packed(name)
+        }
+    }
+
+    /// 서버 키 교환 원격 점검 룰 하나(`network: kex`) — 웹서버만이 아니라 SSH 서버도 본다.
+    fn kex(name: &str) -> Packed {
+        Packed {
+            network: Some(NetworkCheck::Kex),
+            ..remote(name)
         }
     }
 
@@ -1281,6 +1310,91 @@ mod tests {
         assert!(!plain.contains("네트워크"), "{plain}");
         assert!(!plain.contains("remedy-net"), "{plain}");
         assert!(plain.contains("1번 '2개 모두 검사만 하기'"), "{plain}");
+    }
+
+    /// 웹서버를 보는 룰(url)만 든 꾸러미의 *네트워크를 쓰는 점검* 절은 kex 를 들이기 전과 바이트까지 같다 — 지금
+    /// Latest 의 README.txt 다. 두 OS 의 꼴로 절 전체(다음 절 머리까지)를 견준다.
+    #[test]
+    fn a_url_only_package_keeps_the_network_section_byte_for_byte() {
+        let ps = vec![packed("evilai"), remote("php2shell-url-check")];
+        for (exe, here, sep, nl) in [
+            ("remedy.exe", ".\\", "\\", "\r\n"),
+            ("remedy", "./", "/", "\n"),
+        ] {
+            let r = readme(Path::new("."), &ps, exe, &[], true, true);
+            let talks =
+                format!("바깥에서 봅니다. {exe} 는 통신하지 않습니다 — 그 항목을 고르면 그렇다고");
+            let scan = format!(
+                "     {here}{exe} scan --plugin {here}plugins{sep}php2shell-url-check{sep}plugin.yaml --out-dir {here}out --url https://<주소>"
+            );
+            let want = [
+                "네트워크를 쓰는 점검",
+                "----------------------",
+                "'네트워크 사용' 이 붙은 항목은 이 기계가 아니라, 적어 주신 주소의 웹서버를",
+                talks.as_str(),
+                "알린 뒤 remedy-net 폴더의 프로그램을 실행해 맡기고, 그 프로그램이 약관 동의를",
+                "받습니다. 관리자 권한이 없어도 됩니다.",
+                "네트워크를 쓰지 않으려면 remedy-net 폴더를 지우십시오. 그 항목만 꺼지고",
+                "나머지는 그대로 씁니다.",
+                "",
+                "   명령으로 돌리려면 (--url 은 여러 번 줄 수 있습니다):",
+                "",
+                scan.as_str(),
+                "",
+                "룰의 서명을 확인하려면",
+            ]
+            .join(nl);
+            assert!(r.contains(&want), "{r}");
+            assert!(!r.contains("ssh://") && !r.contains("<포트>"), "{r}");
+        }
+    }
+
+    /// 서버 키 교환 룰(kex)이 든 꾸러미 — 웹서버만 보는 것이 아니라 '서버' 라고 적고, 그 룰의 명령 보기는 주소 세 꼴
+    /// (TLS 둘 · SSH 하나)이다. 함께 든 url 룰의 명령 줄은 그대로이고, kex 도 이 기계를 보는 항목으로 세지 않는다.
+    #[test]
+    fn a_kex_rule_says_server_and_shows_the_three_address_forms() {
+        let ps = vec![
+            packed("evilai"),
+            remote("php2shell-url-check"),
+            kex("pqc-kex-remote-check"),
+        ];
+        for (exe, here, sep, nl) in [
+            ("remedy.exe", ".\\", "\\", "\r\n"),
+            ("remedy", "./", "/", "\n"),
+        ] {
+            let r = readme(Path::new("."), &ps, exe, &[], true, true);
+            assert!(
+                r.contains(&format!("적어 주신 주소의 서버를{nl}바깥에서 봅니다.")),
+                "{r}"
+            );
+            assert!(!r.contains("웹서버"), "{r}");
+            let kex_scan = format!(
+                "     {here}{exe} scan --plugin {here}plugins{sep}pqc-kex-remote-check{sep}plugin.yaml --out-dir {here}out --url https://<주소> --url <주소>:<포트> --url ssh://<주소>[:<포트>]{nl}"
+            );
+            assert!(r.contains(&kex_scan), "{r}");
+            let url_scan = format!(
+                "     {here}{exe} scan --plugin {here}plugins{sep}php2shell-url-check{sep}plugin.yaml --out-dir {here}out --url https://<주소>{nl}"
+            );
+            assert!(r.contains(&url_scan), "{r}");
+            assert!(r.contains("검사 항목이 3개 들어 있어"), "{r}");
+            assert!(r.contains("1번 '1개 모두 검사만 하기'"), "{r}");
+            assert!(
+                !r.contains(&format!(
+                    "run --plugin {here}plugins{sep}pqc-kex-remote-check"
+                )),
+                "{r}"
+            );
+        }
+        // kex 하나만 든 꾸러미도 '서버' 다.
+        let only = readme(
+            Path::new("."),
+            &[kex("pqc-kex-remote-check")],
+            "remedy",
+            &[],
+            true,
+            true,
+        );
+        assert!(only.contains("적어 주신 주소의 서버를\n"), "{only}");
     }
 
     /// 인터넷이 막힌 기계에서도 위협별 차례를 볼 곳 — 서명과 대조한 목록에 RELEASE.md 가 든

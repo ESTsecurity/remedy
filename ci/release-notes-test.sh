@@ -1116,5 +1116,70 @@ sed -i 's/^| 룰 | 하는 일 | Windows | Linux | [^|]* |$/| 룰 | 하는 일 | 
 out=$(cd "$d" && bash ci/release-notes.sh "${R[@]}" --changes rules.md 2>&1)
 if [ $? = 0 ] && grep -qx '| 룰 | 방식 | Windows | Linux | 출처 |' <<<"$out"; then ok "머리 다섯째 칸 이름만 바뀜 — 종료 0 · 그 이름을 옮긴다"; else ng "머리 다섯째 칸 이름만 바뀜"; fi
 
+# 묶음 · 방식을 룰 매니페스트로 가르는 두 경우 — 서버 키 교환 원격 점검(network: kex)은 README 표의 '하는 일' 이 url 과 같은
+# 문구라도(xtask threats) 방식 · 묶음을 따로 두고, 적용 · 미적용으로 말하는 점검(terms: adoption · network 아님)은 '취약' 묶음에
+# 두지 않는다. url 룰의 방식 · 묶음은 그대로다. 룰은 사본에만 둔 가짜 매니페스트다(이 스크립트는 그 줄만 grep 한다).
+d="$W/kinds"
+cp -r "$BASE" "$d"
+mkdir -p "$d/plugins/zz-url-remote" "$d/plugins/zz-kex-remote" "$d/plugins/zz-adoption-linux"
+printf '%s\n' 'kind: check' 'network: url' >"$d/plugins/zz-url-remote/plugin.yaml"
+printf '%s\n' 'kind: check' 'network: kex' 'terms: adoption' >"$d/plugins/zz-kex-remote/plugin.yaml"
+printf '%s\n' 'kind: check' 'terms: adoption   # 주석' >"$d/plugins/zz-adoption-linux/plugin.yaml"
+NET='적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용)'
+printf '%s\n' \
+    "| 시험 웹서버 원격 점검 | $NET | \`zz-url-remote\` 0.1.0 | \`zz-url-remote\` 0.1.0 | — |" \
+    "| 시험 키 교환 원격 점검 | $NET | \`zz-kex-remote\` 0.1.0 | \`zz-kex-remote\` 0.1.0 | — |" \
+    '| 시험 적용 점검 | 찾기만 합니다 | — | `zz-adoption-linux` 0.1.0 | — |' >>"$d/table.md"
+out=$(cd "$d" && bash ci/release-notes.sh "${R[@]}" --changes rules.md 2>&1)
+code=$?
+# 3절의 묶음 하나 — 그 머리 줄 다음의 들인 줄들(다음 묶음의 머리 앞까지).
+group() { awk -v t="$1" '$0 == t { on = 1; next } on && /^  / { print; next } { on = 0 }' <<<"$out"; }
+G_URL='* **웹서버 주소 대상 네트워크 기반 점검** (네트워크 사용)'
+G_KEX='* **서버 키 교환(PQC) 원격 점검** (네트워크 사용 · 적용 · 미적용 확인)'
+G_ADO='* **보안 설정 적용 점검** (적용 · 미적용 확인만 진행)'
+G_VUL='* **취약한 버전 · 설정 검사** (취약한 버전 · 설정 탐지만 진행)'
+if [ "$code" = 0 ] &&
+    grep -qxF '| 시험 웹서버 원격 점검 | 웹서버 주소 대상 네트워크 기반 점검 | `zz-url-remote` 0.1.0 | `zz-url-remote` 0.1.0 | — |' <<<"$out" &&
+    grep -qxF '| 시험 키 교환 원격 점검 | 서버 키 교환(PQC) 원격 점검 | `zz-kex-remote` 0.1.0 | `zz-kex-remote` 0.1.0 | — |' <<<"$out" &&
+    grep -qxF '| 시험 적용 점검 | 검사 | — | `zz-adoption-linux` 0.1.0 | — |' <<<"$out" &&
+    [ "$(group "$G_KEX")" = '  * **Windows · Linux:** 시험 키 교환 원격 점검' ] &&
+    group "$G_URL" | grep -qE '^  \* \*\*Windows · Linux:\*\* (.* · )?시험 웹서버 원격 점검$' &&
+    ! group "$G_URL" | grep -qF '시험 키 교환' &&
+    group "$G_ADO" | grep -qE '^  \* \*\*Linux:\*\* (.* · )?시험 적용 점검$' &&
+    ! group "$G_VUL" | grep -qF '시험 적용 점검' &&
+    [ "$(grep -nxF -e "$G_URL" -e "$G_KEX" <<<"$out" | cut -d: -f2- | tr '\n' '|')" = "$G_URL|$G_KEX|" ]; then
+    ok "묶음 · 방식 — url 그대로 · kex 는 서버 키 교환 원격 점검 · terms: adoption 은 보안 설정 적용 점검"
+else
+    ng "묶음 · 방식 — 종료 $code · $(grep -m1 '::error::' <<<"$out" | cut -c1-150)"
+    sed -n '/^## 3\./,/^<details>/p' <<<"$out" | sed 's/^/       /'
+fi
+
+# 값의 꼴 — 따옴표를 치고 뒤에 주석을 단 kex 도 kex 로 읽고, 모르는 network 값은 url 묶음으로 조용히 넣지 않고 멈춘다.
+d="$W/kinds-form"
+cp -r "$BASE" "$d"
+mkdir -p "$d/plugins/zz-kex-quoted" "$d/plugins/zz-net-unknown"
+printf '%s\n' 'kind: check' 'network: "kex"   # 주석' 'terms: adoption' >"$d/plugins/zz-kex-quoted/plugin.yaml"
+printf '%s\n' \
+    "| 시험 따옴표 키 교환 | $NET | \`zz-kex-quoted\` 0.1.0 | \`zz-kex-quoted\` 0.1.0 | — |" >>"$d/table.md"
+out=$(cd "$d" && bash ci/release-notes.sh "${R[@]}" --changes rules.md 2>&1)
+code=$?
+if [ "$code" = 0 ] &&
+    grep -qxF '| 시험 따옴표 키 교환 | 서버 키 교환(PQC) 원격 점검 | `zz-kex-quoted` 0.1.0 | `zz-kex-quoted` 0.1.0 | — |' <<<"$out" &&
+    [ "$(group "$G_KEX")" = '  * **Windows · Linux:** 시험 따옴표 키 교환' ]; then
+    ok "값의 꼴 — 따옴표 · 주석이 붙은 network: \"kex\" 도 서버 키 교환 원격 점검"
+else
+    ng "값의 꼴 — 따옴표 kex · 종료 $code · $(grep -m1 '::error::' <<<"$out" | cut -c1-150)"
+fi
+printf '%s\n' 'kind: check' 'network: dns' >"$d/plugins/zz-net-unknown/plugin.yaml"
+printf '%s\n' \
+    "| 시험 모르는 원격 점검 | $NET | \`zz-net-unknown\` 0.1.0 | \`zz-net-unknown\` 0.1.0 | — |" >>"$d/table.md"
+out=$(cd "$d" && bash ci/release-notes.sh "${R[@]}" --changes rules.md 2>&1)
+code=$?
+if [ "$code" != 0 ] && grep -qF "줄의 룰(zz-net-unknown)이 모르는 network 값을 적었다" <<<"$out"; then
+    ok "값의 꼴 — 모르는 network 값은 종료 $code 로 멈춘다"
+else
+    ng "값의 꼴 — 모르는 network 값 · 종료 $code"
+fi
+
 echo "합: 통과 $pass · 실패 $fail"
 [ "$fail" = 0 ]
