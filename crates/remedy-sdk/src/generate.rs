@@ -1235,7 +1235,9 @@ pub fn ai_context_md() -> String {
          - 점검(`kind: check`)은 모르는 것을 `verdict.unconfirmed`(`when` · `why` ko·en · 코어 1.3.0)로 \
          *확인 필요*(6) 라고 말한다 — 모르는데 판정을 세우지 않으면 0 이 나간다.\n\
          - 바깥의 서버를 보는 점검은 `network: url`(코어 1.4.0 · `kind: check`) — `scan_roots` · `subjects` · \
-         `detect` 를 `[]` 로 비우고 `verdict` 는 적지 않는다. 본체는 통신하지 않고 서명된 `remedy-net` 을 띄운다.\n\n",
+         `detect` 를 `[]` 로 비우고 `verdict` 는 적지 않는다. 본체는 통신하지 않고 서명된 `remedy-net` 을 띄운다.\n\
+         - 서버의 PQC 키 교환은 `network: kex`(코어 1.33.0 · `terms: adoption`) — 주소는 `https://호스트[:포트]` · \
+         `호스트[:포트]` · `ssh://호스트[:포트]`.\n\n",
     );
 
     s.push_str("## 최소 매니페스트\n\n```yaml\n");

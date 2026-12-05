@@ -72,8 +72,8 @@ pub struct PluginManifest {
     /// 판정 칸 · `주의` 머리 · `verify` 의 문장이 그 묶음으로 나간다. 종료 코드와 결과 파일은 바뀌지 않는다.
     ///
     /// 기본 묶음을 뜻하는 값은 열지 않는다 — 열면 기존 룰마다 그 값을 적는 길이 생긴다([`PluginManifest::kind`] 가
-    /// 치료를 뜻하는 값을 열지 않은 것과 같은 까닭). 네트워크 점검 룰(`network`)에는 아직 적지 않는다 — 그 화면은
-    /// 동반 프로그램이 짓는다. 키가 있으면 값이 있어야 한다([`PluginManifest::kind`] 와 같은 까닭이다 — 값을 비우면
+    /// 치료를 뜻하는 값을 열지 않은 것과 같은 까닭). 네트워크 점검 룰은 그 화면(동반 프로그램)이 하는 말을 적는다 —
+    /// `network: kex` 는 `adoption`, `network: url` 은 적지 않는다(그 화면은 *취약* 으로 말한다). 키가 있으면 값이 있어야 한다([`PluginManifest::kind`] 와 같은 까닭이다 — 값을 비우면
     /// 조용히 *취약* 으로 돌아간다).
     #[serde(
         default,
@@ -262,7 +262,7 @@ pub struct PluginManifest {
     #[serde(default)]
     pub signed_malware: Vec<SignerRef>,
 
-    /// **네트워크로 하는 점검** — 이 기계가 아니라 바깥(원격 서버)을 본다 (코어 1.4.0).
+    /// **네트워크로 하는 점검** — 이 기계가 아니라 바깥(원격 서버)을 본다 (코어 1.4.0 · `kex` 는 1.33.0).
     ///
     /// 본체(`remedy`)에는 통신 코드가 없다(설계-01 D9 · 배포본 임포트 검사). 그래서 이 칸이 있는
     /// 룰은 본체가 스스로 돌리지 않고 **동반 프로그램 `remedy-net` 을 띄워 맡긴다** — 서명이 맞는
@@ -410,13 +410,34 @@ pub enum VerdictTerms {
 pub enum NetworkCheck {
     /// 웹서버의 응답 헤더를 본다 — 사람이 적은 주소(URL)에 HEAD 요청을 보낸다.
     Url,
+    /// 서버의 키 교환이 양자 내성 암호(PQC)를 쓰는지 본다 — TLS 는 키 교환 제안(ClientHello)을, SSH 는 식별 줄을 보내
+    /// 서버의 첫 응답만 읽고 닫는다(코어 1.33.0). 화면은 *적용 · 미적용* 이다(`terms: adoption`).
+    Kex,
 }
 
+/// 갈래마다 값을 빠짐없이 적는다 — `_` 를 쓰지 않아, 새 값이 게이트와 낱말을 고르지 않으면 컴파일이 깨진다.
 impl NetworkCheck {
     /// 매니페스트에 적는 값이자 동반 프로그램의 명령 이름.
     pub const fn id(self) -> &'static str {
         match self {
             NetworkCheck::Url => "url",
+            NetworkCheck::Kex => "kex",
+        }
+    }
+
+    /// 이 값이 생긴 코어 — `min_core` 게이트.
+    pub const fn since(self) -> (u64, u64, u64) {
+        match self {
+            NetworkCheck::Url => (1, 4, 0),
+            NetworkCheck::Kex => (1, 33, 0),
+        }
+    }
+
+    /// 동반 프로그램의 그 명령이 판정을 말하는 낱말 묶음 — 매니페스트의 `terms` 가 이것과 같아야 한다.
+    pub const fn terms(self) -> Option<VerdictTerms> {
+        match self {
+            NetworkCheck::Url => None,
+            NetworkCheck::Kex => Some(VerdictTerms::Adoption),
         }
     }
 }

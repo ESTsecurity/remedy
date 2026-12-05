@@ -415,8 +415,8 @@ fn check_added(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
 ///
 /// - **점검 룰(`kind: check`)에만.** 치료 룰 · 데이터 룰의 화면은 이 칸을 읽지 않는다 — 적으면 아무 데도 쓰이지 않는데
 ///   쓰인 줄 안다.
-/// - **네트워크 점검 룰에는 아직 적지 않는다.** 그 화면은 동반 프로그램(`remedy-net`)이 짓고, 1.32.0 의 동반 프로그램은
-///   이 칸을 읽지 않는다 — 적으면 화면이 그대로 *취약* 이다.
+/// - **네트워크 점검 룰은 그 화면이 하는 말을 적는다.** 화면은 동반 프로그램(`remedy-net`)이 짓는다 — `network: kex`
+///   는 *적용 · 미적용* 으로 말하므로 `adoption`, `network: url` 은 *취약* 으로 말하므로 적지 않는다(1.33.0).
 /// - **`min_core` 는 1.32.0 이상.** 낮은 코어는 이 칸을 모른다(매니페스트를 읽다 멈춘다).
 fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
     const GUIDE: &str = "docs/plugin-guide/24-check-plugins.md";
@@ -433,15 +433,24 @@ fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
             .with_valid("kind: check 를 적거나 terms 를 빼라".to_string()),
         );
     }
-    if m.network.is_some() {
-        issues.push(
-            SchemaIssue::new(
-                "terms",
-                "네트워크 점검 룰은 아직 쓸 수 없다 — 그 화면은 동반 프로그램(remedy-net)이 짓고 이 칸을 읽지 않는다",
-                GUIDE,
-            )
-            .with_valid("terms 를 빼라".to_string()),
-        );
+    if let Some(n) = m.network {
+        if n.terms() != m.terms {
+            issues.push(
+                SchemaIssue::new(
+                    "terms",
+                    format!(
+                        "network: {} 의 화면(remedy-net {})은 이 낱말 묶음으로 말하지 않는다",
+                        n.id(),
+                        n.id()
+                    ),
+                    GUIDE,
+                )
+                .with_valid(match n.terms() {
+                    Some(_) => "terms: adoption".to_string(),
+                    None => "terms 를 빼라".to_string(),
+                }),
+            );
+        }
     }
     const SINCE: (u64, u64, u64) = (1, 32, 0);
     if semver3(&m.min_core).is_some_and(|v| v < SINCE) {
@@ -513,7 +522,9 @@ fn check_labels(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
 ///   않는다 — 치료 경로에 네트워크가 없다는 것(설계-01 D9)이 이 줄에서 지켜진다.
 /// - **이 기계를 읽는 칸은 전부 비어 있다.** 채워 두면 서명된 룰이 *"이 자리를 읽는다"* 고 적어 놓고
 ///   실제로는 읽지 않는다 — 받는 사람이 룰을 읽어 아는 것과 도구가 하는 것이 갈린다.
-/// - **`min_core` 는 1.4.0 이상.** 낮은 코어는 이 칸을 모른다(매니페스트를 읽다 멈춘다).
+/// - **`min_core` 는 값마다 생긴 코어 이상**(url 1.4.0 · kex 1.33.0). 낮은 코어는 이 칸을 모른다(매니페스트를 읽다
+///   멈춘다).
+/// - **화면이 적용 · 미적용으로 말하는 값(kex)은 `terms: adoption` 을 적는다** — 화면과 매니페스트가 같은 말을 하게.
 fn check_network(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
     const DOC: &str = "docs/plugin-guide/24-check-plugins.md";
     if m.kind != Some(crate::manifest::PluginKind::Check) {
@@ -544,18 +555,36 @@ fn check_network(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
             DOC,
         ));
     }
-    const SINCE: (u64, u64, u64) = (1, 4, 0);
-    if semver3(&m.min_core).is_some_and(|v| v < SINCE) {
+    let Some(n) = m.network else {
+        return;
+    };
+    let (a, b, c) = n.since();
+    if semver3(&m.min_core).is_some_and(|v| v < (a, b, c)) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
                 format!(
-                    "network 는 코어 1.4.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                    "network: {} 는 코어 {a}.{b}.{c} 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                    n.id(),
                     m.min_core
                 ),
                 "설계-02 §10",
             )
-            .with_valid("min_core: \"1.4.0\" 이상".to_string()),
+            .with_valid(format!("min_core: \"{a}.{b}.{c}\" 이상")),
+        );
+    }
+    if n.terms().is_some() && m.terms.is_none() {
+        issues.push(
+            SchemaIssue::new(
+                "terms",
+                format!(
+                    "network: {} 의 화면(remedy-net {})은 적용 · 미적용으로 말한다 — terms: adoption 을 적어라",
+                    n.id(),
+                    n.id()
+                ),
+                DOC,
+            )
+            .with_valid("terms: adoption".to_string()),
         );
     }
 }
