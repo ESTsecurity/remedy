@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy v1.33.0 — Treatment — everything that will change, shown before you approve</title>
+<title>remedy rules-2026.12.05.2 — Treatment — everything that will change, shown before you approve</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="16" width="594" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="594" fill="#0C0C0C">&gt; 15. Treat everything found (1 item(s) · shows the changes first)</text>
+<text x="16" y="31" textLength="594" fill="#0C0C0C">&gt; 16. Treat everything found (1 item(s) · shows the changes first)</text>
 <text x="34" y="51" textLength="63">0. Quit</text>
 <text x="16" y="71" textLength="999">Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.</text>
 <text x="16" y="111" textLength="261">[1/1] EvilAI (Locust) Removal</text>

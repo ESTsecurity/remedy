@@ -1,120 +1,122 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy v1.33.0 — 검사할 항목을 고르는 첫 화면</title>
+<title>remedy rules-2026.12.05.2 — 검사할 항목을 고르는 첫 화면</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="16" width="18" height="20" fill="#1C1C1C"/>
-<rect x="34" y="16" width="27" height="20" fill="#FFFFFF"/>
-<rect x="61" y="16" width="36" height="20" fill="#1C1C1C"/>
-<rect x="97" y="16" width="36" height="20" fill="#FFFFFF"/>
-<rect x="133" y="16" width="306" height="20" fill="#1C1C1C"/>
+<rect x="34" y="16" width="90" height="20" fill="#FFFFFF"/>
+<rect x="124" y="16" width="315" height="20" fill="#1C1C1C"/>
 <rect x="16" y="36" width="18" height="20" fill="#1C1C1C"/>
-<rect x="34" y="36" width="90" height="20" fill="#FFFFFF"/>
-<rect x="124" y="36" width="315" height="20" fill="#1C1C1C"/>
+<rect x="34" y="36" width="27" height="20" fill="#FFFFFF"/>
+<rect x="61" y="36" width="27" height="20" fill="#1C1C1C"/>
+<rect x="88" y="36" width="27" height="20" fill="#D70000"/>
+<rect x="115" y="36" width="324" height="20" fill="#1C1C1C"/>
 <rect x="16" y="56" width="18" height="20" fill="#1C1C1C"/>
 <rect x="34" y="56" width="27" height="20" fill="#FFFFFF"/>
-<rect x="61" y="56" width="27" height="20" fill="#1C1C1C"/>
-<rect x="88" y="56" width="27" height="20" fill="#D70000"/>
-<rect x="115" y="56" width="324" height="20" fill="#1C1C1C"/>
-<rect x="16" y="76" width="18" height="20" fill="#1C1C1C"/>
-<rect x="34" y="76" width="27" height="20" fill="#FFFFFF"/>
-<rect x="61" y="76" width="36" height="20" fill="#1C1C1C"/>
-<rect x="97" y="76" width="36" height="20" fill="#D70000"/>
-<rect x="133" y="76" width="306" height="20" fill="#1C1C1C"/>
-<rect x="16" y="176" width="540" height="20" fill="#CCCCCC"/>
+<rect x="61" y="56" width="36" height="20" fill="#1C1C1C"/>
+<rect x="97" y="56" width="36" height="20" fill="#D70000"/>
+<rect x="133" y="56" width="306" height="20" fill="#1C1C1C"/>
+<rect x="16" y="156" width="540" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="169" y="31" textLength="99" fill="#8787AF" font-weight="bold">ESTsecurity</text>
-<text x="169" y="51" textLength="54" fill="#FFFFFF" font-weight="bold">remedy</text>
-<text x="250" y="51" textLength="72" fill="#9E9E9E">전용백신</text>
-<text x="169" y="71" textLength="36" fill="#9E9E9E">버전</text>
-<text x="214" y="71" textLength="54" fill="#9E9E9E">1.33.0</text>
-<text x="286" y="71" textLength="18" fill="#9E9E9E">룰</text>
-<text x="313" y="71" textLength="108" fill="#9E9E9E">2026.12.04.4</text>
-<text x="16" y="131" textLength="54">관리자</text>
-<text x="79" y="131" textLength="72">권한으로</text>
-<text x="160" y="131" textLength="36">실행</text>
-<text x="205" y="131" textLength="72">중입니다</text>
-<text x="277" y="131" textLength="9">.</text>
-<text x="16" y="171" textLength="54">무엇을</text>
-<text x="79" y="171" textLength="90">검사할까요</text>
-<text x="169" y="171" textLength="27">? (</text>
-<text x="196" y="171" textLength="36">검사</text>
-<text x="241" y="171" textLength="36">항목</text>
-<text x="286" y="171" textLength="18">12</text>
-<text x="304" y="171" textLength="18">개</text>
-<text x="322" y="171" textLength="9">)</text>
-<text x="16" y="191" textLength="36" fill="#0C0C0C">&gt; 1.</text>
-<text x="61" y="191" textLength="36" fill="#0C0C0C">빠른</text>
-<text x="106" y="191" textLength="36" fill="#0C0C0C">검사</text>
-<text x="151" y="191" textLength="9" fill="#0C0C0C">(</text>
-<text x="160" y="191" textLength="36" fill="#0C0C0C">권장</text>
-<text x="205" y="191" textLength="9" fill="#0C0C0C">·</text>
-<text x="223" y="191" textLength="36" fill="#0C0C0C">항목</text>
-<text x="268" y="191" textLength="18" fill="#0C0C0C">10</text>
-<text x="286" y="191" textLength="18" fill="#0C0C0C">개</text>
-<text x="313" y="191" textLength="9" fill="#0C0C0C">·</text>
-<text x="331" y="191" textLength="72" fill="#0C0C0C">아무것도</text>
-<text x="412" y="191" textLength="54" fill="#0C0C0C">바꾸지</text>
-<text x="475" y="191" textLength="72" fill="#0C0C0C">않습니다</text>
-<text x="547" y="191" textLength="9" fill="#0C0C0C">)</text>
-<text x="34" y="211" textLength="18">2.</text>
-<text x="61" y="211" textLength="36">정밀</text>
-<text x="106" y="211" textLength="36">검사</text>
-<text x="151" y="211" textLength="9">(</text>
-<text x="160" y="211" textLength="36">항목</text>
-<text x="205" y="211" textLength="18">11</text>
-<text x="223" y="211" textLength="18">개</text>
-<text x="250" y="211" textLength="9">·</text>
-<text x="268" y="211" textLength="54">디스크</text>
-<text x="331" y="211" textLength="72">전체까지</text>
-<text x="412" y="211" textLength="9">·</text>
-<text x="430" y="211" textLength="36">오래</text>
-<text x="475" y="211" textLength="36">걸릴</text>
-<text x="520" y="211" textLength="18">수</text>
-<text x="547" y="211" textLength="72">있습니다</text>
-<text x="619" y="211" textLength="9">)</text>
-<text x="16" y="251" textLength="36">새로</text>
-<text x="61" y="251" textLength="54">추가된</text>
-<text x="124" y="251" textLength="36">항목</text>
-<text x="34" y="271" textLength="108">3. WinWyvern</text>
-<text x="151" y="271" textLength="36">제거</text>
-<text x="196" y="271" textLength="180">(CVE-2025-45737) [11</text>
-<text x="376" y="271" textLength="18">월</text>
-<text x="403" y="271" textLength="18">25</text>
-<text x="421" y="271" textLength="18">일</text>
-<text x="448" y="271" textLength="36">추가</text>
-<text x="484" y="271" textLength="9">]</text>
-<text x="34" y="291" textLength="108">4. WinWyvern</text>
-<text x="151" y="291" textLength="36">점검</text>
-<text x="196" y="291" textLength="9">(</text>
-<text x="205" y="291" textLength="54">탐지만</text>
-<text x="268" y="291" textLength="189">· CVE-2025-45737) [11</text>
-<text x="457" y="291" textLength="18">월</text>
-<text x="484" y="291" textLength="18">24</text>
-<text x="502" y="291" textLength="18">일</text>
-<text x="529" y="291" textLength="36">추가</text>
-<text x="565" y="291" textLength="9">]</text>
-<text x="16" y="331" textLength="18">그</text>
-<text x="43" y="331" textLength="36">밖의</text>
-<text x="88" y="331" textLength="36">항목</text>
-<text x="34" y="351" textLength="153">5. EvilAI(Locust)</text>
-<text x="196" y="351" textLength="36">제거</text>
-<text x="34" y="371" textLength="144">6. Apache HTTP/2</text>
+<text x="169" y="31" textLength="54" fill="#FFFFFF" font-weight="bold">remedy</text>
+<text x="250" y="31" textLength="72" fill="#9E9E9E">전용백신</text>
+<text x="169" y="51" textLength="36" fill="#9E9E9E">버전</text>
+<text x="214" y="51" textLength="54" fill="#9E9E9E">1.33.0</text>
+<text x="286" y="51" textLength="18" fill="#9E9E9E">룰</text>
+<text x="313" y="51" textLength="108" fill="#9E9E9E">2026.12.05.2</text>
+<text x="16" y="111" textLength="54">관리자</text>
+<text x="79" y="111" textLength="72">권한으로</text>
+<text x="160" y="111" textLength="36">실행</text>
+<text x="205" y="111" textLength="72">중입니다</text>
+<text x="277" y="111" textLength="9">.</text>
+<text x="16" y="151" textLength="54">무엇을</text>
+<text x="79" y="151" textLength="90">검사할까요</text>
+<text x="169" y="151" textLength="27">? (</text>
+<text x="196" y="151" textLength="36">검사</text>
+<text x="241" y="151" textLength="36">항목</text>
+<text x="286" y="151" textLength="18">13</text>
+<text x="304" y="151" textLength="18">개</text>
+<text x="322" y="151" textLength="9">)</text>
+<text x="16" y="171" textLength="36" fill="#0C0C0C">&gt; 1.</text>
+<text x="61" y="171" textLength="36" fill="#0C0C0C">빠른</text>
+<text x="106" y="171" textLength="36" fill="#0C0C0C">검사</text>
+<text x="151" y="171" textLength="9" fill="#0C0C0C">(</text>
+<text x="160" y="171" textLength="36" fill="#0C0C0C">권장</text>
+<text x="205" y="171" textLength="9" fill="#0C0C0C">·</text>
+<text x="223" y="171" textLength="36" fill="#0C0C0C">항목</text>
+<text x="268" y="171" textLength="18" fill="#0C0C0C">10</text>
+<text x="286" y="171" textLength="18" fill="#0C0C0C">개</text>
+<text x="313" y="171" textLength="9" fill="#0C0C0C">·</text>
+<text x="331" y="171" textLength="72" fill="#0C0C0C">아무것도</text>
+<text x="412" y="171" textLength="54" fill="#0C0C0C">바꾸지</text>
+<text x="475" y="171" textLength="72" fill="#0C0C0C">않습니다</text>
+<text x="547" y="171" textLength="9" fill="#0C0C0C">)</text>
+<text x="34" y="191" textLength="18">2.</text>
+<text x="61" y="191" textLength="36">정밀</text>
+<text x="106" y="191" textLength="36">검사</text>
+<text x="151" y="191" textLength="9">(</text>
+<text x="160" y="191" textLength="36">항목</text>
+<text x="205" y="191" textLength="18">11</text>
+<text x="223" y="191" textLength="18">개</text>
+<text x="250" y="191" textLength="9">·</text>
+<text x="268" y="191" textLength="54">디스크</text>
+<text x="331" y="191" textLength="72">전체까지</text>
+<text x="412" y="191" textLength="9">·</text>
+<text x="430" y="191" textLength="36">오래</text>
+<text x="475" y="191" textLength="36">걸릴</text>
+<text x="520" y="191" textLength="18">수</text>
+<text x="547" y="191" textLength="72">있습니다</text>
+<text x="619" y="191" textLength="9">)</text>
+<text x="16" y="231" textLength="36">새로</text>
+<text x="61" y="231" textLength="54">추가된</text>
+<text x="124" y="231" textLength="36">항목</text>
+<text x="34" y="251" textLength="18">3.</text>
+<text x="61" y="251" textLength="36">양자</text>
+<text x="106" y="251" textLength="36">내성</text>
+<text x="151" y="251" textLength="36">암호</text>
+<text x="187" y="251" textLength="45">(PQC)</text>
+<text x="241" y="251" textLength="18">키</text>
+<text x="268" y="251" textLength="36">교환</text>
+<text x="313" y="251" textLength="36">원격</text>
+<text x="358" y="251" textLength="36">점검</text>
+<text x="403" y="251" textLength="9">[</text>
+<text x="412" y="251" textLength="72">네트워크</text>
+<text x="493" y="251" textLength="36">사용</text>
+<text x="529" y="251" textLength="45">] [12</text>
+<text x="574" y="251" textLength="18">월</text>
+<text x="601" y="251" textLength="9">5</text>
+<text x="610" y="251" textLength="18">일</text>
+<text x="637" y="251" textLength="36">추가</text>
+<text x="673" y="251" textLength="9">]</text>
+<text x="16" y="291" textLength="18">그</text>
+<text x="43" y="291" textLength="36">밖의</text>
+<text x="88" y="291" textLength="36">항목</text>
+<text x="34" y="311" textLength="153">4. EvilAI(Locust)</text>
+<text x="196" y="311" textLength="36">제거</text>
+<text x="34" y="331" textLength="108">5. WinWyvern</text>
+<text x="151" y="331" textLength="36">점검</text>
+<text x="196" y="331" textLength="9">(</text>
+<text x="205" y="331" textLength="54">탐지만</text>
+<text x="268" y="331" textLength="153">· CVE-2025-45737)</text>
+<text x="34" y="351" textLength="108">6. WinWyvern</text>
+<text x="151" y="351" textLength="36">제거</text>
+<text x="196" y="351" textLength="144">(CVE-2025-45737)</text>
+<text x="34" y="371" textLength="144">7. Apache HTTP/2</text>
 <text x="187" y="371" textLength="36">점검</text>
 <text x="232" y="371" textLength="153">(CVE-2026-119618)</text>
-<text x="34" y="391" textLength="117">7. Java4Shell</text>
+<text x="34" y="391" textLength="117">8. Java4Shell</text>
 <text x="160" y="391" textLength="36">점검</text>
 <text x="205" y="391" textLength="153">(CVE-2026-114938)</text>
-<text x="34" y="411" textLength="72">8. Log4j</text>
+<text x="34" y="411" textLength="72">9. Log4j</text>
 <text x="115" y="411" textLength="36">점검</text>
 <text x="160" y="411" textLength="135">(CVE-2021-44228</text>
 <text x="304" y="411" textLength="18">등</text>
 <text x="322" y="411" textLength="9">)</text>
-<text x="34" y="431" textLength="117">9. nginx2root</text>
-<text x="160" y="431" textLength="36">점검</text>
-<text x="205" y="431" textLength="801">(CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633 · CVE-2026-121810 · CVE-2026-113425)</text>
-<text x="34" y="451" textLength="126">10. Node2Shell</text>
+<text x="34" y="431" textLength="126">10. nginx2root</text>
+<text x="169" y="431" textLength="36">점검</text>
+<text x="214" y="431" textLength="801">(CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633 · CVE-2026-121810 · CVE-2026-113425)</text>
+<text x="34" y="451" textLength="126">11. Node2Shell</text>
 <text x="169" y="451" textLength="36">점검</text>
 <text x="214" y="451" textLength="153">(CVE-2026-111497)</text>
-<text x="34" y="471" textLength="90">11. PHP 11</text>
+<text x="34" y="471" textLength="90">12. PHP 11</text>
 <text x="124" y="471" textLength="18">월</text>
 <text x="151" y="471" textLength="36">보안</text>
 <text x="196" y="471" textLength="72">업데이트</text>
@@ -124,17 +126,17 @@
 <text x="502" y="471" textLength="18">18</text>
 <text x="520" y="471" textLength="18">건</text>
 <text x="538" y="471" textLength="9">)</text>
-<text x="34" y="491" textLength="63">12. PHP</text>
+<text x="34" y="491" textLength="63">13. PHP</text>
 <text x="106" y="491" textLength="36">세션</text>
 <text x="151" y="491" textLength="54">업로드</text>
 <text x="214" y="491" textLength="36">진행</text>
 <text x="259" y="491" textLength="36">설정</text>
 <text x="304" y="491" textLength="36">점검</text>
 <text x="349" y="491" textLength="153">(CVE-2026-115560)</text>
-<text x="34" y="511" textLength="117">13. PHP2Shell</text>
+<text x="34" y="511" textLength="117">14. PHP2Shell</text>
 <text x="160" y="511" textLength="36">점검</text>
 <text x="205" y="511" textLength="234">(CVE-2026-109618 · 109619)</text>
-<text x="34" y="531" textLength="261">14. PHP2Shell · Apache HTTP/2</text>
+<text x="34" y="531" textLength="261">15. PHP2Shell · Apache HTTP/2</text>
 <text x="304" y="531" textLength="36">원격</text>
 <text x="349" y="531" textLength="36">점검</text>
 <text x="394" y="531" textLength="9">(</text>
