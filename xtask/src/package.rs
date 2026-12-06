@@ -777,6 +777,15 @@ fn readme(
                 p.name
             ));
         }
+        // kex 는 코어 1.34.0 부터 사설 대역과 목록 파일(@경로)도 받는다 — 보기 줄은 주소 꼴 그대로 두고 한 문장으로 알린다.
+        // '@' 는 PowerShell 에서 다른 뜻이라 두 OS 모두 따옴표로 감싼 꼴을 적는다(셸 둘 다 그 꼴을 그대로 넘긴다).
+        if kex {
+            s.push_str("\r\n");
+            s.push_str(
+                "   키 교환 점검의 --url 에는 사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24)과\r\n",
+            );
+            s.push_str("   목록 파일('@hosts.txt' — 한 줄에 주소 하나)도 줄 수 있습니다.\r\n");
+        }
         s.push_str("\r\n");
     }
 
@@ -1350,7 +1359,8 @@ mod tests {
     }
 
     /// 서버 키 교환 룰(kex)이 든 꾸러미 — 웹서버만 보는 것이 아니라 '서버' 라고 적고, 그 룰의 명령 보기는 주소 세 꼴
-    /// (TLS 둘 · SSH 하나)이다. 함께 든 url 룰의 명령 줄은 그대로이고, kex 도 이 기계를 보는 항목으로 세지 않는다.
+    /// (TLS 둘 · SSH 하나)이고 그 뒤에 대역 · 목록 파일 한 문장(코어 1.34.0)이 온다. 함께 든 url 룰의 명령 줄은 그대로이고,
+    /// kex 도 이 기계를 보는 항목으로 세지 않는다.
     #[test]
     fn a_kex_rule_says_server_and_shows_the_three_address_forms() {
         let ps = vec![
@@ -1376,6 +1386,16 @@ mod tests {
                 "     {here}{exe} scan --plugin {here}plugins{sep}php2shell-url-check{sep}plugin.yaml --out-dir {here}out --url https://<주소>{nl}"
             );
             assert!(r.contains(&url_scan), "{r}");
+            // 명령 보기 뒤에 대역 · 목록 파일 한 문장(코어 1.34.0) — 따옴표 친 '@' 꼴, 그다음 절 머리.
+            let range = [
+                "",
+                "   키 교환 점검의 --url 에는 사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24)과",
+                "   목록 파일('@hosts.txt' — 한 줄에 주소 하나)도 줄 수 있습니다.",
+                "",
+                "룰의 서명을 확인하려면",
+            ]
+            .join(nl);
+            assert!(r.contains(&format!("{kex_scan}{range}")), "{r}");
             assert!(r.contains("검사 항목이 3개 들어 있어"), "{r}");
             assert!(r.contains("1번 '1개 모두 검사만 하기'"), "{r}");
             assert!(
