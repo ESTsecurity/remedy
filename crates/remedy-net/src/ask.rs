@@ -5,6 +5,7 @@
 //! (`url::ask` · `kex::input`).
 
 use remedy_sdk::i18n::Lang;
+use std::borrow::Cow;
 use std::io::{BufRead, Read, Write};
 
 /// 한 줄의 상한 — 넘는 줄은 주소가 아니다.
@@ -21,11 +22,12 @@ pub(crate) struct Prompt<'a> {
 }
 
 /// 줄을 받는다. 하나도 받지 못했으면 빈 목록 — 부르는 쪽이 점검하지 않고 끝낸다. `max` 개까지 받는다.
+/// `check` 의 거절 문장은 고정 문장이거나, 줄 번호처럼 지어 낸 문장이다(kex 의 목록 파일 · 코어 1.34.0).
 pub(crate) fn lines(
     lang: Lang,
     prompt: &Prompt,
     max: usize,
-    check: &dyn Fn(&str) -> Result<(), &'static str>,
+    check: &dyn Fn(&str) -> Result<(), Cow<'static, str>>,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
 ) -> Vec<String> {

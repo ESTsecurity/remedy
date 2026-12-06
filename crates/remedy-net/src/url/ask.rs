@@ -8,6 +8,7 @@ use super::input::Input;
 use super::policy::MAX_URLS;
 use crate::ask::{lines, Prompt};
 use remedy_sdk::i18n::Lang;
+use std::borrow::Cow;
 use std::io::{BufRead, Write};
 
 /// 주소를 받는다. 하나도 받지 못했으면 빈 목록 — 부르는 쪽이 점검하지 않고 끝낸다.
@@ -23,7 +24,11 @@ pub(crate) fn urls(lang: Lang, input: &mut dyn BufRead, out: &mut dyn Write) -> 
         ),
         label: lang.t("주소", "URL"),
     };
-    let check = |s: &str| Input::parse(s).map(|_| ()).map_err(|e| e.message(lang));
+    let check = |s: &str| {
+        Input::parse(s)
+            .map(|_| ())
+            .map_err(|e| Cow::Borrowed(e.message(lang)))
+    };
     lines(lang, &prompt, MAX_URLS, &check, input, out)
 }
 
@@ -56,6 +61,17 @@ mod tests {
         // 같은 번호를 다시 묻는다 — 잘못 적은 줄이 번호를 먹지 않는다.
         assert_eq!(out.matches("주소 1: ").count(), 3, "{out}");
         assert!(out.contains("http 또는 https"), "{out}");
+    }
+
+    /// 거절 줄은 그 주소의 거절 문장 그대로다 — 공용 고리의 거절 꼴이 `Cow` 로 바뀌어도(코어 1.34.0) 화면은 같다.
+    #[test]
+    fn a_refusal_line_is_the_parse_message_as_is() {
+        for typed in ["example.com", "file:///etc/passwd", "https://a.example/#x"] {
+            let (got, out) = ask(&format!("{typed}\n\n"));
+            assert!(got.is_empty());
+            let why = Input::parse(typed).unwrap_err().message(Lang::Ko);
+            assert!(out.contains(&format!("주소 1:   {why}\n")), "{out}");
+        }
     }
 
     #[test]

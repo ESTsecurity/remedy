@@ -149,15 +149,20 @@ impl Dialer {
 
     /// TCP 연결 하나. 차례: 주소(IP 리터럴이면 풀이하지 않는다) → 연결(남은 시간을 주소에 나눈다) → 상대 IP →
     /// `connected(canonical(ip))` 가 거짓이면 한 바이트도 보내지 않고 [`Failure::Stopped`] → nodelay.
+    ///
+    /// `connect_by` 는 연결 맺기까지의 시한이다(`deadline` 을 넘지 않게 부르는 쪽이 준다). url 은 `deadline` 과 같은
+    /// 값을 넘기고, kex 는 대역에서 펼친 주소에 더 짧은 값을 넘긴다(코어 1.34.0). `connected` 는 TCP 연결을 맺은
+    /// 뒤에만 불린다 — 부르지 않고 끝난 실패는 연결 맺기 단계의 것이다.
     pub(crate) fn open(
         &self,
         peer: Peer,
         deadline: Instant,
+        connect_by: Instant,
         cancel: &Cancel,
         connected: &mut dyn FnMut(IpAddr) -> bool,
     ) -> Result<TcpStream, Failure> {
         let addrs = self.addresses(peer, deadline, cancel)?;
-        let sock = connect(&addrs, deadline, cancel)?;
+        let sock = connect(&addrs, connect_by, cancel)?;
         let peer = sock.peer_addr().map_err(|e| classify(&e))?;
         if !connected(canonical(peer.ip())) {
             return Err(Failure::Stopped);
@@ -278,7 +283,9 @@ impl Transport for Net {
             ip: input.ip,
             port: input.port,
         };
-        let sock = self.dialer.open(peer, deadline, cancel, connected)?;
+        let sock = self
+            .dialer
+            .open(peer, deadline, deadline, cancel, connected)?;
         let request = format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {USER_AGENT}\r\nConnection: close\r\n\r\n",
             method.as_str(),

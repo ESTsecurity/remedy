@@ -338,6 +338,9 @@ fn verified_companion(dir: &Path, pubkey: &Path, bin: &Path) -> Result<Companion
     })
 }
 
+/// kex 가 사설 대역과 목록 파일(`@경로`)을 받기 시작한 엔진 — README 의 그 안내는 실을 엔진이 이 판 이상일 때만 적는다.
+const KEX_RANGES_CORE: (u64, u64, u64) = (1, 34, 0);
+
 /// 배포 잡이 준 '실을 엔진의 버전'(`REMEDY_ENGINE_VERSION` · X.Y.Z) — 없으면 `None`. 룰만 바뀐 출시는 지난 공개본(지금
 /// Latest)의 실행 파일을 싣는데, main 의 엔진이 그 공개본보다 앞서 있으면 이 나무의 버전과 다르다(2026-11-21 · 룰 출시
 /// 줄을 엔진 상태와 뗐다). 배포 잡은 버전 검사의 `engine` 을 이 이름으로 준다(`ci/version-check.sh`).
@@ -776,6 +779,21 @@ fn readme(
                 "     {here}{exe} scan --plugin {here}plugins{sep}{}{sep}plugin.yaml --out-dir {here}out {urls}\r\n",
                 p.name
             ));
+        }
+        // kex 는 코어 1.34.0 부터 사설 대역과 목록 파일(@경로)도 받는다 — 보기 줄은 주소 꼴 그대로 두고 한 문장으로 알린다.
+        // '@' 는 PowerShell 에서 다른 뜻이라 두 OS 모두 따옴표로 감싼 꼴을 적는다(셸 둘 다 그 꼴을 그대로 넘긴다).
+        // 실을 엔진(`core`)이 그 판일 때만 적는다 — 룰만 바뀐 출시는 지난 공개본을 실어 이 나무의 엔진보다 낮을 수 있고,
+        // 그 엔진은 대역 · '@' 를 거절한다. 판을 모르면('?') 적지 않는다.
+        let kex_ranges =
+            kex && crate::pluginlock::semver3(&core).is_some_and(|v| v >= KEX_RANGES_CORE);
+        if kex_ranges {
+            s.push_str("\r\n");
+            s.push_str(
+                "   키 교환 점검의 --url 에는 사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24)과\r\n",
+            );
+            s.push_str(
+                "   목록 파일('@hosts.txt' — 한 줄에 주소나 대역 하나)도 줄 수 있습니다.\r\n",
+            );
         }
         s.push_str("\r\n");
     }
@@ -1349,8 +1367,26 @@ mod tests {
         }
     }
 
+    /// 실을 엔진의 판만 적힌 뿌리 — readme 는 배포 잡의 값이 없으면 뿌리의 Cargo.toml 에서 그 판을 읽는다.
+    fn engine_root(core: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "xtask-engine-{}-{}",
+            core.replace('?', "unknown"),
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("폴더");
+        std::fs::write(
+            root.join("Cargo.toml"),
+            format!("[workspace.package]\nversion = \"{core}\"\n"),
+        )
+        .expect("Cargo.toml");
+        root
+    }
+
     /// 서버 키 교환 룰(kex)이 든 꾸러미 — 웹서버만 보는 것이 아니라 '서버' 라고 적고, 그 룰의 명령 보기는 주소 세 꼴
-    /// (TLS 둘 · SSH 하나)이다. 함께 든 url 룰의 명령 줄은 그대로이고, kex 도 이 기계를 보는 항목으로 세지 않는다.
+    /// (TLS 둘 · SSH 하나)이고 그 뒤에 대역 · 목록 파일 한 문장(실을 엔진이 1.34.0 이상일 때)이 온다. 함께 든 url 룰의
+    /// 명령 줄은 그대로이고, kex 도 이 기계를 보는 항목으로 세지 않는다.
     #[test]
     fn a_kex_rule_says_server_and_shows_the_three_address_forms() {
         let ps = vec![
@@ -1358,11 +1394,12 @@ mod tests {
             remote("php2shell-url-check"),
             kex("pqc-kex-remote-check"),
         ];
+        let root = engine_root("1.34.0");
         for (exe, here, sep, nl) in [
             ("remedy.exe", ".\\", "\\", "\r\n"),
             ("remedy", "./", "/", "\n"),
         ] {
-            let r = readme(Path::new("."), &ps, exe, &[], true, true);
+            let r = readme(&root, &ps, exe, &[], true, true);
             assert!(
                 r.contains(&format!("적어 주신 주소의 서버를{nl}바깥에서 봅니다.")),
                 "{r}"
@@ -1376,6 +1413,29 @@ mod tests {
                 "     {here}{exe} scan --plugin {here}plugins{sep}php2shell-url-check{sep}plugin.yaml --out-dir {here}out --url https://<주소>{nl}"
             );
             assert!(r.contains(&url_scan), "{r}");
+            // 명령 보기 뒤에 대역 · 목록 파일 한 문장(코어 1.34.0) — 따옴표 친 '@' 꼴, 그다음 절 머리.
+            let range = [
+                "",
+                "   키 교환 점검의 --url 에는 사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24)과",
+                "   목록 파일('@hosts.txt' — 한 줄에 주소나 대역 하나)도 줄 수 있습니다.",
+                "",
+                "룰의 서명을 확인하려면",
+            ]
+            .join(nl);
+            assert!(r.contains(&format!("{kex_scan}{range}")), "{r}");
+            // 룰만 바뀐 출시가 1.33.0 을 실으면(또는 판을 모르면) 그 엔진이 거절하는 대역 · 목록 안내를 적지 않는다 —
+            // 명령 보기 바로 뒤가 다음 절 머리다.
+            for old in ["1.33.0", "?"] {
+                let older = engine_root(old);
+                let r = readme(&older, &ps, exe, &[], true, true);
+                let _ = std::fs::remove_dir_all(&older);
+                assert!(
+                    !r.contains("사설 대역") && !r.contains("@hosts.txt"),
+                    "{old}: {r}"
+                );
+                let next = ["", "룰의 서명을 확인하려면"].join(nl);
+                assert!(r.contains(&format!("{kex_scan}{next}")), "{old}: {r}");
+            }
             assert!(r.contains("검사 항목이 3개 들어 있어"), "{r}");
             assert!(r.contains("1번 '1개 모두 검사만 하기'"), "{r}");
             assert!(
@@ -1395,6 +1455,7 @@ mod tests {
             true,
         );
         assert!(only.contains("적어 주신 주소의 서버를\n"), "{only}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// 인터넷이 막힌 기계에서도 위협별 차례를 볼 곳 — 서명과 대조한 목록에 RELEASE.md 가 든

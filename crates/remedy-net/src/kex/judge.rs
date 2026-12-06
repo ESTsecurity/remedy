@@ -9,7 +9,7 @@
 use super::hello::{alert_name, Answer, Offer};
 use super::names::{group_name, SSH_PQ, X25519MLKEM768};
 use super::probe::Fault;
-use super::report::{Exchange, Verdict};
+use super::report::{Exchange, NoService, Verdict};
 use super::ssh::{choose, SshAnswer};
 use crate::url::policy::Halt;
 use crate::url::wire::Failure;
@@ -67,6 +67,50 @@ pub(crate) enum Why {
     Skipped {
         sentence: String,
     },
+    /// 대역에서 펼친 주소가 연결 단계에서 끝났다 — 서비스 없음(합친 판정에 넣지 않는다).
+    NoService {
+        absent: Absent,
+    },
+}
+
+/// 서비스 없음의 까닭 — 대역에서 펼친 주소의 첫 연결이 연결 맺기 단계에서 끝났다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Absent {
+    /// 연결 거부(RST) — 포트가 닫혀 있다. 호스트는 살아 있어 같은 IP 의 다른 대상은 연결한다.
+    Refused,
+    /// 주소에 닿지 못했다(호스트 · 망 없음).
+    Unreachable,
+    /// 연결 맺기 시한 안에 답이 없었다.
+    Silent,
+    /// 같은 IP 가 앞서 닿지 않았거나(`Unreachable`) 답하지 않아(`Silent`) 연결하지 않았다.
+    Skipped(Gone),
+}
+
+/// 같은 IP 의 다른 대역 대상을 건너뛰게 한 까닭.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Gone {
+    Unreachable,
+    Silent,
+}
+
+impl Absent {
+    pub(crate) fn kind(self) -> NoService {
+        match self {
+            Absent::Refused | Absent::Unreachable | Absent::Skipped(Gone::Unreachable) => {
+                NoService::Closed
+            }
+            Absent::Silent | Absent::Skipped(Gone::Silent) => NoService::NoAnswer,
+        }
+    }
+
+    /// 이 IP 의 다른 대역 대상을 건너뛸 까닭 — 거부(RST)는 호스트가 살아 있다는 뜻이라 건너뛰지 않는다.
+    pub(crate) fn gone(self) -> Option<Gone> {
+        match self {
+            Absent::Unreachable => Some(Gone::Unreachable),
+            Absent::Silent => Some(Gone::Silent),
+            Absent::Refused | Absent::Skipped(_) => None,
+        }
+    }
 }
 
 /// 주소 하나의 판정.
@@ -107,6 +151,18 @@ impl Judgement {
 
     pub(crate) fn fault(fault: Fault, wire: Wire) -> Judgement {
         Judgement::review(Why::Fault { fault, wire }, fault.answered())
+    }
+
+    /// 서비스 없음 — 판정은 확인 필요로 두되, 합친 판정에서는 뺀다([`Judgement::no_service`]).
+    pub(crate) fn absent(absent: Absent) -> Judgement {
+        Judgement::review(Why::NoService { absent }, false)
+    }
+
+    pub(crate) fn no_service(&self) -> Option<NoService> {
+        match self.why {
+            Why::NoService { absent } => Some(absent.kind()),
+            _ => None,
+        }
     }
 
     fn supported(mut self, names: Vec<String>) -> Judgement {
@@ -177,6 +233,10 @@ impl Judgement {
     fn review_action(&self, lang: Lang) -> &'static str {
         match self.why {
             Why::NotAllowed => lang.t("잠시 뒤 다시 점검하십시오.", "Check again a little later."),
+            Why::NoService { .. } => lang.t(
+                "서비스가 있어야 하는 주소라면 주소와 포트를 확인하고, 그 주소를 따로 적어 다시 점검하십시오.",
+                "If a service should be at this address, check the address and port, then check it again by typing it on its own.",
+            ),
             // 점검이 멈췄다(취소 · 실행 시한 · 연결 상한) — 서버의 설정이나 도달성과는 상관이 없다.
             Why::Halted { .. }
             | Why::Fault {
@@ -357,6 +417,7 @@ impl Why {
             Why::Fault { fault, wire } => fault_reason(*fault, *wire, lang).to_string(),
             Why::Halted { halt } => halt_reason(*halt, lang).to_string(),
             Why::Skipped { sentence } => sentence.clone(),
+            Why::NoService { absent } => absent_reason(*absent, lang).to_string(),
             Why::SshPq { .. }
             | Why::SshClassic { .. }
             | Why::NotAllowed
@@ -455,22 +516,49 @@ impl Why {
     }
 }
 
-/// 관문에서 멈춘 까닭.
+/// 관문에서 멈춘 까닭 — 수는 [`super::pace`] 의 상한이다.
 pub(crate) fn halt_reason(halt: Halt, lang: Lang) -> &'static str {
     match halt {
         Halt::Limit => lang.t(
-            "실행 전체 연결 100회에 닿아 연결하지 않았습니다.",
-            "Not connected: the run reached its limit of 100 connections.",
+            "실행 전체 연결 1,024회에 닿아 연결하지 않았습니다.",
+            "Not connected: the run reached its limit of 1,024 connections.",
         ),
         Halt::UrlDeadline => lang.t(
             "연결 하나의 10초 제한이 간격을 기다리는 동안 지났습니다.",
             "The 10-second limit for one connection passed while waiting for the interval.",
         ),
         Halt::RunDeadline => lang.t(
-            "실행 전체 10분 제한을 넘었습니다.",
-            "The 10-minute limit for the run passed.",
+            "실행 전체 35분 제한을 넘었습니다.",
+            "The 35-minute limit for the run passed.",
         ),
         Halt::Cancelled => lang.t("점검을 취소했습니다.", "The check was cancelled."),
+    }
+}
+
+/// 서비스 없음의 까닭 — 대역에서 펼친 주소.
+pub(crate) fn absent_reason(absent: Absent, lang: Lang) -> &'static str {
+    match absent {
+        Absent::Refused => lang.t(
+            "연결을 거부했습니다 — 이 주소의 이 포트에는 서비스가 없습니다.",
+            "The connection was refused — there is no service on this port of this address.",
+        ),
+        Absent::Unreachable => lang.t(
+            "이 주소에 닿지 못했습니다 — 이 주소를 쓰는 기기가 없을 수 있습니다.",
+            "This address could not be reached — no device may be using it.",
+        ),
+        Absent::Silent => lang.t(
+            "연결 맺기 제한 시간(3초) 안에 답이 없었습니다 — 서버가 없거나 방화벽 · 보안 장비가 막았을 수 있습니다.",
+            "No answer within the 3-second limit for making a connection — there may be no server, or a firewall or security device may have blocked it.",
+        ),
+        // 앞선 연결은 대역 주소일 수도, 같은 IP 를 직접 적은 주소일 수도 있다 — 출처를 단정하지 않는다.
+        Absent::Skipped(Gone::Unreachable) => lang.t(
+            "같은 IP 에 앞선 연결이 닿지 못해 연결하지 않았습니다.",
+            "Not connected: an earlier connection could not reach the same IP.",
+        ),
+        Absent::Skipped(Gone::Silent) => lang.t(
+            "같은 IP 가 앞선 연결에 답하지 않아 연결하지 않았습니다.",
+            "Not connected: the same IP did not answer an earlier connection.",
+        ),
     }
 }
 

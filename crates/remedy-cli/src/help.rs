@@ -181,7 +181,8 @@ pub(super) fn usage_all() {
     say!("           [--consent y|n] [--cacert <파일>]");
     say!("           바깥의 서버를 본다(network: url · kex). remedy 는 통신하지 않는다 — 서명을");
     say!("           확인한 remedy-net 을 띄워 맡기고 종료 코드만 받는다. 권한이 필요 없다.");
-    say!("           kex 의 주소는 https://호스트[:포트] · 호스트[:포트](TLS) · ssh://호스트[:포트](SSH) 이고");
+    say!("           kex 의 주소는 https://호스트[:포트] · 호스트[:포트](TLS) · ssh://호스트[:포트](SSH) ·");
+    say!("           사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24) · '@목록파일' 이고");
     say!("           --cacert 는 url 만 받는다.");
     say!("  apply    --plan <파일> [--yes] [--dry-run] [--events <파일|->]");
     say!(
