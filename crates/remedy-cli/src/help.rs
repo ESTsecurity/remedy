@@ -142,7 +142,8 @@ pub(super) fn usage(stderr: bool) {
 /// **두 언어로 나온다**(목표 remedy_언어통일_콘솔안내 D6 · 2026-12-07). 전에는 *"이 화면의 설명은 한국어다"*
 /// 라고 두어 영어로 띄워도 67줄이 한국어로 나왔다 — 영어 모드에서 제품 줄의 한글을 0 으로 하려면(L4) 개발자
 /// 글도 영어 짝이 있어야 한다. **한국어 화면은 한 바이트도 바꾸지 않았다** — 시험이 두 OS 한국어 기준선의 A9
-/// 절과 줄마다 견준다. 한국어 쪽 머리의 *"(설명은 한국어)"* 도 그대로다(한국어로 띄우면 여전히 참이다). 영어
+/// 절과 줄마다 견준다(제품 이름 · 버전 줄은 꼴만 · 리눅스는 기준선처럼 ASCII 로 접은 뒤 · 접기가 가리는 장식은
+/// 두 OS 갈래가 권한 줄 하나만 다르다는 단정으로). 한국어 쪽 머리의 *"(설명은 한국어)"* 도 그대로다(한국어로 띄우면 여전히 참이다). 영어
 /// 쪽은 그 괄호를 두지 않는다.
 pub(super) fn usage_all() {
     // `--help-all` 은 언제나 일부러 부르는 것이라 갈래가 없다. 스트림 규칙은
@@ -288,7 +289,7 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("  run      --plugin <plugin.yaml> [--out-dir <dir>] [same options as apply]");
             say!("           From collection to treatment in one go.");
             say!("  restore  --list");
-            say!("           Lists the runs that can be undone. Reads only the headers, without keys.");
+            say!("           Lists the runs that can be undone. Reads only the headers; no key is needed.");
             say!("  restore  (--run <run_id> | --container <file>) [--entry <id>]... [--yes]");
             say!("           [--extract-to <dir>] [--passphrase-file <file>]");
             say!("           [--org-key-file <file>] [--state-dir <dir>]");
@@ -303,10 +304,10 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("           [--consent y|n] [--cacert <file>]");
             say!("           Checks servers outside this machine (network: url · kex). remedy does not");
             say!("           communicate — it starts the signature-checked remedy-net to do it and gets");
-            say!("           back only the exit code. It needs no administrator or root rights.");
+            say!("           back only the exit code. It needs no Administrator or root rights.");
             say!("           kex takes https://host[:port] · host[:port] (TLS) · ssh://host[:port] (SSH) ·");
             say!(
-                "           private ranges (e.g. 10.0.0.0/24 · ssh://10.0.0.0/24) · '@list file';"
+                "           private ranges (e.g. 10.0.0.0/24 · ssh://10.0.0.0/24) · '@<list file>';"
             );
             say!("           --cacert applies to url only.");
             say!("  apply    --plan <file> [--yes] [--dry-run] [--events <file|->]");
@@ -319,7 +320,7 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("           nothing is changed.");
             say!("  verify   --plugin <plugin.yaml> [--run <run_id>] [--state-dir <dir>]");
             say!("           [--out <file>]");
-            say!("           Re-collect + re-evaluate. Checks whether the verdict comes back,");
+            say!("           Collects and evaluates again. Checks whether the verdict comes up again,");
             say!("           not whether the paths are empty.");
             say!("  resume   [--run <run_id>] [--state-dir <dir>] [--yes]");
             say!("           [--plugin <plugin.yaml>] [--config <config.yaml>]");
@@ -333,10 +334,12 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("           re-check as in apply uses those limits.");
             say!("  support-bundle --run <run_id> [--state-dir <dir>] [--out <dir>]");
             say!("           Collects what to attach to a report into one folder. Shows the items");
-            say!("           included together with a 'Deliberately left out' section. Submitting");
-            say!("           it is up to a person.");
+            say!(
+                "           included together with a 'Deliberately left out' section. remedy does"
+            );
+            say!("           not submit it; you do.");
             say!();
-            say!("  For developers and plugin authors");
+            say!("  For developers and rule authors");
             say!("  collect  --out <file> [--root <path>]... [--plugin <plugin.yaml>]");
             say!("           With only --root and no plugin, it runs in diagnostic mode.");
             say!("  evaluate --artifacts <file> --plugin <plugin.yaml> --out <file>");
@@ -344,7 +347,7 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("           Without --plugin only the guards run and no Action is derived.");
             say!("  plugin lint <plugin.yaml>...");
             say!(
-                "           Authors run it themselves before release. Checks references, regexes,"
+                "           Authors run it themselves before publishing. Checks references, regexes,"
             );
             say!("           ranges and direction constraints.");
             say!("  plugin verify --dir <plugin dir> [--public-key <file>] [--state-dir <dir>]");
@@ -355,21 +358,22 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("  selftest | --version");
             say!();
             say!("  Common options");
-            say!("  --plugin <file>       The rule file that says what to look for. Without it");
-            say!("                        nothing is detected — what to detect is defined entirely by the rule.");
+            say!("  --plugin <file>       The rule file that says what to look for. Without it,");
+            say!("                        nothing is detected — what to detect is defined");
+            say!("                        entirely by the rule.");
             say!("  --out-dir <folder>    Folder for this run's results. Safe to delete.");
-            say!(
-                "  --state-dir <folder>  Folder holding the originals of quarantined files and the"
-            );
-            say!("                        restore records. If it is deleted, restore cannot bring the");
-            say!("                        files back. Do not change it per run — pick one per machine.");
+            say!("  --state-dir <folder>  Folder holding the originals of quarantined files and");
+            say!("                        the treatment records. If it is deleted, restore cannot");
+            say!("                        bring the files back. Do not change it per run — pick");
+            say!("                        one per machine.");
             say!(
                 "  --run <run_id>        Which run it refers to. Shown on screen when a treatment"
             );
             say!("                        ends, and can be found again with restore --list.");
             say!();
-            say!("  --lang ko|en   Language of the output people read. If absent, REMEDY_LANG; if that");
-            say!("                 is absent too, the locale; otherwise English. File output is always UTF-8.");
+            say!("  --lang ko|en   Language of the output people read. If absent, REMEDY_LANG;");
+            say!("                 if that is absent too, the locale; otherwise English.");
+            say!("                 File output is always UTF-8.");
             say!(
                 "  --ascii        ASCII-only decorations. Automatic in a locale that is not UTF-8."
             );

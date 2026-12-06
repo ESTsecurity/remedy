@@ -1524,29 +1524,55 @@ fn has_hangul(s: &str) -> bool {
 }
 
 /// **한국어 `--help-all` 은 한 바이트도 바뀌지 않았다** — 두 OS 한국어 기준선의 A9 절(실제 회차의 화면)과 줄마다
-/// 같다. 첫 줄(제품 이름 · 버전)은 버전을 올리면 바뀌므로 그 줄만 뺀다. 리눅스 캡처는 UTF-8 이 아닌 로케일이라
-/// 내보낼 때 장식을 ASCII 로 접었다 — 같은 접기(`ascii_fold`)를 거친 뒤 견준다.
+/// 같다. 첫 줄(제품 이름 · 버전)은 버전을 올리면 바뀌므로 꼴만 보고 뺀다. 리눅스 캡처는 UTF-8 이 아닌 로케일이라
+/// 내보낼 때 장식을 ASCII 로 접었다 — 두 쪽 모두 같은 접기(`ascii_fold`)를 거친 뒤 견준다. 접기가 가리는 리눅스
+/// 갈래의 장식은 접기 전의 두 갈래가 권한 줄 하나만 다르다는 단정으로 Windows 쪽(접지 않고 견준다)에 묶는다.
 #[test]
 fn help_all_in_korean_is_the_screen_both_baselines_hold() {
     use remedy_core::report::Lang;
+    let product_line = |l: &str| {
+        l.starts_with(remedy_core::report::brand::product(Lang::Ko)) && l.ends_with(" (remedy)")
+    };
+    let fold = |l: &str| remedy_sdk::i18n::ascii_fold(l).into_owned();
     for (file, windows) in [("console-win.txt", true), ("console-linux.txt", false)] {
         let mut want = baseline_section(&console_baseline(file), "A9");
         let product = want.remove(0);
         assert!(
-            product.starts_with(remedy_core::report::brand::product(Lang::Ko))
-                && product.ends_with(" (remedy)"),
+            product_line(&product),
             "{file} A9 의 첫 줄이 제품 이름 줄이 아니다: {product}"
         );
-        let got: Vec<String> = usage_all_lines(Lang::Ko, windows)
-            .into_iter()
-            .skip(1)
-            .map(|l| match windows {
-                true => l,
-                false => remedy_sdk::i18n::ascii_fold(&l).into_owned(),
-            })
-            .collect();
+        let mut got = usage_all_lines(Lang::Ko, windows);
+        let first = got.remove(0);
+        assert!(
+            product_line(&first),
+            "지은 첫 줄이 제품 이름 줄이 아니다: {first}"
+        );
+        if !windows {
+            want = want.iter().map(|l| fold(l)).collect();
+            got = got.iter().map(|l| fold(l)).collect();
+        }
         assert_same_lines(&format!("{file} A9"), &got, &want);
     }
+    let (win, linux) = (
+        usage_all_lines(Lang::Ko, true),
+        usage_all_lines(Lang::Ko, false),
+    );
+    let differ: Vec<usize> = (0..win.len().max(linux.len()))
+        .filter(|&i| win.get(i) != linux.get(i))
+        .collect();
+    assert_eq!(win.len(), linux.len(), "두 OS 갈래의 줄 수가 다르다");
+    assert_eq!(
+        differ.len(),
+        1,
+        "두 OS 갈래는 권한 줄 하나만 달라야 한다: {differ:?}"
+    );
+    let i = differ[0];
+    assert!(
+        win[i].contains("관리자 권한") && linux[i].contains("root 권한"),
+        "다른 줄이 권한 줄이 아니다:\n  {}\n  {}",
+        win[i],
+        linux[i]
+    );
 }
 
 /// 명령 줄의 첫 낱말과 `--옵션` 의 차례 — 두 언어가 같은 정보를 같은 차례로 담는지 견주는 뼈대.
