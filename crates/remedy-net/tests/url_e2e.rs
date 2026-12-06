@@ -1276,3 +1276,42 @@ fn ask_mode_with_no_address_checks_nothing() {
     assert!(m.events().is_empty());
     assert!(!out_dir.exists());
 }
+
+/// ASCII 모드(`REMEDY_ASCII=1`)면 주소를 묻는 화면의 묻는 글 · 예시 · 거절 문장도 기호를 접는다 — 화면 어디에도
+/// '—' · '·' 가 없다. 1.34.0 까지는 이 고리만 접지 않아 그 기호가 UTF-8 바이트 그대로 나갔다.
+#[test]
+fn ask_mode_folds_symbols_in_ascii_mode() {
+    let scratch = Scratch::new("ask_ascii");
+    let m = Mock::start(&scratch.0);
+    let out_dir = scratch.0.join("reports");
+    let mut child = criteria::command()
+        .args(["url", "--ask", "--out-dir"])
+        .arg(&out_dir)
+        .env("REMEDY_LANG", "ko")
+        .env("REMEDY_ASCII", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"y\nnot-a-url\n\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(4), "{stdout}");
+    assert!(
+        !stdout.contains('—') && !stdout.contains('·'),
+        "접히지 않은 기호: {stdout}"
+    );
+    assert!(
+        stdout.contains("https:// 로 시작하게 적습니다 - 예: https://www.example.com/"),
+        "{stdout}"
+    );
+    // 잘못 적은 줄은 거절 문장을 말하고 같은 번호를 다시 묻는다.
+    assert_eq!(stdout.matches("주소 1: ").count(), 2, "{stdout}");
+    assert!(m.events().is_empty());
+}

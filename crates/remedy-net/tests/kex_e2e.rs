@@ -60,11 +60,16 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn kex(args: &[&str], stdin: &str) -> Output {
+    kex_with(args, stdin, "0")
+}
+
+/// `ascii` 는 `REMEDY_ASCII` 의 값이다 — 기호를 접는 화면을 잴 때만 "1".
+fn kex_with(args: &[&str], stdin: &str, ascii: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_remedy-net"))
         .arg("kex")
         .args(args)
         .env("REMEDY_LANG", "ko")
-        .env("REMEDY_ASCII", "0")
+        .env("REMEDY_ASCII", ascii)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -150,6 +155,35 @@ fn ask_reads_addresses_from_standard_input() {
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("[1/1]"), "{t}");
     assert_eq!(reports(&dir).len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ASCII 모드(`REMEDY_ASCII=1`)면 주소를 묻는 화면의 묻는 글 · 예시 · 거절 문장도 기호를 접는다 — 화면 어디에도
+/// '—' · '·' 가 없다. 1.34.0 까지는 이 고리만 접지 않아 그 기호가 UTF-8 바이트 그대로 나갔다.
+#[test]
+fn ask_folds_symbols_in_ascii_mode() {
+    let dir = scratch("ask-ascii");
+    let out_dir = dir.to_string_lossy().into_owned();
+    // 공인 대역은 거절 문장(— · 가 든)을 말하고 같은 번호를 다시 묻는다 — 빈 줄로 끝나 받은 주소가 없으니 4 다.
+    let o = kex_with(
+        &["--ask", "--consent", "y", "--out-dir", &out_dir],
+        "8.8.8.0/24\n\n",
+        "1",
+    );
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(4), "{t}");
+    assert!(t.contains("127/8 안만 펼칩니다"), "거절 문장이 없다: {t}");
+    assert!(
+        !t.contains('—') && !t.contains('·'),
+        "접히지 않은 기호: {t}"
+    );
+    // 예시 줄과 거절 문장의 기호가 접혔다.
+    assert!(
+        t.contains("ssh://호스트[:포트] 로 적습니다 - 예: www.example.com | ssh://192.0.2.10"),
+        "{t}"
+    );
+    assert!(t.contains("(10/8 | 172.16/12 | 192.168/16)"), "{t}");
+    assert_eq!(t.matches("주소 1: ").count(), 2, "{t}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
