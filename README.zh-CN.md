@@ -62,7 +62,7 @@
 | PHP session upload progress setting check (CVE-2026-115560) | 仅查找 | `php-session-check-windows` 0.5.1 | `php-session-check-linux` 0.6.3 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP2Shell check (CVE-2026-109618, 109619) | 仅查找 | `php2shell-check-windows` 0.4.3 | `php2shell-check-linux` 0.6.6 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP2Shell · Apache HTTP/2 remote check (web server headers) | 从外部检查您输入的地址上的服务器（使用网络） | `php2shell-url-check` 0.2.0 | `php2shell-url-check` 0.2.0 | [www.php.net](https://www.php.net/archive/2026.php) |
-| Post-quantum (PQC) key exchange remote check | 从外部检查您输入的地址上的服务器（使用网络） | `pqc-kex-remote-check` 0.1.0 | `pqc-kex-remote-check` 0.1.0 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
+| Post-quantum (PQC) key exchange remote check | 从外部检查您输入的地址上的服务器（使用网络） | `pqc-kex-remote-check` 0.2.0 | `pqc-kex-remote-check` 0.2.0 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
 | WinWyvern check (detect only, CVE-2025-45737) | 仅查找 | `winwyvern-1-check` 0.1.0 | — | [asec.ahnlab.com](https://asec.ahnlab.com/ko/96707/) |
 | WinWyvern Removal (CVE-2025-45737) | 查找并清除（可恢复） | `winwyvern-2-clean` 0.2.0 | — | [asec.ahnlab.com](https://asec.ahnlab.com/ko/96707/) |
 | CWPdoor check (detect only) | 仅查找 | — | `cwpdoor-1-check` 0.1.2 | [blog.xlab.qianxin.com](https://blog.xlab.qianxin.com/cwpdoor-the-invisible-backdoor-living-inside-control-web-panel/) |
