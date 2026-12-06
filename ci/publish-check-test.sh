@@ -88,7 +88,7 @@ cp "$A/"* "$GOOD/assets/"
 asset_json() { printf '{"name":"%s","uploader":{"login":"github-actions[bot]"},"digest":"sha256:%s"}' "$1" "$(sha "$1")"; }
 cat >"$GOOD/releases.json" <<EOF
 [{"tag_name":"$TAG","draft":true,"prerelease":false,"author":{"login":"github-actions[bot]"},
-  "name":"프로그램 1.25.3 · 룰 2026.11.22","body":"## 1. 실행\n## 2. 변경 내용\n본문",
+  "name":"Program 1.25.3 · Rules 2026.11.22","body":"## 1. 실행\n## 2. 변경 내용\n본문",
   "assets":[$(asset_json remedy-linux-x64.tar.gz),$(asset_json remedy-windows-x64.zip),$(asset_json SHA256SUMS)]},
  {"tag_name":"rules-2026.11.21.3","draft":false,"prerelease":false,"author":{"login":"github-actions[bot]"},"name":"프로그램 1.25.3 · 룰 2026.11.21.3","body":"","assets":[]}]
 EOF
@@ -143,8 +143,25 @@ run e2 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].body) = \"## 2. {{조각}}
 t "e 본문에 채우지 못한 자리" "$(stopped e2)" e
 FAIL_VERSION=1 run f1 "$TAG" false runner "$ASSETS" ""
 t "f 버전 검사가 실패하면 멈춘다(종료 0 아님)" "$(grep -c '^f 버전 검사 대역: 실패' "$W/out-f1.txt")/$(grep -c '최종 확인 통과' "$W/out-f1.txt")" 1/0
-run f2 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"프로그램 1.25.2 · 룰 2026.11.22\"'"
+run f2 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"Program 1.25.2 · Rules 2026.11.22\"'"
 t "f 초안이 실은 엔진이 지금 Latest 와 다르다" "$(stopped f2)" f
+# 이름의 두 꼴 — 맞는 장면은 새 꼴 초안(2026-12-06 부터 짓는다) · 옛 꼴 Latest(지난 제목을 고치기 전)다. 넷을 섞어도 엔진을
+# 같이 읽고, 한 칸뿐 · 두 꼴을 섞은 · 빈 초안 이름은 엔진을 읽지 못해 멈춘다.
+run f3 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"프로그램 1.25.2 · 룰 2026.11.22\"'"
+t "f 초안이 실은 엔진이 지금 Latest 와 다르다(옛 꼴 초안)" "$(stopped f3)" f
+run f4 "$TAG" false runner "$ASSETS" "printf '{\"tagName\":\"rules-2026.11.21.3\",\"name\":\"Program 1.25.3 · Rules 2026.11.21.3\"}\n' >latest.json"
+t "f 새 꼴 초안 · 새 꼴 Latest 는 지난다" "$(stopped f4)" 통과
+run f5 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"프로그램 1.25.3 · 룰 2026.11.22\"'"
+t "f 옛 꼴 초안 · 옛 꼴 Latest 는 지난다" "$(stopped f5)" 통과
+run f6 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"프로그램 1.25.3 · 룰 2026.11.22\"'
+    printf '{\"tagName\":\"rules-2026.11.21.3\",\"name\":\"Program 1.25.3 · Rules 2026.11.21.3\"}\n' >latest.json"
+t "f 옛 꼴 초안 · 새 꼴 Latest 는 지난다" "$(stopped f6)" 통과
+run f7 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"Program 1.25.3\"'"
+t "f 초안 이름이 엔진 한 칸뿐" "$(stopped f7)" f
+run f8 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"Program 1.25.3 · 룰 2026.11.22\"'"
+t "f 초안 이름이 두 꼴을 섞었다" "$(stopped f8)" f
+run f9 "$TAG" false runner "$ASSETS" "edit_rel '(.[0].name) = \"\"'"
+t "f 초안 이름이 비었다" "$(stopped f9)" f
 run g "$TAG" false runner "$ASSETS" "edit_rel '. + [{\"tag_name\":\"v1.26.0\",\"draft\":true}]'"
 t "g 엔진 출시가 진행 중이다" "$(stopped g)" g
 run h "$TAG" false runner "$ASSETS" "printf '[{\"status\":\"completed\",\"conclusion\":\"failure\"}]' >runs-ci.yml-push.json"

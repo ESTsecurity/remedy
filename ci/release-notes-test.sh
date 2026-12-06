@@ -1077,6 +1077,39 @@ render rules-2099.01.01 '^## 2\. 변경 내용 \(프로그램 1\.25\.3 그대로
     --prev rules-2026.11.21 --prev-name "$P" --engine 1.25.3 --changes close.md
 render rules-2099.01.01 '^## 2\. 변경 내용 \(프로그램 1\.25\.3 그대로 · 룰 2026\.11\.21 → 2099\.01\.01\)$' 19 notes.exp \
     --prev rules-2026.11.21 --prev-name "$P" --engine 1.25.3 --changes notes.md
+# 지난 공개본의 이름이 새 꼴 'Program <엔진> · Rules <룰>'(2026-12-06 부터)이어도 버전 줄의 지난 값이 같다 — --engine 이 없는
+# 룰 태그는 그 이름의 엔진을 싣는다.
+PN='Program 1.25.3 · Rules 2026.11.21'
+render rules-2099.01.01 '^## 2\. 변경 내용 \(프로그램 1\.25\.3 그대로 · 룰 2026\.11\.21 → 2099\.01\.01\)$' 2 rules.exp \
+    --prev rules-2026.11.21 --prev-name "$PN" --changes rules.md
+render v9.9.9-rc.1 '^## 2\. 변경 내용 \(프로그램 1\.25\.3 → 9\.9\.9 · 룰 2026\.11\.21 → 2099\.01\.01\)$' 2 engine.exp \
+    --prev v1.25.3 --prev-name "$PN" --engine 9.9.9 --rules 2099.01.01 --changes engine.md
+
+# v 태그의 룰 버전 — --rules 가 없으면 주석 태그 메시지의 첫 줄에서 읽는다. 새 꼴(engine-tag 가 2026-12-06 부터 짓는다)과
+# 바꿀 수 없는 지난 태그의 옛 꼴 둘 다 · 두 꼴을 섞은 메시지는 읽지 않는다(룰 버전이 없다고 멈춘다).
+vtag() { # 이름 · 태그 메시지 · 기대(버전 줄의 정규식 | stop)
+    local d="$W/vtag-$1" out code
+    rm -rf "$d"
+    cp -r "$BASE" "$d"
+    (
+        cd "$d" || exit 1
+        g() { git -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=.no-hooks "$@"; }
+        g -c init.defaultBranch=main init -q . && g add -A && g commit -qm v && g tag -a v9.9.9 -m "$2"
+    ) || { ng "v 태그 메시지 $1 — 준비 실패"; return; }
+    out=$(cd "$d" && bash ci/release-notes.sh v9.9.9 --prev v1.25.3 --prev-name "$P" --engine 9.9.9 --table table.md --changes engine.md 2>&1)
+    code=$?
+    if [ "$3" = stop ]; then
+        if [ "$code" = 2 ] && grep -qF '룰 버전이 없다' <<<"$out"; then ok "v 태그 메시지 $1 — 읽지 않고 멈춘다"; else ng "v 태그 메시지 $1 — 종료 $code"; fi
+    elif [ "$code" = 0 ] && grep -qE "$3" <<<"$out"; then
+        ok "v 태그 메시지 $1 — $(grep -m1 '^## 2\.' <<<"$out")"
+    else
+        ng "v 태그 메시지 $1 — 종료 $code · $(grep -m1 -e '^## 2\.' -e '::error::' <<<"$out" | cut -c1-150)"
+    fi
+    rm -rf "$d"
+}
+vtag new 'Program 9.9.9 · Rules 2099.01.01' '^## 2\. 변경 내용 \(프로그램 1\.25\.3 → 9\.9\.9 · 룰 2026\.11\.21 → 2099\.01\.01\)$'
+vtag old '프로그램 9.9.9 · 룰 2099.01.01' '^## 2\. 변경 내용 \(프로그램 1\.25\.3 → 9\.9\.9 · 룰 2026\.11\.21 → 2099\.01\.01\)$'
+vtag mixed 'Program 9.9.9 · 룰 2099.01.01' stop
 
 # 멈춤 장치 — 사본을 하나씩 깨뜨려 종료 1(값이 모자라면 2)과 그 까닭이 나오는지.
 guard() { # 이름 · 기대 종료 코드 · 기대 낱말 · 사본을 고치는 셸 · 스크립트 인자…
@@ -1106,8 +1139,13 @@ guard leftover-slot 1 "채우지 못한 자리" "printf '\n{{FOO}}\n' >> .github
 guard v-without-rules 2 "룰 버전이 없다" ":" v9.9.9 --prev v1.25.3 --engine 9.9.9 --table table.md --changes engine.md
 guard rules-mismatch 2 "다르다" ":" rules-2099.01.01 --rules 2099.01.02 --prev rules-2026.11.21 --table table.md --changes rules.md
 # 지난 공개본의 이름 — 버전 줄의 지난 값을 그 이름에서 읽는다(뒤의 --prev-name 이 R 의 것을 덮는다).
-guard prev-name-form 2 "'프로그램 <엔진> · 룰 <룰>' 꼴이 아니다" ":" "${R[@]}" --prev-name v1.25.3 --changes rules.md
+guard prev-name-form 2 "'Program <엔진> · Rules <룰>'(옛 꼴 '프로그램 <엔진> · 룰 <룰>') 꼴이 아니다" ":" "${R[@]}" --prev-name v1.25.3 --changes rules.md
 guard prev-name-mismatch 2 "그 이름의 버전이 다르다" ":" "${R[@]}" --prev-name '프로그램 1.25.3 · 룰 2026.11.20' --changes rules.md
+guard prev-name-mismatch-new 2 "그 이름의 버전이 다르다" ":" "${R[@]}" --prev-name 'Program 1.25.3 · Rules 2026.11.20' --changes rules.md
+# 한 칸뿐 · 두 꼴을 섞은 이름은 받지 않는다.
+guard prev-name-engine-only 2 "꼴이 아니다" ":" "${R[@]}" --prev-name 'Program 1.25.3' --changes rules.md
+guard prev-name-rules-only 2 "꼴이 아니다" ":" "${R[@]}" --prev-name 'Rules 2026.11.21' --changes rules.md
+guard prev-name-mixed 2 "꼴이 아니다" ":" "${R[@]}" --prev-name 'Program 1.25.3 · 룰 2026.11.21' --changes rules.md
 
 # 머리의 다섯째 칸 이름만 바뀌면 멈추지 않고 그 이름을 옮긴다(칸 차례가 그대로면 판정이 같다).
 d="$W/head-renamed"

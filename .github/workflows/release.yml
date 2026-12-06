@@ -156,11 +156,12 @@ jobs:
             echo "::error::$GITHUB_REF_NAME 는 이미 공개된 Release 다"
             exit 1
           fi
-          # Release 이름은 두 버전을 함께, **출시의 종류와 상관없이 한 꼴로** 적는다 — `프로그램 <엔진> · 룰 <룰>`(2026-11-19 ·
-          # 전에는 룰만 바뀐 출시가 `룰 … · 프로그램 …` 으로 차례가 거꾸로였고 1.19.1 까지는 태그 그대로였다 — 지난 제목도 이
-          # 꼴로 고쳤다). 시험판의 꼬리 `-rc.<N>` 은 태그가 이름 붙인 버전에 붙는다. 엔진은 **싣는 엔진**(룰만 바뀐 출시는
-          # Latest 의 것 — 이 나무의 Cargo.toml 이 앞서 있을 수 있다), 룰 버전은 태그(엔진 출시는 주석 태그의 메시지)에서
-          # 버전 검사가 읽은 값이다. 다음 출시의 버전 검사가 이 이름을 읽는다 — 꼴을 바꾸지 않는다.
+          # Release 이름은 두 버전을 함께, **출시의 종류와 상관없이 한 꼴로** 적는다 — `Program <엔진> · Rules <룰>`(2026-12-06
+          # 부터 영어 · 그 전은 `프로그램 <엔진> · 룰 <룰>` · 2026-11-19 전에는 룰만 바뀐 출시가 `룰 … · 프로그램 …` 으로 차례가
+          # 거꾸로였고 1.19.1 까지는 태그 그대로였다 — 지난 제목도 이 꼴로 고친다). 시험판의 꼬리 `-rc.<N>` 은 태그가 이름 붙인
+          # 버전에 붙는다. 엔진은 **싣는 엔진**(룰만 바뀐 출시는 Latest 의 것 — 이 나무의 Cargo.toml 이 앞서 있을 수 있다), 룰
+          # 버전은 태그(엔진 출시는 주석 태그의 메시지)에서 버전 검사가 읽은 값이다. 다음 출시의 버전 검사 · 공개 확인 · 둘째
+          # 걸음의 룰 버전 · `cargo xtask views` 가 이 이름을 읽는다 — 꼴을 바꾸면 그 읽는 자리(옛 꼴도 받는다)를 먼저 고친다.
           if [ -z "$ENGINE" ] || [ -z "$RULES" ]; then
             echo "::error::버전 검사가 싣는 엔진 · 룰 버전을 내지 않았다"
             exit 1
@@ -168,8 +169,8 @@ jobs:
           rc=
           if [[ "$GITHUB_REF_NAME" =~ (-rc\.[0-9]+)$ ]]; then rc=${BASH_REMATCH[1]}; fi
           case "$GITHUB_REF_NAME" in
-            rules-*) title="프로그램 $ENGINE · 룰 $RULES$rc" ;;
-            *) title="프로그램 $ENGINE$rc · 룰 $RULES" ;;
+            rules-*) title="Program $ENGINE · Rules $RULES$rc" ;;
+            *) title="Program $ENGINE$rc · Rules $RULES" ;;
           esac
           printf '%s\n' '<!-- remedy:notes-pending — 리눅스 잡이 본문을 짓는다. 이 줄이 남은 초안은 공개하지 않는다 -->' >"$RUNNER_TEMP/notes.md"
           pre=

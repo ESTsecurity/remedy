@@ -7,14 +7,16 @@
 #
 # 태그는 둘 중 하나다(시험판은 둘 다 꼬리 `-rc.<N>`):
 #   v<엔진 버전>       엔진(실행 파일)이 바뀐 출시 — 엔진 버전은 Cargo.toml 의 SemVer. 룰 버전은 주석 태그 메시지의 첫 줄
-#                      '프로그램 <엔진 버전> · 룰 <룰 버전>' 에 적는다(`bash ci/batch.sh engine-tag <태그>` 가 짓는다 ·
+#                      'Program <엔진 버전> · Rules <룰 버전>' 에 적는다(`bash ci/batch.sh engine-tag <태그>` 가 짓는다 ·
 #                      태그를 만들기 전에 부를 때는 `--rules`)
 #   rules-<룰 버전>    룰만 바뀐 출시 — 룰 버전(YYYY.MM.DD · 같은 날 둘째부터 꼬리 .N)이 태그 이름이다
 #
 # 견주는 것은 **지금 Latest**(공개된 정식 Release · 2026-11-21 부터)다 — `--prev` 와 그 Release 의 이름 `--prev-name`
-# ('프로그램 <엔진> · 룰 <룰>')을 주거나, 주지 않으면 gh 로 읽는다(GH_TOKEN 이나 gh 로그인). 룰만 바뀐 출시는 그 Release
-# 의 실행 파일을 그대로 싣는다(.github/workflows/release.yml). 전에는 첫 부모 역사에서 가장 가까운 태그를 골랐다 — 병합으로
-# 들어온 태그를 건너뛰었고, main 에 공개 전 엔진 변경이 있으면 룰 출시가 멈췄다(목표 remedy_하루30건_대응체계 차례 2).
+# ('Program <엔진> · Rules <룰>')을 주거나, 주지 않으면 gh 로 읽는다(GH_TOKEN 이나 gh 로그인). Release 이름과 v 태그
+# 메시지는 2026-12-06 까지 '프로그램 <엔진> · 룰 <룰>' 이었다 — 그 옛 꼴도 받는다(지난 태그 메시지는 바꿀 수 없다).
+# 룰만 바뀐 출시는 그 Release 의 실행 파일을 그대로 싣는다(.github/workflows/release.yml). 전에는 첫 부모 역사에서 가장
+# 가까운 태그를 골랐다 — 병합으로 들어온 태그를 건너뛰었고, main 에 공개 전 엔진 변경이 있으면 룰 출시가 멈췄다(목표
+# remedy_하루30건_대응체계 차례 2).
 #   둘 다       Latest 가 이 커밋의 조상이다(아니면 새 출시가 Latest 의 룰을 빠뜨린다) · 룰이 바뀌었으면 룰 버전이 Latest
 #               보다 높고, 그대로면 룰 버전도 그대로다 · 룰 버전의 날이 오늘(KST)+1 을 넘지 않는다
 #   v 태그      태그 = Cargo.toml 의 버전 · 엔진이 Latest 가 싣는 엔진(태그 v<그 버전>)과 다르다 · 엔진 버전이 더 높다
@@ -77,9 +79,14 @@ rules_same() {
     git diff --quiet "$1" "$2" -- plugins/ ':!plugins/RULES-VERSION' ':!plugins/versions.lock.json' \
         ':!plugins/*/MANIFEST' ':!plugins/*/MANIFEST.minisig'
 }
-# Release 이름 '프로그램 <엔진> · 룰 <룰>' → 두 값(꼴이 아니면 빈 값).
-name_engine() { sed -nE "s/^프로그램 ($ENGINE_RE) · 룰 ($RULES_RE)\$/\\1/p" <<<"$1"; }
-name_rules() { sed -nE "s/^프로그램 ($ENGINE_RE) · 룰 ($RULES_RE)\$/\\2/p" <<<"$1"; }
+# Release 이름 · v 태그 메시지의 첫 줄 'Program <엔진> · Rules <룰>'(옛 꼴 '프로그램 <엔진> · 룰 <룰>') → 두 값(꼴이 아니면
+# 빈 값 · 두 꼴을 섞은 줄도 빈 값).
+name_part() {
+    sed -nE -e "s/^Program ($ENGINE_RE) · Rules ($RULES_RE)\$/\\$2/p" \
+        -e "s/^프로그램 ($ENGINE_RE) · 룰 ($RULES_RE)\$/\\$2/p" <<<"$1"
+}
+name_engine() { name_part "$1" 1; }
+name_rules() { name_part "$1" 2; }
 
 ENGINE=$(engine_at "$REF")
 [[ "$ENGINE" =~ ^$ENGINE_RE$ ]] || fail "엔진 버전을 읽지 못했다: '$ENGINE'"
@@ -90,14 +97,14 @@ if [[ "$TAG" =~ ^v($ENGINE_RE)(-rc\.[0-9]+)?$ ]]; then
     # 룰 버전 — 주석 태그의 메시지 첫 줄(태그를 만들기 전이면 --rules).
     RULES=$RULES_ARG
     if line=$(git for-each-ref --format='%(objecttype)%09%(contents:subject)' "refs/tags/$TAG") && [ -n "$line" ]; then
-        [ "${line%%$'\t'*}" = tag ] || fail "v 태그 $TAG 가 주석 태그가 아니다 — 룰 버전을 메시지 첫 줄 '프로그램 $ENGINE · 룰 <룰 버전>' 에 적는다(bash ci/batch.sh engine-tag $TAG)"
+        [ "${line%%$'\t'*}" = tag ] || fail "v 태그 $TAG 가 주석 태그가 아니다 — 룰 버전을 메시지 첫 줄 'Program $ENGINE · Rules <룰 버전>' 에 적는다(bash ci/batch.sh engine-tag $TAG)"
         subject=${line#*$'\t'}
-        [ "$(name_engine "$subject")" = "$ENGINE" ] || fail "v 태그 $TAG 의 메시지 첫 줄 '$subject' 이 '프로그램 $ENGINE · 룰 <룰 버전>' 이 아니다"
+        [ "$(name_engine "$subject")" = "$ENGINE" ] || fail "v 태그 $TAG 의 메시지 첫 줄 '$subject' 이 'Program $ENGINE · Rules <룰 버전>'(옛 꼴 '프로그램 $ENGINE · 룰 <룰 버전>') 이 아니다"
         from_tag=$(name_rules "$subject")
         [ -z "$RULES" ] || [ "$RULES" = "$from_tag" ] || fail "--rules $RULES 이 태그 메시지의 룰 버전 $from_tag 와 다르다"
         RULES=$from_tag
     fi
-    [ -n "$RULES" ] || fail "v 태그의 룰 버전이 없다 — 주석 태그 메시지 첫 줄 '프로그램 $ENGINE · 룰 <룰 버전>'(bash ci/batch.sh engine-tag $TAG) · 태그 전이면 --rules"
+    [ -n "$RULES" ] || fail "v 태그의 룰 버전이 없다 — 주석 태그 메시지 첫 줄 'Program $ENGINE · Rules <룰 버전>'(bash ci/batch.sh engine-tag $TAG) · 태그 전이면 --rules"
 elif [[ "$TAG" =~ ^rules-($RULES_RE)(-rc\.[0-9]+)?$ ]]; then
     KIND=rules
     RULES=${BASH_REMATCH[1]}
@@ -136,7 +143,7 @@ fi
 [[ "$PREV" =~ ^(v$ENGINE_RE|rules-$RULES_RE)$ ]] || fail "지난 공개본 $PREV 가 정식 태그(v<엔진 버전> · rules-<룰 버전>)의 꼴이 아니다"
 PREV_ENGINE=$(name_engine "$PREV_NAME")
 PREV_RULES=$(name_rules "$PREV_NAME")
-[ -n "$PREV_ENGINE" ] && [ -n "$PREV_RULES" ] || fail "지난 공개본 $PREV 의 이름 '$PREV_NAME' 이 '프로그램 <엔진> · 룰 <룰>' 꼴이 아니다"
+[ -n "$PREV_ENGINE" ] && [ -n "$PREV_RULES" ] || fail "지난 공개본 $PREV 의 이름 '$PREV_NAME' 이 'Program <엔진> · Rules <룰>'(옛 꼴 '프로그램 <엔진> · 룰 <룰>') 꼴이 아니다"
 case "$PREV" in
     v*) [ "$PREV" = "v$PREV_ENGINE" ] || fail "지난 공개본 $PREV 와 그 이름의 엔진 $PREV_ENGINE 이 다르다" ;;
     *) [ "$PREV" = "rules-$PREV_RULES" ] || fail "지난 공개본 $PREV 와 그 이름의 룰 $PREV_RULES 이 다르다" ;;

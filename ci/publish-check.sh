@@ -147,11 +147,12 @@ echo "e 본문 $(wc -l <<<"$body")줄 · $(grep -m1 '^## 2\.' <<<"$body" || true
 
 # f 버전 검사 — 지금 Latest 와 견준다(조상 · 룰 버전 · 엔진 역행).
 bash ci/version-check.sh "$TAG" --ref "$TAG" | sed 's/^/f /'
-# 룰만 바뀐 출시는 초안이 실은 엔진(초안 이름의 '프로그램 <엔진>' — 배포 잡이 그때의 Latest 에서 받아 실었다)이 **지금**
+# 룰만 바뀐 출시는 초안이 실은 엔진(초안 이름의 'Program <엔진>' — 배포 잡이 그때의 Latest 에서 받아 실었다)이 **지금**
 # Latest 의 엔진과 같아야 한다. 초안을 만든 뒤 엔진 출시가 공개되면 그 초안은 옛 엔진을 싣는다 — 공개하면 Latest 의 엔진이
-# 뒤로 간다(버전 검사는 조상 · 룰 버전만 보아 지나간다 · 2026-11-21 반박 검토).
+# 뒤로 간다(버전 검사는 조상 · 룰 버전만 보아 지나간다 · 2026-11-21 반박 검토). 이름은 2026-12-06 까지의 꼴
+# '프로그램 <엔진> · 룰 <룰>' 도 받는다(그 전에 지은 초안 · 지난 Latest).
 if [[ "$TAG" == rules-* ]]; then
-    engine_of() { sed -nE 's/^프로그램 ([0-9]+\.[0-9]+\.[0-9]+) · 룰 .*$/\1/p'; }
+    engine_of() { sed -nE -e 's/^Program ([0-9]+\.[0-9]+\.[0-9]+) · Rules .*$/\1/p' -e 's/^프로그램 ([0-9]+\.[0-9]+\.[0-9]+) · 룰 .*$/\1/p'; }
     draft_engine=$(jq -r .name <<<"$rel" | engine_of)
     latest_engine=$(gh release view --json name --jq .name | engine_of)
     [ -n "$draft_engine" ] && [ "$draft_engine" = "$latest_engine" ] ||
