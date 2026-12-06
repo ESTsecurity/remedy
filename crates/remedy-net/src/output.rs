@@ -8,7 +8,7 @@ use crate::{clock, Outcome};
 use remedy_sdk::i18n::Lang;
 use serde::Serialize;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::SystemTime;
 
 /// 결과 폴더의 기본값 — 스캐너와 같다.
@@ -17,9 +17,15 @@ pub(crate) const DEFAULT_OUT_DIR: &str = "results";
 /// 결과 파일의 상한 — 넘으면 쓰지 않고 처리 실패로 끝낸다.
 const MAX_REPORT_BYTES: usize = 16 << 20;
 
-/// 이 기계의 경로만 — 네트워크 경로(`\\` · `//`)와 제어 문자는 받지 않는다.
+/// 이 기계의 경로만 — 네트워크 경로와 제어 문자는 받지 않는다. 머리의 `\\` · `//` 에 더해, Windows 가 첫 성분을
+/// 드라이브(`C:`) 밖의 머리로 읽는 것(UNC · `\\?\` · `\\.\` — 빗금과 역슬래시가 섞인 `/\서버\공유` 도 UNC 다)을
+/// 거절한다(코어 1.34.0 — 문자열 머리만 보던 검사가 섞인 머리를 지나쳤다).
 pub(crate) fn local_path(value: String, lang: Lang) -> Result<String, String> {
-    if value.chars().any(char::is_control) || value.starts_with("\\\\") || value.starts_with("//") {
+    if value.chars().any(char::is_control)
+        || value.starts_with("\\\\")
+        || value.starts_with("//")
+        || foreign_prefix(&value)
+    {
         return Err(lang
             .t(
                 "이 기계의 경로를 적으십시오(네트워크 경로는 받지 않습니다).",
@@ -28,6 +34,14 @@ pub(crate) fn local_path(value: String, lang: Lang) -> Result<String, String> {
             .to_string());
     }
     Ok(value)
+}
+
+/// 첫 성분이 드라이브가 아닌 머리인가 — 머리는 Windows 에만 있다(유닉스의 경로는 늘 거짓).
+fn foreign_prefix(value: &str) -> bool {
+    match Path::new(value).components().next() {
+        Some(Component::Prefix(p)) => !matches!(p.kind(), Prefix::Disk(_)),
+        _ => false,
+    }
 }
 
 /// 결과 폴더 — 없으면 만든다. 그 자리에 파일 · 링크가 있으면 쓰지 않는다.
@@ -118,10 +132,27 @@ mod tests {
         for bad in ["\\\\server\\share", "//server/share", "out\ndir", "a\u{7}"] {
             assert!(local_path(bad.to_string(), Lang::Ko).is_err(), "{bad:?}");
         }
-        assert_eq!(
-            local_path("results".to_string(), Lang::Ko).as_deref(),
-            Ok("results")
-        );
+        for good in ["results", "out/dir", "./results", "/tmp/out"] {
+            assert_eq!(local_path(good.to_string(), Lang::Ko).as_deref(), Ok(good));
+        }
+    }
+
+    /// 빗금과 역슬래시가 섞인 머리도 Windows 는 UNC 로 읽는다 — 문자열 머리만 보던 검사가 지나쳤다(코어 1.34.0).
+    #[cfg(windows)]
+    #[test]
+    fn mixed_separator_unc_and_device_prefixes_are_refused_on_windows() {
+        for bad in [
+            "/\\server\\share\\a.txt",
+            "\\/server/share/a.txt",
+            "\\\\?\\C:\\x",
+            "\\\\?\\UNC\\server\\share",
+            "\\\\.\\pipe\\x",
+        ] {
+            assert!(local_path(bad.to_string(), Lang::Ko).is_err(), "{bad:?}");
+        }
+        for good in ["C:\\results", "C:results", "results\\out", "\\results"] {
+            assert!(local_path(good.to_string(), Lang::Ko).is_ok(), "{good:?}");
+        }
     }
 
     #[test]
