@@ -1,10 +1,10 @@
 
-########## 0. 바이너리 배포 · 잔재 정리   [153초]
+########## 0. 바이너리 배포 · 잔재 정리   [154초]
 
 보안 제품 예외 : 랩 경로 2건으로 고정
 배포·정리 완료 · 21730816 bytes
 
-########## A1. 사용법 — 기본 언어   [158초]
+########## A1. 사용법 — 기본 언어   [160초]
 
 ESTsecurity 전용백신 1.34.0
 ────────────────────────────────────────────────────────
@@ -30,7 +30,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## A2. 사용법 — 한국어   [159초]
+########## A2. 사용법 — 한국어   [160초]
 
 ESTsecurity 전용백신 1.34.0
 ────────────────────────────────────────────────────────
@@ -56,13 +56,13 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## A3. 버전   [159초]
+########## A3. 버전   [160초]
 
 ESTsecurity Dedicated Cleaner 1.34.0 (remedy)
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## A6. 안내 모드 — 꾸러미 옆에서 인자 없이 부르면   [159초]
+########## A6. 안내 모드 — 꾸러미 옆에서 인자 없이 부르면   [161초]
 
 꾸러미: remedy.exe · plugins\demo\{plugin.yaml, rules\d.yar} — 서명 없음
 
@@ -98,7 +98,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## A0. 인자 없이 부르면 창을 붙잡는가 (진짜 콘솔)   [160초]
+########## A0. 인자 없이 부르면 창을 붙잡는가 (진짜 콘솔)   [161초]
 
 인자 없이 (더블클릭과 같은 조건)
   Enter 전에 기다렸는가   True
@@ -109,7 +109,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
   프롬프트가 나왔는가      False
 판정: True
 
-########## A7. 권한이 없을 때 (비관리자)   [163초]
+########## A7. 권한이 없을 때 (비관리자)   [165초]
 
 --- 한국어 ---
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
@@ -132,7 +132,7 @@ Error: Administrator rights are required: scheduled tasks, the registry and othe
 --- 문 앞에서 섰는가 (산출·상태 폴더가 없어야 한다) ---
   없다
 
-########## A8. 안내 모드 — 서명된 꾸러미 (비관리자 · 관리자)   [165초]
+########## A8. 안내 모드 — 서명된 꾸러미 (비관리자 · 관리자)   [166초]
 
 꾸러미: remedy.exe · plugins\evilai-locust — 임시 키로 서명, 그 앵커를 박은 빌드
 
@@ -157,11 +157,11 @@ Checking for EvilAI (Locust) Removal.
  ESTsecurity Dedicated Cleaner 1.34.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:05:28 UTC
+ Started    : 2026-12-06 08:08:35 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
-Scanning · files · 1155 folders · 9104 entries · 3336/7949 processed · root 1/3 · 5s elapsed · …Data\Local\Programs\Python\Python312\Lib\encodings\cp874.py
+Scanning · files · 1155 folders · 9104 entries · 3076/7949 processed · root 1/3 · 5s elapsed · …ms\Python\Python312\Lib\__pycache__\inspect.cpython-312.pyc
 Scan done : 0 trace(s) · 0 threat(s)
 
 Nothing to do.
@@ -172,11 +172,11 @@ Nothing to do.
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=0]
 
-########## A10. 작업 메뉴 — 진짜 콘솔에서 무엇을 할지 묻는다 (그만두기로 끝낸다)   [338초]
+########## A10. 작업 메뉴 — 진짜 콘솔에서 무엇을 할지 묻는다 (그만두기로 끝낸다)   [339초]
 
 === 0. 인자 없이 띄웠다 — 메뉴 (그만두기로 끝냈다) ===
 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -192,11 +192,11 @@ Nothing was done.
 
 Choose a number (0-3):
 
-########## A11. 모두 검사만 — 항목이 셋인 꾸러미 · 빠른 검사 (진짜 콘솔)   [341초]
+########## A11. 모두 검사만 — 항목이 셋인 꾸러미 · 빠른 검사 (진짜 콘솔)   [342초]
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -236,7 +236,7 @@ Next
   To look at whole disks too — 2. Full scan (3 items · whole disks too · can take a long time)
 
 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with administrator rights.
 
 What would you like to check? (3 items)
@@ -253,7 +253,7 @@ Choose a number (0-5):
 
 === 탐지만 메뉴 — 고르는 화면 0 번 (EvilAI(Locust) 점검 (실험 · 탐지만)) ===
 
-########## A4. 사용법이 어느 스트림으로 나가는가   [359초]
+########## A4. 사용법이 어느 스트림으로 나가는가   [358초]
 
 일부러 부른 사용법 — stdout 만 남긴다 (여러 줄이어야 한다)
   --help          stdout 16줄
@@ -353,7 +353,7 @@ ESTsecurity Dedicated Cleaner 1.34.0 (remedy)
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## B. 감염   [359초]
+########## B. 감염   [360초]
 
 감염 완료 · 페이로드 254 B
 
@@ -366,11 +366,11 @@ Checking for EvilAI (Locust) Removal.
  ESTsecurity Dedicated Cleaner 1.34.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:03 UTC
+ Started    : 2026-12-06 08:09:08 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
-Scanning · files · 1156 folders · 9106 entries · 4685/7950 processed · root 1/3 · 5s elapsed · …12\Lib\site-packages\pip\_vendor\urllib3\util\connection.py
+Scanning · files · 1156 folders · 9106 entries · 4810/7950 processed · root 1/3 · 5s elapsed · …grams\Python\Python312\Lib\test\cjkencodings\iso2022_jp.txt
 Scan done : 6 trace(s) · 1 threat(s)
 
 Side effects of this treatment:
@@ -404,7 +404,7 @@ Side effects of this treatment:
  ESTsecurity 전용백신 1.34.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-06 02:06:11 UTC
+ 시작 시각  : 2026-12-06 08:09:16 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
@@ -441,7 +441,7 @@ Side effects of this treatment:
  ESTsecurity Dedicated Cleaner 1.34.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:16 UTC
+ Started    : 2026-12-06 08:09:21 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
@@ -479,11 +479,10 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
  ESTsecurity 전용백신 1.34.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.0)
 --------------------------------------------------------
- 시작 시각  : 2026-12-06 02:06:21 UTC
+ 시작 시각  : 2026-12-06 08:09:26 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 | 파일 검사 | 폴더 1156개 | 항목 9106개 | 처리 6849/7950개 | 루트 1/3 | 경과 5초 | ...Data\Local\Programs\Python\Python312\tcl\tcl8.6\msgs\hr.msg
 결과 폴더 : C:\remedy-lab\out-console-ascii  (artifacts.json | scan.json | plan.json)
 검사 완료 : 흔적 6건 | 위협 1건
 이 치료의 부작용:
@@ -515,12 +514,11 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
  ESTsecurity 전용백신 1.34.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-06 02:06:27 UTC
+ 시작 시각  : 2026-12-06 08:09:31 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 평가 · 폴더 1284개 · 항목 9468개 · 처리 7951개 · 경과 5초
-검사 시간 5.1초 · 걷기 0.2초 · 읽기 2.4초 (670.3 MB · 7947개) · 해시 0.5초 · 서명 1.5초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.5초
+검사 시간 4.8초 · 걷기 0.2초 · 읽기 2.3초 (670.3 MB · 7947개) · 해시 0.4초 · 서명 1.4초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.5초
 결과 폴더 : C:\remedy-lab\out-console-verbose  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 6건 · 위협 1건
   자세히: evidence 6 · groups 1 · verdicts 1
@@ -553,13 +551,13 @@ ESTsecurity Dedicated Cleaner 1.34.0 (remedy)
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## D1. run — 승인할 사람이 없다   [394초]
+########## D1. run — 승인할 사람이 없다   [392초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:32 UTC
+ Started    : 2026-12-06 08:09:37 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
@@ -591,13 +589,13 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
      Pass --yes for unattended deployment. Nothing was done.
 [exit=2]
 
-########## D2. run --dry-run   [398초]
+########## D2. run --dry-run   [397초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:37 UTC
+ Started    : 2026-12-06 08:09:41 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
@@ -628,13 +626,13 @@ If treated, 7 action(s) will run (nothing is changed now):
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=2]
 
-########## D3. run --yes — 치료   [403초]
+########## D3. run --yes — 치료   [402초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:42 UTC
+ Started    : 2026-12-06 08:09:46 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
@@ -675,66 +673,66 @@ Re-evaluation scheduled after reboot: HKLM\SOFTWARE\Microsoft\Windows\CurrentVer
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (7 action(s) done)
  Elapsed    : 8s
- Quarantine : C:\remedy-lab\state-console\quarantine\run-1796522802-1160-ad0bed4.rq
- Journal    : C:\remedy-lab\state-console\journal\run-1796522802-1160-ad0bed4.jsonl
- To undo    : remedy restore --run run-1796522802-1160-ad0bed4 --state-dir C:\remedy-lab\state-console
- Report FP  : remedy support-bundle --run run-1796522802-1160-ad0bed4 --state-dir C:\remedy-lab\state-console
+ Quarantine : C:\remedy-lab\state-console\quarantine\run-1796544586-27fc-1cf1cbd0.rq
+ Journal    : C:\remedy-lab\state-console\journal\run-1796544586-27fc-1cf1cbd0.jsonl
+ To undo    : remedy restore --run run-1796544586-27fc-1cf1cbd0 --state-dir C:\remedy-lab\state-console
+ Report FP  : remedy support-bundle --run run-1796544586-27fc-1cf1cbd0 --state-dir C:\remedy-lab\state-console
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=1]
-[run_id=run-1796522802-1160-ad0bed4]
+[run_id=run-1796544586-27fc-1cf1cbd0]
 
-########## E. 예약된 재평가 명령 (RunOnce)   [412초]
+########## E. 예약된 재평가 명령 (RunOnce)   [411초]
 
-"C:\remedy-lab\bin\remedy.exe" verify --run run-1796522802-1160-ad0bed4 --plugin "C:\remedy-lab\plugins\evilai-locust\plugin.yaml" --lang en --state-dir "C:\remedy-lab\state-console"
+"C:\remedy-lab\bin\remedy.exe" verify --run run-1796544586-27fc-1cf1cbd0 --plugin "C:\remedy-lab\plugins\evilai-locust\plugin.yaml" --lang en --state-dir "C:\remedy-lab\state-console"
 
-########## F. verify   [412초]
+########## F. verify   [411초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:51 UTC
+ Started    : 2026-12-06 08:09:55 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
-Scanning · files · 1155 folders · 9104 entries · 5241/7949 processed · root 1/3 · 5s elapsed · …cal\Programs\Python\Python312\Lib\test\test_codecmaps_jp.py
+Scanning · files · 1155 folders · 9104 entries · 3484/7949 processed · root 1/3 · 5s elapsed · …ta\Local\Programs\Python\Python312\Lib\idlelib\colorizer.py
 Scan done : 0 trace(s) · 0 threat(s)
-Re-evaluation record -> C:\remedy-lab\state-console\verify\run-1796522802-1160-ad0bed4.jsonl
+Re-evaluation record -> C:\remedy-lab\state-console\verify\run-1796544586-27fc-1cf1cbd0.jsonl
 
 Treatment succeeded. The same check no longer finds the threat.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## G0. restore --list — 창을 닫아도 회차를 찾는다   [419초]
+########## G0. restore --list — 창을 닫아도 회차를 찾는다   [420초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:58 UTC
+ Started    : 2026-12-06 08:10:04 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Quarantine : C:\remedy-lab\state-console\quarantine
 
 1 run(s) can be undone
-  2026-12-06 02:06:42 UTC  run-1796522802-1160-ad0bed4 · 11383 bytes
+  2026-12-06 08:09:46 UTC  run-1796544586-27fc-1cf1cbd0 · 11384 bytes
 
-To undo : remedy restore --run run-1796522802-1160-ad0bed4 --state-dir C:\remedy-lab\state-console
+To undo : remedy restore --run run-1796544586-27fc-1cf1cbd0 --state-dir C:\remedy-lab\state-console
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## G1. restore — 계획만   [419초]
+########## G1. restore — 계획만   [420초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:58 UTC
+ Started    : 2026-12-06 08:10:04 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
-Quarantine : C:\remedy-lab\state-console\quarantine\run-1796522802-1160-ad0bed4.rq
-Run id     : run-1796522802-1160-ad0bed4
-Created    : 2026-12-06 02:06:42 UTC
-Keys       : local(318c6cea)
+Quarantine : C:\remedy-lab\state-console\quarantine\run-1796544586-27fc-1cf1cbd0.rq
+Run id     : run-1796544586-27fc-1cf1cbd0
+Created    : 2026-12-06 08:09:46 UTC
+Keys       : local(60cb3ab1)
 
 6 item(s) to restore · 7442 bytes
   [e0] \Microsoft\Windows\Locust
@@ -746,25 +744,25 @@ Keys       : local(318c6cea)
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: the creation time was not captured at quarantine
   [e5] av_exclusions
-  Volume C:  needs 508 · free 21574991872 bytes
+  Volume C:  needs 508 · free 21576065024 bytes
 
 Nothing was done. Check the list above and run again with --yes.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
   Note: this quarantine opens only with this machine's key. Reinstalling this machine makes it unopenable, so if it needs restoring, do it before that.
 [exit=2]
 
-########## G2. restore --yes   [419초]
+########## G2. restore --yes   [420초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:06:58 UTC
+ Started    : 2026-12-06 08:10:04 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
-Quarantine : C:\remedy-lab\state-console\quarantine\run-1796522802-1160-ad0bed4.rq
-Run id     : run-1796522802-1160-ad0bed4
-Created    : 2026-12-06 02:06:42 UTC
-Keys       : local(318c6cea)
+Quarantine : C:\remedy-lab\state-console\quarantine\run-1796544586-27fc-1cf1cbd0.rq
+Run id     : run-1796544586-27fc-1cf1cbd0
+Created    : 2026-12-06 08:09:46 UTC
+Keys       : local(60cb3ab1)
 
 6 item(s) to restore · 7442 bytes
   [e0] \Microsoft\Windows\Locust
@@ -776,7 +774,7 @@ Keys       : local(318c6cea)
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: the creation time was not captured at quarantine
   [e5] av_exclusions
-  Volume C:  needs 508 · free 21574991872 bytes
+  Volume C:  needs 508 · free 21576065024 bytes
 
   restored [e0] \Microsoft\Windows\Locust
   restored [e1] \Microsoft\Windows\Locust
@@ -793,12 +791,12 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
   Note: this quarantine opens only with this machine's key. Reinstalling this machine makes it unopenable, so if it needs restoring, do it before that.
 [exit=0]
 
-########## D5. 치료 심장박동 — 도구가 도는 중   [421초]
+########## D5. 치료 심장박동 — 도구가 도는 중   [422초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:07:00 UTC
+ Started    : 2026-12-06 08:10:06 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 
@@ -837,32 +835,32 @@ Treating · tool powershell.exe -NoProfile 0s · 2s elapsed
 
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (7 action(s) done)
- Elapsed    : 3s
- Quarantine : C:\remedy-lab\state-console-beat\quarantine\run-1796522797-1cbc-1a86cf44.rq
- Journal    : C:\remedy-lab\state-console-beat\journal\run-1796522797-1cbc-1a86cf44.jsonl
- To undo    : remedy restore --run run-1796522797-1cbc-1a86cf44 --state-dir C:\remedy-lab\state-console-beat
- Report FP  : remedy support-bundle --run run-1796522797-1cbc-1a86cf44 --state-dir C:\remedy-lab\state-console-beat
+ Elapsed    : 2s
+ Quarantine : C:\remedy-lab\state-console-beat\quarantine\run-1796544581-2e40-2822ca7c.rq
+ Journal    : C:\remedy-lab\state-console-beat\journal\run-1796544581-2e40-2822ca7c.jsonl
+ To undo    : remedy restore --run run-1796544581-2e40-2822ca7c --state-dir C:\remedy-lab\state-console-beat
+ Report FP  : remedy support-bundle --run run-1796544581-2e40-2822ca7c --state-dir C:\remedy-lab\state-console-beat
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 
-Note: re-evaluation was not scheduled (this command does not know the plugin path; `remedy run --plugin ...` does). after the reboot, run `remedy verify --run run-1796522797-1cbc-1a86cf44 --plugin <plugin.yaml>` yourself
+Note: re-evaluation was not scheduled (this command does not know the plugin path; `remedy run --plugin ...` does). after the reboot, run `remedy verify --run run-1796544581-2e40-2822ca7c --plugin <plugin.yaml>` yourself
 [exit=1]
 [도구 칸이 붙은 심장박동을 받지 못했다 — 외부 도구가 박동 간격보다 빨리 끝났다]
 
-########## H. support-bundle   [424초]
+########## H. support-bundle   [425초]
 
-Support bundle folder : C:\remedy-lab\bundle-console\remedy-support-run-1796522802-1160-ad0bed4
+Support bundle folder : C:\remedy-lab\bundle-console\remedy-support-run-1796544586-27fc-1cf1cbd0
 
 Included
-  plan.json               3001 bytes  the approved treatment plan in full
-  journal.jsonl           3485 bytes  what was done (audit log)
-  verify.jsonl             154 bytes  whether the treatment held (re-check record)
-  run.log                 6534 bytes  what was on screen (plan, warnings, failures, closing, each line timed)
-  environment.json         405 bytes  program version, OS, self-integrity, engine state
+  plan.json               3002 bytes  the approved treatment plan in full
+  journal.jsonl           3488 bytes  what was done (audit log)
+  verify.jsonl             155 bytes  whether the treatment held (re-check record)
+  run.log                 6542 bytes  what was on screen (plan, warnings, failures, closing, each line timed)
+  environment.json         406 bytes  program version, OS, self-integrity, engine state
 
 Deliberately left out
-  C:\remedy-lab\state-console\quarantine\run-1796522802-1160-ad0bed4.rq
+  C:\remedy-lab\state-console\quarantine\run-1796544586-27fc-1cf1cbd0.rq
     quarantine container: holds the sample and user file contents. Do not send it; a false-positive is undone on this machine with `remedy restore --run <id>`
   C:\remedy-lab\state-console\machine.key
     the sealing key that opens the quarantine container. Sending it lets anyone open the container. Never attach it
@@ -876,12 +874,12 @@ Open it before sending. Paths, host name and user name are not redacted.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## I1. 오류 — 인자 빠짐   [424초]
+########## I1. 오류 — 인자 빠짐   [425초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:07:03 UTC
+ Started    : 2026-12-06 08:10:09 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
@@ -889,7 +887,7 @@ Error: --plan is required
   (exit code 4: usage or input error)
 [exit=4]
 
-########## I2. 오류 — 모르는 하위 명령   [424초]
+########## I2. 오류 — 모르는 하위 명령   [425초]
 
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 unknown subcommand: plugin 없는것
@@ -919,54 +917,54 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ########## K. 회차 로그 (심장박동 줄 제외)   [425초]
 
-restore-run-1796522802-1160-ad0bed4.log  5610 bytes
-run-1796522771-13dc-11c0d620.log  3426 bytes
-run-1796522776-0624-115e3358.log  3070 bytes
-run-1796522781-1b24-fad4cb0.log  3396 bytes
-run-1796522787-29a8-12d72564.log  3629 bytes
-run-1796522792-1e54-2c56d2f0.log  3109 bytes
-run-1796522797-1cbc-1a86cf44.log  3053 bytes
-run-1796522802-1160-ad0bed4.log  6534 bytes
---- run-1796522802-1160-ad0bed4.log 의 머리부터 치료 시작까지 ---
-2026-12-06T02:06:42Z # remedy 1.34.0 pid 4448 · run --plugin C:\remedy-lab\plugins\evilai-locust\plugin.yaml --out-dir C:\remedy-lab\out-console-run --yes --state-dir C:\remedy-lab\state-console
-2026-12-06T02:06:42Z | ────────────────────────────────────────────────────────
-2026-12-06T02:06:42Z |  ESTsecurity Dedicated Cleaner 1.34.0
-2026-12-06T02:06:42Z |  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
-2026-12-06T02:06:42Z | ────────────────────────────────────────────────────────
-2026-12-06T02:06:42Z |  Started    : 2026-12-06 02:06:42 UTC
-2026-12-06T02:06:42Z |  Machine    : DESKTOP-2GQIRP1 (windows)
-2026-12-06T02:06:42Z | 
-2026-12-06T02:06:42Z # run_id run-1796522802-1160-ad0bed4
-2026-12-06T02:06:42Z | Starting scan.
-2026-12-06T02:06:47Z # scan time 4.8s · walk 0.2s · read 1.9s (670.3 MB · 7947 files) · hash 0.4s · signatures 1.5s (90 files) · 4 too big to hash · other 0.8s
-2026-12-06T02:06:47Z | Scan done : 6 trace(s) · 1 threat(s)
-2026-12-06T02:06:47Z | 
-2026-12-06T02:06:47Z | Side effects of this treatment:
-2026-12-06T02:06:47Z |   ! [1] node.exe will be terminated — any unsaved work is lost
-2026-12-06T02:06:47Z | 
-2026-12-06T02:06:47Z | 7 action(s) will run:
-2026-12-06T02:06:47Z |    1. Terminate process  (matched at run time)
-2026-12-06T02:06:47Z |       stops that program while it is running
-2026-12-06T02:06:47Z |    2. Disable persistence entry  \Microsoft\Windows\Locust
-2026-12-06T02:06:47Z |       turns it off first so it cannot run while being removed
-2026-12-06T02:06:47Z |    3. Delete persistence entry  \Microsoft\Windows\Locust
-2026-12-06T02:06:47Z |       removes the scheduled entry so it no longer runs on its own
-2026-12-06T02:06:47Z |    4. Remove autorun entry  HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater
-2026-12-06T02:06:47Z |       it will no longer start automatically when a user signs in
-2026-12-06T02:06:47Z |    5. Quarantine file  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12\preload.js
-2026-12-06T02:06:47Z |       moves the file into quarantine — not deleted, and reversible
-2026-12-06T02:06:47Z |    6. Delete folder  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
-2026-12-06T02:06:47Z |       deletes the folder and everything in it — kept in quarantine, so reversible
-2026-12-06T02:06:47Z |    7. Restore AV exclusions  HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
-2026-12-06T02:06:47Z | 
-2026-12-06T02:06:47Z |   * After you restart this PC, one more check runs automatically (when an administrator signs in).
-2026-12-06T02:06:47Z | 
-2026-12-06T02:06:47Z | Starting treatment.
+restore-run-1796544586-27fc-1cf1cbd0.log  5615 bytes
+run-1796544556-0648-29872ed0.log  3426 bytes
+run-1796544561-2ca0-2c5eddec.log  3071 bytes
+run-1796544566-26b8-31da0f80.log  3198 bytes
+run-1796544571-269c-2ea3bd0c.log  3515 bytes
+run-1796544577-1120-64281cc.log  3108 bytes
+run-1796544581-2e40-2822ca7c.log  3054 bytes
+run-1796544586-27fc-1cf1cbd0.log  6542 bytes
+--- run-1796544586-27fc-1cf1cbd0.log 의 머리부터 치료 시작까지 ---
+2026-12-06T08:09:46Z # remedy 1.34.0 pid 10236 · run --plugin C:\remedy-lab\plugins\evilai-locust\plugin.yaml --out-dir C:\remedy-lab\out-console-run --yes --state-dir C:\remedy-lab\state-console
+2026-12-06T08:09:46Z | ────────────────────────────────────────────────────────
+2026-12-06T08:09:46Z |  ESTsecurity Dedicated Cleaner 1.34.0
+2026-12-06T08:09:46Z |  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+2026-12-06T08:09:46Z | ────────────────────────────────────────────────────────
+2026-12-06T08:09:46Z |  Started    : 2026-12-06 08:09:46 UTC
+2026-12-06T08:09:46Z |  Machine    : DESKTOP-2GQIRP1 (windows)
+2026-12-06T08:09:46Z | 
+2026-12-06T08:09:46Z # run_id run-1796544586-27fc-1cf1cbd0
+2026-12-06T08:09:46Z | Starting scan.
+2026-12-06T08:09:51Z # scan time 4.7s · walk 0.2s · read 2.0s (670.3 MB · 7947 files) · hash 0.4s · signatures 1.5s (90 files) · 4 too big to hash · other 0.5s
+2026-12-06T08:09:51Z | Scan done : 6 trace(s) · 1 threat(s)
+2026-12-06T08:09:51Z | 
+2026-12-06T08:09:51Z | Side effects of this treatment:
+2026-12-06T08:09:51Z |   ! [1] node.exe will be terminated — any unsaved work is lost
+2026-12-06T08:09:51Z | 
+2026-12-06T08:09:51Z | 7 action(s) will run:
+2026-12-06T08:09:51Z |    1. Terminate process  (matched at run time)
+2026-12-06T08:09:51Z |       stops that program while it is running
+2026-12-06T08:09:51Z |    2. Disable persistence entry  \Microsoft\Windows\Locust
+2026-12-06T08:09:51Z |       turns it off first so it cannot run while being removed
+2026-12-06T08:09:51Z |    3. Delete persistence entry  \Microsoft\Windows\Locust
+2026-12-06T08:09:51Z |       removes the scheduled entry so it no longer runs on its own
+2026-12-06T08:09:51Z |    4. Remove autorun entry  HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater
+2026-12-06T08:09:51Z |       it will no longer start automatically when a user signs in
+2026-12-06T08:09:51Z |    5. Quarantine file  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12\preload.js
+2026-12-06T08:09:51Z |       moves the file into quarantine — not deleted, and reversible
+2026-12-06T08:09:51Z |    6. Delete folder  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
+2026-12-06T08:09:51Z |       deletes the folder and everything in it — kept in quarantine, so reversible
+2026-12-06T08:09:51Z |    7. Restore AV exclusions  HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
+2026-12-06T08:09:51Z | 
+2026-12-06T08:09:51Z |   * After you restart this PC, one more check runs automatically (when an administrator signs in).
+2026-12-06T08:09:51Z | 
+2026-12-06T08:09:51Z | Starting treatment.
 --- 검사 시간 줄 ---
-2026-12-06T02:06:47Z # scan time 4.8s · walk 0.2s · read 1.9s (670.3 MB · 7947 files) · hash 0.4s · signatures 1.5s (90 files) · 4 too big to hash · other 0.8s
-2026-12-06T02:06:58Z # scan time 7.0s · walk 0.2s · read 4.5s (670.3 MB · 7946 files) · hash 0.4s · signatures 1.4s (90 files) · 4 too big to hash · other 0.5s
+2026-12-06T08:09:51Z # scan time 4.7s · walk 0.2s · read 2.0s (670.3 MB · 7947 files) · hash 0.4s · signatures 1.5s (90 files) · 4 too big to hash · other 0.5s
+2026-12-06T08:10:04Z # scan time 8.7s · walk 0.2s · read 5.8s (670.3 MB · 7946 files) · hash 0.5s · signatures 1.5s (90 files) · 4 too big to hash · other 0.8s
 
-########## M. 조직 복구 키 — apply 가 싣고 restore 가 연다   [425초]
+########## M. 조직 복구 키 — apply 가 싣고 restore 가 연다   [426초]
 
 org 키쌍 생성 OK — 공개키 32 바이트
 검체 2개 · 룰 생성 완료
@@ -974,7 +972,7 @@ org 키쌍 생성 OK — 공개키 32 바이트
  ESTsecurity 전용백신 1.34.0
  조직 복구 키 시험  (force-orgwrap 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-06 02:07:05 UTC
+ 시작 시각  : 2026-12-06 08:10:11 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
@@ -993,10 +991,10 @@ org 키쌍 생성 OK — 공개키 32 바이트
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (2건 수행 완료)
  소요 시간  : 1초 미만
- 격리소     : C:\remedy-lab\state-org\quarantine\run-1796522825-11b4-e00e660.rq
- 저널       : C:\remedy-lab\state-org\journal\run-1796522825-11b4-e00e660.jsonl
- 되돌리려면 : remedy restore --run run-1796522825-11b4-e00e660 --state-dir C:\remedy-lab\state-org
- 오탐 신고  : remedy support-bundle --run run-1796522825-11b4-e00e660 --state-dir C:\remedy-lab\state-org
+ 격리소     : C:\remedy-lab\state-org\quarantine\run-1796544611-2e18-2f7dcd44.rq
+ 저널       : C:\remedy-lab\state-org\journal\run-1796544611-2e18-2f7dcd44.jsonl
+ 되돌리려면 : remedy restore --run run-1796544611-2e18-2f7dcd44 --state-dir C:\remedy-lab\state-org
+ 오탐 신고  : remedy support-bundle --run run-1796544611-2e18-2f7dcd44 --state-dir C:\remedy-lab\state-org
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
@@ -1005,13 +1003,13 @@ org 키쌍 생성 OK — 공개키 32 바이트
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.34.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-06 02:07:05 UTC
+ 시작 시각  : 2026-12-06 08:10:12 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
-격리소     : C:\remedy-lab\state-org\quarantine\run-1796522825-11b4-e00e660.rq
-실행 번호  : run-1796522825-11b4-e00e660
-만든 시각  : 2026-12-06 02:07:05 UTC
-키         : local(9bce819c) · org(a167d323)
+격리소     : C:\remedy-lab\state-org\quarantine\run-1796544611-2e18-2f7dcd44.rq
+실행 번호  : run-1796544611-2e18-2f7dcd44
+만든 시각  : 2026-12-06 08:10:11 UTC
+키         : local(d753637c) · org(18b8709c)
 꺼내기 모드입니다. 원본 자리가 아니라 C:\remedy-lab\orgout 로 꺼냅니다.
   제자리 복원은 원래 머신에서만 보장됩니다.
 
@@ -1020,7 +1018,7 @@ org 키쌍 생성 OK — 공개키 32 바이트
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
   [e1] C:\remedy-lab\orgout\C__remedy-lab_orgsrc_g2.evil
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
-  볼륨 C:  필요 28 · 여유 21574402048 바이트
+  볼륨 C:  필요 28 · 여유 21576138752 바이트
 
   복원 [e0] C:\remedy-lab\orgout\C__remedy-lab_orgsrc_g1.evil  (content · mtime · btime · readonly · sddl)
   복원 [e1] C:\remedy-lab\orgout\C__remedy-lab_orgsrc_g2.evil  (content · mtime · btime · readonly · sddl)
@@ -1040,5 +1038,5 @@ C__remedy-lab_orgsrc_g2.evil
 예외 복원 완료
 정리 완료
 
-########## 끝   [430초]
+########## 끝   [431초]
 
