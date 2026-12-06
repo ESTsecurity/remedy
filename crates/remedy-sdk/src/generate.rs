@@ -1237,7 +1237,8 @@ pub fn ai_context_md() -> String {
          - 바깥의 서버를 보는 점검은 `network: url`(코어 1.4.0 · `kind: check`) — `scan_roots` · `subjects` · \
          `detect` 를 `[]` 로 비우고 `verdict` 는 적지 않는다. 본체는 통신하지 않고 서명된 `remedy-net` 을 띄운다.\n\
          - 서버의 PQC 키 교환은 `network: kex`(코어 1.33.0 · `terms: adoption`) — 주소는 `https://호스트[:포트]` · \
-         `호스트[:포트]` · `ssh://호스트[:포트]`.\n\n",
+         `호스트[:포트]` · `ssh://호스트[:포트]`. 1.34.0 부터 사설 대역(`10.0.0.0/24`) · 목록 파일(`@경로`)도 받는다 — \
+         그것을 안내하는 룰은 `min_core: \"1.34.0\"`.\n\n",
     );
 
     s.push_str("## 최소 매니페스트\n\n```yaml\n");
