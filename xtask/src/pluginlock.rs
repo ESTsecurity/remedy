@@ -177,7 +177,7 @@ fn entry_at(root: &Path, rev: &str, rel: &str) -> Result<Option<Entry>, String> 
 }
 
 /// `X.Y.Z` 를 수 셋으로. 꼴이 아니면 `None`(그 꼴은 SDK 의 `validate` 가 본다).
-fn semver3(v: &str) -> Option<(u64, u64, u64)> {
+pub(crate) fn semver3(v: &str) -> Option<(u64, u64, u64)> {
     let mut it = v.split('.').map(|p| p.parse::<u64>().ok());
     let t = (it.next()??, it.next()??, it.next()??);
     it.next().is_none().then_some(t)
