@@ -226,7 +226,7 @@ ESTsecurity Dedicated Cleaner 1.34.0 (remedy)
 만든 것: r1 100000개 · r2 100000개 · 없는 자리 하나
 [이 기계에서는 검사가 1초 안에 끝나 심장박동이 나오지 않았다 — 형태를 재지 못했다]
 (영어)
-Scanning · files · 2 folders · 200000 entries · 2724/99999 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2/gaaaeat
+Scanning · files · 2 folders · 185810 entries · 0 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2
 
 ########## B. 감염 픽스처
 
@@ -239,8 +239,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 --------------------------------------------------------
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:00 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o1  (artifacts.json | scan.json | plan.json)
@@ -265,8 +265,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:00 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o2  (artifacts.json · scan.json · plan.json)
@@ -291,8 +291,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:01 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o3  (artifacts.json · scan.json · plan.json)
@@ -318,8 +318,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 --------------------------------------------------------
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:01 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o-ascii  (artifacts.json | scan.json | plan.json)
@@ -343,8 +343,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:01 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 scan time 0.1s · walk 0.0s · read 0.0s (127 KB · 9 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
@@ -376,8 +376,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:01 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 5 trace(s) · 1 threat(s)
@@ -403,8 +403,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:01 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:01 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 5 trace(s) · 1 threat(s)
@@ -430,8 +430,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:02 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:01 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 
 4 action(s) will run:
@@ -454,8 +454,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:07 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:06 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 5 trace(s) · 1 threat(s)
@@ -479,14 +479,14 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (4 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/s/quarantine/run-1796524447-01b6-fd12ed.rq
- Journal    : /tmp/console-capture/s/journal/run-1796524447-01b6-fd12ed.jsonl
- To undo    : remedy restore --run run-1796524447-01b6-fd12ed --state-dir /tmp/console-capture/s
- Report FP  : remedy support-bundle --run run-1796524447-01b6-fd12ed --state-dir /tmp/console-capture/s
+ Quarantine : /tmp/console-capture/s/quarantine/run-1796545506-01b6-1462bc1b.rq
+ Journal    : /tmp/console-capture/s/journal/run-1796545506-01b6-1462bc1b.jsonl
+ To undo    : remedy restore --run run-1796545506-01b6-1462bc1b --state-dir /tmp/console-capture/s
+ Report FP  : remedy support-bundle --run run-1796545506-01b6-1462bc1b --state-dir /tmp/console-capture/s
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
-[run_id=run-1796524447-01b6-fd12ed]
+[run_id=run-1796545506-01b6-1462bc1b]
 
 ########## E1. verify — 한국어
 
@@ -494,12 +494,12 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.34.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-06 02:34:07 UTC
- 실행 기계  : d871b963c84d (linux)
+ 시작 시각  : 2026-12-06 08:25:06 UTC
+ 실행 기계  : b72b95bc2fe2 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 0건 · 위협 0건
-재평가 기록 -> /tmp/console-capture/s/verify/run-1796524447-01b6-fd12ed.jsonl
+재평가 기록 -> /tmp/console-capture/s/verify/run-1796545506-01b6-1462bc1b.jsonl
 
 치료 성공. 같은 검사에서 위협이 다시 나오지 않았습니다.
 [exit=0]
@@ -510,12 +510,12 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:07 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:06 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
-Re-evaluation record -> /tmp/console-capture/s/verify/run-1796524447-01b6-fd12ed.jsonl
+Re-evaluation record -> /tmp/console-capture/s/verify/run-1796545506-01b6-1462bc1b.jsonl
 
 Treatment succeeded. The same check no longer finds the threat.
 [exit=0]
@@ -526,15 +526,15 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:07 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:06 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Quarantine : /tmp/console-capture/s/quarantine
 
 1 run(s) can be undone
-  2026-12-06 02:34:07 UTC  run-1796524447-01b6-fd12ed · 98320 bytes
+  2026-12-06 08:25:06 UTC  run-1796545506-01b6-1462bc1b · 98322 bytes
 
-To undo : remedy restore --run run-1796524447-01b6-fd12ed --state-dir /tmp/console-capture/s
+To undo : remedy restore --run run-1796545506-01b6-1462bc1b --state-dir /tmp/console-capture/s
 [exit=0]
 
 ########## F1. restore — 계획만
@@ -543,13 +543,13 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:07 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:06 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
-Quarantine : /tmp/console-capture/s/quarantine/run-1796524447-01b6-fd12ed.rq
-Run id     : run-1796524447-01b6-fd12ed
-Created    : 2026-12-06 02:34:07 UTC
-Keys       : local(151da916)
+Quarantine : /tmp/console-capture/s/quarantine/run-1796545506-01b6-1462bc1b.rq
+Run id     : run-1796545506-01b6-1462bc1b
+Created    : 2026-12-06 08:25:06 UTC
+Keys       : local(486d84ed)
   Note: this quarantine opens only with this machine's key. Reinstalling this machine makes it unopenable, so if it needs restoring, do it before that.
 
 4 item(s) to restore · 95829 bytes
@@ -564,7 +564,7 @@ Keys       : local(151da916)
   [e3] /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: this operating system cannot set this value
-  Volume /  needs 95829 · free 874180386816 bytes
+  Volume /  needs 95829 · free 874037141504 bytes
 
 Nothing was done. Check the list above and run again with --yes.
 [exit=2]
@@ -575,13 +575,13 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:07 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:06 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
-Quarantine : /tmp/console-capture/s/quarantine/run-1796524447-01b6-fd12ed.rq
-Run id     : run-1796524447-01b6-fd12ed
-Created    : 2026-12-06 02:34:07 UTC
-Keys       : local(151da916)
+Quarantine : /tmp/console-capture/s/quarantine/run-1796545506-01b6-1462bc1b.rq
+Run id     : run-1796545506-01b6-1462bc1b
+Created    : 2026-12-06 08:25:06 UTC
+Keys       : local(486d84ed)
   Note: this quarantine opens only with this machine's key. Reinstalling this machine makes it unopenable, so if it needs restoring, do it before that.
 
 4 item(s) to restore · 95829 bytes
@@ -596,7 +596,7 @@ Keys       : local(151da916)
   [e3] /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: this operating system cannot set this value
-  Volume /  needs 95829 · free 874180382720 bytes
+  Volume /  needs 95829 · free 874037137408 bytes
 
   restored [e0] /etc/ld.so.conf.d/libc.conf  (/etc/ld.so.conf.d/libc.conf:3)
   restored [e1] /usr/share/applications/org.example.Editor.desktop  (content · mtime · readonly · owner · mode)
@@ -615,8 +615,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:07 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:06 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 
 4 action(s) will run:
@@ -640,10 +640,10 @@ Treating · 2s elapsed
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (4 action(s) done)
  Elapsed    : 2s
- Quarantine : /tmp/console-capture/s-beat/quarantine/run-1796524441-01ad-385712be.rq
- Journal    : /tmp/console-capture/s-beat/journal/run-1796524441-01ad-385712be.jsonl
- To undo    : remedy restore --run run-1796524441-01ad-385712be --state-dir /tmp/console-capture/s-beat
- Report FP  : remedy support-bundle --run run-1796524441-01ad-385712be --state-dir /tmp/console-capture/s-beat
+ Quarantine : /tmp/console-capture/s-beat/quarantine/run-1796545501-01ad-10b1d7a9.rq
+ Journal    : /tmp/console-capture/s-beat/journal/run-1796545501-01ad-10b1d7a9.jsonl
+ To undo    : remedy restore --run run-1796545501-01ad-10b1d7a9 --state-dir /tmp/console-capture/s-beat
+ Report FP  : remedy support-bundle --run run-1796545501-01ad-10b1d7a9 --state-dir /tmp/console-capture/s-beat
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -651,17 +651,17 @@ Treating · 2s elapsed
 ########## G. support-bundle
 
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
-Support bundle folder : /tmp/console-capture/bundle/remedy-support-run-1796524447-01b6-fd12ed
+Support bundle folder : /tmp/console-capture/bundle/remedy-support-run-1796545506-01b6-1462bc1b
 
 Included
-  plan.json               1931 bytes  the approved treatment plan in full
-  journal.jsonl           1378 bytes  what was done (audit log)
-  verify.jsonl             304 bytes  whether the treatment held (re-check record)
-  run.log                 6088 bytes  what was on screen (plan, warnings, failures, closing, each line timed)
-  environment.json         456 bytes  program version, OS, self-integrity, engine state
+  plan.json               1933 bytes  the approved treatment plan in full
+  journal.jsonl           1382 bytes  what was done (audit log)
+  verify.jsonl             308 bytes  whether the treatment held (re-check record)
+  run.log                 6106 bytes  what was on screen (plan, warnings, failures, closing, each line timed)
+  environment.json         458 bytes  program version, OS, self-integrity, engine state
 
 Deliberately left out
-  /tmp/console-capture/s/quarantine/run-1796524447-01b6-fd12ed.rq
+  /tmp/console-capture/s/quarantine/run-1796545506-01b6-1462bc1b.rq
     quarantine container: holds the sample and user file contents. Do not send it; a false-positive is undone on this machine with `remedy restore --run <id>`
   /tmp/console-capture/s/machine.key
     the sealing key that opens the quarantine container. Sending it lets anyone open the container. Never attach it
@@ -685,8 +685,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  C2 beacon autostart removal  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:09 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 scan time 0.1s · walk 0.0s · read 0.0s (75 KB · 4 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
@@ -711,8 +711,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  C2 beacon autostart removal  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 4 trace(s) · 1 threat(s)
@@ -733,10 +733,10 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (3 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/sq/quarantine/run-1796524450-01e0-323ad1f.rq
- Journal    : /tmp/console-capture/sq/journal/run-1796524450-01e0-323ad1f.jsonl
- To undo    : remedy restore --run run-1796524450-01e0-323ad1f --state-dir /tmp/console-capture/sq
- Report FP  : remedy support-bundle --run run-1796524450-01e0-323ad1f --state-dir /tmp/console-capture/sq
+ Quarantine : /tmp/console-capture/sq/quarantine/run-1796545509-01e0-16bd597d.rq
+ Journal    : /tmp/console-capture/sq/journal/run-1796545509-01e0-16bd597d.jsonl
+ To undo    : remedy restore --run run-1796545509-01e0-16bd597d --state-dir /tmp/console-capture/sq
+ Report FP  : remedy support-bundle --run run-1796545509-01e0-16bd597d --state-dir /tmp/console-capture/sq
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -806,7 +806,7 @@ Starting treatment.
         "path": "/opt/.cache-9f2/agent.bin",
         "size": 51200,
         "mtime": "2026-09-01T03:12:40Z",
-        "ctime": "2026-12-06T02:34:09Z",
+        "ctime": "2026-12-06T08:25:09Z",
         "sha256": "fec8aa606ec99721bd2a5153d2973816484c18b755e23fd508b1146d954195c7"
       },
       "captures": {},
@@ -831,7 +831,7 @@ Starting treatment.
         "path": "/opt/.cache-9f2/helper.so",
         "size": 24576,
         "mtime": "2026-09-01T03:12:40Z",
-        "ctime": "2026-12-06T02:34:09Z",
+        "ctime": "2026-12-06T08:25:09Z",
         "sha256": "384670229c221ff5384c8b7691d711efe8763a41c48490f184727d334e95f5fe"
       },
       "captures": {},
@@ -856,8 +856,8 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.34.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-06 02:34:10 UTC
- 실행 기계  : d871b963c84d (linux)
+ 시작 시각  : 2026-12-06 08:25:09 UTC
+ 실행 기계  : b72b95bc2fe2 (linux)
 
 실패: --plan 옵션이 필요합니다
   (종료 코드 4: 사용법·입력 오류)
@@ -866,8 +866,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Error: --plan is required
   (exit code 4: usage or input error)
@@ -922,40 +922,40 @@ selftest OK
 
 ########## K. 회차 로그 (심장박동 줄 제외)
 
-restore-run-1796524447-01b6-fd12ed.log
-run-1796524441-01a0-22d63fc1.log
-run-1796524441-01a2-265d75f7.log
-run-1796524441-01a4-29ef095c.log
-run-1796524441-01a6-2d7d2b94.log
-run-1796524441-01a8-31196f32.log
-run-1796524441-01ab-34c113df.log
-run-1796524441-01ad-385712be.log
-run-1796524447-01b6-fd12ed.log
+restore-run-1796545506-01b6-1462bc1b.log
+run-1796545500-01a0-370cfe3e.log
+run-1796545500-01a2-3a9f74a4.log
+run-1796545501-01a4-2835eaf.log
+run-1796545501-01a6-60a6a82.log
+run-1796545501-01a8-98901f2.log
+run-1796545501-01ab-d235c35.log
+run-1796545501-01ad-10b1d7a9.log
+run-1796545506-01b6-1462bc1b.log
 --- 치료 회차 로그의 머리부터 치료 시작까지 ---
-2026-12-06T02:34:07Z # remedy 1.34.0 pid 438 · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
-2026-12-06T02:34:07Z | ────────────────────────────────────────────────────────
-2026-12-06T02:34:07Z |  ESTsecurity Dedicated Cleaner 1.34.0
-2026-12-06T02:34:07Z |  Library path loader removal  (ldso-preload 1.0.0)
-2026-12-06T02:34:07Z | ────────────────────────────────────────────────────────
-2026-12-06T02:34:07Z |  Started    : 2026-12-06 02:34:07 UTC
-2026-12-06T02:34:07Z |  Machine    : d871b963c84d (linux)
-2026-12-06T02:34:07Z | 
-2026-12-06T02:34:07Z # run_id run-1796524447-01b6-fd12ed
-2026-12-06T02:34:07Z | Starting scan.
-2026-12-06T02:34:07Z # scan time 0.1s · walk 0.0s · read 0.0s (127 KB · 9 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
-2026-12-06T02:34:07Z | Scan done : 5 trace(s) · 1 threat(s)
-2026-12-06T02:34:07Z | 
-2026-12-06T02:34:07Z | 4 action(s) will run:
-2026-12-06T02:34:07Z |    1. Remove line from file  /etc/ld.so.conf.d/libc.conf
-2026-12-06T02:34:07Z |       removes only the added line from that file; the file itself is kept
-2026-12-06T02:34:07Z |    2. Strip shortcut arguments  /usr/share/applications/org.example.Editor.desktop
-2026-12-06T02:34:07Z |       strips the added arguments; the shortcut still works
-2026-12-06T02:34:07Z |    3. Quarantine file  /usr/local/lib/.crypt-9d41/.seed
-2026-12-06T02:34:07Z |       moves the file into quarantine — not deleted, and reversible
-2026-12-06T02:34:07Z |    4. Quarantine file  /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
-2026-12-06T02:34:07Z |       moves the file into quarantine — not deleted, and reversible
-2026-12-06T02:34:07Z | 
-2026-12-06T02:34:07Z | Starting treatment.
+2026-12-06T08:25:06Z # remedy 1.34.0 pid 438 · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
+2026-12-06T08:25:06Z | ────────────────────────────────────────────────────────
+2026-12-06T08:25:06Z |  ESTsecurity Dedicated Cleaner 1.34.0
+2026-12-06T08:25:06Z |  Library path loader removal  (ldso-preload 1.0.0)
+2026-12-06T08:25:06Z | ────────────────────────────────────────────────────────
+2026-12-06T08:25:06Z |  Started    : 2026-12-06 08:25:06 UTC
+2026-12-06T08:25:06Z |  Machine    : b72b95bc2fe2 (linux)
+2026-12-06T08:25:06Z | 
+2026-12-06T08:25:06Z # run_id run-1796545506-01b6-1462bc1b
+2026-12-06T08:25:06Z | Starting scan.
+2026-12-06T08:25:06Z # scan time 0.1s · walk 0.0s · read 0.0s (127 KB · 9 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
+2026-12-06T08:25:06Z | Scan done : 5 trace(s) · 1 threat(s)
+2026-12-06T08:25:06Z | 
+2026-12-06T08:25:06Z | 4 action(s) will run:
+2026-12-06T08:25:06Z |    1. Remove line from file  /etc/ld.so.conf.d/libc.conf
+2026-12-06T08:25:06Z |       removes only the added line from that file; the file itself is kept
+2026-12-06T08:25:06Z |    2. Strip shortcut arguments  /usr/share/applications/org.example.Editor.desktop
+2026-12-06T08:25:06Z |       strips the added arguments; the shortcut still works
+2026-12-06T08:25:06Z |    3. Quarantine file  /usr/local/lib/.crypt-9d41/.seed
+2026-12-06T08:25:06Z |       moves the file into quarantine — not deleted, and reversible
+2026-12-06T08:25:06Z |    4. Quarantine file  /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
+2026-12-06T08:25:06Z |       moves the file into quarantine — not deleted, and reversible
+2026-12-06T08:25:06Z | 
+2026-12-06T08:25:06Z | Starting treatment.
 
 ########## L. 관측 불완전 (6) — 선언한 자리가 하나도 없다
 
@@ -964,8 +964,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  missing roots  (force-incomplete 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o6  (artifacts.json · scan.json · plan.json)
@@ -983,8 +983,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  check - missing roots  (force-check-absent 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/ochk  (artifacts.json · scan.json · plan.json)
@@ -1002,8 +1002,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  check - exposed setting  (force-check-found 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/ochk2  (artifacts.json · scan.json · plan.json)
@@ -1037,8 +1037,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  check - vulnerable version  (force-check-version 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/ochk3  (artifacts.json · scan.json · plan.json)
@@ -1057,8 +1057,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  unreadable root  (force-unreadable-root 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o6b  (artifacts.json · scan.json · plan.json)
@@ -1076,8 +1076,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  read-only place  (force-partial 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 2 trace(s) · 1 threat(s)
@@ -1097,10 +1097,10 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Treatment failed (nothing was changed)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/s7/quarantine/run-1796524450-020e-1c52a03b.rq
- Journal    : /tmp/console-capture/s7/journal/run-1796524450-020e-1c52a03b.jsonl
- To undo    : remedy restore --run run-1796524450-020e-1c52a03b --state-dir /tmp/console-capture/s7
- Report FP  : remedy support-bundle --run run-1796524450-020e-1c52a03b --state-dir /tmp/console-capture/s7
+ Quarantine : /tmp/console-capture/s7/quarantine/run-1796545509-020e-2f82f48f.rq
+ Journal    : /tmp/console-capture/s7/journal/run-1796545509-020e-2f82f48f.jsonl
+ To undo    : remedy restore --run run-1796545509-020e-2f82f48f --state-dir /tmp/console-capture/s7
+ Report FP  : remedy support-bundle --run run-1796545509-020e-2f82f48f --state-dir /tmp/console-capture/s7
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=3]
@@ -1112,8 +1112,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  read-only place  (force-guard 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Error: planning failed: the safety guard rejected the plan (1):
@@ -1128,8 +1128,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  read-only place  (force-tamper 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:09 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 1 trace(s) · 1 threat(s)
@@ -1144,18 +1144,18 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (1 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/s9/quarantine/run-1796524450-0219-2637b30d.rq
- Journal    : /tmp/console-capture/s9/journal/run-1796524450-0219-2637b30d.jsonl
- To undo    : remedy restore --run run-1796524450-0219-2637b30d --state-dir /tmp/console-capture/s9
- Report FP  : remedy support-bundle --run run-1796524450-0219-2637b30d --state-dir /tmp/console-capture/s9
+ Quarantine : /tmp/console-capture/s9/quarantine/run-1796545509-0219-3960aaa9.rq
+ Journal    : /tmp/console-capture/s9/journal/run-1796545509-0219-3960aaa9.jsonl
+ To undo    : remedy restore --run run-1796545509-0219-3960aaa9 --state-dir /tmp/console-capture/s9
+ Report FP  : remedy support-bundle --run run-1796545509-0219-3960aaa9 --state-dir /tmp/console-capture/s9
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:10 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:10 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 
 1 action(s) will run:
@@ -1163,7 +1163,7 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
       moves the file into quarantine — not deleted, and reversible
 
 Starting treatment.
-Error: this plan differs from the one in the journal. Not resuming; plan again (run run-1796524450-0219-2637b30d)
+Error: this plan differs from the one in the journal. Not resuming; plan again (run run-1796545509-0219-3960aaa9)
   (exit code 5: stopped by a safety guard (limit, protected path, signature))
 [exit=5]
 --- 무고한 파일은 그대로인가 ---
@@ -1175,25 +1175,25 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
   crates/remedy-cli/src/tee.rs:257:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
-  Record: /tmp/console-capture/sP/logs/crash-2026-12-06T02-34-10Z-544.txt
+  Record: /tmp/console-capture/sP/logs/crash-2026-12-06T08-25-10Z-544.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
   crates/remedy-cli/src/tee.rs:257:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
-  Record: /tmp/console-capture/sP/logs/crash-2026-12-06T02-34-10Z-545.txt
+  Record: /tmp/console-capture/sP/logs/crash-2026-12-06T08-25-10Z-545.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
 --- 크래시 기록의 머리 ---
-==> /tmp/console-capture/sP/logs/crash-2026-12-06T02-34-10Z-544.txt <==
+==> /tmp/console-capture/sP/logs/crash-2026-12-06T08-25-10Z-544.txt <==
 remedy 1.34.0 · internal error (panic)
-at    : 2026-12-06T02:34:10Z
+at    : 2026-12-06T08:25:10Z
 where : crates/remedy-cli/src/tee.rs:257:9
 
-==> /tmp/console-capture/sP/logs/crash-2026-12-06T02-34-10Z-545.txt <==
+==> /tmp/console-capture/sP/logs/crash-2026-12-06T08-25-10Z-545.txt <==
 remedy 1.34.0 · internal error (panic)
-at    : 2026-12-06T02:34:10Z
+at    : 2026-12-06T08:25:10Z
 
 ########## R. 조직 복구 키 — apply 가 싣고 restore 가 연다
 
@@ -1203,8 +1203,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  read-only place  (force-org 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:16 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:15 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Starting scan.
 Scan done : 2 trace(s) · 1 threat(s)
@@ -1222,10 +1222,10 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (2 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/sR/quarantine/run-1796524456-0232-c11000.rq
- Journal    : /tmp/console-capture/sR/journal/run-1796524456-0232-c11000.jsonl
- To undo    : remedy restore --run run-1796524456-0232-c11000 --state-dir /tmp/console-capture/sR
- Report FP  : remedy support-bundle --run run-1796524456-0232-c11000 --state-dir /tmp/console-capture/sR
+ Quarantine : /tmp/console-capture/sR/quarantine/run-1796545515-0232-8a5a610.rq
+ Journal    : /tmp/console-capture/sR/journal/run-1796545515-0232-8a5a610.jsonl
+ To undo    : remedy restore --run run-1796545515-0232-8a5a610 --state-dir /tmp/console-capture/sR
+ Report FP  : remedy support-bundle --run run-1796545515-0232-8a5a610 --state-dir /tmp/console-capture/sR
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -1235,13 +1235,13 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.34.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:34:16 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:25:15 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
-Quarantine : /tmp/console-capture/sR/quarantine/run-1796524456-0232-c11000.rq
-Run id     : run-1796524456-0232-c11000
-Created    : 2026-12-06 02:34:16 UTC
-Keys       : local(231cc511) · org(ae57accc)
+Quarantine : /tmp/console-capture/sR/quarantine/run-1796545515-0232-8a5a610.rq
+Run id     : run-1796545515-0232-8a5a610
+Created    : 2026-12-06 08:25:15 UTC
+Keys       : local(a8f05589) · org(047477eb)
 Extract mode: items go to /tmp/console-capture/orgout, not to their original place.
   In-place restore is only guaranteed on the original machine.
 
@@ -1252,7 +1252,7 @@ Extract mode: items go to /tmp/console-capture/orgout, not to their original pla
   [e1] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g2.evil
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: this operating system cannot set this value
-  Volume /  needs 20 · free 874179432448 bytes
+  Volume /  needs 20 · free 874036187136 bytes
 
   restored [e0] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g1.evil  (content · mtime · readonly · mode)
   restored [e1] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g2.evil  (content · mtime · readonly · mode)
@@ -1270,7 +1270,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1346,7 +1346,7 @@ No vulnerability was found.
 [6/14] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261206T023849Z  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261206T083008Z  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 vulnerable
   Note: 'not vulnerable' cannot be concluded, for these reasons:
      - this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings
@@ -1356,11 +1356,11 @@ Review needed: there is no basis to call the items listed above not vulnerable.
 [7/14] Java4Shell check (CVE-2026-114938)
 
 Starting scan.
-Scanning · files · 3358 folders · 23871 entries · 0 processed · root 2/2 · 5s elapsed · …registry/src/index.crates.io-1949cf8c6b5b557f/dpi-0.1.2/src
-Scanning · files · 6030 folders · 39376 entries · 0 processed · root 2/2 · 10s elapsed · …es.io-1949cf8c6b5b557f/pin-project-lite-0.2.19/tests/expand
-Scanning · files · 8818 folders · 58958 entries · 0 processed · root 2/2 · 15s elapsed · …f/wasmtime-48.0.8/src/runtime/vm/stack_switching/stack/unix
-Scanning · files · 11018 folders · 68424 entries · 0 processed · root 2/2 · 20s elapsed · …57f/windows-0.61.3/src/Windows/Win32/Storage/Packaging/Appx
-Scanning · files · 13109 folders · 73144 entries · 0 processed · root 2/2 · 25s elapsed · ….2/src/Windows/Win32/System/Diagnostics/ProcessSnapshotting
+Scanning · files · 3108 folders · 22185 entries · 0 processed · root 2/2 · 5s elapsed · …dex.crates.io-1949cf8c6b5b557f/crossbeam-queue-0.3.12/tests
+Scanning · files · 5601 folders · 36294 entries · 0 processed · root 2/2 · 10s elapsed · …c/index.crates.io-1949cf8c6b5b557f/mio-1.2.1/src/sys/wasip1
+Scanning · files · 8192 folders · 54945 entries · 0 processed · root 2/2 · 15s elapsed · …/index.crates.io-1949cf8c6b5b557f/tonic-0.14.6/src/metadata
+Scanning · files · 10395 folders · 67144 entries · 0 processed · root 2/2 · 20s elapsed · …c/Windows/Win32/System/Performance/HardwareCounterProfiling
+Scanning · files · 12468 folders · 71794 entries · 0 processed · root 2/2 · 25s elapsed · …b5b557f/windows-sys-0.59.0/src/Windows/Wdk/System/Threading
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
@@ -1439,7 +1439,7 @@ Next
   To look at whole disks too — 2. Full scan (15 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 
 What would you like to check? (17 items)
@@ -1477,8 +1477,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  PHP2Shell · Apache HTTP/2 remote check (web server headers)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:39:16 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:30:37 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 
 This check uses the network — it sends requests to the addresses you give.
@@ -1503,7 +1503,7 @@ Checking 1 URL(s) — requests are 2 seconds apart, up to 10 seconds per URL.
 What the headers say may differ from what is installed.
 URL checks never say "clear" — confirm on that server with remedy's PHP2Shell, PHP session and Apache HTTP/2 checks.
 Review needed: there is no basis to call the items listed above not vulnerable.
-Report: /tmp/console-capture/scan-all/net-out/remedy-net-url-20261206T023916Z-56bbd9ec7001bfe9.json
+Report: /tmp/console-capture/scan-all/net-out/remedy-net-url-20261206T083037Z-cb447a1d2d522eae.json
 [exit=6]
 --- 서명 파일(MANIFEST.minisig)을 지운 remedy-net ---
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
@@ -1511,8 +1511,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.34.0
  PHP2Shell · Apache HTTP/2 remote check (web server headers)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-06 02:39:16 UTC
- Machine    : d871b963c84d (linux)
+ Started    : 2026-12-06 08:30:37 UTC
+ Machine    : b72b95bc2fe2 (linux)
 
 Error: remedy-net is not signed, so it was not started — check that it came from the vendor.
   (exit code 5: stopped by a safety guard (limit, protected path, signature))
@@ -1524,7 +1524,7 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1566,7 +1566,7 @@ No unapplied item was found.
 [2/14] CWPdoor check (detect only)
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261206T023916Z  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261206T083037Z  (artifacts.json · scan.json · plan.json)
 Scan done : 2 trace(s) · 1 threat(s)
    1. /usr/local/cwpsrv/bin/cwpsrv
 
@@ -1575,7 +1575,7 @@ Threat found, not treated.
 [3/14] CWPdoor Removal
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261206T023916Z-2  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261206T083037Z-2  (artifacts.json · scan.json · plan.json)
 Scan done : 3 trace(s) · 1 threat(s)
 If treated, 4 action(s) will run (nothing is changed now):
    1. Stop service  /lib/systemd/system/cwpsrv.service
@@ -1608,7 +1608,7 @@ No vulnerability was found.
 [6/14] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261206T023917Z  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261206T083038Z  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 vulnerable
   Note: 'not vulnerable' cannot be concluded, for these reasons:
      - this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings
@@ -1618,11 +1618,11 @@ Review needed: there is no basis to call the items listed above not vulnerable.
 [7/14] Java4Shell check (CVE-2026-114938)
 
 Starting scan.
-Scanning · files · 3805 folders · 27217 entries · 0 processed · root 2/2 · 5s elapsed · …registry/src/index.crates.io-1949cf8c6b5b557f/glutin-0.32.3
-Scanning · files · 6186 folders · 40318 entries · 0 processed · root 2/2 · 10s elapsed · …-1949cf8c6b5b557f/proc-macro-error2-2.0.1/.github/workflows
-Scanning · files · 8934 folders · 59694 entries · 0 processed · root 2/2 · 15s elapsed · …rates.io-1949cf8c6b5b557f/wasmtime-internal-core-48.0.9/src
-Scanning · files · 11136 folders · 68669 entries · 0 processed · root 2/2 · 20s elapsed · …dows-0.61.3/src/Windows/Win32/System/WinRT/Graphics/Imaging
-Scanning · files · 13291 folders · 73768 entries · 0 processed · root 2/2 · 25s elapsed · …src/index.crates.io-1949cf8c6b5b557f/winreg-0.52.0/examples
+Scanning · files · 3310 folders · 23588 entries · 0 processed · root 2/2 · 5s elapsed · …stry/src/index.crates.io-1949cf8c6b5b557f/der-0.8.3/src/tag
+Scanning · files · 5943 folders · 38661 entries · 0 processed · root 2/2 · 10s elapsed · …/src/index.crates.io-1949cf8c6b5b557f/phf_shared-0.11.3/src
+Scanning · files · 8737 folders · 58440 entries · 0 processed · root 2/2 · 15s elapsed · …y/src/index.crates.io-1949cf8c6b5b557f/wasmtime-48.0.11/src
+Scanning · files · 10903 folders · 68206 entries · 0 processed · root 2/2 · 20s elapsed · …indows-0.61.3/src/Windows/Win32/Graphics/DirectManipulation
+Scanning · files · 12931 folders · 72736 entries · 0 processed · root 2/2 · 25s elapsed · …b5b557f/windows-sys-0.60.2/src/Windows/Win32/UI/Input/Touch
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
@@ -1703,7 +1703,7 @@ Next
   To look at whole disks too — 2. Full scan (15 items · whole disks too · can take a long time)
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 
 What would you like to check? (17 items)
@@ -1772,7 +1772,7 @@ Starting scan.
 
   Note: 1 declared item(s) could not be resolved:
      - '/usr/local/cwpsrv/bin/cwpsrv' does not exist
-Output    : /tmp/console-capture/scan-all/pkg/out/20261206T023944Z-2  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261206T083106Z-2  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 threat(s)
 
 No threat was found.
@@ -1796,7 +1796,7 @@ Next
     /tmp/console-capture/scan-all/pkg/plugins/cwpdoor-2-clean/RELEASE.md
 
 Press Enter to go back to the menu. 
-ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.05.2
+ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 
 What would you like to check? (17 items)
