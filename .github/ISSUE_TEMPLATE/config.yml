@@ -1,8 +1,9 @@
 # 양식을 거치지 않은 빈 이슈를 막는다(쓰기 권한자는 'Maintainers only' 로 열 수 있다) — 고객 환경
 # 자료와 보안 신고는 공개 이슈가 아니라 `SECURITY.md` 의 비공개 경로로 간다(양식 셋의 머리말 · 아래 링크).
-# 받은 이슈를 처리하는 절차는 docs/이슈-처리.md.
+# 받은 이슈를 처리하는 절차는 docs/이슈-처리.md. 받는 사람이 보는 글은 영어 먼저 · 한국어 함께다
+# (목표 remedy_언어통일_콘솔안내 — 2026-12-06).
 blank_issues_enabled: false
 contact_links:
-  - name: 보안 취약점 · 검체 · 신고 묶음 (비공개)
+  - name: "Security vulnerabilities · samples · support bundles (private) / 보안 취약점 · 검체 · 신고 묶음 (비공개)"
     url: https://github.com/ESTsecurity/remedy/blob/main/SECURITY.md
-    about: "공개 이슈에 올리지 마십시오. 보안 취약점과, 이슈에 붙이지 않는 파일(신고 묶음 · 결과 파일 · 검체)은 이 문서의 비공개 경로로 보내 주십시오."
+    about: "Do not post these in a public issue. Send security vulnerabilities and files that must not be attached to an issue (support bundles · result files · samples) through the private path in this document. / 공개 이슈에 올리지 마십시오. 보안 취약점과, 이슈에 붙이지 않는 파일(신고 묶음 · 결과 파일 · 검체)은 이 문서의 비공개 경로로 보내 주십시오."
