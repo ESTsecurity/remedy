@@ -279,22 +279,28 @@ impl Run {
         }
     }
 
-    /// 결과 파일과 결과 표 — 둘 다 쓴 뒤에 공유 주의를 낸다.
+    /// 결과 표를 먼저, 결과 파일을 나중에 쓴다 — 결과 파일이 남은 실행은 그 파일의 종료 코드가 프로세스의 종료 코드다
+    /// (쓰기 실패의 7 은 2차처럼 결과 파일이 없다는 뜻). 결과 파일을 쓰지 못하면 먼저 쓴 결과 표도 지운다. 둘 다 쓴
+    /// 뒤에 두 경로와 공유 주의를 낸다.
     fn save(&self, report: &Report, out: &mut dyn Write) -> Result<(), &'static str> {
         let lang = self.lang;
-        let json = report::save(&self.dir, report).map_err(|_| {
-            lang.t(
-                "결과 파일을 쓰지 못했습니다.",
-                "could not write the report file.",
-            )
-        })?;
-        let _ = writeln!(out, "{}: {}", lang.t("결과 파일", "Report"), json.display());
         let csv = report::save_table(&self.dir, report, lang).map_err(|_| {
             lang.t(
                 "결과 표를 쓰지 못했습니다.",
                 "could not write the result table.",
             )
         })?;
+        let json = match report::save(&self.dir, report) {
+            Ok(path) => path,
+            Err(_) => {
+                let _ = std::fs::remove_file(&csv);
+                return Err(lang.t(
+                    "결과 파일을 쓰지 못했습니다.",
+                    "could not write the report file.",
+                ));
+            }
+        };
+        let _ = writeln!(out, "{}: {}", lang.t("결과 파일", "Report"), json.display());
         let _ = writeln!(out, "{}: {}", lang.t("결과 표", "Table"), csv.display());
         let _ = writeln!(out, "{}", ascii_safe(share_line(lang).to_string()));
         Ok(())
@@ -498,8 +504,8 @@ fn untouched_line(a: usize, b: usize, total: usize, why: &str, lang: Lang) -> St
 fn start_line(total: usize, has_range: bool, lang: Lang) -> String {
     if has_range {
         return lang.pick(
-            format!("점검 시작: 주소 {total}개 — 연결은 2초 간격, 연결 하나에 10초(대역 주소는 연결 맺기 3초)까지 기다립니다."),
-            format!("Checking {total} address(es) — connections are 2 seconds apart, up to 10 seconds each (3 seconds to connect for range addresses)."),
+            format!("점검 시작: 대상 {total}개 — 연결은 2초 간격, 연결 하나에 10초(대역 주소는 연결 맺기 3초)까지 기다립니다."),
+            format!("Checking {total} target(s) — connections are 2 seconds apart, up to 10 seconds each (3 seconds to connect for range addresses)."),
         );
     }
     lang.pick(
@@ -510,8 +516,8 @@ fn start_line(total: usize, has_range: bool, lang: Lang) -> String {
 
 fn fold_line(lang: Lang) -> &'static str {
     lang.t(
-        "대상이 20개를 넘어 대상마다 한 줄로 적습니다 — 모든 대상은 결과 파일과 결과 표에 있습니다.",
-        "More than 20 targets, so one line each — every target is in the report and the table.",
+        "대상이 20개를 넘어 대상마다 한 줄로 적습니다 — 모든 대상은 결과 파일에, 서비스 없음을 뺀 대상은 결과 표에 있습니다.",
+        "More than 20 targets, so one line each — every target is in the report; all but no-service targets are in the table.",
     )
 }
 
@@ -633,8 +639,8 @@ pub fn help(lang: Lang) -> String {
          \x20 @목록파일               한 줄에 주소나 대역 하나 · '#' 뒤는 주석 (PowerShell 에서는 '@hosts.txt' 처럼\n\
          \x20                         따옴표로 감싼다)\n\
          \x20 IPv6 는 [주소]:포트 로 적는다. 경로 · 쿼리 · 계정 이름은 받지 않는다. 대역은 첫 주소로 적고(네트워크 ·\n\
-         \x20 브로드캐스트 주소는 빼고 펼친다), 프린터 포트 9100-9107 은 받지 않는다. 대역 · 목록은 연결 전에 펼친\n\
-         \x20 대상을 보인다.\n\n\
+         \x20 브로드캐스트 주소는 빼고 펼친다), 대역에는 프린터 포트 9100-9107 을 붙이지 못한다. 대역 · 목록은 연결\n\
+         \x20 전에 펼친 대상을 보인다.\n\n\
          옵션:\n\
          \x20 --url 주소       점검할 주소. 자리 인자와 함께, 펼친 대상까지 모두 512개까지\n\
          \x20 --ask            점검할 주소를 명령줄 대신 물어서 받는다 (remedy 의 메뉴가 이렇게 띄운다)\n\
@@ -666,8 +672,8 @@ pub fn help(lang: Lang) -> String {
          \x20 @LISTFILE               one address or range per line · '#' starts a comment (in PowerShell quote it,\n\
          \x20                         like '@hosts.txt')\n\
          \x20 Write IPv6 as [ADDRESS]:PORT. Paths, queries and user names are not accepted. Write a range from its\n\
-         \x20 first address (the network and broadcast addresses are left out); printer ports 9100-9107 are not\n\
-         \x20 accepted. Ranges and lists show the expanded targets before connecting.\n\n\
+         \x20 first address (the network and broadcast addresses are left out); a range cannot take printer\n\
+         \x20 ports 9100-9107. Ranges and lists show the expanded targets before connecting.\n\n\
          Options:\n\
          \x20 --url ADDRESS    an address to check; up to 512 targets together with positional ones, counting expanded ones\n\
          \x20 --ask            ask for the addresses instead of taking them from the command line (how remedy's menu starts it)\n\

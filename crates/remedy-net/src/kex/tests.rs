@@ -60,52 +60,153 @@ pub(crate) fn full_target(address: &str) -> crate::kex::report::Target {
     }
 }
 
+/// 칸을 모두 채운 결과 하나 — 크기 · 저장 차례 시험이 쓴다.
+pub(crate) fn report_with(
+    run_id: &str,
+    targets: Vec<crate::kex::report::Target>,
+) -> crate::kex::report::Report {
+    use crate::kex::report::{Basis, Consent, Report, Summary, Tool, Usage, Verdict};
+    Report {
+        schema_version: 1,
+        tool: Tool {
+            name: "remedy-net".to_string(),
+            version: "1.34.0".to_string(),
+        },
+        command: "kex".to_string(),
+        run_id: run_id.to_string(),
+        language: "ko".to_string(),
+        started_at: "2026-12-06T00:00:00Z".to_string(),
+        finished_at: "2026-12-06T00:35:00Z".to_string(),
+        consent: Consent {
+            terms_version: "2026-12-06.1".to_string(),
+            accepted_at: "2026-12-06T00:00:00Z".to_string(),
+            via: "prompt".to_string(),
+        },
+        basis: Basis {
+            tls_applied: vec!["X25519MLKEM768".to_string()],
+            ssh_applied: vec!["mlkem768x25519-sha256".to_string(); 4],
+            ssh_reference: "OpenSSH_10.0p2".to_string(),
+            ssh_reference_kex: vec!["mlkem768x25519-sha256".to_string(); 12],
+        },
+        verdict: Verdict::ReviewRequired,
+        exit_code: 6,
+        interrupted: true,
+        summary: Summary::default(),
+        targets,
+        usage: Usage {
+            connections: 1024,
+            stops: vec!["연결 1024회".to_string()],
+        },
+        limitations: vec!["한계 문장입니다.".repeat(10); 6],
+    }
+}
+
 /// 결과 파일의 크기 — 대상 512개가 상한(16 MiB)의 절반(8 MiB) 아래인지 잰다(멈출 조건 — 2026-12-06 카드).
 mod size {
-    use super::full_target;
-    use crate::kex::report::{Basis, Consent, Report, Summary, Tool, Usage, Verdict};
+    use super::{full_target, report_with};
 
     #[test]
     fn a_report_of_512_targets_stays_under_8_mib() {
         let one = full_target("[ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:65535");
         let one_bytes = serde_json::to_vec_pretty(&one).unwrap().len();
-        let report = Report {
-            schema_version: 1,
-            tool: Tool {
-                name: "remedy-net".to_string(),
-                version: "1.34.0".to_string(),
-            },
-            command: "kex".to_string(),
-            run_id: "20261206T000000Z-0123456789abcdef".to_string(),
-            language: "ko".to_string(),
-            started_at: "2026-12-06T00:00:00Z".to_string(),
-            finished_at: "2026-12-06T00:35:00Z".to_string(),
-            consent: Consent {
-                terms_version: "2026-12-06.1".to_string(),
-                accepted_at: "2026-12-06T00:00:00Z".to_string(),
-                via: "prompt".to_string(),
-            },
-            basis: Basis {
-                tls_applied: vec!["X25519MLKEM768".to_string()],
-                ssh_applied: vec!["mlkem768x25519-sha256".to_string(); 4],
-                ssh_reference: "OpenSSH_10.0p2".to_string(),
-                ssh_reference_kex: vec!["mlkem768x25519-sha256".to_string(); 12],
-            },
-            verdict: Verdict::ReviewRequired,
-            exit_code: 6,
-            interrupted: true,
-            summary: Summary::default(),
-            targets: vec![one; 512],
-            usage: Usage {
-                connections: 1024,
-                stops: vec!["연결 1024회".to_string()],
-            },
-            limitations: vec!["한계 문장입니다.".repeat(10); 6],
-        };
+        let report = report_with("20261206T000000Z-0123456789abcdef", vec![one; 512]);
         let all = serde_json::to_vec_pretty(&report).unwrap().len();
         println!("대상 하나 {one_bytes} B · 대상 512개 결과 파일 {all} B");
         assert!(all < 8 << 20, "{all} B");
         assert!(one_bytes * 512 < 8 << 20);
+    }
+}
+
+/// 저장 차례 — 결과 표를 먼저, 결과 파일을 나중에 쓴다. 결과 파일이 남은 실행은 그 파일의 종료 코드가 프로세스의
+/// 종료 코드이고(쓰기 실패의 7 은 결과 파일이 없다는 뜻), 결과 파일을 쓰지 못하면 결과 표도 남지 않는다.
+mod save_order {
+    use super::{full_target, report_with};
+    use crate::kex::Run;
+    use remedy_sdk::i18n::Lang;
+    use std::path::{Path, PathBuf};
+    use std::time::SystemTime;
+
+    const ID: &str = "20261206T000000Z-00000000000000aa";
+
+    fn run(dir: &Path) -> Run {
+        Run {
+            via: crate::consent::Via::Flag,
+            accepted_at: SystemTime::now(),
+            started: SystemTime::now(),
+            dir: dir.to_path_buf(),
+            lang: Lang::Ko,
+        }
+    }
+
+    fn fresh(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("remedy-net-kex-save-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// 둘 다 쓰면 화면은 결과 파일 → 결과 표 → 공유 주의 차례다.
+    #[test]
+    fn both_files_are_written_and_shown_in_order() {
+        let dir = fresh("ok");
+        let report = report_with(ID, vec![full_target("10.0.0.1:443")]);
+        let mut out = Vec::new();
+        run(&dir).save(&report, &mut out).unwrap();
+        let screen = String::from_utf8(out).unwrap();
+        let (json, table) = (screen.find("결과 파일: "), screen.find("결과 표: "));
+        assert!(json.is_some() && json < table, "{screen}");
+        assert_eq!(
+            names(&dir),
+            [
+                format!("remedy-net-kex-{ID}.csv"),
+                format!("remedy-net-kex-{ID}.json")
+            ]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 결과 파일 자리를 폴더가 차지해 쓰지 못하면 — 실패이고, 먼저 쓴 결과 표도 지워 아무 파일도 남지 않는다.
+    #[test]
+    fn a_report_that_cannot_be_written_leaves_no_table() {
+        let dir = fresh("json");
+        let taken = dir.join(format!("remedy-net-kex-{ID}.json"));
+        std::fs::create_dir_all(&taken).unwrap();
+        let report = report_with(ID, vec![full_target("10.0.0.1:443")]);
+        let mut out = Vec::new();
+        let why = run(&dir).save(&report, &mut out).unwrap_err();
+        assert_eq!(why, "결과 파일을 쓰지 못했습니다.");
+        assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+        assert_eq!(
+            names(&dir),
+            [format!("remedy-net-kex-{ID}.json")],
+            "결과 표가 남았다"
+        );
+        assert!(taken.is_dir());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 결과 표를 쓰지 못하면 결과 파일을 쓰지 않는다 — 남은 결과 파일이 7 과 다른 종료 코드를 적는 일이 없다.
+    #[test]
+    fn a_table_that_cannot_be_written_stops_before_the_report() {
+        let dir = fresh("csv");
+        std::fs::create_dir_all(dir.join(format!("remedy-net-kex-{ID}.csv"))).unwrap();
+        let report = report_with(ID, vec![full_target("10.0.0.1:443")]);
+        let mut out = Vec::new();
+        let why = run(&dir).save(&report, &mut out).unwrap_err();
+        assert_eq!(why, "결과 표를 쓰지 못했습니다.");
+        assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+        assert!(!dir.join(format!("remedy-net-kex-{ID}.json")).exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
@@ -892,9 +993,21 @@ mod flow {
     struct Fake {
         calls: AtomicUsize,
         hang: Duration,
+        /// 부를 때마다 받은 시한 — (호스트, SSH 인가, 시한, 부른 시각).
+        dues: std::sync::Mutex<Vec<Called>>,
     }
 
+    type Called = (String, bool, Due, std::time::Instant);
+
     impl Fake {
+        fn note(&self, ep: &Endpoint, ssh: bool, due: Due) {
+            let now = std::time::Instant::now();
+            self.dues
+                .lock()
+                .unwrap()
+                .push((ep.host.clone(), ssh, due, now));
+        }
+
         /// 연결 맺기 — 연결 단계의 실패는 `connected` 를 부르지 않고 돌아간다(실제 탐침과 같은 표지).
         fn enter(
             &self,
@@ -926,10 +1039,11 @@ mod flow {
             &self,
             ep: &Endpoint,
             offer: Offer,
-            _due: Due,
+            due: Due,
             _cancel: &Cancel,
             connected: &mut dyn FnMut(IpAddr) -> bool,
         ) -> Result<Answer, Fault> {
+            self.note(ep, false, due);
             self.enter(ep, false, connected)?;
             let hybrid = Ok(Answer::Hello13 {
                 group: X25519MLKEM768,
@@ -954,10 +1068,11 @@ mod flow {
         fn ssh(
             &self,
             ep: &Endpoint,
-            _due: Due,
+            due: Due,
             _cancel: &Cancel,
             connected: &mut dyn FnMut(IpAddr) -> bool,
         ) -> Result<SshAnswer, Fault> {
+            self.note(ep, true, due);
             self.enter(ep, true, connected)?;
             let kex = |names: &[&str]| SshAnswer::KexInit {
                 kex: names.iter().map(|s| s.to_string()).collect(),
@@ -984,6 +1099,7 @@ mod flow {
         table: Option<Vec<u8>>,
         calls: usize,
         folder: bool,
+        dues: Vec<Called>,
     }
 
     impl Ran {
@@ -1047,6 +1163,7 @@ mod flow {
         let fake = Arc::new(Fake {
             calls: AtomicUsize::new(0),
             hang,
+            dues: std::sync::Mutex::new(Vec::new()),
         });
         let cancel = Cancel::default();
         if let Some(after) = cancel_after {
@@ -1084,6 +1201,7 @@ mod flow {
             assert!(!text.contains("취약"), "'취약' 을 썼다: {text}");
             assert!(!text.to_lowercase().contains("vulnerab"), "{text}");
         }
+        let dues = std::mem::take(&mut *fake.dues.lock().unwrap());
         Ran {
             outcome,
             screen,
@@ -1091,6 +1209,7 @@ mod flow {
             table,
             calls: fake.calls.load(Ordering::SeqCst),
             folder,
+            dues,
         }
     }
 
@@ -1400,6 +1519,76 @@ mod flow {
         // 적은 주소의 연결 단계 시간 초과는 지금처럼 확인 필요다.
         assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
         assert!(r.screen.contains("다 보지 못해"), "{}", r.screen);
+    }
+
+    /// 거꾸로 — IP 를 직접 적은 주소가 연결 맺기에서 답하지 않으면, 그 IP 의 뒤 대역 대상은 연결하지 않고 서비스
+    /// 없음(응답 없음)으로 센다. 적은 대상의 판정(6)은 2차 그대로이고, 다른 IP 의 대역 대상은 연결한다.
+    #[test]
+    fn a_silent_typed_ip_skips_its_later_range_targets() {
+        let r = run(&["10.0.0.1", "ssh://10.0.0.0/30"], Consent::Yes, Lang::Ko);
+        assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
+        assert_eq!(r.calls, 2, "{}", r.screen);
+        let j = r.report.expect("결과 파일이 없다");
+        let typed = target(&j, "10.0.0.1:443", "tls");
+        assert_eq!(typed["origin"], "typed", "{typed}");
+        assert_eq!(typed["no_service"], serde_json::Value::Null, "{typed}");
+        assert_eq!(typed["verdict"], "review_required", "{typed}");
+        let skipped = target(&j, "10.0.0.1:22", "ssh");
+        assert_eq!(skipped["origin"], "range", "{skipped}");
+        assert_eq!(skipped["no_service"], "no_answer", "{skipped}");
+        assert_eq!(skipped["exchanges"], serde_json::json!([]), "{skipped}");
+        assert!(
+            skipped["reason"]
+                .as_str()
+                .unwrap()
+                .contains("같은 IP 가 앞선 연결에 답하지 않아"),
+            "{skipped}"
+        );
+        assert_eq!(target(&j, "10.0.0.2:22", "ssh")["verdict"], "applied");
+    }
+
+    /// 연결 맺기 3초는 대역에서 펼친 주소에만 걸린다 — 직접 적은 주소 · 목록 주소의 시한은 2차 그대로 연결 하나의
+    /// 시한 하나다(정상 경로 불변).
+    #[test]
+    fn only_range_targets_get_the_short_connect_deadline() {
+        let dir = scratch();
+        std::fs::create_dir_all(&dir).unwrap();
+        let list = dir.join("hosts.txt");
+        std::fs::write(&list, "supported.example\n").unwrap();
+        let at = format!("@{}", list.display());
+        let r = run(
+            &["pq.example", at.as_str(), "10.0.0.2/32"],
+            Consent::Yes,
+            Lang::Ko,
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut seen = std::collections::BTreeSet::new();
+        for (host, _ssh, due, at) in &r.dues {
+            seen.insert(host.as_str());
+            // Wiring 의 연결 하나 시한은 5초 · 대역 연결 맺기는 3초다.
+            let whole = due.by - *at;
+            assert!(whole > Duration::from_secs(4), "{host}: {whole:?}");
+            if host == PQ {
+                let connect = due.connect - *at;
+                assert!(
+                    connect > Duration::from_millis(2500) && connect <= Duration::from_secs(3),
+                    "{host}: {connect:?}"
+                );
+            } else {
+                assert_eq!(
+                    due.connect, due.by,
+                    "{host}: 적은 · 목록 주소가 짧은 시한을 받았다"
+                );
+            }
+        }
+        assert_eq!(
+            seen,
+            ["pq.example", "supported.example", PQ]
+                .into_iter()
+                .collect(),
+            "{}",
+            r.screen
+        );
     }
 
     /// 적은 주소와 대역 둘 다에 든 주소는 적은 쪽이다 — 서비스 없음으로 빼지 않고 6 이다.

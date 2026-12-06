@@ -580,8 +580,8 @@ pub(crate) fn addresses(lang: Lang, input: &mut dyn BufRead, out: &mut dyn Write
             "Type the addresses to check, one per line. Press Enter on an empty line when done (up to 512 targets).",
         ),
         example: lang.t(
-            "  TLS 는 호스트[:포트] 또는 https://호스트, SSH 는 ssh://호스트[:포트] 로 적습니다 — 예: www.example.com · ssh://192.0.2.10\n  사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24:2222)과 목록 파일(@경로 — 한 줄에 주소 하나)도 받습니다.",
-            "  TLS: host[:port] or https://host; SSH: ssh://host[:port] — e.g. www.example.com · ssh://192.0.2.10\n  Private ranges (e.g. 10.0.0.0/24 · ssh://10.0.0.0/24:2222) and list files (@path — one address per line) are accepted too.",
+            "  TLS 는 호스트[:포트] 또는 https://호스트, SSH 는 ssh://호스트[:포트] 로 적습니다 — 예: www.example.com · ssh://192.0.2.10\n  사설 대역(예: 10.0.0.0/24 · ssh://10.0.0.0/24:2222)과 목록 파일(@전체 경로 — 한 줄에 주소나 대역 하나)도 받습니다.",
+            "  TLS: host[:port] or https://host; SSH: ssh://host[:port] — e.g. www.example.com · ssh://192.0.2.10\n  Private ranges (e.g. 10.0.0.0/24 · ssh://10.0.0.0/24:2222) and list files (@full path — one address or range per line) are accepted too.",
         ),
         label: lang.t("주소", "Address"),
     };

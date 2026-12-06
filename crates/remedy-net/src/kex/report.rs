@@ -566,7 +566,7 @@ pub(crate) fn table(targets: &[Target], lang: Lang) -> String {
     let mut s = lang
         .t(
             "살펴볼 대상 — 미적용 · 확인 필요 (번호는 진행 줄 · 결과 표의 번호)\n",
-            "To look at — not applied · needs review (numbered as in the progress lines)\n",
+            "To look at — not applied · needs review (No. matches progress lines and table)\n",
         )
         .to_string();
     let head = if lang == Lang::Ko {
