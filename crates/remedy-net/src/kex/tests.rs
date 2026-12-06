@@ -15,16 +15,194 @@ pub(crate) fn sample(name: &str) -> Vec<u8> {
         .collect()
 }
 
+/// 칸을 모두 채운 대상 하나 — 결과 표 · 결과 파일 크기 시험이 쓴다. SSH 서버 목록은 상한(64개 · 이름당 64자)까지
+/// 채워 대상 하나의 결과가 가장 커지게 한다.
+pub(crate) fn full_target(address: &str) -> crate::kex::report::Target {
+    use crate::kex::report::{
+        AnswerKind, Exchange, NoService, Offer, Origin, Protocol, Target, Verdict,
+    };
+    let exchange = |offer, answer| Exchange {
+        offer,
+        answer,
+        version: Some("1.3".to_string()),
+        group: Some("X25519MLKEM768".to_string()),
+        alert: Some(40),
+    };
+    let long = "서버가 보통의 클라이언트에게 X25519MLKEM768 대신 secp256r1 을 골랐고, 연결 2 의 답으로는 가릴 수 없습니다 — 길게 쓴 까닭입니다.";
+    Target {
+        id: format!("kex:{}", "f".repeat(64)),
+        address: address.to_string(),
+        protocol: Protocol::Ssh,
+        origin: Origin::Range,
+        range: Some("172.16.100.0/24".to_string()),
+        no_service: Some(NoService::NoAnswer),
+        verdict: Verdict::ReviewRequired,
+        reason: long.to_string(),
+        support: Some(long.to_string()),
+        action: long.to_string(),
+        chosen: Some("sntrup761x25519-sha512@openssh.com".to_string()),
+        pq_supported: Some(true),
+        pq_names: vec!["mlkem768x25519-sha256".to_string(); 4],
+        exchanges: vec![
+            exchange(Offer::Common, AnswerKind::ServerHello),
+            exchange(Offer::PqOnly, AnswerKind::Alert),
+        ],
+        server_kex: (0..64)
+            .map(|i| format!("{i:02}{}", "k".repeat(62)))
+            .collect(),
+        server_kex_total: 999,
+        addresses: vec![
+            "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff".to_string(),
+            "255.255.255.255".to_string(),
+        ],
+        answered: false,
+        gaps: vec![long.to_string(), long.to_string()],
+    }
+}
+
+/// 결과 파일의 크기 — 대상 512개가 상한(16 MiB)의 절반(8 MiB) 아래인지 잰다(멈출 조건 — 2026-12-06 카드).
+mod size {
+    use super::full_target;
+    use crate::kex::report::{Basis, Consent, Report, Summary, Tool, Usage, Verdict};
+
+    #[test]
+    fn a_report_of_512_targets_stays_under_8_mib() {
+        let one = full_target("[ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:65535");
+        let one_bytes = serde_json::to_vec_pretty(&one).unwrap().len();
+        let report = Report {
+            schema_version: 1,
+            tool: Tool {
+                name: "remedy-net".to_string(),
+                version: "1.34.0".to_string(),
+            },
+            command: "kex".to_string(),
+            run_id: "20261206T000000Z-0123456789abcdef".to_string(),
+            language: "ko".to_string(),
+            started_at: "2026-12-06T00:00:00Z".to_string(),
+            finished_at: "2026-12-06T00:35:00Z".to_string(),
+            consent: Consent {
+                terms_version: "2026-12-06.1".to_string(),
+                accepted_at: "2026-12-06T00:00:00Z".to_string(),
+                via: "prompt".to_string(),
+            },
+            basis: Basis {
+                tls_applied: vec!["X25519MLKEM768".to_string()],
+                ssh_applied: vec!["mlkem768x25519-sha256".to_string(); 4],
+                ssh_reference: "OpenSSH_10.0p2".to_string(),
+                ssh_reference_kex: vec!["mlkem768x25519-sha256".to_string(); 12],
+            },
+            verdict: Verdict::ReviewRequired,
+            exit_code: 6,
+            interrupted: true,
+            summary: Summary::default(),
+            targets: vec![one; 512],
+            usage: Usage {
+                connections: 1024,
+                stops: vec!["연결 1024회".to_string()],
+            },
+            limitations: vec!["한계 문장입니다.".repeat(10); 6],
+        };
+        let all = serde_json::to_vec_pretty(&report).unwrap().len();
+        println!("대상 하나 {one_bytes} B · 대상 512개 결과 파일 {all} B");
+        assert!(all < 8 << 20, "{all} B");
+        assert!(one_bytes * 512 < 8 << 20);
+    }
+}
+
+/// 결과 표(CSV) — 수식 주입 막기 · 큰따옴표 · 서비스 없음 빼기.
+mod table {
+    use super::full_target;
+    use crate::kex::report::{csv, Origin, Target};
+    use remedy_sdk::i18n::Lang;
+
+    fn text(ts: &[Target], lang: Lang) -> String {
+        String::from_utf8(csv(ts, lang)).unwrap()
+    }
+
+    /// 표 프로그램이 수식으로 읽는 첫 글자(반각 · 전각 · 탭 · 줄바꿈)면 작은따옴표를 붙인다 — 남이 정하는 키 교환
+    /// 이름과 목록의 호스트가 지나는 모든 칸에.
+    #[test]
+    fn formula_leads_get_a_quote_in_every_cell() {
+        let leads = [
+            "=cmd|' /C calc'!A0",
+            "+1",
+            "-1",
+            "@x",
+            "\tx",
+            "\rx",
+            "\nx",
+            "\u{FF1D}x",
+            "\u{FF0B}x",
+            "\u{FF0D}x",
+            "\u{FF20}x",
+        ];
+        let ts: Vec<Target> = leads
+            .iter()
+            .map(|l| {
+                let mut t = full_target(&format!("{l}.example:443"));
+                t.no_service = None;
+                t.chosen = Some(l.to_string());
+                t.reason = l.to_string();
+                t
+            })
+            .collect();
+        let out = text(&ts, Lang::Ko);
+        for l in leads {
+            assert!(out.contains(&format!("\"'{l}.example:443\"")), "주소 {l:?}");
+            assert_eq!(
+                out.matches(&format!("\"'{l}\"")).count(),
+                2,
+                "이름 · 까닭 {l:?}"
+            );
+        }
+        // 첫 글자가 아니면 그대로다.
+        let mut t = full_target("a=b.example:443");
+        t.no_service = None;
+        t.reason = "그는 \"=1\" 이라고 했습니다.".to_string();
+        let out = text(&[t], Lang::Ko);
+        assert!(out.contains("\"a=b.example:443\""), "{out}");
+        assert!(
+            out.contains("\"그는 \"\"=1\"\" 이라고 했습니다.\""),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn no_service_rows_are_left_out_and_sources_are_named() {
+        let mut typed = full_target("pq.example:443");
+        (typed.no_service, typed.origin, typed.range) = (None, Origin::Typed, None);
+        let mut listed = full_target("10.1.1.1:22");
+        (listed.no_service, listed.origin, listed.range) = (None, Origin::List, None);
+        let mut ranged = full_target("172.16.100.7:22");
+        ranged.no_service = None;
+        let absent = full_target("172.16.100.8:22");
+        let ts = [typed, listed, ranged, absent];
+        let out = text(&ts, Lang::Ko);
+        assert!(out.starts_with("\u{feff}\"번호\""), "{out}");
+        let rows: Vec<&str> = out.split("\r\n").collect();
+        assert_eq!(rows.len(), 5, "머리 + 셋 + 끝: {out}");
+        assert!(rows[1].starts_with("\"1\",\"pq.example:443\",\"SSH\",\"적은 주소\","));
+        assert!(rows[2].starts_with("\"2\",\"10.1.1.1:22\",\"SSH\",\"목록\","));
+        assert!(rows[3].starts_with("\"3\",\"172.16.100.7:22\",\"SSH\",\"대역 172.16.100.0/24\","));
+        assert!(!out.contains("172.16.100.8"), "서비스 없음을 실었다");
+        // 연결한 IP 는 띄어 쓴다.
+        assert!(rows[1].ends_with("\"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 255.255.255.255\""));
+        let en = text(&ts, Lang::En);
+        assert!(en.contains("\"range 172.16.100.0/24\"") && en.contains("\"typed\""));
+        assert!(en.contains(",\"yes\","), "{en}");
+    }
+}
+
 /// 127.0.0.1 의 가짜 TLS · SSH 서버로 실제 소켓을 지나는 탐침.
 mod wire {
     use super::sample;
     use crate::kex::hello::{Answer, Offer};
-    use crate::kex::input::Endpoint;
+    use crate::kex::input::{Endpoint, Plan};
     use crate::kex::judge::{fault_reason, halt_reason, Why, Wire};
     use crate::kex::names::{SECP256R1, X25519};
     use crate::kex::pace::{Gate, Pacer};
-    use crate::kex::probe::{Fault, Net, Probe};
-    use crate::kex::report::{render, Target, Verdict};
+    use crate::kex::probe::{Due, Fault, Net, Probe};
+    use crate::kex::report::{render, NoService, Target, Verdict};
     use crate::kex::scan::{not_allowed_sentence, timeout_sentence, Scan};
     use crate::kex::ssh::tests::{kexinit_payload, packet};
     use crate::kex::ssh::{SshAnswer, IDENT};
@@ -240,10 +418,19 @@ mod wire {
             gate,
             cancel: &cancel,
             timeout,
+            range_connect: timeout,
             lang: Lang::Ko,
         };
-        let raw: Vec<String> = addresses.iter().map(|s| s.to_string()).collect();
-        scan.run(&raw, &mut |_| {})
+        scan.run(&endpoints(addresses), &mut |_| {})
+    }
+
+    /// 명령줄과 같은 검사 · 펼치기 · 중복 빼기를 지난 대상.
+    fn endpoints(addresses: &[&str]) -> Vec<Endpoint> {
+        let mut plan = Plan::default();
+        for a in addresses {
+            plan.add(a, Lang::Ko).unwrap_or_else(|e| panic!("{a}: {e}"));
+        }
+        plan.targets
     }
 
     fn one(turns: Vec<Turn>, address: &str, timeout: Duration) -> (Target, Server) {
@@ -390,12 +577,39 @@ mod wire {
         let r = net.tls(
             &ep,
             Offer::Common,
-            Instant::now() + 10 * SECOND,
+            Due::whole(Instant::now() + 10 * SECOND),
             &cancel,
             &mut |_| true,
         );
         assert_eq!(r, Err(Fault::Wire(Failure::Cancelled)));
         assert!(start.elapsed() < SECOND, "{:?}", start.elapsed());
+    }
+
+    /// 연결 맺기 시한은 전체 시한과 따로 걸린다 — 답하지 않는 주소(문서용 192.0.2.1)에 연결 맺기 300 ms 면 전체
+    /// 10초를 기다리지 않는다. 망에 따라 시간 초과가 아니라 곧바로 닿지 않음이 올 수 있어 걸린 시간과 단계만 본다
+    /// (포트 9 — 443 을 가로채는 사내 장비가 대신 연결을 받지 않게).
+    #[test]
+    fn the_connect_deadline_is_separate_from_the_whole_deadline() {
+        let net = Net::system();
+        let ep = Endpoint::parse("192.0.2.1:9").unwrap();
+        let start = Instant::now();
+        let mut reached = false;
+        let r = net.tls(
+            &ep,
+            Offer::Common,
+            Due {
+                by: start + 10 * SECOND,
+                connect: start + SHORT,
+            },
+            &Cancel::default(),
+            &mut |_| {
+                reached = true;
+                true
+            },
+        );
+        assert!(start.elapsed() < 3 * SECOND, "{:?}", start.elapsed());
+        assert!(matches!(r, Err(Fault::Wire(_))), "{r:?}");
+        assert!(!reached, "연결을 맺지 않았는데 연결 알림이 왔다");
     }
 
     #[test]
@@ -480,7 +694,7 @@ mod wire {
             &self,
             ep: &Endpoint,
             _offer: Offer,
-            _deadline: Instant,
+            _due: Due,
             _cancel: &Cancel,
             connected: &mut dyn FnMut(IpAddr) -> bool,
         ) -> Result<Answer, Fault> {
@@ -490,7 +704,7 @@ mod wire {
         fn ssh(
             &self,
             ep: &Endpoint,
-            _deadline: Instant,
+            _due: Due,
             _cancel: &Cancel,
             connected: &mut dyn FnMut(IpAddr) -> bool,
         ) -> Result<SshAnswer, Fault> {
@@ -519,7 +733,7 @@ mod wire {
         assert_eq!(probe.sent.load(Ordering::SeqCst), 0, "멈춘 IP 에 보냈다");
     }
 
-    /// 관문이 실행 10분 제한으로 멈췄다 — 같은 서버의 뒤 주소는 서버가 답하지 않았다고 적지 않는다.
+    /// 관문이 실행 35분 제한으로 멈췄다 — 같은 서버의 뒤 주소는 서버가 답하지 않았다고 적지 않는다.
     #[test]
     fn a_run_deadline_stop_names_the_deadline_for_the_same_server() {
         let server = serve(vec![close(sample("TLS_SH13_X25519MLKEM768"))]);
@@ -599,11 +813,45 @@ mod wire {
         let r = net(server.addr).tls(
             &ep,
             Offer::Common,
-            Instant::now() + SECOND,
+            Due::whole(Instant::now() + SECOND),
             &Cancel::default(),
             &mut |_| true,
         );
         assert_eq!(r, Ok(Answer::Hello13 { group: 0x11EC }));
+    }
+
+    /// 127.0.0.0/30 — .1 은 시험 서버(적용), .2 는 아무도 듣지 않는 루프백 주소(연결 거부)다. 실제 소켓으로
+    /// 대역의 닫힌 주소가 서비스 없음(닫힘)이 되는지 본다. Windows 는 거부를 약 2초 뒤에 알려 연결 맺기 시한을 3초로
+    /// 둔다(실제 값과 같다).
+    #[test]
+    fn a_closed_range_address_is_no_service_over_real_sockets() {
+        let server = serve(vec![close(sample("TLS_SH13_X25519MLKEM768"))]);
+        let port = server.addr.port();
+        let far = Instant::now() + 60 * SECOND;
+        let pacer = Pacer::with(Duration::ZERO, 100, far, Lang::Ko);
+        let cancel = Cancel::default();
+        let net = Net::system();
+        let scan = Scan {
+            probe: &net,
+            gate: &pacer,
+            cancel: &cancel,
+            timeout: 10 * SECOND,
+            range_connect: 3 * SECOND,
+            lang: Lang::Ko,
+        };
+        let range = format!("127.0.0.0/30:{port}");
+        let out = scan.run(&endpoints(&[&range]), &mut |_| {});
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].verdict, Verdict::Applied, "{:?}", out[0]);
+        assert_eq!(out[0].no_service, None);
+        // Windows 의 거부는 SYN 재전송 뒤 약 2초라 시한(3초)에 가까운 기계에서는 응답 없음으로 셀 수 있다 — 갈래는
+        // 리눅스에서만 단정한다.
+        assert!(out[1].no_service.is_some(), "{:?}", out[1]);
+        if cfg!(target_os = "linux") {
+            assert_eq!(out[1].no_service, Some(NoService::Closed), "{:?}", out[1]);
+        }
+        assert!(out[1].addresses.is_empty(), "{:?}", out[1]);
+        assert_eq!(server.connections(), 1);
     }
 }
 
@@ -612,9 +860,9 @@ mod flow {
     use crate::consent::Answer as Consent;
     use crate::kex::args::Options;
     use crate::kex::hello::{Answer, Offer};
-    use crate::kex::input::Endpoint;
+    use crate::kex::input::{Endpoint, Plan};
     use crate::kex::names::{X25519, X25519MLKEM768};
-    use crate::kex::probe::{Fault, Probe};
+    use crate::kex::probe::{Due, Fault, Probe};
     use crate::kex::report::{Offer as Sent, Verdict};
     use crate::kex::ssh::SshAnswer;
     use crate::kex::{execute, Wiring};
@@ -626,21 +874,49 @@ mod flow {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    /// 이름마다 정해 둔 답을 내는 탐침 — 부른 수를 센다. `hang` 만큼 취소를 보지 않고 막힌다.
+    /// 대역의 시험 IP — 연결 맺기에서 답이 없다(DROP).
+    const DROP: &str = "10.0.0.1";
+    /// PQC 를 고르는 TLS · SSH 서버.
+    const PQ: &str = "10.0.0.2";
+    /// 443 은 닫혔고(RST) 22 는 PQC 를 고르는 SSH.
+    const RST: &str = "10.0.0.3";
+    /// 연결은 맺지만 답하지 않는다(연결 뒤 읽기 시간 초과).
+    const SLOW: &str = "10.0.0.5";
+    /// 주소에 닿지 못한다(호스트 없음).
+    const GONE: &str = "10.0.0.6";
+
+    /// 이름마다 정해 둔 답을 내는 탐침 — 부른 수를 센다. `hang` 만큼 취소를 보지 않고 막힌다. IP 로 적은 주소 중
+    /// 시험 IP 가 아닌 것은 연결 맺기에서 거부(RST)한다.
     struct Fake {
         calls: AtomicUsize,
         hang: Duration,
     }
 
     impl Fake {
-        fn enter(&self, connected: &mut dyn FnMut(IpAddr) -> bool) -> Result<(), Fault> {
+        /// 연결 맺기 — 연결 단계의 실패는 `connected` 를 부르지 않고 돌아간다(실제 탐침과 같은 표지).
+        fn enter(
+            &self,
+            ep: &Endpoint,
+            ssh: bool,
+            connected: &mut dyn FnMut(IpAddr) -> bool,
+        ) -> Result<(), Fault> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            if !connected(IpAddr::from([127, 0, 0, 1])) {
+            let known = [PQ, SLOW].contains(&ep.host.as_str()) || (ep.host == RST && ssh);
+            match ep.host.as_str() {
+                DROP => return Err(Fault::Wire(Failure::Timeout)),
+                GONE => return Err(Fault::Wire(Failure::Other)),
+                _ if ep.ip.is_some() && !known => return Err(Fault::Wire(Failure::Refused)),
+                _ => {}
+            }
+            if !connected(ep.ip.unwrap_or(IpAddr::from([127, 0, 0, 1]))) {
                 return Err(Fault::Wire(Failure::Stopped));
             }
             std::thread::sleep(self.hang);
+            if ep.host == SLOW {
+                return Err(Fault::Wire(Failure::Timeout));
+            }
             Ok(())
         }
     }
@@ -650,16 +926,16 @@ mod flow {
             &self,
             ep: &Endpoint,
             offer: Offer,
-            _deadline: Instant,
+            _due: Due,
             _cancel: &Cancel,
             connected: &mut dyn FnMut(IpAddr) -> bool,
         ) -> Result<Answer, Fault> {
-            self.enter(connected)?;
+            self.enter(ep, false, connected)?;
             let hybrid = Ok(Answer::Hello13 {
                 group: X25519MLKEM768,
             });
             match (ep.host.as_str(), offer) {
-                ("pq.example", _) | ("supported.example", Offer::PqOnly) => hybrid,
+                ("pq.example" | PQ, _) | ("supported.example", Offer::PqOnly) => hybrid,
                 ("classic.example", Offer::PqOnly) => Ok(Answer::Alert {
                     level: 2,
                     description: 40,
@@ -678,16 +954,18 @@ mod flow {
         fn ssh(
             &self,
             ep: &Endpoint,
-            _deadline: Instant,
+            _due: Due,
             _cancel: &Cancel,
             connected: &mut dyn FnMut(IpAddr) -> bool,
         ) -> Result<SshAnswer, Fault> {
-            self.enter(connected)?;
+            self.enter(ep, true, connected)?;
             let kex = |names: &[&str]| SshAnswer::KexInit {
                 kex: names.iter().map(|s| s.to_string()).collect(),
             };
             match ep.host.as_str() {
-                "ssh-pq.example" => Ok(kex(&["mlkem768x25519-sha256", "curve25519-sha256"])),
+                "ssh-pq.example" | PQ | RST => {
+                    Ok(kex(&["mlkem768x25519-sha256", "curve25519-sha256"]))
+                }
                 "ssh-classic.example" => Ok(kex(&[
                     "curve25519-sha256",
                     "sntrup761x25519-sha512@openssh.com",
@@ -702,8 +980,17 @@ mod flow {
         outcome: Outcome,
         screen: String,
         report: Option<serde_json::Value>,
+        /// 결과 표(CSV)의 바이트.
+        table: Option<Vec<u8>>,
         calls: usize,
         folder: bool,
+    }
+
+    impl Ran {
+        fn table_text(&self) -> String {
+            let bytes = self.table.as_deref().expect("결과 표가 없다");
+            String::from_utf8(bytes.to_vec()).unwrap()
+        }
     }
 
     fn scratch() -> PathBuf {
@@ -718,6 +1005,24 @@ mod flow {
         run_with(addresses, consent, lang, Duration::ZERO, None)
     }
 
+    /// 명령줄과 같은 검사 · 펼치기를 지난 계획.
+    fn plan(addresses: &[&str]) -> Plan {
+        let mut p = Plan::default();
+        for a in addresses {
+            p.add(a, Lang::Ko).unwrap_or_else(|e| panic!("{a}: {e}"));
+        }
+        p
+    }
+
+    fn options(plan: Plan, consent: Option<Consent>, ask: bool) -> Options {
+        Options {
+            plan,
+            consent,
+            out_dir: String::new(),
+            ask,
+        }
+    }
+
     fn run_with(
         addresses: &[&str],
         consent: Consent,
@@ -725,7 +1030,20 @@ mod flow {
         hang: Duration,
         cancel_after: Option<Duration>,
     ) -> Ran {
+        let o = options(plan(addresses), Some(consent), false);
+        exec(o, "", lang, hang, cancel_after)
+    }
+
+    /// `o` 로 한 번 돈다 — 결과 폴더는 새로 짓고 끝나면 지운다. `typed` 는 표준 입력이다.
+    fn exec(
+        mut o: Options,
+        typed: &str,
+        lang: Lang,
+        hang: Duration,
+        cancel_after: Option<Duration>,
+    ) -> Ran {
         let dir = scratch();
+        o.out_dir = dir.to_string_lossy().into_owned();
         let fake = Arc::new(Fake {
             calls: AtomicUsize::new(0),
             hang,
@@ -742,23 +1060,27 @@ mod flow {
             probe: Arc::clone(&fake) as Arc<dyn Probe>,
             interval: Duration::ZERO,
             timeout: Duration::from_secs(5),
+            range_connect: Duration::from_secs(3),
             cancel,
             arm: false,
         };
-        let o = Options {
-            targets: addresses.iter().map(|s| s.to_string()).collect(),
-            consent: Some(consent),
-            out_dir: dir.to_string_lossy().into_owned(),
-            ask: false,
-        };
         let mut out = Vec::new();
-        let outcome = execute(o, lang, w, &mut &b""[..], &mut out);
+        let outcome = execute(o, lang, w, &mut typed.as_bytes(), &mut out);
         let screen = String::from_utf8(out).unwrap();
         let folder = dir.exists();
-        let report = folder.then(|| read_report(&dir)).flatten();
+        let report = folder.then(|| read_one(&dir, ".json")).flatten();
+        let report = report.map(|b| serde_json::from_slice(&b).unwrap());
+        let table = folder.then(|| read_one(&dir, ".csv")).flatten();
         let _ = std::fs::remove_dir_all(&dir);
-        let saved = report.as_ref().map(|j| j.to_string()).unwrap_or_default();
-        for text in [&screen, &saved] {
+        let saved = report
+            .as_ref()
+            .map(|j: &serde_json::Value| j.to_string())
+            .unwrap_or_default();
+        let shown = table
+            .as_ref()
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+            .unwrap_or_default();
+        for text in [&screen, &saved, &shown] {
             assert!(!text.contains("취약"), "'취약' 을 썼다: {text}");
             assert!(!text.to_lowercase().contains("vulnerab"), "{text}");
         }
@@ -766,24 +1088,25 @@ mod flow {
             outcome,
             screen,
             report,
+            table,
             calls: fake.calls.load(Ordering::SeqCst),
             folder,
         }
     }
 
-    fn read_report(dir: &std::path::Path) -> Option<serde_json::Value> {
+    /// 결과 폴더의 `remedy-net-kex-*<끝>` 하나 — 결과 파일 · 결과 표는 실행마다 하나씩이다.
+    fn read_one(dir: &std::path::Path, ending: &str) -> Option<Vec<u8>> {
         let files: Vec<PathBuf> = std::fs::read_dir(dir)
             .ok()?
             .flatten()
             .map(|e| e.path())
             .filter(|p| {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                name.starts_with("remedy-net-kex-") && name.ends_with(".json")
+                name.starts_with("remedy-net-kex-") && name.ends_with(ending)
             })
             .collect();
-        assert!(files.len() <= 1, "결과 파일이 여럿이다: {files:?}");
-        let bytes = std::fs::read(files.first()?).unwrap();
-        Some(serde_json::from_slice(&bytes).unwrap())
+        assert!(files.len() <= 1, "{ending} 파일이 여럿이다: {files:?}");
+        Some(std::fs::read(files.first()?).unwrap())
     }
 
     #[test]
@@ -945,19 +1268,528 @@ mod flow {
         );
         assert_eq!(s(serde_json::to_value(Sent::PqOnly).unwrap()), "pq_only");
     }
+
+    /// 대상 하나 — 결과 파일의 `targets` 에서 주소 · 규약으로.
+    fn target<'a>(
+        j: &'a serde_json::Value,
+        address: &str,
+        protocol: &str,
+    ) -> &'a serde_json::Value {
+        j["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["address"] == address && t["protocol"] == protocol)
+            .unwrap_or_else(|| panic!("{address} {protocol} 이 없다: {j}"))
+    }
+
+    /// 대역의 DROP IP 하나(443 · 22) + 적용 서버 하나 — DROP IP 는 서비스 없음(응답 없음)이고 그 IP 의 SSH 는
+    /// 연결하지 않고 서비스 없음으로 센다. 판정은 적용(0)이다.
+    #[test]
+    fn a_dropped_range_ip_is_no_service_and_its_ssh_is_skipped() {
+        let r = run(
+            &["10.0.0.0/30", "ssh://10.0.0.0/30"],
+            Consent::Yes,
+            Lang::Ko,
+        );
+        assert_eq!(r.outcome, Outcome::Clear, "{}", r.screen);
+        assert!(
+            r.screen.contains("미적용 항목을 찾지 못했습니다."),
+            "{}",
+            r.screen
+        );
+        // TLS .1(시간 초과) · TLS .2 · SSH .2 — SSH .1 은 연결하지 않았다.
+        assert_eq!(r.calls, 3, "{}", r.screen);
+        let j = r.report.expect("결과 파일이 없다");
+        let drop = target(&j, "10.0.0.1:443", "tls");
+        assert_eq!(drop["no_service"], "no_answer", "{drop}");
+        assert_eq!(drop["origin"], "range");
+        assert_eq!(drop["range"], "10.0.0.0/30");
+        assert_eq!(drop["exchanges"][0]["answer"], "timeout");
+        let skipped = target(&j, "10.0.0.1:22", "ssh");
+        assert_eq!(skipped["no_service"], "no_answer", "{skipped}");
+        assert_eq!(skipped["exchanges"], serde_json::json!([]));
+        assert_eq!(
+            skipped["reason"],
+            "같은 IP 가 앞선 연결에 답하지 않아 연결하지 않았습니다."
+        );
+        assert_eq!(target(&j, "10.0.0.2:443", "tls")["verdict"], "applied");
+        assert_eq!(
+            j["summary"],
+            serde_json::json!({"targets": 4, "applied": 2, "not_applied": 0, "review_required": 0,
+                "no_service": 2, "closed": 0, "no_answer": 2})
+        );
+        // 응답 없음이 있으면 한계 문장이 붙는다.
+        let limit = "응답하지 않은 대역 주소는 서버가 없거나 방화벽 · 보안 장비가 막았을 수 있어 판정에 넣지 않았습니다.";
+        assert!(r.screen.contains(limit), "{}", r.screen);
+        assert!(j["limitations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l == limit));
+        assert!(
+            r.screen
+                .contains("대상 4개: 적용 2 · 서비스 없음 2(응답 없음 2)"),
+            "{}",
+            r.screen
+        );
+    }
+
+    /// 연결 맺기의 거부(RST)는 서비스 없음(닫힘)이고 IP 를 멈추지 않는다 — 같은 IP 의 SSH 는 연결한다. 닿지 않는
+    /// 주소도 닫힘이고, 그 IP 의 다른 대역 대상은 건너뛴다.
+    #[test]
+    fn a_range_reset_is_closed_and_does_not_stop_the_ip() {
+        let r = run(
+            &[
+                "10.0.0.3/32",
+                "ssh://10.0.0.3/32",
+                "10.0.0.6/32",
+                "ssh://10.0.0.6/32",
+            ],
+            Consent::Yes,
+            Lang::Ko,
+        );
+        assert_eq!(r.outcome, Outcome::Clear, "{}", r.screen);
+        assert_eq!(
+            r.calls, 3,
+            "RST 뒤 SSH 를 건너뛰었거나 닿지 않은 IP 에 다시 연결했다"
+        );
+        let j = r.report.expect("결과 파일이 없다");
+        assert_eq!(target(&j, "10.0.0.3:443", "tls")["no_service"], "closed");
+        assert_eq!(target(&j, "10.0.0.3:22", "ssh")["verdict"], "applied");
+        assert_eq!(target(&j, "10.0.0.6:443", "tls")["no_service"], "closed");
+        let skipped = target(&j, "10.0.0.6:22", "ssh");
+        assert_eq!(skipped["no_service"], "closed", "{skipped}");
+        assert!(skipped["reason"].as_str().unwrap().contains("닿지 못해"));
+        // 닫힘만 있으면 응답 없음의 한계 문장은 없다.
+        assert!(
+            !r.screen.contains("응답하지 않은 대역 주소"),
+            "{}",
+            r.screen
+        );
+        // 닫힘 셋 — .3 의 TLS(거부) · .6 의 TLS(닿지 않음) · .6 의 SSH(건너뜀).
+        assert!(
+            r.screen
+                .contains("대상 4개: 적용 1 · 서비스 없음 3(닫힘 3)"),
+            "{}",
+            r.screen
+        );
+    }
+
+    /// 연결 뒤 읽기 시간 초과는 서비스 없음이 아니다 — 포트가 열린 대역 주소는 지금처럼 확인 필요(6)다.
+    #[test]
+    fn a_read_timeout_after_connecting_still_needs_review() {
+        let r = run(&["10.0.0.5/32"], Consent::Yes, Lang::Ko);
+        assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
+        let j = r.report.expect("결과 파일이 없다");
+        let t = target(&j, "10.0.0.5:443", "tls");
+        assert_eq!(t["no_service"], serde_json::Value::Null, "{t}");
+        assert_eq!(t["verdict"], "review_required");
+        assert_eq!(t["addresses"], serde_json::json!(["10.0.0.5"]));
+    }
+
+    /// 같은 IP 를 직접 적은 대상은 대역의 멈춤에 건너뛰지 않는다 — 적은 대상은 2차 그대로 연결한다.
+    #[test]
+    fn a_typed_address_on_a_dropped_range_ip_is_still_checked() {
+        let r = run(&["10.0.0.1/32", "ssh://10.0.0.1"], Consent::Yes, Lang::Ko);
+        assert_eq!(r.calls, 2, "{}", r.screen);
+        let j = r.report.expect("결과 파일이 없다");
+        let typed = target(&j, "10.0.0.1:22", "ssh");
+        assert_eq!(typed["origin"], "typed");
+        assert_eq!(typed["no_service"], serde_json::Value::Null);
+        // 적은 주소의 연결 단계 시간 초과는 지금처럼 확인 필요다.
+        assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
+        assert!(r.screen.contains("다 보지 못해"), "{}", r.screen);
+    }
+
+    /// 적은 주소와 대역 둘 다에 든 주소는 적은 쪽이다 — 서비스 없음으로 빼지 않고 6 이다.
+    #[test]
+    fn the_typed_source_wins_and_keeps_its_verdict() {
+        let r = run(&["10.0.0.0/30", "10.0.0.1:443"], Consent::Yes, Lang::Ko);
+        assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
+        let j = r.report.expect("결과 파일이 없다");
+        assert_eq!(j["targets"].as_array().unwrap().len(), 2);
+        let one = target(&j, "10.0.0.1:443", "tls");
+        assert_eq!(one["origin"], "typed");
+        assert_eq!(one["range"], serde_json::Value::Null);
+        assert_eq!(one["no_service"], serde_json::Value::Null);
+    }
+
+    /// 모두 서비스 없음이면 판정할 대상이 없다 — 6 과 '다 보지 못해'.
+    #[test]
+    fn all_no_service_needs_review_with_the_incomplete_line() {
+        let r = run(
+            &["10.0.0.8/30", "ssh://10.0.0.8/30"],
+            Consent::Yes,
+            Lang::Ko,
+        );
+        assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
+        assert!(r.screen.contains("다 보지 못해"), "{}", r.screen);
+        let j = r.report.clone().expect("결과 파일이 없다");
+        assert_eq!(j["verdict"], "review_required");
+        assert_eq!(j["summary"]["no_service"], 4);
+        // 서비스 없음도 대상마다 결과 파일에 싣는다(2차 계약) — 결과 표에서만 뺀다.
+        assert_eq!(j["targets"].as_array().unwrap().len(), 4);
+        let table = r.table_text();
+        assert_eq!(
+            table.matches("\r\n").count(),
+            1,
+            "머리 줄만 있어야 한다: {table}"
+        );
+    }
+
+    /// 명령줄의 대역 · 목록은 약관 앞에 펼친 요약을 낸다 — 주소만 적은 실행은 내지 않는다(2차 화면 그대로).
+    #[test]
+    fn the_expanded_summary_comes_before_the_terms_only_for_ranges() {
+        let r = run(&["10.0.0.0/30"], Consent::Yes, Lang::Ko);
+        let (summary, terms) = (
+            r.screen.find("펼친 대상").expect("요약이 없다"),
+            r.screen.find("이용 조건").unwrap(),
+        );
+        assert!(summary < terms, "{}", r.screen);
+        assert!(r
+            .screen
+            .contains("대역 10.0.0.0/30 (TLS 443): 2개 · 10.0.0.1 ~ 10.0.0.2"));
+        assert!(r.screen.contains("연결 맺기 3초"), "{}", r.screen);
+        let typed = run(&["pq.example"], Consent::Yes, Lang::Ko);
+        assert!(!typed.screen.contains("펼친 대상"), "{}", typed.screen);
+        assert!(!typed.screen.contains("연결 맺기 3초"), "{}", typed.screen);
+        assert!(!typed.screen.contains("대상 1개:"), "{}", typed.screen);
+        // 약관을 거절하면 연결하지 않는다.
+        let no = run(&["10.0.0.0/30"], Consent::No, Lang::Ko);
+        assert_eq!(
+            (no.outcome, no.calls, no.folder),
+            (Outcome::BadInput, 0, false)
+        );
+    }
+
+    /// `--ask` 에서 대역 · 목록을 받으면 펼친 요약 뒤 [y/n] 을 한 번 더 묻는다 — n 이면 연결이 0 이다.
+    #[test]
+    fn the_ask_confirms_an_expanded_plan_before_connecting() {
+        let ask = |typed: &str| {
+            exec(
+                options(Plan::default(), None, true),
+                typed,
+                Lang::Ko,
+                Duration::ZERO,
+                None,
+            )
+        };
+        let no = ask("y\n10.0.0.0/30\n\nn\n");
+        assert_eq!(no.outcome, Outcome::BadInput, "{}", no.screen);
+        assert_eq!(no.calls, 0, "확인하지 않았는데 연결했다");
+        assert!(!no.folder);
+        assert!(no.screen.contains("펼친 대상"), "{}", no.screen);
+        assert!(no
+            .screen
+            .contains("위 대상에 연결해 점검하시겠습니까? [y/n]: "));
+        assert!(no.screen.contains("점검을 취소했습니다."));
+        // 입력이 닫혀도 확인이 아니다.
+        assert_eq!(ask("y\n10.0.0.0/30\n\n").calls, 0);
+        let yes = ask("y\n10.0.0.2\nssh://10.0.0.0/30\n\ny\n");
+        assert_eq!(yes.outcome, Outcome::Clear, "{}", yes.screen);
+        assert_eq!(yes.calls, 3, "{}", yes.screen);
+        // 주소만 적은 실행은 더 묻지 않는다 — 메뉴의 누를 줄 차례가 그대로다.
+        let typed = ask("y\npq.example\n\n");
+        assert_eq!(typed.outcome, Outcome::Clear, "{}", typed.screen);
+        assert!(!typed.screen.contains("펼친 대상"), "{}", typed.screen);
+        assert_eq!(typed.screen.matches("[y/n]").count(), 1, "{}", typed.screen);
+    }
+
+    /// 결과 파일 아래에 결과 표와 공유 주의를 낸다 — 결과 표는 서비스 없음을 빼고 BOM · CRLF 로 쓴다.
+    #[test]
+    fn the_table_sits_beside_the_report() {
+        let r = run(
+            &["pq.example", "classic.example", "10.0.0.3/32"],
+            Consent::Yes,
+            Lang::Ko,
+        );
+        let lines: Vec<&str> = r.screen.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| l.starts_with("결과 파일: ") && l.ends_with(".json"))
+            .expect("결과 파일 줄");
+        assert!(
+            lines[at + 1].starts_with("결과 표: ") && lines[at + 1].ends_with(".csv"),
+            "{}",
+            r.screen
+        );
+        assert_eq!(
+            lines[at + 2],
+            "결과 표는 보기용입니다 — 내부 서버 목록이 들어 있으니 공유하기 전에 확인하십시오."
+        );
+        let bytes = r.table.clone().expect("결과 표가 없다");
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+        let text = r.table_text();
+        assert!(text.ends_with("\r\n"));
+        assert_eq!(text.matches('\n').count(), text.matches("\r\n").count());
+        let rows: Vec<&str> = text.trim_start_matches('\u{feff}').split("\r\n").collect();
+        assert_eq!(
+            rows[0],
+            "\"번호\",\"주소\",\"규약\",\"출처\",\"결과\",\"고른 키 교환\",\"PQC 지원\",\"까닭\",\"할 일\",\"연결한 IP\""
+        );
+        // 서비스 없음(10.0.0.3:443)은 싣지 않는다 — 머리 + 둘 + 끝의 빈 조각.
+        assert_eq!(rows.len(), 4, "{text}");
+        assert!(rows[1].starts_with(
+            "\"1\",\"pq.example:443\",\"TLS\",\"적은 주소\",\"적용\",\"X25519MLKEM768\",\"예\","
+        ));
+        assert!(rows[2].contains("\"미적용\""), "{}", rows[2]);
+        assert!(!text.contains("10.0.0.3"), "{text}");
+        let en = run(&["pq.example"], Consent::Yes, Lang::En);
+        assert!(en
+            .table_text()
+            .contains("\"No.\",\"Address\",\"Protocol\",\"Source\""));
+        assert!(en.screen.contains("\nTable: "), "{}", en.screen);
+    }
+
+    /// 대상이 20개를 넘으면 화면을 접는다 — 대상마다 한 줄 · 요약 표 · 셈 줄.
+    #[test]
+    fn more_than_twenty_targets_fold_the_screen() {
+        // 10.0.0.0/28 의 TLS 14 + SSH 14 + 이름 하나 = 29. 이 탐침에서 .1 은 응답 없음(SSH 는 건너뜀), .2 는 둘 다 적용,
+        // .3 은 TLS 닫힘 · SSH 적용, .5 는 연결 뒤 답이 없어 확인 필요(SSH 는 같은 서버라 건너뛴 확인 필요), .6 은 닿지
+        // 않음(SSH 는 건너뜀), 나머지는 닫힘이다.
+        let r = run(
+            &["10.0.0.0/28", "ssh://10.0.0.0/28", "classic.example"],
+            Consent::Yes,
+            Lang::Ko,
+        );
+        assert!(
+            r.screen
+                .contains("대상이 20개를 넘어 대상마다 한 줄로 적습니다"),
+            "{}",
+            r.screen
+        );
+        assert!(
+            r.screen
+                .contains("[1/29] 10.0.0.1:443 (TLS) 서비스 없음(응답 없음)\n"),
+            "{}",
+            r.screen
+        );
+        assert!(
+            r.screen.contains("[2/29] 10.0.0.2:443 (TLS) 적용\n"),
+            "{}",
+            r.screen
+        );
+        assert!(
+            r.screen.contains("[5/29] 10.0.0.5:443 (TLS) 확인 필요\n"),
+            "{}",
+            r.screen
+        );
+        assert!(
+            !r.screen.contains("  할 일: "),
+            "접힌 화면에 덩이가 있다: {}",
+            r.screen
+        );
+        let table = r
+            .screen
+            .find("살펴볼 대상 — 미적용 · 확인 필요")
+            .expect("요약 표");
+        let block = &r.screen[table..];
+        let block = &block[..block.find("\n\n").expect("표 뒤의 빈 줄")];
+        // 미적용이 먼저, 그다음 확인 필요 — 번호는 진행 줄의 번호다.
+        let rows: Vec<&str> = block.lines().skip(2).collect();
+        assert_eq!(rows.len(), 3, "{block}");
+        assert!(
+            rows[0].starts_with("  29    classic.example:443"),
+            "{block}"
+        );
+        assert!(
+            rows[0].contains("미적용") && rows[0].ends_with("X25519"),
+            "{block}"
+        );
+        assert!(rows[1].starts_with("  5     10.0.0.5:443"), "{block}");
+        assert!(rows[2].starts_with("  19    10.0.0.5:22"), "{block}");
+        for line in block
+            .lines()
+            .chain(r.screen.lines().filter(|l| l.starts_with('[')))
+        {
+            assert!(width(line) <= 80, "80칸을 넘는다: {line}");
+        }
+        assert!(
+            r.screen.contains(
+                "대상 29개: 적용 3 · 미적용 1 · 확인 필요 2 · 서비스 없음 23(닫힘 21 · 응답 없음 2)"
+            ),
+            "{}",
+            r.screen
+        );
+        assert_eq!(r.outcome, Outcome::Vulnerable);
+    }
+
+    /// 요약 표는 긴 주소 · 이름도 80칸 안에서 자른다 — ASCII 로 접어도(… → ...).
+    #[test]
+    fn table_rows_stay_within_80_columns_even_when_folded_to_ascii() {
+        use crate::kex::report::table;
+        let long = format!("{}.example:443", "a".repeat(200));
+        let mut t = super::full_target(&long);
+        t.no_service = None;
+        t.verdict = Verdict::NotApplied;
+        t.chosen = Some(format!("={}", "k".repeat(100)));
+        let ts = vec![t; 45];
+        for lang in [Lang::Ko, Lang::En] {
+            let s = table(&ts, lang);
+            let folded = remedy_sdk::i18n::ascii_fold(&s).into_owned();
+            for line in s.lines().chain(folded.lines()) {
+                assert!(width(line) <= 80, "{}칸: {line}", width(line));
+            }
+            // 40줄까지 — 나머지는 결과 표에 있다고 한 줄.
+            assert_eq!(s.lines().count(), 2 + 40 + 1, "{s}");
+        }
+    }
+
+    /// 중단된 접힌 실행도 화면이 짧다 — 손대지 못한 대상은 한 줄로 묶는다.
+    #[test]
+    fn an_interrupted_folded_run_stays_short() {
+        let addresses: Vec<String> = (0..30).map(|i| format!("h{i}.example")).collect();
+        let refs: Vec<&str> = addresses.iter().map(String::as_str).collect();
+        let r = run_with(
+            &refs,
+            Consent::Yes,
+            Lang::Ko,
+            Duration::from_secs(3),
+            Some(Duration::from_millis(200)),
+        );
+        assert_eq!(r.outcome, Outcome::Review, "{}", r.screen);
+        let j = r.report.expect("결과 파일이 없다");
+        assert_eq!(j["targets"].as_array().unwrap().len(), 30);
+        assert!(
+            r.screen.contains("/30] 점검하지 못함 — 사용자가 취소해"),
+            "{}",
+            r.screen
+        );
+        let lines = r.screen.lines().count();
+        // 약관 · 시작 · 진행 몇 줄 · 표(머리 + 30) · 셈 · 한계 · 결과 · 파일 — 대상마다 덩이를 쓰면 120줄을 넘는다.
+        assert!(lines < 75, "{lines}줄: {}", r.screen);
+        assert!(r.screen.contains("대상 30개: 확인 필요 30"), "{}", r.screen);
+    }
+
+    /// 상한은 검사하는 자리가 지킨다 — 넘는 목록이 점검에 오면 말없이 자르지 않고 처리 실패(7)다.
+    #[test]
+    fn more_than_the_cap_is_a_processing_failure_not_a_silent_cut() {
+        let many: Vec<Endpoint> = (0..513)
+            .map(|i| Endpoint::parse(&format!("h{i}.example")).unwrap())
+            .collect();
+        let o = options(Plan::of(many), Some(Consent::Yes), false);
+        let r = exec(o, "", Lang::Ko, Duration::ZERO, None);
+        assert_eq!(r.outcome, Outcome::Failed);
+        assert_eq!(r.calls, 0);
+        assert!(r.report.is_none());
+    }
+
+    /// 목록 파일은 검사하는 자리에서 한 번만 읽는다 — 그 뒤에 파일이 바뀌어도 대상은 그대로이고, 결과 파일에
+    /// 목록 파일의 경로는 없다.
+    #[test]
+    fn a_list_file_is_read_once_and_its_path_is_not_saved() {
+        let dir = scratch();
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("MOCK_hosts.txt");
+        std::fs::write(&file, "# 시험\r\npq.example\r\nssh://ssh-pq.example\r\n").unwrap();
+        let raw = format!("@{}", file.display());
+        let o = options(plan(&[&raw]), Some(Consent::Yes), false);
+        std::fs::write(&file, "classic.example\n").unwrap();
+        let r = exec(o, "", Lang::Ko, Duration::ZERO, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(r.outcome, Outcome::Clear, "{}", r.screen);
+        let j = r.report.clone().expect("결과 파일이 없다");
+        assert_eq!(target(&j, "pq.example:443", "tls")["origin"], "list");
+        assert_eq!(j["targets"].as_array().unwrap().len(), 2);
+        assert!(r.screen.contains(
+            "목록 1: 2개 · pq.example:443 ~ ssh-pq.example:22 · 공인 주소 0개 · 이름 2개"
+        ));
+        for text in [j.to_string(), r.table_text()] {
+            assert!(!text.contains("MOCK_hosts"), "{text}");
+        }
+    }
+
+    /// 목록 파일의 한 줄이라도 틀리면 전체를 거절한다 — 오류는 줄 번호만 말하고, 묻기는 같은 번호를 다시 묻는다.
+    #[test]
+    fn one_bad_line_refuses_the_whole_list() {
+        let dir = scratch();
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("hosts.txt");
+        let cases: [(&str, &str); 6] = [
+            (
+                "pq.example\nhttp://MOCK.example\n",
+                "목록 파일 2번째 줄: https://, ssh://",
+            ),
+            (
+                "pq.example\n@other.txt\n",
+                "목록 파일 2번째 줄: 목록 파일 안에는",
+            ),
+            (
+                "10.0.0.1\nuser@MOCK.example\n",
+                "목록 파일 2번째 줄: 계정 이름",
+            ),
+            ("8.8.8.0/24\n", "목록 파일 1번째 줄: 대역은 IPv4 사설 대역"),
+            (
+                "10.0.0.0/23\n10.0.2.0/23\n",
+                "목록 파일 2번째 줄에서 대상이 512개를 넘었습니다",
+            ),
+            ("# 비어 있다\n\n", "목록 파일에 점검할 주소가 없습니다."),
+        ];
+        let raw = format!("@{}", file.display());
+        for (body, want) in cases {
+            std::fs::write(&file, body).unwrap();
+            let mut p = Plan::default();
+            let e = p.add(&raw, Lang::Ko).unwrap_err();
+            assert!(e.starts_with(want), "{body:?}: {e}");
+            assert!(
+                !e.contains("MOCK") && !e.contains("8.8.8") && !e.contains("hosts.txt"),
+                "{e}"
+            );
+            assert!(p.is_empty(), "거절한 목록의 줄이 더해졌다");
+            // 묻기 — 같은 번호를 다시 묻는다.
+            let r = exec(
+                options(Plan::default(), None, true),
+                &format!("y\n{raw}\n\n"),
+                Lang::Ko,
+                Duration::ZERO,
+                None,
+            );
+            assert_eq!(r.calls, 0, "{}", r.screen);
+            assert_eq!(r.screen.matches("주소 1: ").count(), 2, "{}", r.screen);
+            assert!(r.screen.contains(want), "{}", r.screen);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 화면의 표시 폭 — `remedy_report::pad` 와 같은 표(한글 · 한자 · 전각은 두 칸).
+    fn width(s: &str) -> usize {
+        const WIDE: [(u32, u32); 7] = [
+            (0x1100, 0x115F),
+            (0x2E80, 0xA4CF),
+            (0xAC00, 0xD7A3),
+            (0xF900, 0xFAFF),
+            (0xFE30, 0xFE4F),
+            (0xFF00, 0xFF60),
+            (0xFFE0, 0xFFE6),
+        ];
+        s.chars()
+            .map(|c| {
+                let u = c as u32;
+                if WIDE.iter().any(|&(a, b)| (a..=b).contains(&u)) {
+                    2
+                } else {
+                    1
+                }
+            })
+            .sum()
+    }
 }
 
 /// 문체 — 화면 · 결과 파일에 나가는 문장이 두 언어에 다 있고, 한국어는 합쇼체로 끝난다.
 mod style {
     use crate::kex::args::cacert_refusal;
     use crate::kex::hello::Answer;
-    use crate::kex::input::InputError;
-    use crate::kex::judge::{halt_reason, Judgement, Why, Wire};
+    use crate::kex::input::{at_line, list_too_many, long_run, nested, too_many, InputError};
+    use crate::kex::judge::{halt_reason, Absent, Gone, Judgement, Why, Wire};
     use crate::kex::names::{SECP256R1, X25519};
     use crate::kex::probe::Fault;
-    use crate::kex::report::Verdict;
+    use crate::kex::report::{NoService, Verdict};
     use crate::kex::scan::{not_allowed_sentence, timeout_sentence};
-    use crate::kex::{log_limitation, ssh_limitation, start_line, stop_reason, tls_limitation};
+    use crate::kex::{
+        fold_line, log_limitation, no_answer_limitation, share_line, ssh_limitation, start_line,
+        stop_reason, tls_limitation,
+    };
     use crate::url::policy::{Cancel, Halt};
     use crate::url::wire::Failure;
     use remedy_sdk::i18n::Lang;
@@ -1053,8 +1885,17 @@ mod style {
             }
         }
         v.extend(HALTS.map(|halt| Why::Halted { halt }));
+        v.extend(ABSENT.map(|absent| Why::NoService { absent }));
         v
     }
+
+    const ABSENT: [Absent; 5] = [
+        Absent::Refused,
+        Absent::Unreachable,
+        Absent::Silent,
+        Absent::Skipped(Gone::Unreachable),
+        Absent::Skipped(Gone::Silent),
+    ];
 
     /// (한국어, 영어) 짝 — 같은 짝은 한 번.
     fn add(v: &mut Vec<(String, String)>, f: &dyn Fn(Lang) -> String) {
@@ -1117,13 +1958,90 @@ mod style {
         });
         add(&mut v, &|l| tls_limitation(l).to_string());
         add(&mut v, &|l| ssh_limitation(l).to_string());
+        add(&mut v, &|l| no_answer_limitation(l).to_string());
         add(&mut v, &|l| log_limitation(l).to_string());
         for e in InputError::ALL {
             add(&mut v, &|l| e.message(l).to_string());
         }
         add(&mut v, &|l| cacert_refusal(l).to_string());
-        add(&mut v, &|l| start_line(3, l));
+        add(&mut v, &|l| start_line(3, false, l));
+        add(&mut v, &|l| start_line(3, true, l));
+        add(&mut v, &|l| fold_line(l).to_string());
+        add(&mut v, &|l| share_line(l).to_string());
+        add(&mut v, &|l| long_run(l).trim_start().to_string());
+        add(&mut v, &|l| too_many(l).to_string());
+        add(&mut v, &|l| nested(l).to_string());
+        add(&mut v, &|l| at_line(3, InputError::Port.message(l), l));
+        add(&mut v, &|l| list_too_many(3, l));
         v
+    }
+
+    /// 목록 파일 읽기의 거절 문장 — 경로 · 줄의 글을 담지 않고 합쇼체다.
+    #[test]
+    fn list_file_refusals_are_formal_in_both_languages() {
+        let dir = std::env::temp_dir().join(format!("remedy-net-kex-style-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("MOCK_list.txt");
+        let bodies: [&[u8]; 4] = [
+            b"\xFF\xFE1\x00",
+            b"ok\n\xC3\n",
+            &[b'a'; 2049],
+            &[b'#'; (1 << 20) + 1],
+        ];
+        let mut seen = 0;
+        for body in bodies {
+            std::fs::write(&file, body).unwrap();
+            for lang in [Lang::Ko, Lang::En] {
+                let e = crate::output::read_list(&file.to_string_lossy(), lang).unwrap_err();
+                assert!(!e.contains("MOCK_list"), "{e}");
+                if lang == Lang::Ko {
+                    assert!(e.ends_with("니다.") || e.ends_with("십시오."), "{e}");
+                } else {
+                    assert!(!e.chars().any(hangul), "{e}");
+                }
+                seen += 1;
+            }
+        }
+        for raw in ["", "MOCK_missing.txt", "//MOCK/share/a.txt"] {
+            for lang in [Lang::Ko, Lang::En] {
+                let e = crate::output::read_list(raw, lang).unwrap_err();
+                assert!(!e.contains("MOCK"), "{e}");
+                seen += 1;
+            }
+        }
+        std::fs::write(&file, b"a").unwrap();
+        let folder = dir.to_string_lossy().into_owned();
+        let e = crate::output::read_list(&folder, Lang::Ko).unwrap_err();
+        assert!(e.ends_with("니다."), "{e}");
+        assert_eq!(seen, 14);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 화면의 결과 낱말과 셈 줄 — 두 언어에 다 있고 '취약' 을 쓰지 않는다.
+    #[test]
+    fn no_service_words_exist_in_both_languages() {
+        for k in [NoService::Closed, NoService::NoAnswer] {
+            let (ko, en) = (k.word(Lang::Ko), k.word(Lang::En));
+            assert!(ko.starts_with("서비스 없음(") && en.starts_with("no service ("));
+            assert!(!en.chars().any(hangul), "{en}");
+        }
+        let s = crate::kex::report::Summary {
+            targets: 12,
+            applied: 2,
+            not_applied: 1,
+            review_required: 0,
+            no_service: 9,
+            closed: 9,
+            no_answer: 0,
+        };
+        assert_eq!(
+            s.line(Lang::Ko),
+            "대상 12개: 적용 2 · 미적용 1 · 서비스 없음 9(닫힘 9)"
+        );
+        assert_eq!(
+            s.line(Lang::En),
+            "12 targets: applied 2 · not applied 1 · no service 9 (closed 9)"
+        );
     }
 
     fn hangul(c: char) -> bool {

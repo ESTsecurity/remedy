@@ -157,10 +157,17 @@ fn ask_reads_addresses_from_standard_input() {
 fn cacert_and_bad_addresses_stop_before_the_terms() {
     let dir = scratch("refused");
     let out_dir = dir.to_string_lossy().into_owned();
+    let missing = dir.with_extension("MOCK_missing.txt");
+    let missing = format!("@{}", missing.display());
     for args in [
         &["127.0.0.1:1", "--cacert", "ca.pem"][..],
         &["http://www.example.com"][..],
         &["ssh://MOCK_USER@192.0.2.1"][..],
+        // 대역 · 목록 파일도 약관 전에 거절한다 — 큰 대역은 펼치지 않는다.
+        &["10.0.0.0/8"][..],
+        &["8.8.8.0/24"][..],
+        &["10.0.0.0/30:9100"][..],
+        &[missing.as_str()][..],
     ] {
         let mut all = args.to_vec();
         all.extend(["--out-dir", &out_dir]);
@@ -175,6 +182,95 @@ fn cacert_and_bad_addresses_stop_before_the_terms() {
         );
         assert!(!dir.exists(), "{args:?}: 결과 폴더가 생겼다");
     }
+}
+
+/// 결과 표 — `remedy-net-kex-*.csv`.
+fn tables(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                    name.starts_with("remedy-net-kex-") && name.ends_with(".csv")
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn report(dir: &Path) -> serde_json::Value {
+    let files = reports(dir);
+    assert_eq!(files.len(), 1, "{files:?}");
+    serde_json::from_slice(&std::fs::read(&files[0]).unwrap()).unwrap()
+}
+
+/// `--url "@a.txt"` 와 `--url=@a.txt` 는 같은 목록을 읽는다 — 결과 파일에 목록 파일의 경로는 없다.
+#[test]
+fn a_list_file_reads_the_same_with_both_option_forms() {
+    let addr = hybrid_server();
+    let dir = scratch("list");
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("MOCK_hosts.txt");
+    std::fs::write(&list, format!("\u{feff}# 시험\r\n{addr}\r\n")).unwrap();
+    let mut verdicts = Vec::new();
+    for (i, form) in ["split", "joined"].into_iter().enumerate() {
+        let out = dir.join(format!("out-{i}"));
+        let out_dir = out.to_string_lossy().into_owned();
+        let at = format!("@{}", list.display());
+        let joined = format!("--url={at}");
+        let args: Vec<&str> = match form {
+            "split" => vec!["--url", &at, "--consent", "y", "--out-dir", &out_dir],
+            _ => vec![&joined, "--consent", "y", "--out-dir", &out_dir],
+        };
+        let o = kex(&args, "");
+        let t = text(&o);
+        assert_eq!(o.status.code(), Some(0), "{form}: {t}");
+        assert!(t.contains("펼친 대상"), "{form}: {t}");
+        assert!(t.contains("목록 1: 1개"), "{form}: {t}");
+        assert!(!t.contains("MOCK_hosts"), "{form}: 화면에 목록 경로");
+        let j = report(&out);
+        assert!(
+            !j.to_string().contains("MOCK_hosts"),
+            "{form}: 결과 파일에 목록 경로"
+        );
+        assert_eq!(j["targets"][0]["origin"], "list");
+        assert_eq!(tables(&out).len(), 1, "{form}");
+        verdicts.push((j["verdict"].clone(), j["targets"][0]["address"].clone()));
+    }
+    assert_eq!(verdicts[0], verdicts[1]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 127.0.0.0/30 — .1 은 시험 서버(적용), .2 는 닫힌 루프백 주소다. 닫힌 대역 주소는 서비스 없음이라 판정에 들지
+/// 않는다(종료 0). 결과 표는 서비스 없음을 빼고 BOM 으로 쓴다.
+#[test]
+fn a_range_with_a_closed_address_exits_0_and_writes_the_table() {
+    let addr = hybrid_server();
+    let dir = scratch("range");
+    let out_dir = dir.to_string_lossy().into_owned();
+    let range = format!("127.0.0.0/30:{}", addr.port());
+    let o = kex(&[&range, "--consent", "y", "--out-dir", &out_dir], "");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(
+        t.find("펼친 대상").unwrap() < t.find("이용 조건").unwrap(),
+        "{t}"
+    );
+    assert!(t.contains("미적용 항목을 찾지 못했습니다."), "{t}");
+    assert!(t.contains("대상 2개: 적용 1 · 서비스 없음 1("), "{t}");
+    assert!(t.contains("결과 표: "), "{t}");
+    let j = report(&dir);
+    assert_eq!(j["summary"]["applied"], 1);
+    assert_eq!(j["summary"]["no_service"], 1);
+    assert_eq!(j["targets"][1]["origin"], "range");
+    assert_eq!(j["targets"][1]["range"], "127.0.0.0/30");
+    let csv = std::fs::read(&tables(&dir)[0]).unwrap();
+    assert!(csv.starts_with(&[0xEF, 0xBB, 0xBF]));
+    let csv = String::from_utf8(csv).unwrap();
+    assert_eq!(csv.matches("\r\n").count(), 2, "머리 + 적용 하나: {csv}");
+    assert!(!csv.contains("127.0.0.2"), "{csv}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

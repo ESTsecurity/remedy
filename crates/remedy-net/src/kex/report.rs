@@ -1,7 +1,11 @@
-//! 결과 — 파일(JSON)과 화면. JSON 스키마는 이 타입에서 낸다(`cargo xtask schema` → `docs/remedy-net/`).
+//! 결과 — 파일(JSON) · 결과 표(CSV)와 화면. JSON 스키마는 이 타입에서 낸다(`cargo xtask schema` →
+//! `docs/remedy-net/`).
 //!
 //! 사람이 읽는 칸(`reason` · `support` · `action` · `gaps` · `limitations`)은 실행 언어로 적힌다. 기계가 읽을
 //! 칸(`verdict` · `exit_code` · `protocol` · `answer` · 그룹 · 이름)은 언어와 무관하다. 빈 칸은 `null` 이다.
+//!
+//! 결과 표는 보기용이다 — 서비스 없음 대상은 싣지 않는다(빈 주소 · 닫힌 포트의 목록이 서브넷의 살아 있는 호스트
+//! 지도가 되지 않게). 표 프로그램이 칸을 수식으로 읽지 않게 막는다(OWASP CSV Injection).
 
 use super::hello::{self, alert_name, Answer};
 use super::names::group_name;
@@ -9,12 +13,14 @@ use super::probe::Fault;
 use super::ssh::SshAnswer;
 use crate::text::plain;
 use crate::url::wire::Failure;
+use remedy_report::pad;
 use remedy_sdk::i18n::Lang;
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-/// 이 파일의 꼴 번호 — 칸의 뜻이 바뀌면 오른다.
+/// 이 파일의 꼴 번호 — 옛 입력의 뜻이 바뀌면 오른다(칸을 더하는 것으로는 오르지 않는다 — 코어 1.34.0 의
+/// `origin` · `range` · `no_service` · `summary`).
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// 판정 — 서버가 기본으로 PQC 키 교환을 고르는가.
@@ -74,6 +80,43 @@ pub enum AnswerKind {
     Failed,
 }
 
+/// 대상이 어디서 왔나.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    /// 명령줄 · 메뉴에 적은 주소.
+    Typed,
+    /// 목록 파일(`@경로`)의 줄 — 파일의 경로는 싣지 않는다.
+    List,
+    /// 대역에서 펼친 주소 — `range` 칸에 그 대역.
+    Range,
+}
+
+/// 서비스 없음 — 대역에서 펼친 주소가 연결 단계에서 끝났다. 이 대상은 합친 판정에 들지 않는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NoService {
+    /// 닫힘 — 연결을 거부했거나(RST) 주소에 닿지 못했다.
+    Closed,
+    /// 응답 없음 — 연결 맺기 시한 안에 답이 없었다(서버가 없거나 방화벽 · 보안 장비가 막았을 수 있다).
+    NoAnswer,
+}
+
+/// 대상 수 — 서비스 없음은 판정 셋과 따로 센다.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Summary {
+    /// 모든 대상(서비스 없음 포함).
+    pub targets: usize,
+    pub applied: usize,
+    pub not_applied: usize,
+    /// 확인 필요 — 서비스 없음은 뺀 수.
+    pub review_required: usize,
+    /// 서비스 없음 — `closed` + `no_answer`.
+    pub no_service: usize,
+    pub closed: usize,
+    pub no_answer: usize,
+}
+
 /// `remedy-net kex` 한 번의 결과.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Report {
@@ -90,12 +133,16 @@ pub struct Report {
     pub finished_at: String,
     pub consent: Consent,
     pub basis: Basis,
-    /// 하나라도 미적용이면 미적용, 아니면 하나라도 확인 필요면 확인 필요, 모두 적용이면 적용. 대상이 없으면 확인 필요.
+    /// 서비스 없음 대상을 뺀 나머지로 — 하나라도 미적용이면 미적용, 아니면 하나라도 확인 필요면 확인 필요, 모두
+    /// 적용이면 적용. 남은 대상이 없으면(모두 서비스 없음) 확인 필요.
     pub verdict: Verdict,
     /// 이 실행의 종료 코드 — 적용 0 · 미적용 2 · 확인 필요 6(본체 표).
     pub exit_code: u8,
     /// Ctrl+C 나 실행 시한으로 다 돌지 못했다.
     pub interrupted: bool,
+    /// 판정마다의 대상 수와 서비스 없음의 수(코어 1.34.0).
+    pub summary: Summary,
+    /// 모든 대상 — 서비스 없음도 대상마다 싣는다.
     pub targets: Vec<Target>,
     pub usage: Usage,
     pub limitations: Vec<String>,
@@ -138,6 +185,12 @@ pub struct Target {
     /// `host:port` — IPv6 는 `[주소]:port`.
     pub address: String,
     pub protocol: Protocol,
+    /// 대상의 출처 — 같은 주소 · 포트를 적은 쪽과 대역 둘 다에 두면 적은 쪽이다(코어 1.34.0).
+    pub origin: Origin,
+    /// 대역에서 펼친 주소면 그 대역(`10.0.0.0/24`).
+    pub range: Option<String>,
+    /// 서비스 없음이면 그 갈래 — 대역에서 펼친 주소에만 있고, 이 대상은 합친 판정에 들지 않는다.
+    pub no_service: Option<NoService>,
     pub verdict: Verdict,
     pub reason: String,
     /// 지원 줄 — 미적용인데 PQC 를 받는 서버일 때만.
@@ -196,6 +249,91 @@ impl Verdict {
             Verdict::NotApplied => lang.t("미적용", "not applied"),
             Verdict::ReviewRequired => lang.t("확인 필요", "needs review"),
         }
+    }
+}
+
+impl NoService {
+    pub(crate) fn word(self, lang: Lang) -> &'static str {
+        match self {
+            NoService::Closed => lang.t("서비스 없음(닫힘)", "no service (closed)"),
+            NoService::NoAnswer => lang.t("서비스 없음(응답 없음)", "no service (no answer)"),
+        }
+    }
+}
+
+impl Target {
+    /// 화면 · 결과 표의 결과 낱말 — 서비스 없음이면 그 갈래.
+    pub(crate) fn word(&self, lang: Lang) -> &'static str {
+        match self.no_service {
+            Some(k) => k.word(lang),
+            None => self.verdict.word(lang),
+        }
+    }
+
+    fn protocol_name(&self) -> &'static str {
+        match self.protocol {
+            Protocol::Tls => "TLS",
+            Protocol::Ssh => "SSH",
+        }
+    }
+}
+
+impl Summary {
+    pub(crate) fn of(targets: &[Target]) -> Summary {
+        let mut s = Summary {
+            targets: targets.len(),
+            ..Summary::default()
+        };
+        for t in targets {
+            match (t.no_service, t.verdict) {
+                (Some(k), _) => {
+                    s.no_service += 1;
+                    match k {
+                        NoService::Closed => s.closed += 1,
+                        NoService::NoAnswer => s.no_answer += 1,
+                    }
+                }
+                (None, Verdict::Applied) => s.applied += 1,
+                (None, Verdict::NotApplied) => s.not_applied += 1,
+                (None, Verdict::ReviewRequired) => s.review_required += 1,
+            }
+        }
+        s
+    }
+
+    /// 화면의 셈 줄 — 0 인 갈래는 적지 않는다. 예: `대상 12개: 적용 2 · 미적용 1 · 서비스 없음 9(닫힘 9)`.
+    pub(crate) fn line(&self, lang: Lang) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for (n, ko, en) in [
+            (self.applied, "적용", "applied"),
+            (self.not_applied, "미적용", "not applied"),
+            (self.review_required, "확인 필요", "needs review"),
+        ] {
+            if n > 0 {
+                parts.push(lang.pick(format!("{ko} {n}"), format!("{en} {n}")));
+            }
+        }
+        if self.no_service > 0 {
+            let mut inner: Vec<String> = Vec::new();
+            for (n, ko, en) in [
+                (self.closed, "닫힘", "closed"),
+                (self.no_answer, "응답 없음", "no answer"),
+            ] {
+                if n > 0 {
+                    inner.push(lang.pick(format!("{ko} {n}"), format!("{en} {n}")));
+                }
+            }
+            let (n, inner) = (self.no_service, inner.join(" · "));
+            parts.push(lang.pick(
+                format!("서비스 없음 {n}({inner})"),
+                format!("no service {n} ({inner})"),
+            ));
+        }
+        let (total, parts) = (self.targets, parts.join(" · "));
+        lang.pick(
+            format!("대상 {total}개: {parts}"),
+            format!("{total} targets: {parts}"),
+        )
     }
 }
 
@@ -352,12 +490,9 @@ fn fault_kind(f: Fault) -> AnswerKind {
 
 /// 화면의 한 덩이 — 주소 하나.
 pub(crate) fn render(t: &Target, n: usize, total: usize, lang: Lang) -> String {
-    let proto = match t.protocol {
-        Protocol::Tls => "TLS",
-        Protocol::Ssh => "SSH",
-    };
+    let proto = t.protocol_name();
     let mut s = format!("[{n}/{total}] {} ({proto})\n", plain(&t.address, 200));
-    s.push_str(&format!("  {} — {}\n", t.verdict.word(lang), t.reason));
+    s.push_str(&format!("  {} — {}\n", t.word(lang), t.reason));
     if let Some(line) = &t.support {
         s.push_str(&format!("  · {line}\n"));
     }
@@ -400,7 +535,177 @@ fn server_kex_line(names: &[String], total: usize, lang: Lang) -> String {
     )
 }
 
+/// 접힌 화면의 진행 한 줄 — 대상이 많은 실행(20개 넘음)은 대상마다 이것만 쓴다.
+pub(crate) fn progress(t: &Target, n: usize, total: usize, lang: Lang) -> String {
+    format!(
+        "[{n}/{total}] {} ({}) {}\n",
+        plain(&t.address, 60),
+        t.protocol_name(),
+        t.word(lang)
+    )
+}
+
+/// 요약 표에 싣는 줄 수 — 넘는 것은 결과 표에만 있다.
+const TABLE_ROWS: usize = 40;
+
+/// 접힌 화면의 요약 표 — 미적용 · 확인 필요 대상만(서비스 없음 · 적용은 셈 줄에). 번호는 진행 줄 · 결과 표의
+/// 번호다. 한 줄은 80칸 안이다(ASCII 로 접어도).
+pub(crate) fn table(targets: &[Target], lang: Lang) -> String {
+    let rows: Vec<(usize, &Target)> = [Verdict::NotApplied, Verdict::ReviewRequired]
+        .into_iter()
+        .flat_map(|v| {
+            targets
+                .iter()
+                .enumerate()
+                .filter(move |(_, t)| t.verdict == v && t.no_service.is_none())
+        })
+        .collect();
+    if rows.is_empty() {
+        return String::new();
+    }
+    let mut s = lang
+        .t(
+            "살펴볼 대상 — 미적용 · 확인 필요 (번호는 진행 줄 · 결과 표의 번호)\n",
+            "To look at — not applied · needs review (numbered as in the progress lines)\n",
+        )
+        .to_string();
+    let head = if lang == Lang::Ko {
+        ["번호", "주소", "규약", "결과", "고른 키 교환"]
+    } else {
+        ["No.", "Address", "Proto", "Result", "Key exchange chosen"]
+    };
+    s.push_str(&row(head));
+    for (i, t) in rows.iter().take(TABLE_ROWS) {
+        let no = (i + 1).to_string();
+        let addr = plain(&t.address, 28);
+        let chosen = plain(t.chosen.as_deref().unwrap_or("-"), 17);
+        s.push_str(&row([
+            &no,
+            &addr,
+            t.protocol_name(),
+            t.verdict.word(lang),
+            &chosen,
+        ]));
+    }
+    if rows.len() > TABLE_ROWS {
+        let more = rows.len() - TABLE_ROWS;
+        s.push_str(&lang.pick(
+            format!("  … 외 {more}개는 결과 표에 있습니다.\n"),
+            format!("  … {more} more are in the table.\n"),
+        ));
+    }
+    s
+}
+
+fn row(cells: [&str; 5]) -> String {
+    let line = format!(
+        "  {} {} {} {} {}",
+        pad(cells[0], 5),
+        pad(cells[1], 30),
+        pad(cells[2], 5),
+        pad(cells[3], 12),
+        cells[4]
+    );
+    format!("{}\n", line.trim_end())
+}
+
+/// 결과 표(CSV) — 서비스 없음을 뺀 대상 하나가 한 줄이다. UTF-8 BOM · CRLF · 모든 칸을 큰따옴표로 감싼다. 머리
+/// 줄은 실행 언어다. 번호는 화면 · 결과 파일의 대상 차례(1부터)다.
+pub(crate) fn csv(targets: &[Target], lang: Lang) -> Vec<u8> {
+    let mut out = vec![0xEF, 0xBB, 0xBF];
+    let head: [&str; 10] = if lang == Lang::Ko {
+        [
+            "번호",
+            "주소",
+            "규약",
+            "출처",
+            "결과",
+            "고른 키 교환",
+            "PQC 지원",
+            "까닭",
+            "할 일",
+            "연결한 IP",
+        ]
+    } else {
+        [
+            "No.",
+            "Address",
+            "Protocol",
+            "Source",
+            "Result",
+            "Key exchange chosen",
+            "PQC supported",
+            "Reason",
+            "Action",
+            "Connected IP",
+        ]
+    };
+    push_row(&mut out, &head.map(str::to_string));
+    for (i, t) in targets.iter().enumerate() {
+        if t.no_service.is_some() {
+            continue;
+        }
+        let pq = match t.pq_supported {
+            Some(true) => lang.t("예", "yes"),
+            Some(false) => lang.t("아니요", "no"),
+            None => "",
+        };
+        push_row(
+            &mut out,
+            &[
+                (i + 1).to_string(),
+                t.address.clone(),
+                t.protocol_name().to_string(),
+                origin_text(t, lang),
+                t.verdict.word(lang).to_string(),
+                t.chosen.clone().unwrap_or_default(),
+                pq.to_string(),
+                t.reason.clone(),
+                t.action.clone(),
+                t.addresses.join(" "),
+            ],
+        );
+    }
+    out
+}
+
+fn origin_text(t: &Target, lang: Lang) -> String {
+    match (t.origin, t.range.as_deref()) {
+        (Origin::Range, Some(r)) => lang.pick(format!("대역 {r}"), format!("range {r}")),
+        (Origin::Range, None) => lang.t("대역", "range").to_string(),
+        (Origin::List, _) => lang.t("목록", "list").to_string(),
+        (Origin::Typed, _) => lang.t("적은 주소", "typed").to_string(),
+    }
+}
+
+fn push_row(out: &mut Vec<u8>, fields: &[String]) {
+    let line: Vec<String> = fields.iter().map(|f| cell(f)).collect();
+    out.extend_from_slice(line.join(",").as_bytes());
+    out.extend_from_slice(b"\r\n");
+}
+
+/// 표 프로그램이 수식으로 읽는 첫 글자 — 반각과 전각.
+const FORMULA_LEAD: [char; 11] = [
+    '=', '+', '-', '@', '\t', '\r', '\n', '\u{FF1D}', '\u{FF0B}', '\u{FF0D}', '\u{FF20}',
+];
+
+/// 칸 하나 — 큰따옴표로 감싸고 안쪽 큰따옴표는 두 번 쓴다. 첫 글자가 수식의 머리면 작은따옴표를 붙인다
+/// (서버가 정하는 키 교환 이름 · 목록의 호스트도 지나므로 모든 칸에 건다).
+fn cell(s: &str) -> String {
+    let body = s.replace('"', "\"\"");
+    if s.starts_with(FORMULA_LEAD) {
+        format!("\"'{body}\"")
+    } else {
+        format!("\"{body}\"")
+    }
+}
+
 /// 결과 파일을 쓴다 — 같은 이름이 있으면 덮지 않는다.
 pub(crate) fn save(dir: &Path, report: &Report) -> std::io::Result<PathBuf> {
     crate::output::save_json(dir, "kex", &report.run_id, report)
+}
+
+/// 결과 표를 결과 파일 옆에 쓴다 — 같은 실행 번호.
+pub(crate) fn save_table(dir: &Path, report: &Report, lang: Lang) -> std::io::Result<PathBuf> {
+    crate::output::save_csv(dir, "kex", &report.run_id, &csv(&report.targets, lang))
 }
