@@ -24,13 +24,17 @@ const MAX_LIST_BYTES: u64 = 1 << 20;
 /// 목록 파일 한 줄의 상한 — `--ask` 의 한 줄과 같다.
 const MAX_LIST_LINE: usize = 2048;
 
-/// 이 기계의 경로만 — 네트워크 경로와 제어 문자는 받지 않는다. 머리의 `\\` · `//` 에 더해, Windows 가 첫 성분을
-/// 드라이브(`C:`) 밖의 머리로 읽는 것(UNC · `\\?\` · `\\.\` — 빗금과 역슬래시가 섞인 `/\서버\공유` 도 UNC 다)을
-/// 거절한다(코어 1.34.0 — 문자열 머리만 보던 검사가 섞인 머리를 지나쳤다).
+/// 이 기계의 경로만 — 네트워크 경로와 제어 문자는 받지 않는다. 거절하는 머리(코어 1.34.0 — 같은 글자 둘 `\\` · `//`
+/// 만 보던 검사가 섞인 머리를 지나쳤다):
+/// - 앞 두 글자가 모두 구분자(`\` · `/` 아무 짝) — Win32 는 이 꼴을 UNC · 장치 경로로 읽는다. 서버나 공유 칸이 비어
+///   std 의 머리 해석이 UNC 로 보지 못하는 꼴(`/\서버` · `\/서버//공유`)도 std 는 그대로 `CreateFileW` 에 넘긴다.
+/// - NT 이름공간 머리 `\??\`(빗금 섞인 꼴 포함) — std 의 머리 해석에 걸리지 않고(첫 성분이 뿌리) 그대로 넘어가
+///   `\??\UNC\서버\공유` 가 네트워크 경로로 풀린다.
+/// - 그 밖에 Windows 가 첫 성분을 드라이브(`C:`) 밖의 머리로 읽는 것 — 방어로 남긴다.
 pub(crate) fn local_path(value: String, lang: Lang) -> Result<String, String> {
     if value.chars().any(char::is_control)
-        || value.starts_with("\\\\")
-        || value.starts_with("//")
+        || two_separators(&value)
+        || nt_namespace(&value)
         || foreign_prefix(&value)
     {
         return Err(lang
@@ -41,6 +45,18 @@ pub(crate) fn local_path(value: String, lang: Lang) -> Result<String, String> {
             .to_string());
     }
     Ok(value)
+}
+
+/// 앞 두 글자가 모두 경로 구분자인가 — 모든 OS 에서 같은 답이다(유닉스의 `/\x` · `\/x` 는 정상 경로가 아니다).
+fn two_separators(value: &str) -> bool {
+    let mut c = value.chars();
+    matches!((c.next(), c.next()), (Some('\\' | '/'), Some('\\' | '/')))
+}
+
+/// 빗금을 역슬래시로 읽어 `\??\` 로 시작하는가 — 모든 OS 에서 같은 답이다(유닉스에서 그 이름의 폴더를 쓸 일은 없다).
+fn nt_namespace(value: &str) -> bool {
+    let mut head = value.chars().map(|c| if c == '/' { '\\' } else { c });
+    head.by_ref().take(4).eq(['\\', '?', '?', '\\'])
 }
 
 /// 첫 성분이 드라이브가 아닌 머리인가 — 머리는 Windows 에만 있다(유닉스의 경로는 늘 거짓).
@@ -220,6 +236,8 @@ fn capped(bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// 새 파일 하나를 끝까지 쓴다 — 만든 뒤 쓰기 · 디스크 반영이 실패하면 그 파일을 지우고 실패를 돌려준다(덜 쓴 결과
+/// 파일 · 결과 표를 남기지 않는다 · 코어 1.34.0). 만들기 전의 실패(같은 이름이 있음)는 남의 파일이라 건드리지 않는다.
 fn write_new(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let path = dir.join(name);
     let mut open = std::fs::OpenOptions::new();
@@ -230,8 +248,11 @@ fn write_new(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
         open.mode(0o600);
     }
     let mut f = open.open(&path)?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
+    if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
+        drop(f);
+        let _ = std::fs::remove_file(&path);
+        return Err(e);
+    }
     Ok(path)
 }
 
@@ -263,7 +284,39 @@ mod tests {
         for bad in ["\\\\server\\share", "//server/share", "out\ndir", "a\u{7}"] {
             assert!(local_path(bad.to_string(), Lang::Ko).is_err(), "{bad:?}");
         }
-        for good in ["results", "out/dir", "./results", "/tmp/out"] {
+        // NT 이름공간 머리 — std 가 손대지 않고 CreateFileW 에 넘긴다(`\??\UNC` 는 네트워크로 풀린다 · 코어 1.34.0).
+        for bad in [
+            "\\??\\UNC\\server\\share\\hosts.txt",
+            "\\??\\GLOBALROOT\\Device\\Mup\\server\\share\\hosts.txt",
+            "\\??\\C:\\x",
+            "/??/UNC/server/share/hosts.txt",
+            "\\??/UNC/server/share",
+        ] {
+            assert!(local_path(bad.to_string(), Lang::Ko).is_err(), "{bad:?}");
+        }
+        // 앞 두 글자가 섞인 구분자 — 서버나 공유 칸이 비어 std 가 UNC 머리로 보지 못하는 꼴도 Win32 는 UNC · 장치
+        // 경로로 읽는다(코어 1.34.0).
+        for bad in [
+            "/\\server",
+            "\\/server",
+            "/\\server\\",
+            "/\\server\\\\share\\a.txt",
+            "\\/server//share/a.txt",
+            "/\\server/\\share\\x",
+            "/\\\\server\\share",
+            "/\\?\\C:\\x",
+            "/\\.\\pipe\\x",
+        ] {
+            assert!(local_path(bad.to_string(), Lang::Ko).is_err(), "{bad:?}");
+        }
+        for good in [
+            "results",
+            "out/dir",
+            "./results",
+            "/tmp/out",
+            "??/out",
+            "\\?x",
+        ] {
             assert_eq!(local_path(good.to_string(), Lang::Ko).as_deref(), Ok(good));
         }
     }
@@ -376,6 +429,7 @@ mod tests {
                     "CONIN$",
                     "/\\server\\share\\hosts.txt",
                     "\\/server/share/hosts.txt",
+                    "\\??\\UNC\\server\\share\\hosts.txt",
                 ]
                 .map(str::to_string),
             );
