@@ -1,6 +1,8 @@
 <!--
-  GitHub Release 본문의 틀 — 배포 워크플로가 태그마다 `bash ci/release-notes.sh <태그>` 로 채워 초안에 올린다.
+  GitHub Release 본문의 한국어 틀 — 배포 워크플로가 태그마다 `bash ci/release-notes.sh <태그>` 로 채워 초안에 올린다.
   여기를 고치면 다음 출시부터 그 꼴이다. 미리 보기: `bash ci/release-notes.sh v<엔진 버전>` (또는 `rules-<룰 버전>`).
+  2026-12-06 부터 본문은 영어 틀(.github/release-notes.en.md)로 지은 영어 본문이 먼저 서고, 이 틀로 지은 한국어 본문은 그 아래
+  접기 '한국어' 안에 그 전과 같은 바이트로 든다. 두 틀은 절 · 문단의 차례가 같다 — 한쪽을 고치면 다른 쪽도 같은 PR 에서 고친다.
 
   - 한 줄짜리 {{CHANGES}} · {{SUMMARY}} · {{TABLE}} 은 덩어리를 넣는 자리다 — 바뀐 내용은 이 태그가 지금 Latest 뒤에 새로
     실은 업데이트 내역 조각(docs/changes/ · cargo xtask changes), 묶음과 표는 태그 나무의 룰 매니페스트(cargo xtask threats
