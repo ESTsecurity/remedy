@@ -102,6 +102,22 @@ git tag -d v1.1.0 >/dev/null
 etag v1.1.0-rc.2 "프로그램 1.0.0 · 룰 2026.01.05"
 expect fail "태그 메시지의 엔진이 태그와 다르다" v1.1.0-rc.2
 git tag -d v1.1.0-rc.2 >/dev/null
+# 태그 메시지의 새 꼴 'Program <엔진> · Rules <룰>'(2026-12-06 부터 engine-tag 가 짓는다) — 옛 꼴(위 · 아래 v1.1.0)과 같이
+# 읽고, 한 칸뿐이거나 두 꼴을 섞은 메시지는 받지 않는다.
+etag v1.1.0-rc.2 "Program 1.0.0 · Rules 2026.01.05"
+expect fail "태그 메시지의 엔진이 태그와 다르다(새 꼴)" v1.1.0-rc.2
+git tag -d v1.1.0-rc.2 >/dev/null
+etag v1.1.0-rc.3 "Program 1.1.0 · Rules 2026.01.05"
+expect ok   "새 꼴 주석 태그 메시지의 룰 버전" v1.1.0-rc.3
+expect_out  "새 꼴 태그 메시지에서 읽은 룰 버전" \
+    "prev=v1.0.0 prev_engine=1.0.0 engine=1.1.0 rules=2026.01.05" v1.1.0-rc.3
+expect fail "--rules 가 새 꼴 태그 메시지와 다르다" v1.1.0-rc.3 --rules 2026.01.06
+git tag -d v1.1.0-rc.3 >/dev/null
+for bad in "Program 1.1.0" "Rules 2026.01.05" "Program 1.1.0 · 룰 2026.01.05" "프로그램 1.1.0 · Rules 2026.01.05" "Program 1.1 · Rules 2026.01.05"; do
+    etag v1.1.0-rc.4 "$bad"
+    expect fail "태그 메시지가 꼴이 아니다 — '$bad'" v1.1.0-rc.4
+    git tag -d v1.1.0-rc.4 >/dev/null
+done
 etag v1.1.0 "프로그램 1.1.0 · 룰 2026.01.05"
 expect ok   "주석 태그 메시지의 룰 버전" v1.1.0
 expect fail "--rules 가 태그 메시지와 다르다" v1.1.0 --rules 2026.01.06
@@ -121,6 +137,12 @@ expect fail "다른 커밋에 이미 있는 태그" v1.1.0
 expect fail "--prev 의 이름이 꼴이 아니다" rules-2026.01.07 --prev v1.1.0 --prev-name "v1.1.0"
 expect fail "--prev 와 그 이름의 버전이 다르다" rules-2026.01.07 --prev v1.1.0 --prev-name "프로그램 1.0.0 · 룰 2026.01.05"
 expect fail "--prev 만 주고 이름이 없다" rules-2026.01.07 --prev v1.1.0 --prev-name ""
+# 지금 Latest 의 이름 — 새 꼴(2026-12-06 부터 · 지난 이름도 이 꼴로 고친다)과 옛 꼴(위)을 같이 읽는다.
+expect ok   "--prev 의 이름이 새 꼴" rules-2026.01.07 --prev v1.1.0 --prev-name "Program 1.1.0 · Rules 2026.01.05"
+expect fail "--prev 와 그 이름의 버전이 다르다(새 꼴)" rules-2026.01.07 --prev v1.1.0 --prev-name "Program 1.0.0 · Rules 2026.01.05"
+for bad in "Program 1.1.0" "Rules 2026.01.05" "Program 1.1.0 · 룰 2026.01.05" "프로그램 1.1.0 · Rules 2026.01.05" "program 1.1.0 · rules 2026.01.05"; do
+    expect fail "--prev 의 이름이 꼴이 아니다 — '$bad'" rules-2026.01.07 --prev v1.1.0 --prev-name "$bad"
+done
 git tag rules-2026.01.07
 latest rules-2026.01.07 "프로그램 1.1.0 · 룰 2026.01.07"
 
@@ -146,16 +168,20 @@ expect_out  "그때 싣는 엔진은 Latest 의 것" \
 expect ok   "같은 커밋의 v 태그 — Latest 가 싣는 엔진(v1.1.0)과 견준다" v1.2.0 --rules 2026.01.08
 expect fail "v 태그의 룰 버전이 Latest 보다 높지 않다" v1.2.0 --rules 2026.01.07
 git tag rules-2026.01.08
-latest rules-2026.01.08 "프로그램 1.1.0 · 룰 2026.01.08"
+# 여기부터 Latest 의 이름 · 엔진 출시의 메시지는 새 꼴이다(2026-01-09 의 Latest 는 다시 옛 꼴 — 지난 제목을 고치는 동안처럼 섞인다).
+latest rules-2026.01.08 "Program 1.1.0 · Rules 2026.01.08"
 expect ok   "룰 그대로면 룰 버전도 그대로" v1.2.0 --rules 2026.01.08
+expect_out  "새 꼴 이름에서 읽은 지난 공개본의 엔진 · 룰" \
+    "prev=rules-2026.01.08 prev_engine=1.1.0 engine=1.2.0 rules=2026.01.08" v1.2.0 --rules 2026.01.08
 expect fail "룰이 그대로인데 룰 버전을 올렸다" v1.2.0 --rules 2026.01.09
 # 엔진을 고친 채 버전을 Latest 가 싣는 엔진(1.1.0)보다 낮췄다 — 이 커밋은 시험 뒤 버린다.
 setver 1.0.5
 commit "버전 낮춤"
 expect fail "엔진 버전을 낮췄다" v1.0.5 --rules 2026.01.08
 git reset -q --hard HEAD^
-etag v1.2.0 "프로그램 1.2.0 · 룰 2026.01.08"
-latest v1.2.0 "프로그램 1.2.0 · 룰 2026.01.08"
+etag v1.2.0 "Program 1.2.0 · Rules 2026.01.08"
+expect ok   "새 꼴 주석 태그 메시지 — 정식 태그" v1.2.0
+latest v1.2.0 "Program 1.2.0 · Rules 2026.01.08"
 MAIN_AT_120=$(git rev-parse HEAD)
 
 # 버전만 올렸다 — Cargo.lock 에 새 버전과 같은 외부 의존성이 있어도 엔진은 그대로다.

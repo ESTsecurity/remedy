@@ -7,8 +7,8 @@
 #
 # 저장소 루트에서 — 태그는 v<엔진 버전>[-rc.N] · rules-<룰 버전>[-rc.N]. 값은 배포 잡이 버전 검사의 출력으로 준다:
 #   --prev       지금 Latest(주지 않으면 gh 로 그 태그와 이름을 읽는다) — 바뀐 내용의 기준
-#   --prev-name  그 Release 의 이름 `프로그램 <엔진> · 룰 <룰>`(주지 않으면 gh 로 읽는다 — 배포 잡은 GH_TOKEN 으로) — 버전
-#                줄의 지난 값. git 만으로는 rules 태그가 실은 엔진을 알 수 없다
+#   --prev-name  그 Release 의 이름 `Program <엔진> · Rules <룰>`(옛 꼴 `프로그램 <엔진> · 룰 <룰>` 도 받는다 · 주지 않으면 gh
+#                로 읽는다 — 배포 잡은 GH_TOKEN 으로) — 버전 줄의 지난 값. git 만으로는 rules 태그가 실은 엔진을 알 수 없다
 #   --engine     이 출시가 싣는 엔진(v 태그는 기본 Cargo.toml · rules 태그는 기본 지난 공개본의 엔진 — 룰만 바뀐 출시는
 #                Latest 의 엔진을 그대로 싣고, main 의 Cargo.toml 은 앞서 있을 수 있다)
 #   --rules      룰 버전(rules 태그는 이름에서 · v 태그는 주석 태그의 메시지에서 — 없으면 이 인자)
@@ -64,8 +64,12 @@ for f in "$tpl" Cargo.toml; do
 done
 repo=${GITHUB_REPOSITORY:-ESTsecurity/remedy}
 
-# Release 이름 · 주석 태그 메시지 '프로그램 <엔진> · 룰 <룰>' 의 칸 하나(1 = 엔진 · 2 = 룰) — 그 꼴이 아니면 빈 값.
-name_part() { sed -nE "s/^프로그램 ([0-9]+\\.[0-9]+\\.[0-9]+) · 룰 ([0-9.]+)\$/\\$2/p" <<<"$1"; }
+# Release 이름 · 주석 태그 메시지 'Program <엔진> · Rules <룰>' 의 칸 하나(1 = 엔진 · 2 = 룰) — 그 꼴이 아니면 빈 값. 2026-12-06
+# 까지의 꼴 '프로그램 <엔진> · 룰 <룰>' 도 받는다(지난 Release 이름 · 바꿀 수 없는 지난 v 태그 메시지 · 두 꼴을 섞은 줄은 빈 값).
+name_part() {
+    sed -nE -e "s/^Program ([0-9]+\\.[0-9]+\\.[0-9]+) · Rules ([0-9.]+)\$/\\$2/p" \
+        -e "s/^프로그램 ([0-9]+\\.[0-9]+\\.[0-9]+) · 룰 ([0-9.]+)\$/\\$2/p" <<<"$1"
+}
 
 case "$tag" in
     rules-*)
@@ -97,7 +101,7 @@ fi
 prev_engine=$(name_part "$prev_name" 1)
 prev_rules=$(name_part "$prev_name" 2)
 if [ -z "$prev_engine" ] || [ -z "$prev_rules" ]; then
-    echo "::error::지난 공개본 $prev 의 이름 '$prev_name' 이 '프로그램 <엔진> · 룰 <룰>' 꼴이 아니다" >&2
+    echo "::error::지난 공개본 $prev 의 이름 '$prev_name' 이 'Program <엔진> · Rules <룰>'(옛 꼴 '프로그램 <엔진> · 룰 <룰>') 꼴이 아니다" >&2
     exit 2
 fi
 case "$prev" in

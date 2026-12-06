@@ -11,7 +11,7 @@
 #   bash ci/batch.sh clean <태그>        실패한 초안을 지운다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)
 #   bash ci/batch.sh views               생성물(README 두 표 · 업데이트 내역 · 하네스 표 · 화면)을 PR 하나로 갈아 끼운다 — 공개한 셸이
 #                                        공개 뒤에 스스로 부른다(아래 *공개 뒤 생성물*) · 그 걸음이 실패했을 때 손으로
-#   bash ci/batch.sh engine-tag <v태그>  엔진 출시의 주석 태그(메시지 '프로그램 <엔진> · 룰 <룰 버전>')를 짓고 민다
+#   bash ci/batch.sh engine-tag <v태그>  엔진 출시의 주석 태그(메시지 'Program <엔진> · Rules <룰 버전>')를 짓고 민다
 #   bash ci/batch.sh harnesses <지난 공개본 | all> <커밋> <linux | windows>
 #                                        바뀐 룰의 하네스(필수 점검 ①) — 점검 잡(checks.yml)이 스스로 셈한다
 #   bash ci/batch.sh pr-harnesses <바탕> <머리> <linux | windows>
@@ -82,6 +82,20 @@ next_rc() {
 # 태그 이름들에서 쓴 룰 버전 — rules-<V>[-rc.N] 의 V.
 rules_of_tags() { sed -nE "s/^rules-($RULES_RE)(-rc\.[0-9]+)?\$/\\1/p"; }
 
+# Release 이름 · v 태그 메시지의 첫 줄(표준 입력의 줄마다)에서 칸 하나 — title_part <1 엔진 | 2 룰> <룰 칸의 정규식>.
+# 꼴은 'Program <엔진> · Rules <룰>'(2026-12-06 부터 짓는 꼴)과 그 전의 '프로그램 <엔진> · 룰 <룰>' 둘 다다 — 지난 Release
+# 이름 · v 태그 메시지는 옛 꼴이고 태그 메시지는 바꿀 수 없다. 꼴이 아니거나 두 꼴을 섞은 줄은 아무것도 내지 않는다.
+title_part() {
+    sed -nE -e "s/^Program ([0-9]+\.[0-9]+\.[0-9]+) · Rules ($2)\$/\\$1/p" \
+        -e "s/^프로그램 ([0-9]+\.[0-9]+\.[0-9]+) · 룰 ($2)\$/\\$1/p"
+}
+
+# 이 사본의 태그가 이미 쓴 룰 버전 — rules-* 태그 · 시험판의 이름과 엔진 출시(v*)의 메시지 첫 줄(next_rules_version 이 건너뛴다).
+used_rules() {
+    { git tag -l 'rules-*' | rules_of_tags; git for-each-ref --format='%(contents:subject)' 'refs/tags/v*' | title_part 2 "$RULES_RE"; } |
+        sort -u
+}
+
 # 자산 목록 — 'name:sha256 …'(publish.yml 의 입력 · 점검한 그 파일).
 assets_arg() {
     local d=$1 out="" a
@@ -138,7 +152,34 @@ selftest() {
     t "태그에서 룰 버전" "$(printf '%s\n' rules-2026.11.22 rules-2026.11.22.2-rc.1 v1.25.3 rules-x | rules_of_tags | tr '\n' ' ')" "2026.11.22 2026.11.22.2 "
     t "첫 시험판" "$(next_rc rules-2026.11.22)" rules-2026.11.22-rc.1
     t "다음 시험판" "$(next_rc rules-2026.11.22 rules-2026.11.22-rc.1 rules-2026.11.22-rc.2)" rules-2026.11.22-rc.3
+    # Release 이름 · v 태그 메시지 — 새 꼴 'Program … · Rules …'(2026-12-06 부터)과 옛 꼴 '프로그램 … · 룰 …' 을 함께 읽는다.
+    t "이름의 엔진 — 새 꼴" "$(title_part 1 '.*' <<<'Program 1.34.0 · Rules 2026.12.06')" 1.34.0
+    t "이름의 룰 — 새 꼴" "$(title_part 2 "$RULES_RE" <<<'Program 1.34.0 · Rules 2026.12.06.2')" 2026.12.06.2
+    t "이름의 엔진 — 옛 꼴" "$(title_part 1 '.*' <<<'프로그램 1.34.0 · 룰 2026.12.06')" 1.34.0
+    t "이름의 룰 — 옛 꼴" "$(title_part 2 "$RULES_RE" <<<'프로그램 1.34.0 · 룰 2026.12.06')" 2026.12.06
+    t "이름 — 한 칸뿐 · 빈 이름 · 두 꼴을 섞은 이름 · 소문자는 아무것도 내지 않는다" \
+        "$(printf '%s\n' 'Program 1.34' 'Program 1.34.0' 'Rules 2026.12.06' '' 'Program 1.34.0 · 룰 2026.12.06' \
+            '프로그램 1.34.0 · Rules 2026.12.06' 'program 1.34.0 · rules 2026.12.06' | title_part 1 '.*' | tr '\n' ' ')" ""
     local d
+    # 이미 쓴 룰 버전 — 엔진 출시의 메시지는 두 꼴 다 센다(새 꼴을 못 읽으면 다음 룰 버전이 그 엔진 출시의 것과 겹친다) · 두
+    # 꼴을 섞은 메시지와 가벼운 태그는 세지 않는다.
+    d=$(mktemp -d)
+    (
+        cd "$d"
+        g() { git -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+        g -c init.defaultBranch=main init -q .
+        g commit -q --allow-empty -m base
+        g tag rules-2026.12.01
+        g tag rules-2026.12.02-rc.1
+        g tag -a v1.0.0 -m '프로그램 1.0.0 · 룰 2026.12.03'
+        g tag -a v1.1.0 -m 'Program 1.1.0 · Rules 2026.12.04'
+        g tag -a v1.2.0 -m 'Program 1.2.0 · 룰 2026.12.05'
+        g tag v1.3.0
+    )
+    t "이미 쓴 룰 버전 — 태그 · 시험판 · 엔진 출시 메시지의 두 꼴" "$(cd "$d" && used_rules | tr '\n' ' ')" \
+        "2026.12.01 2026.12.02 2026.12.03 2026.12.04 "
+    t "새 꼴 메시지의 룰 버전과 겹치지 않는다" "$(cd "$d" && next_rules_version 2026.12.03 2026.12.04 $(used_rules))" 2026.12.04.2
+    rm -rf "$d"
     d=$(mktemp -d)
     printf a >"$d/remedy-linux-x64.tar.gz"
     printf b >"$d/remedy-windows-x64.zip"
@@ -317,8 +358,9 @@ selftest() {
     t "요약 덩이" "$(summary_blocks <"$d" | tr '\n' '|')" "── linux|package  통과|── windows|demo  통과|"
     rm -f "$d"
     # status 의 생성물 줄 — views_check(cargo xtask views)를 그 셸 안에서만 덮는다. origin/main 이 아닌 사본은 부르지도 않는다.
+    # 출시 목록의 이름은 새 꼴(2026-12-06 부터)과 옛 꼴이 섞인다 — 이 셸은 이름 칸을 읽지 않고 views 로 넘긴다.
     d=$(mktemp -d)
-    printf '%s\t%s\t%s\n' rules-B '프로그램 1.0.0 · 룰 B' 2026-11-28T23:18:34Z v-A '프로그램 1.0.0 · 룰 A' 2026-11-28T21:00:15Z \
+    printf '%s\t%s\t%s\n' rules-B 'Program 1.0.0 · Rules B' 2026-11-28T23:18:34Z v-A 'Program 1.0.0 · Rules A' 2026-11-28T21:00:15Z \
         rules-Z '프로그램 0.9.0 · 룰 Z' 2026-11-26T15:38:27Z rules-Y '프로그램 0.9.0 · 룰 Y' 2026-11-26T10:00:00Z \
         v-Q '프로그램 0.9.0 · 룰 X' 2026-11-25T00:00:00Z >"$d/rels.tsv"
     : >"$d/none.tsv"
@@ -384,7 +426,7 @@ selftest() {
     RUNS="16\t2026-11-29T01:00:00Z\tcompleted\tsuccess\n17\t2026-11-29T00:30:00Z\tcompleted\tsuccess\n$base" AB="$AB 16=rules-Z,rules-B 17=rules-Y,rules-Z"
     t "rc 묶음 — 엔진 출시를 가로지른 실행 · 옛 B 로 가른 실행은 Latest 를 덮지 않는다" "$(deferred rules-B)" \
         "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
-    { printf 'rules-C\t프로그램 1.0.0 · 룰 C\t2026-11-29T05:00:00Z\n'; cat "$d/rels.tsv"; } >"$d/rels-c.tsv"
+    { printf 'rules-C\tProgram 1.0.0 · Rules C\t2026-11-29T05:00:00Z\n'; cat "$d/rels.tsv"; } >"$d/rels-c.tsv"
     RUNS="21\t2026-11-29T06:00:00Z\tcompleted\tsuccess\n$base" AB="$AB 21=rules-B,rules-C"
     t "rc 묶음 — 실행의 A 가 검증되지 않은 공개보다 새면 그 공개가 남았다" "$(deferred rules-C "$d/rels-c.tsv")" \
         "$H: 남았다(rules-B 부터) — gh workflow run deferred-linux.yml -f prev=v-A -f new=rules-B · W"
@@ -558,7 +600,7 @@ selftest_views() {
                     ;;
                 "run view") echo success ;;
                 "release view") echo "$DRAFT" ;;
-                "release list") printf 'rules-B\t프로그램 1.0.0 · 룰 B\t2026-12-02T01:00:00Z\n' ;;
+                "release list") printf 'rules-B\tProgram 1.0.0 · Rules B\t2026-12-02T01:00:00Z\n' ;;
                 "pr list") printf '%b' "$OPEN" ;;
                 "pr create") [ "$CREATE" = ok ] && echo https://example.invalid/pull/9 ;;
                 "pr checks") case " $* " in *" --json "*) [ -n "$CHK" ] && echo "$CHK" ;; *) [ "$CI" = ok ] ;; esac ;;
@@ -761,9 +803,10 @@ load_latest() {
     got=$(gh release view --json tagName,name --jq '.tagName + "\t" + .name') || die "지금 Latest 를 읽지 못했다(gh 로그인을 볼 것)"
     LATEST=${got%%$'\t'*}
     local name=${got#*$'\t'}
-    LATEST_ENGINE=$(sed -nE 's/^프로그램 ([0-9]+\.[0-9]+\.[0-9]+) · 룰 (.*)$/\1/p' <<<"$name")
-    LATEST_RULES=$(sed -nE 's/^프로그램 ([0-9]+\.[0-9]+\.[0-9]+) · 룰 (.*)$/\2/p' <<<"$name")
-    [ -n "$LATEST_ENGINE" ] && [ -n "$LATEST_RULES" ] || die "Latest $LATEST 의 이름 '$name' 이 '프로그램 <엔진> · 룰 <룰>' 꼴이 아니다"
+    LATEST_ENGINE=$(title_part 1 '.*' <<<"$name")
+    LATEST_RULES=$(title_part 2 '.*' <<<"$name")
+    [ -n "$LATEST_ENGINE" ] && [ -n "$LATEST_RULES" ] ||
+        die "Latest $LATEST 의 이름 '$name' 이 'Program <엔진> · Rules <룰>'(옛 꼴 '프로그램 <엔진> · 룰 <룰>') 꼴이 아니다"
 }
 
 # 도구가 최신인가(기준 5(나)) — 이 사본의 도구가 origin/main 과 같아야 한다. 낡은 하네스 · 스크립트로 재고 내지 않는다.
@@ -1478,13 +1521,12 @@ cmd_batch() {
     echo
     # 다음 룰 버전 — 이미 쓴 이름(태그 · 시험판 · 엔진 출시의 메시지)을 피한다.
     local used today v tag
-    used=$( { git tag -l 'rules-*' | rules_of_tags; git for-each-ref --format='%(contents:subject)' 'refs/tags/v*' |
-        sed -nE "s/^프로그램 [0-9.]+ · 룰 ($RULES_RE)\$/\\1/p"; } | sort -u)
+    used=$(used_rules)
     today=$(date -u -d '+9 hours' +%Y.%m.%d)
     v=$(next_rules_version "$LATEST_RULES" "$today" $used) || die "다음 룰 버전을 정하지 못했다"
     tag="rules-$v"
     if [ "$rc" = 1 ]; then tag=$(next_rc "$tag" $(git tag -l "rules-$v-rc.*")); fi
-    bash ci/version-check.sh "$tag" --ref "$commit" --prev "$LATEST" --prev-name "프로그램 $LATEST_ENGINE · 룰 $LATEST_RULES"
+    bash ci/version-check.sh "$tag" --ref "$commit" --prev "$LATEST" --prev-name "Program $LATEST_ENGINE · Rules $LATEST_RULES"
     git tag "$tag" "$commit"
     if ! git push -q origin "refs/tags/$tag"; then
         git tag -d "$tag" >/dev/null
@@ -1791,7 +1833,7 @@ cmd_engine_tag() {
     # 정식 태그는 그 시험판과 같은 룰 버전을 쓴다(같은 커밋).
     base_tag=$(git tag -l "v$engine-rc.*" | sort -V | tail -1)
     if [ "${tag%-rc.*}" = "$tag" ] && [ -n "$base_tag" ]; then
-        v=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$base_tag" | sed -nE "s/^프로그램 [0-9.]+ · 룰 ($RULES_RE)\$/\\1/p")
+        v=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$base_tag" | title_part 2 "$RULES_RE")
     fi
     if [ -z "${v:-}" ]; then
         if git diff --quiet "$LATEST" origin/main -- plugins/ ':!plugins/RULES-VERSION' ':!plugins/versions.lock.json' \
@@ -1799,8 +1841,7 @@ cmd_engine_tag() {
             v=$LATEST_RULES
         else
             local used
-            used=$( { git tag -l 'rules-*' | rules_of_tags; git for-each-ref --format='%(contents:subject)' 'refs/tags/v*' |
-                sed -nE "s/^프로그램 [0-9.]+ · 룰 ($RULES_RE)\$/\\1/p"; } | sort -u)
+            used=$(used_rules)
             v=$(next_rules_version "$LATEST_RULES" "$(date -u -d '+9 hours' +%Y.%m.%d)" $used) || die "다음 룰 버전을 정하지 못했다"
         fi
     fi
@@ -1808,8 +1849,8 @@ cmd_engine_tag() {
     local commit=${ENGINE_TAG_REF:-}
     if [ -z "$commit" ] && [ "${tag%-rc.*}" = "$tag" ] && [ -n "$base_tag" ]; then commit=$(git rev-parse "$base_tag^{commit}"); fi
     [ -n "$commit" ] || commit=$(git rev-parse origin/main)
-    git tag -a "$tag" -m "프로그램 $engine · 룰 $v" "$commit"
-    bash ci/version-check.sh "$tag" --ref "$commit" --prev "$LATEST" --prev-name "프로그램 $LATEST_ENGINE · 룰 $LATEST_RULES" ||
+    git tag -a "$tag" -m "Program $engine · Rules $v" "$commit"
+    bash ci/version-check.sh "$tag" --ref "$commit" --prev "$LATEST" --prev-name "Program $LATEST_ENGINE · Rules $LATEST_RULES" ||
         { git tag -d "$tag" >/dev/null; die "버전 검사가 멈췄다"; }
     git push -q origin "refs/tags/$tag" || { git tag -d "$tag" >/dev/null; die "태그 $tag 를 밀지 못했다"; }
     say "엔진 태그 $tag(프로그램 $engine · 룰 $v) → ${commit:0:12} — 코드서명 걸음: testbed/harness/host/Invoke-ReleaseCodeSign.ps1 -Tag $tag"

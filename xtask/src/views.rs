@@ -157,6 +157,34 @@ fn kst_date(rfc: &str) -> Option<String> {
     Some(format!("{y:04}-{m:02}-{d:02}"))
 }
 
+/// Release 이름의 (엔진, 룰). 꼴은 `Program <엔진> · Rules <룰>`(release.yml 의 draft 잡 · 2026-12-06 부터)과 그 전의
+/// `프로그램 <엔진> · 룰 <룰>` 둘 다다(두 말을 섞은 이름은 받지 않는다). 룰 버전을 따로 매기기 전의 공개본(1.19.1 까지)은
+/// `Program <엔진>` · `프로그램 <엔진>` 뿐이라 둘 다 비워 둔다 — 그 출시는 조각을 쓰지 않아 칸을 짓지 않는다(짓게 되면
+/// history_section 이 멈춘다). 그 밖의 꼴은 None — 조용히 비우면 칸이 서야 할 출시에서 머리를 잃는다.
+fn release_name(name: &str) -> Option<(String, String)> {
+    // 점으로 가른 수가 그 칸 수만큼(엔진 X.Y.Z · 룰 YYYY.MM.DD[.N]).
+    let dotted = |s: &str, n: std::ops::RangeInclusive<usize>| {
+        let parts: Vec<&str> = s.split('.').collect();
+        n.contains(&parts.len())
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    for (program, rules) in [("Program ", " · Rules "), ("프로그램 ", " · 룰 ")] {
+        let Some(rest) = name.strip_prefix(program) else {
+            continue;
+        };
+        return match rest.split_once(rules) {
+            Some((e, r)) if dotted(e, 3..=3) && dotted(r, 3..=4) => {
+                Some((e.to_string(), r.to_string()))
+            }
+            None if dotted(rest, 3..=3) => Some(Default::default()),
+            _ => None,
+        };
+    }
+    None
+}
+
 fn releases(text: &str) -> Result<Vec<Release>, String> {
     let mut out = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -166,14 +194,13 @@ fn releases(text: &str) -> Result<Vec<Release>, String> {
                 "--releases 의 줄 '{line}' — '<태그>\\t<이름>\\t<공개 시각>' 이다"
             ));
         }
-        // 이름은 '프로그램 <엔진> · 룰 <룰>' 이다(release.yml 의 draft 잡). 룰 버전을 따로 매기기 전의 공개본(1.19.1 등)은
-        // '프로그램 <엔진>' 뿐이라 비워 둔다 — 그 출시는 조각을 쓰지 않아 칸을 짓지 않는다(짓게 되면 아래가 멈춘다).
         let name = cells[1].trim();
-        let (engine, rules) = name
-            .strip_prefix("프로그램 ")
-            .and_then(|rest| rest.split_once(" · 룰 "))
-            .map(|(e, r)| (e.trim().to_string(), r.trim().to_string()))
-            .unwrap_or_default();
+        let (engine, rules) = release_name(name).ok_or_else(|| {
+            format!(
+                "{} 의 Release 이름 '{name}' 이 'Program <엔진> · Rules <룰>'(옛 꼴 '프로그램 <엔진> · 룰 <룰>') 꼴이 아니다",
+                cells[0].trim()
+            )
+        })?;
         out.push(Release {
             tag: cells[0].trim().to_string(),
             engine,
@@ -220,7 +247,7 @@ fn history_section(root: &Path, rels: &[Release]) -> Result<String, String> {
         }
         if new.engine.is_empty() || new.rules.is_empty() {
             return Err(format!(
-                "{} 의 Release 이름이 '프로그램 <엔진> · 룰 <룰>' 꼴이 아니다 — 업데이트 내역 칸의 머리를 짓지 못한다",
+                "{} 의 Release 이름에 룰 버전이 없다('Program <엔진> · Rules <룰>' 이 아니다) — 업데이트 내역 칸의 머리를 짓지 못한다",
                 new.tag
             ));
         }
@@ -440,5 +467,47 @@ mod tests {
         let old = releases("v1.19.1\t프로그램 1.19.1\t2026-11-13T00:00:00Z").expect("옛 이름");
         assert!(old[0].engine.is_empty() && old[0].rules.is_empty());
         assert!(releases("x\t룰 2026.11.21").is_err(), "칸이 셋이 아니다");
+    }
+
+    #[test]
+    fn a_release_name_reads_the_english_and_the_old_korean_form() {
+        // 2026-12-06 부터 짓는 꼴과 그 전의 꼴 — 둘이 한 목록에 섞여도 같은 값이다(지난 제목을 고치는 동안).
+        let r = releases(
+            "rules-2026.12.07\tProgram 1.34.0 · Rules 2026.12.07\t2026-12-07T01:00:00Z\n\
+             v1.34.0\tProgram 1.34.0 · Rules 2026.12.06.2\t2026-12-06T10:00:00Z\n\
+             rules-2026.12.06\t프로그램 1.33.0 · 룰 2026.12.06\t2026-12-06T01:00:00Z\n",
+        )
+        .expect("두 꼴");
+        let got: Vec<(&str, &str)> = r
+            .iter()
+            .map(|x| (x.engine.as_str(), x.rules.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("1.34.0", "2026.12.07"),
+                ("1.34.0", "2026.12.06.2"),
+                ("1.33.0", "2026.12.06")
+            ]
+        );
+        // 룰 버전이 없던 공개본(1.19.1 까지)의 새 꼴도 비워 둔다.
+        let old = releases("v1.19.1\tProgram 1.19.1\t2026-11-13T00:00:00Z").expect("엔진만");
+        assert!(old[0].engine.is_empty() && old[0].rules.is_empty());
+        // 그 밖의 꼴은 조용히 비우지 않고 멈춘다 — 한 칸뿐 · 짧은 버전 · 빈 이름 · 두 말을 섞은 이름 · 소문자.
+        for bad in [
+            "Program 1.2",
+            "Rules 2026.12.06",
+            "",
+            "Program 1.34.0 · 룰 2026.12.06",
+            "프로그램 1.34.0 · Rules 2026.12.06",
+            "Program 1.34 · Rules 2026.12.06",
+            "Program 1.34.0 · Rules 2026",
+            "program 1.34.0 · rules 2026.12.06",
+        ] {
+            let e = releases(&format!("v9.9.9\t{bad}\t2026-12-06T00:00:00Z"))
+                .err()
+                .unwrap_or_else(|| panic!("'{bad}' 를 받았다"));
+            assert!(e.contains("꼴이 아니다"), "{bad}: {e}");
+        }
     }
 }
