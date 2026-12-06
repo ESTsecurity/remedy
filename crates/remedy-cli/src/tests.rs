@@ -1459,3 +1459,240 @@ fn the_menu_folder_reads_both_places() {
     let given = std::path::Path::new("given-state");
     assert_eq!(trust_dirs(given), vec![given.to_path_buf()]);
 }
+
+// ── `--help-all` · `selftest` 의 두 언어 (목표 remedy_언어통일_콘솔안내 D6 · L4 · 2026-12-07) ──
+
+/// 실제 회차가 남긴 화면 기준선 하나.
+fn console_baseline(file: &str) -> String {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testbed/harness/baseline/console");
+    std::fs::read_to_string(base.join(file)).expect("화면 기준선")
+}
+
+/// 기준선 한 절의 줄 — `########## <id>. …` 머리 다음부터 다음 머리 앞까지. 시작 검사가 stderr 로 덧붙인
+/// 코드서명 `알림:` 줄과 하네스의 `[exit=N]` 줄, 앞뒤 빈 줄은 뺀다.
+fn baseline_section(text: &str, id: &str) -> Vec<String> {
+    let head = format!("########## {id}. ");
+    let starts: Vec<usize> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| l.starts_with(&head))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(
+        starts.len(),
+        1,
+        "절 {id} 의 머리가 하나여야 한다: {starts:?}"
+    );
+    let mut body: Vec<String> = text
+        .lines()
+        .skip(starts[0] + 1)
+        .take_while(|l| !l.starts_with("##########"))
+        .filter(|l| !l.starts_with("알림: ") && !l.starts_with("[exit="))
+        .map(str::to_string)
+        .collect();
+    while body.first().is_some_and(|l| l.is_empty()) {
+        body.remove(0);
+    }
+    while body.last().is_some_and(|l| l.is_empty()) {
+        body.pop();
+    }
+    body
+}
+
+/// 줄마다 같은가 — 다르면 첫 차이의 자리와 두 줄을 보인다.
+fn assert_same_lines(what: &str, got: &[String], want: &[String]) {
+    if let Some(i) = (0..got.len().max(want.len())).find(|&i| got.get(i) != want.get(i)) {
+        panic!(
+            "{what}: {}째 줄이 다르다 (지은 줄 {} · 기준선 {})\n  지은 줄: {:?}\n  기준선: {:?}",
+            i + 1,
+            got.len(),
+            want.len(),
+            got.get(i),
+            want.get(i)
+        );
+    }
+}
+
+/// 한글(음절 · 자모)이 있는가. 장식(`·` · `—`)은 언어가 아니라 영어 화면에도 나오므로 `is_ascii` 로 재지 않는다.
+fn has_hangul(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(c,
+            '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+            | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+    })
+}
+
+/// **한국어 `--help-all` 은 한 바이트도 바뀌지 않았다** — 두 OS 한국어 기준선의 A9 절(실제 회차의 화면)과 줄마다
+/// 같다. 첫 줄(제품 이름 · 버전)은 버전을 올리면 바뀌므로 꼴만 보고 뺀다. 리눅스 캡처는 UTF-8 이 아닌 로케일이라
+/// 내보낼 때 장식을 ASCII 로 접었다 — 두 쪽 모두 같은 접기(`ascii_fold`)를 거친 뒤 견준다. 접기가 가리는 리눅스
+/// 갈래의 장식은 접기 전의 두 갈래가 권한 줄 하나만 다르다는 단정으로 Windows 쪽(접지 않고 견준다)에 묶는다.
+#[test]
+fn help_all_in_korean_is_the_screen_both_baselines_hold() {
+    use remedy_core::report::Lang;
+    let product_line = |l: &str| {
+        l.starts_with(remedy_core::report::brand::product(Lang::Ko)) && l.ends_with(" (remedy)")
+    };
+    let fold = |l: &str| remedy_sdk::i18n::ascii_fold(l).into_owned();
+    for (file, windows) in [("console-win.txt", true), ("console-linux.txt", false)] {
+        let mut want = baseline_section(&console_baseline(file), "A9");
+        let product = want.remove(0);
+        assert!(
+            product_line(&product),
+            "{file} A9 의 첫 줄이 제품 이름 줄이 아니다: {product}"
+        );
+        let mut got = usage_all_lines(Lang::Ko, windows);
+        let first = got.remove(0);
+        assert!(
+            product_line(&first),
+            "지은 첫 줄이 제품 이름 줄이 아니다: {first}"
+        );
+        if !windows {
+            want = want.iter().map(|l| fold(l)).collect();
+            got = got.iter().map(|l| fold(l)).collect();
+        }
+        assert_same_lines(&format!("{file} A9"), &got, &want);
+    }
+    let (win, linux) = (
+        usage_all_lines(Lang::Ko, true),
+        usage_all_lines(Lang::Ko, false),
+    );
+    let differ: Vec<usize> = (0..win.len().max(linux.len()))
+        .filter(|&i| win.get(i) != linux.get(i))
+        .collect();
+    assert_eq!(win.len(), linux.len(), "두 OS 갈래의 줄 수가 다르다");
+    assert_eq!(
+        differ.len(),
+        1,
+        "두 OS 갈래는 권한 줄 하나만 달라야 한다: {differ:?}"
+    );
+    let i = differ[0];
+    assert!(
+        win[i].contains("관리자 권한") && linux[i].contains("root 권한"),
+        "다른 줄이 권한 줄이 아니다:\n  {}\n  {}",
+        win[i],
+        linux[i]
+    );
+}
+
+/// 명령 줄의 첫 낱말과 `--옵션` 의 차례 — 두 언어가 같은 정보를 같은 차례로 담는지 견주는 뼈대.
+fn help_all_skeleton(lines: &[String]) -> (Vec<String>, Vec<String>) {
+    const COMMANDS: [&str; 14] = [
+        "run",
+        "restore",
+        "scan",
+        "apply",
+        "verify",
+        "resume",
+        "support-bundle",
+        "collect",
+        "evaluate",
+        "plan",
+        "plugin",
+        "revocation",
+        "allowlist",
+        "selftest",
+    ];
+    let commands = lines
+        .iter()
+        .filter_map(|l| l.strip_prefix("  "))
+        .filter_map(|l| l.split(' ').next())
+        .filter(|w| COMMANDS.contains(w))
+        .map(str::to_string)
+        .collect();
+    let mut options = Vec::new();
+    for l in lines {
+        let mut rest = l.as_str();
+        while let Some(at) = rest.find("--") {
+            let tail = &rest[at + 2..];
+            let end = tail
+                .find(|c: char| !(c.is_ascii_lowercase() || c == '-'))
+                .unwrap_or(tail.len());
+            options.push(tail[..end].to_string());
+            rest = &tail[end..];
+        }
+    }
+    (commands, options)
+}
+
+/// **영어 `--help-all` · `selftest` 에 한글이 없다**(L4). 판정이 공허하지 않은지 한국어 쪽에 한글이 있는 것도
+/// 함께 보고, 영어가 같은 명령 · 옵션을 같은 차례로 담는지(빼거나 더하지 않았는지) 뼈대를 견준다.
+#[test]
+fn help_all_and_selftest_in_english_have_no_hangul() {
+    use remedy_core::report::Lang;
+    for windows in [true, false] {
+        let ko = usage_all_lines(Lang::Ko, windows);
+        let en = usage_all_lines(Lang::En, windows);
+        assert!(
+            ko.iter().any(|l| has_hangul(l)),
+            "한국어 화면에서 한글을 못 찾았다 — 판정이 공허하다"
+        );
+        if let Some(l) = en.iter().find(|l| has_hangul(l)) {
+            panic!("영어 --help-all(windows={windows})에 한글이 있다: {l}");
+        }
+        let (ko_cmds, ko_opts) = help_all_skeleton(&ko);
+        let (en_cmds, en_opts) = help_all_skeleton(&en);
+        assert!(
+            ko_cmds.len() >= 14 && ko_opts.len() >= 40,
+            "{ko_cmds:?} {ko_opts:?}"
+        );
+        assert_eq!(en_cmds, ko_cmds, "명령 줄의 차례가 두 언어에서 다르다");
+        assert_eq!(en_opts, ko_opts, "옵션의 차례가 두 언어에서 다르다");
+        assert_eq!(
+            en.last(),
+            Some(&format!(
+                "  7  {}",
+                Code::InternalError.meaning_in(Lang::En)
+            ))
+        );
+    }
+    let ko = selftest_lines(
+        &["remedy-sdk"],
+        true,
+        false,
+        "x86_64-unknown-linux-gnu",
+        Lang::Ko,
+    );
+    let en = selftest_lines(
+        &["remedy-sdk"],
+        true,
+        false,
+        "x86_64-unknown-linux-gnu",
+        Lang::En,
+    );
+    assert!(ko.iter().any(|l| has_hangul(l)), "{ko:?}");
+    assert_eq!(en.len(), ko.len(), "{en:?}");
+    if let Some(l) = en.iter().find(|l| has_hangul(l)) {
+        panic!("영어 selftest 에 한글이 있다: {l}");
+    }
+}
+
+/// **한국어 `selftest` 의 보고 줄은 기준선 J 절의 꼴 그대로다** — 값(크레이트 · 엔진 결과 · 타깃)은 이 시험이
+/// 기준선 회차의 것으로 준다. 끝의 `selftest OK` 는 [`selftest`] 가 따로 낸다.
+#[test]
+fn selftest_in_korean_is_the_shape_the_baselines_hold() {
+    use remedy_core::report::Lang;
+    const LINKED: [&str; 12] = [
+        "remedy-sdk",
+        "remedy-artifacts",
+        "remedy-collect",
+        "remedy-detect",
+        "remedy-plan",
+        "remedy-apply",
+        "remedy-quarantine",
+        "remedy-journal",
+        "remedy-platform",
+        "remedy-trust",
+        "remedy-report",
+        "remedy-yara",
+    ];
+    for (file, target) in [
+        ("console-win.txt", "x86_64-pc-windows-msvc"),
+        ("console-linux.txt", "x86_64-unknown-linux-gnu"),
+    ] {
+        let mut want = baseline_section(&console_baseline(file), "J");
+        assert_eq!(want.pop().as_deref(), Some("selftest OK"), "{file} J");
+        let got = selftest_lines(&LINKED, true, true, target, Lang::Ko);
+        assert_same_lines(&format!("{file} J"), &got, &want);
+    }
+}
