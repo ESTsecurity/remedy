@@ -231,7 +231,8 @@ jobs:
           tar -xzf "$d/remedy-linux-x64.tar.gz" -C "$d"
           "$d/remedy-linux-x64/remedy" --version | head -1
           rc=0
-          "$d/remedy-linux-x64/remedy" plugin lint plugins/*/plugin.yaml >"$d/lint.txt" 2>&1 || rc=$?
+          # 아래 grep 이 한국어 낱말('오류')을 읽는다 — 러너의 로케일과 무관하게 한국어로 고정한다.
+          REMEDY_LANG=ko "$d/remedy-linux-x64/remedy" plugin lint plugins/*/plugin.yaml >"$d/lint.txt" 2>&1 || rc=$?
           tail -n 2 "$d/lint.txt"
           if [ "$rc" != 0 ]; then
             grep -E '^plugins/|오류' "$d/lint.txt" | head -40

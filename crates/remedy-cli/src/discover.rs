@@ -505,13 +505,17 @@ fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
 
     // 스키마는 통과했지만 의미가 어긋난 것들. 여기서 막지 않으면 결과가 조용히
     // 비어 있고, 작성자는 룰이 안 맞는 이유를 찾느라 시간을 버린다.
+    let lang = ui().lang;
     let issues = remedy_sdk::validate(&m);
-    let blocking: Vec<_> = issues.iter().filter(|i| i.available_in.is_none()).collect();
+    let blocking = issues.iter().filter(|i| i.available_in.is_none()).count();
     for i in &issues {
-        errln!("  주의 {i}");
+        errln!("  {} {}", lang.t("주의", "Note"), i.render(lang));
     }
-    if !blocking.is_empty() {
-        return Err(format!("매니페스트에 문제 {}건", blocking.len()));
+    if blocking > 0 {
+        return Err(lang.pick(
+            format!("매니페스트에 문제 {blocking}건"),
+            format!("{blocking} problem(s) in the manifest"),
+        ));
     }
     Ok(m)
 }

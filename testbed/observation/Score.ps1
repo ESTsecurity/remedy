@@ -43,7 +43,8 @@ New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 function Invoke-Remedy {
     # Start-Process 는 실측 1초를 먹는다. 채점을 여러 번 돌리므로 직접 띄운다.
-    param([string[]] $Arguments)
+    # -Korean: 출력을 한국어 낱말로 읽는 호출(린트 합계 줄) — 로케일과 무관하게 한국어 · UTF-8 장식(`·`)으로 고정한다.
+    param([string[]] $Arguments, [switch] $Korean)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Binary
     $psi.Arguments = ($Arguments | ForEach-Object {
@@ -53,6 +54,13 @@ function Invoke-Remedy {
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    # remedy 는 파이프에 UTF-8 로 쓴다 — 콘솔 코드 페이지(새 콘솔은 CP949)로 풀면 한글이 깨져 합계 줄을 못 읽는다.
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    if ($Korean) {
+        $psi.EnvironmentVariables["REMEDY_LANG"] = "ko"
+        $psi.EnvironmentVariables["REMEDY_ASCII"] = "0"
+    }
     $p = [System.Diagnostics.Process]::Start($psi)
     $o = $p.StandardOutput.ReadToEndAsync()
     $e = $p.StandardError.ReadToEndAsync()
@@ -65,13 +73,19 @@ Write-Host "시나리오 : $Scenario"
 Write-Host "바이너리 : $Binary`n"
 
 # ── 1·2단계 — 린트 ────────────────────────────────────────────
-$lint = Invoke-Remedy @("plugin", "lint", $Plugin)
+$lint = Invoke-Remedy @("plugin", "lint", $Plugin) -Korean
 Write-Host $lint.text
-$errors = 0
-$warnings = 0
-if ($lint.text -match '합계: 오류 (\d+) · 경고 (\d+)') {
+# 합계 줄을 읽지 못하면 0 으로 넘기지 않는다 — 문법 · 경고 칸이 조용히 통과로 나온다. 줄 끝에 묶는다: 읽지 못한
+# 파일(UTF-16 · 디렉터리)은 합계 줄에 '· 읽지 못한 파일 N' 이 붙고 오류 0 · 경고 0 이라, 앞만 맞추면 통과로 읽힌다.
+if ($lint.text -match '(?m)^합계: 오류 (\d+) · 경고 (\d+)\r?$') {
     $errors = [int]$Matches[1]
     $warnings = [int]$Matches[2]
+} else {
+    throw "린트 합계 줄을 읽지 못했다(종료 $($lint.exit)) — 읽지 못한 파일이거나 합계 줄이 없다. 채점하지 않는다"
+}
+# 종료 코드와 맞아야 한다 — 오류 0 이면 0, 오류가 있으면 0 이 아니다.
+if (($errors -eq 0) -ne ($lint.exit -eq 0)) {
+    throw "린트 합계(오류 $errors)와 종료 코드($($lint.exit))가 맞지 않는다 — 채점하지 않는다"
 }
 
 # ── 3단계 — 동작 ─────────────────────────────────────────────

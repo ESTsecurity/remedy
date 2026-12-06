@@ -3,8 +3,14 @@
 use super::*;
 
 pub(super) fn cmd_plugin_lint(raw: &[String]) -> Result<Code, Failure> {
+    let lang = ui().lang;
     if raw.is_empty() {
-        return Err("검사할 plugin.yaml 을 하나 이상 지정하십시오".into());
+        return Err(lang
+            .t(
+                "검사할 plugin.yaml 을 하나 이상 지정하십시오",
+                "Specify at least one plugin.yaml to check",
+            )
+            .into());
     }
 
     let mut total_errors = 0usize;
@@ -19,7 +25,10 @@ pub(super) fn cmd_plugin_lint(raw: &[String]) -> Result<Code, Failure> {
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
             Err(e) => {
-                outln!("  오류 읽을 수 없습니다: {e}");
+                outln!(
+                    "  {}: {e}",
+                    lang.t("오류 읽을 수 없습니다", "Error cannot read the file")
+                );
                 unreadable += 1;
                 continue;
             }
@@ -29,15 +38,16 @@ pub(super) fn cmd_plugin_lint(raw: &[String]) -> Result<Code, Failure> {
         let m: PluginManifest = match serde_yaml_ng::from_str(&text) {
             Ok(m) => m,
             Err(e) => {
-                outln!("  오류 스키마: {e}");
+                outln!("  {}: {e}", lang.t("오류 스키마", "Error schema"));
                 // serde 는 꼴로 갈리는 조건식에서 무엇이 틀렸는지 말하지 않는다 — 원문으로 짚는다.
                 for h in remedy_sdk::lint::schema_hints(&text) {
                     outln!("      → {h}");
                 }
                 outln!(
-                    "      쓸 수 있는 것:
+                    "      {}:
 {}",
-                    indent(&remedy_sdk::lint::valid_values())
+                    lang.t("쓸 수 있는 것", "Options"),
+                    indent(&remedy_sdk::lint::valid_values(lang))
                 );
                 total_errors += 1;
                 continue;
@@ -46,28 +56,17 @@ pub(super) fn cmd_plugin_lint(raw: &[String]) -> Result<Code, Failure> {
 
         let issues = remedy_sdk::lint(&m);
         let errors = remedy_sdk::lint::blocking(&issues);
-        let warnings = issues.len() - errors;
         total_errors += errors;
-        total_warnings += warnings;
-
-        if issues.is_empty() {
-            outln!("  통과 — 오류 0 · 경고 0");
-            continue;
+        total_warnings += issues.len() - errors;
+        for line in lint_result_lines(&issues, lang) {
+            outln!("{line}");
         }
-        for i in &issues {
-            outln!("  {i}");
-        }
-        outln!("  오류 {errors} · 경고 {warnings}");
     }
 
     outln!(
         "
-합계: 오류 {total_errors} · 경고 {total_warnings}{}",
-        if unreadable > 0 {
-            format!(" · 읽지 못한 파일 {unreadable}")
-        } else {
-            String::new()
-        }
+{}",
+        lint_total_line(total_errors, total_warnings, unreadable, lang)
     );
 
     // **경고는 실패가 아니다.** 경고로 CI 를 막으면 사람이 경고를 끄는 법부터 배운다.
@@ -76,6 +75,53 @@ pub(super) fn cmd_plugin_lint(raw: &[String]) -> Result<Code, Failure> {
     } else {
         Ok(Code::NoThreat)
     }
+}
+
+/// 매니페스트 하나의 lint 결과 — `plugin lint` 가 경로 줄 아래에 항목마다 한 번씩 낸다(문제 하나는 *쓸 수 있는
+/// 것* · *근거* 줄까지 여러 줄이다). 시험이 화면 기준선과 줄마다 견준다.
+pub(super) fn lint_result_lines(
+    issues: &[remedy_sdk::LintIssue],
+    lang: remedy_sdk::i18n::Lang,
+) -> Vec<String> {
+    if issues.is_empty() {
+        return vec![lang
+            .t(
+                "  통과 — 오류 0 · 경고 0",
+                "  Passed — Errors 0 · Warnings 0",
+            )
+            .to_string()];
+    }
+    let errors = remedy_sdk::lint::blocking(issues);
+    let warnings = issues.len() - errors;
+    let mut out: Vec<String> = issues
+        .iter()
+        .map(|i| format!("  {}", i.render(lang)))
+        .collect();
+    out.push(lang.pick(
+        format!("  오류 {errors} · 경고 {warnings}"),
+        format!("  Errors {errors} · Warnings {warnings}"),
+    ));
+    out
+}
+
+/// `plugin lint` 의 마지막 합계 줄.
+pub(super) fn lint_total_line(
+    errors: usize,
+    warnings: usize,
+    unreadable: usize,
+    lang: remedy_sdk::i18n::Lang,
+) -> String {
+    let mut s = lang.pick(
+        format!("합계: 오류 {errors} · 경고 {warnings}"),
+        format!("Total: Errors {errors} · Warnings {warnings}"),
+    );
+    if unreadable > 0 {
+        s.push_str(&lang.pick(
+            format!(" · 읽지 못한 파일 {unreadable}"),
+            format!(" · Unreadable files {unreadable}"),
+        ));
+    }
+    s
 }
 
 /// 배포 빌드에 박아 넣는 신뢰 앵커 — minisign 공개키 base64 한 줄.
