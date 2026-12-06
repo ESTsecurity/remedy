@@ -1518,6 +1518,10 @@ cmd_batch() {
     git merge-base --is-ancestor "$LATEST" "$commit" || die "지금 Latest($LATEST)가 origin/main 의 조상이 아니다"
     echo "── 이번 묶음 — origin/main ${commit:0:12} · 지금 Latest $LATEST 뒤에 든 조각:"
     cargo xtask changes --since "$LATEST" --head "$commit" || die "묶을 것이 없다"
+    # 릴리스 본문의 영어 2절 — 영어 칸이 빠진 조각이 main 에 들었으면(그 PR 의 CI 가 영어 칸을 요구하기 전에 끝났을 때) 태그를
+    # 밀기 전에 멈춘다. 밀고 나서 배포 잡에서 멈추면 지울 초안이 남는다.
+    cargo xtask changes --since "$LATEST" --head "$commit" --lang en >/dev/null ||
+        die "릴리스 본문의 영어 칸을 모으지 못했다 — 위 까닭의 조각에 영어 칸을 더하는 PR 을 먼저 병합한다(docs/changes/README.md)"
     echo
     # 다음 룰 버전 — 이미 쓴 이름(태그 · 시험판 · 엔진 출시의 메시지)을 피한다.
     local used today v tag

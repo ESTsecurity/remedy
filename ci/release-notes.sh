@@ -1,9 +1,14 @@
 #!/bin/bash
-# 배포 본문 — 틀(.github/release-notes.md)을 이 태그의 값으로 채워 stdout 에 쓴다. 배포 워크플로(리눅스 잡 — 도구를 지은
-# 뒤 초안의 본문을 바꾼다)와 로컬 미리 보기가 같은 스크립트를 쓴다.
+# 배포 본문 — 틀 둘(영어 .github/release-notes.en.md · 한국어 .github/release-notes.md)을 이 태그의 값으로 채워 stdout 에
+# 쓴다. 배포 워크플로(리눅스 잡 — 도구를 지은 뒤 초안의 본문을 바꾼다)와 로컬 미리 보기가 같은 스크립트를 쓴다.
 #
 #   bash ci/release-notes.sh <태그> [--prev <Latest 의 태그> [--prev-name '<그 Release 이름>']] [--engine <싣는 엔진>]
-#                            [--rules <룰 버전>] [--changes <파일>] [--table <파일>]
+#                            [--rules <룰 버전>] [--changes <파일> --changes-en <파일>] [--table <파일> --table-en <파일>]
+#
+# 본문의 꼴(2026-12-06 · 목표 remedy_언어통일_콘솔안내 D4) — 영어 본문(1 ~ 4 절)이 먼저 서고, `---` 아래 접기
+# `<details><summary><b>한국어</b></summary>` 안에 한국어 본문(1 ~ 4 절)이 든다. 한국어 본문은 그 전의 이 스크립트가 낸
+# 본문과 바이트까지 같다(같은 입력이면 — `bash ci/release-notes-test.sh` 가 옛 스크립트와 견준다). 두 본문은 같은 조각 ·
+# 같은 위협 표에서 짓고, 영어는 조각의 영어 칸(`<!-- en -->` 아래 · docs/changes/README.md)과 위협 표의 영어 이름을 쓴다.
 #
 # 저장소 루트에서 — 태그는 v<엔진 버전>[-rc.N] · rules-<룰 버전>[-rc.N]. 값은 배포 잡이 버전 검사의 출력으로 준다:
 #   --prev       지금 Latest(주지 않으면 gh 로 그 태그와 이름을 읽는다) — 바뀐 내용의 기준
@@ -12,10 +17,12 @@
 #   --engine     이 출시가 싣는 엔진(v 태그는 기본 Cargo.toml · rules 태그는 기본 지난 공개본의 엔진 — 룰만 바뀐 출시는
 #                Latest 의 엔진을 그대로 싣고, main 의 Cargo.toml 은 앞서 있을 수 있다)
 #   --rules      룰 버전(rules 태그는 이름에서 · v 태그는 주석 태그의 메시지에서 — 없으면 이 인자)
-#   --changes    바뀐 내용(기본 `cargo xtask changes --since <prev>` — 시험이 파일로 준다)
-#   --table      위협 표(기본 `cargo xtask threats --print` — 태그 나무의 매니페스트에서 · 시험이 파일로 준다)
+#   --changes    바뀐 내용(기본 `cargo xtask changes --since <prev>` — 시험이 파일로 준다) · --changes-en 은 영어(기본
+#                `… --lang en`). 둘은 함께 준다
+#   --table      위협 표(기본 `cargo xtask threats --print` — 태그 나무의 매니페스트에서 · 시험이 파일로 준다) · --table-en 은
+#                영어(기본 `… --lang en`). 둘은 함께 준다
 #
-# 채우는 것:
+# 채우는 것(두 틀 모두 — 값은 그 틀의 말로):
 #   {{CHANGES}}              이 태그가 지금 Latest 뒤에 새로 실은 업데이트 내역 조각(docs/changes/)을 모은 칸의 짧은 꼴 —
 #                            첫 화면은 칸마다 꼭대기 항목의 제목 줄, 그 아래 알아두실 점 접기와 자세한 내용 접기(그 밖의
 #                            원문 그대로). 어느 접기를 옮겨 어느 항목의 제목 아래 두는지는 아래 '바뀐 내용의 짧은 꼴(brief)'
@@ -25,10 +32,12 @@
 #                            v1.27.0 의 2절이 본문의 66% 였다
 #   {{SINCE}}                (프로그램 <칸> · 룰 <칸>) — 칸마다 지난 공개본의 값과 같으면 `<값> 그대로`, 다르면 `<지난 값> →
 #                            <이번 값>`(예: `(프로그램 1.26.0 → 1.27.0 · 룰 2026.11.27 그대로)`). 차례는 Release 이름과 같다.
+#                            영어는 `(Program 1.26.0 → 1.27.0 · Rules 2026.11.27 unchanged)`.
 #                            2026-11-28 부터 — 전에는 태그 종류마다 한 칸(`룰 X` → `프로그램 Y`)이라 종류가 다른 두 출시 사이에서
 #                            서로 다른 것을 견줬다
-#   {{TABLE}}                위협 표를 본문의 꼴로 — 정렬 표시와 '하는 일' 칸을 '방식' 칸으로(머리 · 값). Windows · Linux 칸의
-#                            차례가 다르거나 모르는 '하는 일' 문구면 멈춘다(아래 job_ko — 그 문구는 xtask/src/threats.rs 가 짓는다)
+#   {{TABLE}}                위협 표를 본문의 꼴로 — 정렬 표시와 '하는 일' 칸을 '방식'(영어 'Type') 칸으로(머리 · 값). Windows ·
+#                            Linux 칸의 차례가 다르거나 모르는 '하는 일' 문구면 멈춘다(아래 job_name — 그 문구는
+#                            xtask/src/threats.rs 가 짓는다). 영어 표의 줄 · 룰은 한국어 표와 같은 차례여야 한다
 #   {{SUMMARY}}              그 표의 줄마다 룰 매니페스트로 가른 묶음 — 악성코드 치료(remediate) · 악성코드 검사(그 밖) ·
 #                            취약한 버전 · 설정 검사(kind: check) · 보안 설정 적용 점검(terms: adoption) · 네트워크 기반 점검
 #                            (network: url) · 서버 키 교환 원격 점검(network: kex). 묶음 안에서는 OS 로 다시 묶는다
@@ -44,7 +53,7 @@ set -euo pipefail
 # 배포 잡과 같은 본문을 내야 한다.
 export LC_ALL=C.UTF-8
 
-tag="" prev="" prev_name="" engine="" rules="" changes_file="" table_file=""
+tag="" prev="" prev_name="" engine="" rules="" changes_file="" changes_en_file="" table_file="" table_en_file=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --prev) prev=$2; shift 2 ;;
@@ -52,14 +61,26 @@ while [ $# -gt 0 ]; do
         --engine) engine=$2; shift 2 ;;
         --rules) rules=$2; shift 2 ;;
         --changes) changes_file=$2; shift 2 ;;
+        --changes-en) changes_en_file=$2; shift 2 ;;
         --table) table_file=$2; shift 2 ;;
+        --table-en) table_en_file=$2; shift 2 ;;
         -*) echo "모르는 인자: $1" >&2; exit 2 ;;
         *) [ -z "$tag" ] || { echo "태그는 하나만: $1" >&2; exit 2; }; tag=$1; shift ;;
     esac
 done
 [ -n "$tag" ] || { echo "쓰는 법: bash ci/release-notes.sh <태그> [--prev <태그> [--prev-name <이름>]] [--engine <X.Y.Z>] [--rules <룰 버전>]" >&2; exit 2; }
+# 파일로 주는 값은 두 말을 함께 준다 — 한쪽만 주면 다른 쪽은 cargo 로 지어 서로 다른 나무를 섞을 수 있다.
+if { [ -n "$changes_file" ] && [ -z "$changes_en_file" ]; } || { [ -z "$changes_file" ] && [ -n "$changes_en_file" ]; }; then
+    echo "::error::--changes 와 --changes-en 은 함께 준다" >&2
+    exit 2
+fi
+if { [ -n "$table_file" ] && [ -z "$table_en_file" ]; } || { [ -z "$table_file" ] && [ -n "$table_en_file" ]; }; then
+    echo "::error::--table 과 --table-en 은 함께 준다" >&2
+    exit 2
+fi
 tpl=.github/release-notes.md
-for f in "$tpl" Cargo.toml; do
+tpl_en=.github/release-notes.en.md
+for f in "$tpl" "$tpl_en" Cargo.toml; do
     [ -f "$f" ] || { echo "::error::$f 가 없다 — 저장소 루트에서 부를 것" >&2; exit 2; }
 done
 repo=${GITHUB_REPOSITORY:-ESTsecurity/remedy}
@@ -137,7 +158,11 @@ esac
 #                     하위 줄 · 다른 꼴의 접기 · 펴지 못한 접기도. 남는 것이 제목 줄과 빈 줄뿐이면 두지 않는다.
 # 낱말로 골라 올리거나 문장을 자르지 않는다 — 첫 화면에 둘 것은 조각을 쓰는 사람이 꼭대기 항목으로 적는다
 # (docs/changes/README.md). 조각의 꼴과 업데이트 내역 파일은 그대로다(cargo xtask changes · views 는 원문을 낸다).
+# 영어 2절(조각의 영어 칸 · 2026-12-06)은 같은 규칙에 정한 꼴의 summary 만 NOTE_SUMMARY_EN 으로, 두 접기의 이름은 Notes ·
+# Details 로 짓는다(아래 brief_in). 두 summary 줄은 xtask/src/fragments.rs 의 같은 이름 상수와 바이트까지 같다 — 조각의 영어
+# 칸이 한국어 칸과 같은 자리에 정한 꼴의 접기를 두는지는 PR 의 `cargo xtask fragments` 가 본다.
 NOTE_SUMMARY='<summary><b>알아두실 점 및 자세한 내용 보기</b></summary>'
+NOTE_SUMMARY_EN='<summary><b>Notes and details</b></summary>'
 
 # $1 안에 $2 가 든 수 — REPLY 에(줄마다 부르므로 하위 셸을 띄우지 않는다).
 count_of() {
@@ -177,9 +202,9 @@ note_closes_alone() {
 # 칸의 꼭대기 줄 body[$1] 이 정한 꼴의 알아두실 점 접기를 여는가(여는 줄이 <details> · <summary> 두 줄이거나 한 줄) — 열면
 # 안쪽 첫 줄의 차례를 REPLY 에.
 note_open() {
-    if [ "${body[$1]}" = '<details>' ] && [ "${body[$1+1]-}" = "$NOTE_SUMMARY" ]; then
+    if [ "${body[$1]}" = '<details>' ] && [ "${body[$1+1]-}" = "$b_summary" ]; then
         REPLY=$(($1 + 2))
-    elif [ "${body[$1]}" = "<details>$NOTE_SUMMARY" ]; then
+    elif [ "${body[$1]}" = "<details>$b_summary" ]; then
         REPLY=$(($1 + 1))
     else
         return 1
@@ -276,8 +301,8 @@ brief_print() {
         printf '%s\n' "${b_titles[@]}"
         b_gap=1
     fi
-    [ ${#b_notes[@]} = 0 ] || brief_fold '알아두실 점' "${b_notes[@]}"
-    [ "$b_other" = 0 ] || brief_fold '자세한 내용 보기' "${b_fold[@]}"
+    [ ${#b_notes[@]} = 0 ] || brief_fold "$b_notes_name" "${b_notes[@]}"
+    [ "$b_other" = 0 ] || brief_fold "$b_details_name" "${b_fold[@]}"
 }
 
 # 칸 하나 — 머리 줄 · 그 칸의 줄들. 상태는 b_* 에 칸마다 새로 둔다. 옮긴 접기 뒤의 빈 줄이 앞의 빈 줄과 겹치면 하나만(b_skip).
@@ -322,110 +347,69 @@ brief() {
     done
 }
 
+# 그 말($1 — ko · en)의 짧은 꼴 — 정한 꼴의 summary 와 두 접기의 이름만 다르다.
+brief_in() {
+    if [ "$1" = en ]; then
+        b_summary=$NOTE_SUMMARY_EN b_notes_name='Notes' b_details_name='Details'
+    else
+        b_summary=$NOTE_SUMMARY b_notes_name='알아두실 점' b_details_name='자세한 내용 보기'
+    fi
+    brief
+}
+
 # ── 바뀐 내용 — Latest 뒤에 새로 든 조각 ─────────────────────────────────────────────────────────────
 if [ -n "$changes_file" ]; then
     changes=$(tr -d '\r' <"$changes_file" | sed '/./,$!d')
+    changes_en=$(tr -d '\r' <"$changes_en_file" | sed '/./,$!d')
 else
     changes=$(cargo xtask changes --since "$prev" 2>/dev/null | tr -d '\r' | sed '/./,$!d') || changes=""
+    changes_en=""
+    [ -z "$changes" ] ||
+        changes_en=$(cargo xtask changes --since "$prev" --lang en 2>/dev/null | tr -d '\r' | sed '/./,$!d') || changes_en=""
 fi
 if [ -z "$changes" ]; then
     echo "::error::$prev 뒤에 더한 업데이트 내역 조각이 없다 — 이 출시에서 바뀐 것을 docs/changes/ 에 먼저 적는다(cargo xtask changes --since $prev)" >&2
     exit 1
 fi
-changes=$(brief <<<"$changes")
-# 머리의 칸 하나 — 지난 공개본의 값과 같으면 '<값> 그대로', 다르면 '<지난 값> → <이번 값>'. 차례는 Release 이름과 같다.
-pair() { if [ "$2" = "$3" ]; then printf '%s %s 그대로' "$1" "$3"; else printf '%s %s → %s' "$1" "$2" "$3"; fi; }
-since="($(pair 프로그램 "$prev_engine" "$engine") · $(pair 룰 "$prev_rules" "$rules"))"
-
-# ── 위협 표와 묶음 — 태그 나무의 매니페스트 ──────────────────────────────────────────────────────────
-if [ -n "$table_file" ]; then
-    table_src=$(tr -d '\r' <"$table_file")
-else
-    table_src=$(cargo xtask threats --print 2>/dev/null | tr -d '\r') || table_src=""
-fi
-rows=$(sed '/^[[:space:]]*$/d' <<<"$table_src")
-if [ -z "$rows" ]; then
-    echo "::error::위협 표를 짓지 못했다 — cargo xtask threats --print" >&2
+if [ -z "$changes_en" ]; then
+    echo "::error::$prev 뒤에 더한 조각의 영어 칸을 모으지 못했다 — 조각마다 '<!-- en -->' 아래 영어 본문이 있는지 본다(cargo xtask changes --since $prev --lang en · cargo xtask fragments)" >&2
     exit 1
 fi
+# 두 말의 칸 수 — 같은 조각을 같은 차례로 모으므로 같다. 다르면 두 말의 2절이 다른 출시를 말한다.
+n_ko=$(grep -c '^### ' <<<"$changes" || true)
+n_en=$(grep -c '^### ' <<<"$changes_en" || true)
+if [ "$n_ko" != "$n_en" ]; then
+    echo "::error::바뀐 내용의 칸 수가 한국어 $n_ko · 영어 $n_en 이다 — 같은 조각에서 지은 두 말이 아니다" >&2
+    exit 1
+fi
+changes=$(brief_in ko <<<"$changes")
+changes_en=$(brief_in en <<<"$changes_en")
+# 머리의 칸 하나 — 지난 공개본의 값과 같으면 '<값> 그대로'(영어 '<값> unchanged'), 다르면 '<지난 값> → <이번 값>'. 차례는
+# Release 이름과 같다.
+pair() { if [ "$2" = "$3" ]; then printf '%s %s %s' "$1" "$3" "$4"; else printf '%s %s → %s' "$1" "$2" "$3"; fi; }
+since="($(pair 프로그램 "$prev_engine" "$engine" 그대로) · $(pair 룰 "$prev_rules" "$rules" 그대로))"
+since_en="($(pair Program "$prev_engine" "$engine" unchanged) · $(pair Rules "$prev_rules" "$rules" unchanged))"
 
-# README 의 '하는 일'(합쇼체 문장 · xtask threats 가 짓는다) → 본문 표의 '방식'(이름 · 이슈 #120).
-job_ko() {
-    case "$1" in
-        '찾기만 합니다') printf '%s' '검사' ;;
-        '찾아서 치료합니다 (복원할 수 있습니다)') printf '%s' '악성코드 치료' ;;
-        '적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용)') printf '%s' '웹서버 주소 대상 네트워크 기반 점검' ;;
+# ── 위협 표와 묶음 — 태그 나무의 매니페스트 ──────────────────────────────────────────────────────────
+# README 의 '하는 일'(그 말의 문장 · xtask threats 가 짓는다) → 본문 표의 '방식'(이름 · 이슈 #120). $1 은 말(ko · en).
+job_name() {
+    case "$1|$2" in
+        'ko|찾기만 합니다') printf '%s' '검사' ;;
+        'ko|찾아서 치료합니다 (복원할 수 있습니다)') printf '%s' '악성코드 치료' ;;
+        'ko|적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용)') printf '%s' '웹서버 주소 대상 네트워크 기반 점검' ;;
+        'en|Finds only') printf '%s' 'Scan' ;;
+        'en|Finds and removes it (can be restored)') printf '%s' 'Malware treatment' ;;
+        'en|Checks the server at the address you enter, from outside (uses the network)') printf '%s' 'Remote check of a web server address' ;;
         *) return 1 ;;
     esac
 }
-trim() {
-    local s=$1
-    s=${s#"${s%%[![:space:]]*}"}
-    s=${s%"${s##*[![:space:]]}"}
-    printf '%s' "$s"
-}
-
-declare -A items=()
-table=""
-n=0
-while IFS= read -r line; do
-    n=$((n + 1))
-    if [ "$n" = 1 ]; then
-        # 칸은 자리로 읽는다(아래 read · OS 묶음) — 셋째 · 넷째 칸이 Windows · Linux 가 아니면 묶음을 엉뚱한 OS 로 짓지
-        # 않고 멈춘다. 둘째 칸('하는 일')은 머리를 '방식' 으로 바꿔 쓰고 값은 job_ko 가 본다. 그 밖의 칸 이름은 그대로 옮긴다.
-        IFS='|' read -r _ h_name _ h_win h_lin h_ref _ <<<"$line"
-        if [ "$(trim "$h_win")" != Windows ] || [ "$(trim "$h_lin")" != Linux ]; then
-            echo "::error::README 위협 표의 머리가 '$line' 이다 — ci/release-notes.sh 는 셋째 · 넷째 칸을 Windows · Linux 로 읽는다" >&2
-            exit 1
-        fi
-        table+="| $(trim "$h_name") | 방식 | Windows | Linux | $(trim "$h_ref") |"$'\n'
-        continue
-    fi
-    if [ "$n" = 2 ]; then table+='| :--- | :--- | :--- | :--- | :--- |'$'\n'; continue; fi
-    IFS='|' read -r _ name job win lin ref _ <<<"$line"
-    name=$(trim "$name")
-    job=$(trim "$job")
-    win=$(trim "$win")
-    lin=$(trim "$lin")
-    ref=$(trim "$ref")
-    if ! job2=$(job_ko "$job"); then
-        echo "::error::README 위협 표의 '하는 일' 이 모르는 문구다: '$job' — ci/release-notes.sh 의 job_ko 에 본문 표의 '방식' 이름을 더한다" >&2
-        exit 1
-    fi
-    # 그 줄의 룰 — 두 OS 칸 가운데 먼저 적힌 것. 두 OS 의 룰은 하는 일이 같다.
-    id=$(printf '%s %s' "$win" "$lin" | sed -n 's/^[^`]*`\([^`]*\)`.*/\1/p')
-    y="plugins/$id/plugin.yaml"
-    if [ -z "$id" ] || [ ! -f "$y" ]; then
-        echo "::error::위협 표 '$name' 줄의 룰 매니페스트가 없다: $y" >&2
-        exit 1
-    fi
-    # 서버 키 교환(network: kex)은 웹서버만이 아니라 SSH 서버도 본다 — README 표의 '하는 일' 은 url 과 같은 문구라
-    # (xtask/src/threats.rs 가 network 룰에 한 문구를 적는다) 방식 · 묶음을 매니페스트로 가른다. 적용 · 미적용으로 말하는
-    # 점검(terms: adoption)은 '취약' 묶음에 두지 않는다(공개 글의 문체 — docs/이슈-처리.md).
-    # 값은 따옴표를 쳐도 · 뒤에 주석이 붙어도 읽는다. 모르는 network 값은 url 묶음으로 조용히 넣지 않고 멈춘다(job_ko 와 같은 꼴).
-    if grep -q '^network:' "$y"; then
-        if grep -qE "^network:[[:space:]]*[\"']?kex([\"'[:space:]#]|$)" "$y"; then c=6 job2='서버 키 교환(PQC) 원격 점검'
-        elif grep -qE "^network:[[:space:]]*[\"']?url([\"'[:space:]#]|$)" "$y"; then c=5
-        else
-            echo "::error::위협 표 '$name' 줄의 룰($id)이 모르는 network 값을 적었다 — ci/release-notes.sh 의 묶음(titles)에 더한다" >&2
-            exit 1
-        fi
-    elif grep -qE "^terms:[[:space:]]*[\"']?adoption([\"'[:space:]#]|$)" "$y"; then c=4
-    elif grep -q '^remediate:' "$y"; then c=1
-    elif grep -qE '^kind:[[:space:]]*check' "$y"; then c=3
-    else c=2
-    fi
-    table+="| $name | $job2 | $win | $lin | $ref |"$'\n'
-    if [ "$win" != "—" ] && [ "$lin" != "—" ]; then os='Windows · Linux'
-    elif [ "$win" != "—" ]; then os=Windows
-    else os=Linux
-    fi
-    k="$c|$os"
-    items["$k"]="${items["$k"]:+${items["$k"]} · }$name"
-done <<<"$rows"
-table=${table%$'\n'}
-
-titles=(
+# 그 말의 낱말 — 표 머리의 '방식' 칸 · 서버 키 교환 룰의 방식(README 표의 '하는 일' 은 url 과 같은 문구라 매니페스트로 가른다).
+declare -A word=(
+    [ko.type]='방식' [en.type]='Type'
+    [ko.kex]='서버 키 교환(PQC) 원격 점검' [en.kex]='Server key exchange (PQC) remote check'
+)
+# 묶음의 머리 — 차례(c)마다. 낱말은 README 영어 · 화면의 영어 메뉴와 같게(scan · treat · check).
+titles_ko=(
     ''
     '**악성코드 치료 항목** (치료하기 전 원본을 보관해서 복원 가능)'
     '**악성코드 검사 항목** (치료가 아닌 탐지만 진행)'
@@ -434,46 +418,168 @@ titles=(
     '**웹서버 주소 대상 네트워크 기반 점검** (네트워크 사용)'
     '**서버 키 교환(PQC) 원격 점검** (네트워크 사용 · 적용 · 미적용 확인)'
 )
-summary=""
-for c in 1 2 3 4 5 6; do
-    shown=
-    for os in 'Windows · Linux' Windows Linux; do
+titles_en=(
+    ''
+    '**Malware treatment** (the original is kept before treatment, so it can be restored)'
+    '**Malware detection** (detects only, does not treat)'
+    '**Vulnerable version · setting checks** (detects vulnerable versions · settings only)'
+    '**Security setting checks** (checks only whether it is applied)'
+    '**Remote checks of a web server address** (uses the network)'
+    '**Server key exchange (PQC) remote check** (uses the network · checks only whether it is applied)'
+)
+trim() {
+    local s=$1
+    s=${s#"${s%%[![:space:]]*}"}
+    s=${s%"${s##*[![:space:]]}"}
+    printf '%s' "$s"
+}
+
+# 위협 표 하나를 본문의 표(table)와 묶음(summary)으로 — $1 은 말(ko · en), $2 는 그 말의 표(`cargo xtask threats --print
+# [--lang en]` 의 꼴). 줄마다의 룰 id 는 ids_ko 에 두고, 영어 표는 그 차례와 견준다(같은 함수가 짓는 두 표라 줄 · 차례가 같다 —
+# 다르면 두 말의 3절이 다른 룰을 말한다).
+build() {
+    local lang=$1 rows line n=0 h_name h_win h_lin h_ref name job win lin ref job2 id y c os k shown
+    local -n titles=titles_$lang
+    local -A items=()
+    rows=$(sed '/^[[:space:]]*$/d' <<<"$2")
+    if [ -z "$rows" ]; then
+        if [ "$lang" = en ]; then
+            echo "::error::영어 위협 표를 짓지 못했다 — cargo xtask threats --print --lang en" >&2
+        else
+            echo "::error::위협 표를 짓지 못했다 — cargo xtask threats --print" >&2
+        fi
+        exit 1
+    fi
+    table=""
+    while IFS= read -r line; do
+        n=$((n + 1))
+        if [ "$n" = 1 ]; then
+            # 칸은 자리로 읽는다(아래 read · OS 묶음) — 셋째 · 넷째 칸이 Windows · Linux 가 아니면 묶음을 엉뚱한 OS 로 짓지
+            # 않고 멈춘다. 둘째 칸('하는 일')은 머리를 '방식' 으로 바꿔 쓰고 값은 job_name 이 본다. 그 밖의 칸 이름은 그대로 옮긴다.
+            IFS='|' read -r _ h_name _ h_win h_lin h_ref _ <<<"$line"
+            if [ "$(trim "$h_win")" != Windows ] || [ "$(trim "$h_lin")" != Linux ]; then
+                echo "::error::README 위협 표의 머리가 '$line' 이다 — ci/release-notes.sh 는 셋째 · 넷째 칸을 Windows · Linux 로 읽는다" >&2
+                exit 1
+            fi
+            table+="| $(trim "$h_name") | ${word[$lang.type]} | Windows | Linux | $(trim "$h_ref") |"$'\n'
+            continue
+        fi
+        if [ "$n" = 2 ]; then table+='| :--- | :--- | :--- | :--- | :--- |'$'\n'; continue; fi
+        IFS='|' read -r _ name job win lin ref _ <<<"$line"
+        name=$(trim "$name")
+        job=$(trim "$job")
+        win=$(trim "$win")
+        lin=$(trim "$lin")
+        ref=$(trim "$ref")
+        if ! job2=$(job_name "$lang" "$job"); then
+            echo "::error::README 위협 표($lang)의 '하는 일' 이 모르는 문구다: '$job' — ci/release-notes.sh 의 job_name 에 본문 표의 '방식' 이름을 더한다" >&2
+            exit 1
+        fi
+        # 그 줄의 룰 — 두 OS 칸 가운데 먼저 적힌 것. 두 OS 의 룰은 하는 일이 같다.
+        id=$(printf '%s %s' "$win" "$lin" | sed -n 's/^[^`]*`\([^`]*\)`.*/\1/p')
+        if [ "$lang" = ko ]; then
+            ids_ko+=("$id")
+        elif [ "$id" != "${ids_ko[n-3]-}" ]; then
+            echo "::error::영어 위협 표의 $((n - 2))째 줄의 룰($id)이 한국어 표(${ids_ko[n-3]-없음})와 다르다 — 두 표는 같은 룰에서 같은 차례로 짓는다" >&2
+            exit 1
+        fi
+        y="plugins/$id/plugin.yaml"
+        if [ -z "$id" ] || [ ! -f "$y" ]; then
+            echo "::error::위협 표 '$name' 줄의 룰 매니페스트가 없다: $y" >&2
+            exit 1
+        fi
+        # 서버 키 교환(network: kex)은 웹서버만이 아니라 SSH 서버도 본다 — README 표의 '하는 일' 은 url 과 같은 문구라
+        # (xtask/src/threats.rs 가 network 룰에 한 문구를 적는다) 방식 · 묶음을 매니페스트로 가른다. 적용 · 미적용으로 말하는
+        # 점검(terms: adoption)은 '취약' 묶음에 두지 않는다(공개 글의 문체 — docs/이슈-처리.md).
+        # 값은 따옴표를 쳐도 · 뒤에 주석이 붙어도 읽는다. 모르는 network 값은 url 묶음으로 조용히 넣지 않고 멈춘다(job_name 과 같은 꼴).
+        if grep -q '^network:' "$y"; then
+            if grep -qE "^network:[[:space:]]*[\"']?kex([\"'[:space:]#]|$)" "$y"; then c=6 job2=${word[$lang.kex]}
+            elif grep -qE "^network:[[:space:]]*[\"']?url([\"'[:space:]#]|$)" "$y"; then c=5
+            else
+                echo "::error::위협 표 '$name' 줄의 룰($id)이 모르는 network 값을 적었다 — ci/release-notes.sh 의 묶음(titles)에 더한다" >&2
+                exit 1
+            fi
+        elif grep -qE "^terms:[[:space:]]*[\"']?adoption([\"'[:space:]#]|$)" "$y"; then c=4
+        elif grep -q '^remediate:' "$y"; then c=1
+        elif grep -qE '^kind:[[:space:]]*check' "$y"; then c=3
+        else c=2
+        fi
+        table+="| $name | $job2 | $win | $lin | $ref |"$'\n'
+        if [ "$win" != "—" ] && [ "$lin" != "—" ]; then os='Windows · Linux'
+        elif [ "$win" != "—" ]; then os=Windows
+        else os=Linux
+        fi
         k="$c|$os"
-        [ -n "${items["$k"]:-}" ] || continue
-        if [ -z "$shown" ]; then summary+="* ${titles[$c]}"$'\n'; shown=1; fi
-        summary+="  * **$os:** ${items["$k"]}"$'\n'
+        items["$k"]="${items["$k"]:+${items["$k"]} · }$name"
+    done <<<"$rows"
+    table=${table%$'\n'}
+    if [ "$lang" = en ] && [ "$((n - 2))" != "${#ids_ko[@]}" ]; then
+        echo "::error::영어 위협 표의 줄이 $((n - 2))개 · 한국어 표는 ${#ids_ko[@]}개다 — 두 표는 같은 룰에서 같은 차례로 짓는다" >&2
+        exit 1
+    fi
+    summary=""
+    for c in 1 2 3 4 5 6; do
+        shown=
+        for os in 'Windows · Linux' Windows Linux; do
+            k="$c|$os"
+            [ -n "${items["$k"]:-}" ] || continue
+            if [ -z "$shown" ]; then summary+="* ${titles[$c]}"$'\n'; shown=1; fi
+            summary+="  * **$os:** ${items["$k"]}"$'\n'
+        done
     done
-done
-summary=${summary%$'\n'}
+    summary=${summary%$'\n'}
+}
+
+if [ -n "$table_file" ]; then
+    table_src=$(tr -d '\r' <"$table_file")
+    table_en_src=$(tr -d '\r' <"$table_en_file")
+else
+    table_src=$(cargo xtask threats --print 2>/dev/null | tr -d '\r') || table_src=""
+    table_en_src=$(cargo xtask threats --print --lang en 2>/dev/null | tr -d '\r') || table_en_src=""
+fi
+ids_ko=()
+build ko "$table_src"
+table_ko=$table summary_ko=$summary
+build en "$table_en_src"
+table_en=$table summary_en=$summary
 
 # ── 틀 채우기 ────────────────────────────────────────────────────────────────────────────────────
 repo_url="${GITHUB_SERVER_URL:-https://github.com}/$repo"
 # 지난 버전의 변경 내용 — 릴리스 목록(늘 최신이다). 업데이트 내역 파일은 하루 한 번 갈아 끼워 하루 늦을 수 있다.
 history_url="$repo_url/releases"
-out=""
-first=1
-skip=0
-while IFS= read -r line || [ -n "$line" ]; do
-    line=${line%$'\r'}
-    # 틀 머리의 안내 덩어리(<!-- … -->)는 본문에 넣지 않는다.
-    if [ "$first" = 1 ]; then
-        first=0
-        [[ "$line" == '<!--'* ]] && skip=1
-    fi
-    if [ "$skip" = 1 ]; then
-        [[ "$line" == *'-->'* ]] && skip=0
-        continue
-    fi
-    case "$line" in
-        '{{CHANGES}}') out+="$changes"$'\n'; continue ;;
-        '{{SUMMARY}}') out+="$summary"$'\n'; continue ;;
-        '{{TABLE}}') out+="$table"$'\n'; continue ;;
-    esac
-    line=${line//'{{SINCE}}'/"$since"}
-    line=${line//'{{REPO_URL}}'/"$repo_url"}
-    line=${line//'{{HISTORY_URL}}'/"$history_url"}
-    out+="$line"$'\n'
-done <"$tpl"
+# 틀 하나($1)를 그 말의 값(바뀐 내용 · 묶음 · 표 · 버전 줄 — $2 ~ $5)으로 채워 filled 에 둔다.
+fill() {
+    local tpl=$1 changes=$2 summary=$3 table=$4 since=$5 line first=1 skip=0
+    filled=""
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%$'\r'}
+        # 틀 머리의 안내 덩어리(<!-- … -->)는 본문에 넣지 않는다.
+        if [ "$first" = 1 ]; then
+            first=0
+            [[ "$line" == '<!--'* ]] && skip=1
+        fi
+        if [ "$skip" = 1 ]; then
+            [[ "$line" == *'-->'* ]] && skip=0
+            continue
+        fi
+        case "$line" in
+            '{{CHANGES}}') filled+="$changes"$'\n'; continue ;;
+            '{{SUMMARY}}') filled+="$summary"$'\n'; continue ;;
+            '{{TABLE}}') filled+="$table"$'\n'; continue ;;
+        esac
+        line=${line//'{{SINCE}}'/"$since"}
+        line=${line//'{{REPO_URL}}'/"$repo_url"}
+        line=${line//'{{HISTORY_URL}}'/"$history_url"}
+        filled+="$line"$'\n'
+    done <"$tpl"
+}
+fill "$tpl_en" "$changes_en" "$summary_en" "$table_en" "$since_en"
+out_en=$filled
+fill "$tpl" "$changes" "$summary_ko" "$table_ko" "$since"
+out_ko=$filled
+# 영어 본문 · 가름줄 · 접어 둔 한국어 본문(그 전의 본문 그대로). 접기의 여는 줄은 시험이 한국어 본문을 떼어 내는 표지다.
+KO_FOLD='<details><summary><b>한국어</b></summary>'
+out="$out_en"$'\n---\n\n'"$KO_FOLD"$'\n\n'"$out_ko"$'\n</details>\n'
 
 # ── 꼴 확인 ─────────────────────────────────────────────────────────────────────────────────────
 left=$(grep -o '{{[A-Z_]*}}' <<<"$out" | sort -u | tr '\n' ' ' || true)
@@ -481,17 +587,22 @@ if [ -n "$left" ]; then
     echo "::error::채우지 못한 자리가 남았다: $left" >&2
     exit 1
 fi
-fences=$(grep -c '^[[:space:]]*```' <<<"$out" || true)
-if [ $((fences % 2)) != 0 ]; then
-    echo "::error::닫히지 않은 코드 블록이 있다(\`\`\` 줄 $fences 개)" >&2
-    exit 1
-fi
-open=$(grep -c '<details>' <<<"$out" || true)
-close=$(grep -c '</details>' <<<"$out" || true)
-if [ "$open" != "$close" ]; then
-    echo "::error::<details> $open 개 · </details> $close 개 — 짝이 맞지 않는다" >&2
-    exit 1
-fi
+# 코드 블록 · 접기의 짝은 말마다 센다 — 합쳐 세면 두 말의 어긋남이 서로 지워진다(한국어 쪽이 어긋나면 '한국어' 접기의
+# 닫는 줄이 안쪽 접기를 닫아 바깥 접기가 열린 채 남는다).
+for lang in en ko; do
+    if [ "$lang" = en ]; then part=$out_en; else part=$out_ko; fi
+    fences=$(grep -c '^[[:space:]]*```' <<<"$part" || true)
+    if [ $((fences % 2)) != 0 ]; then
+        echo "::error::$lang 본문에 닫히지 않은 코드 블록이 있다(\`\`\` 줄 $fences 개)" >&2
+        exit 1
+    fi
+    open=$(grep -c '<details>' <<<"$part" || true)
+    close=$(grep -c '</details>' <<<"$part" || true)
+    if [ "$open" != "$close" ]; then
+        echo "::error::$lang 본문의 <details> $open 개 · </details> $close 개 — 짝이 맞지 않는다" >&2
+        exit 1
+    fi
+done
 # 릴리스 본문에서는 상대 링크가 열리지 않는다 — 2026-11-18 의 본문 하나를 공개 전에 손으로 절대 주소로 고쳤다.
 rel=$(grep -oE '\]\([^)]*\)' <<<"$out" | grep -vE '^\]\((https?://|#)' | sort -u | tr '\n' ' ' || true)
 if [ -n "$rel" ]; then

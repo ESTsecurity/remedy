@@ -106,7 +106,7 @@ fn main() -> ExitCode {
             let args: Vec<String> = std::env::args().skip(2).collect();
             fragments::check(&root, &args)
         }
-        // 두 커밋 · 태그 사이에 더한 조각으로 지은 업데이트 내역 칸의 본문 — 배포 잡의 릴리스 본문 2절.
+        // 두 커밋 · 태그 사이에 더한 조각으로 지은 업데이트 내역 칸의 본문 — 배포 잡의 릴리스 본문 2절(`--lang en` 은 영어 칸).
         Some("changes") => {
             let args: Vec<String> = std::env::args().skip(2).collect();
             fragments::changes(&root, &args)
@@ -254,10 +254,10 @@ fn main() -> ExitCode {
         None => Err(
             "사용법: cargo xtask <arch|trace|schema|guide|snapshots|exam-apply|net-criteria|\
              ps1-vars|threats|all> [--write]\n  \
-             cargo xtask threats [--check | --write | --print | --dirs <windows|linux>]\n  \
+             cargo xtask threats [--check | --write | --print [--lang ko|en] | --dirs <windows|linux>]\n  \
              cargo xtask plugin-lock [--base <ref>]\n  \
              cargo xtask fragments [--base <ref>]\n  \
-             cargo xtask changes --since <ref> [--head <ref>]\n  \
+             cargo xtask changes --since <ref> [--head <ref>] [--lang ko|en]\n  \
              cargo xtask views <--check|--write> [--releases <파일>]\n  \
              cargo xtask metrics [--state-dir <디렉터리>] [--lang ko|en]\n  \
              cargo xtask static <바이너리 경로>...\n  \

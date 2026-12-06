@@ -12,14 +12,14 @@
 //!
 //! README 는 네 벌이다(2026-12-02 · 목표 remedy_첫인상 E3) — 영어(`README.md` · GitHub 첫 화면) · 한국어 · 중국어 · 일본어.
 //! 표는 벌마다 그 말로 짓고, 이름 칸은 한국어 벌만 한국어 이름 · 나머지는 영어 이름이다(룰 스키마에 언어 칸을 더하지 않는다).
-//! 릴리스 본문은 한국어 표 그대로다(`--print`).
+//! 릴리스 본문은 영어 본문과 접어 둔 한국어 본문이라(2026-12-06) 한국어 표와 영어 표를 함께 쓴다(`--print [--lang en]`).
 //!
 //! ```text
-//! cargo xtask threats                표를 지을 수 있는가(README 와는 견주지 않는다 · `all` 이 부른다)
-//! cargo xtask threats --check        README 네 벌의 표가 지금 룰과 같은가 (아니면 실패)
-//! cargo xtask threats --write        README 네 벌의 표를 다시 쓴다
-//! cargo xtask threats --print        한국어 표를 그대로 낸다(배포 잡의 릴리스 본문)
-//! cargo xtask threats --dirs linux   그 OS 의 룰 폴더 (배포 잡이 서명 · 꾸러미에 쓴다)
+//! cargo xtask threats                    표를 지을 수 있는가(README 와는 견주지 않는다 · `all` 이 부른다)
+//! cargo xtask threats --check            README 네 벌의 표가 지금 룰과 같은가 (아니면 실패)
+//! cargo xtask threats --write            README 네 벌의 표를 다시 쓴다
+//! cargo xtask threats --print [--lang en] 한국어(기본) · 영어 표를 그대로 낸다(배포 잡의 릴리스 본문)
+//! cargo xtask threats --dirs linux       그 OS 의 룰 폴더 (배포 잡이 서명 · 꾸러미에 쓴다)
 //! ```
 
 use remedy_sdk::catalog::Platform;
@@ -57,7 +57,7 @@ enum Does {
 }
 
 impl Does {
-    /// 칸의 글. 한국어는 `ci/release-notes.sh` 의 `job_ko` 가 아는 문구다 — 바꾸면 그 스크립트도 같은 PR 에서 고친다.
+    /// 칸의 글. 한국어 · 영어는 `ci/release-notes.sh` 의 `job_name` 이 아는 문구다 — 바꾸면 그 스크립트도 같은 PR 에서 고친다.
     fn text(self, lang: Lang) -> &'static str {
         match (self, lang) {
             (Does::Clean, Lang::Ko) => "찾아서 치료합니다 (복원할 수 있습니다)",
@@ -167,9 +167,24 @@ pub(crate) fn listed(m: &PluginManifest) -> bool {
     m.kind != Some(remedy_sdk::manifest::PluginKind::Data)
 }
 
-/// 표의 줄 이름과 그 줄의 룰 id 를 표의 차례로 — 업데이트 내역의 `### <위협>` 차례가 이것이다(`crate::fragments`).
-pub(crate) fn order(plugins: &[(PathBuf, PluginManifest)]) -> Vec<(String, Vec<String>)> {
-    rows(plugins).into_iter().map(|r| (r.name, r.ids)).collect()
+/// 표의 줄 하나 — 한국어 이름 · 영어 이름 · 그 줄의 룰 id.
+pub(crate) struct Named {
+    pub name: String,
+    pub name_en: String,
+    pub ids: Vec<String>,
+}
+
+/// 표의 줄을 표의 차례로 — 업데이트 내역 · 릴리스 본문 2절의 `### <위협>` 차례와 이름이 이것이다(`crate::fragments` ·
+/// 한국어 칸은 한국어 이름 · 영어 칸은 영어 이름).
+pub(crate) fn order(plugins: &[(PathBuf, PluginManifest)]) -> Vec<Named> {
+    rows(plugins)
+        .into_iter()
+        .map(|r| Named {
+            name: r.name,
+            name_en: r.name_en,
+            ids: r.ids,
+        })
+        .collect()
 }
 
 /// 표의 줄 — Windows 에 있는 줄이 먼저, 그 안은 폴더 이름순(처음 나온 차례).
@@ -234,17 +249,12 @@ fn rows(plugins: &[(PathBuf, PluginManifest)]) -> Vec<Row> {
     rows
 }
 
-/// README 의 위협 표.
-///
-/// 릴리스 본문은 `ci/release-notes.sh` 가 이 표를 읽어 '하는 일' 칸을 '방식' 칸(머리 · 값)으로 바꿔 넣는다 — 칸은
-/// 자리로 읽고(셋째 · 넷째가 Windows · Linux 가 아니면 멈춘다), 값은 그 스크립트의 `job_ko` 가 아는 `does` 문구여야
-/// 한다. 칸의 차례나 `does` 문구를 바꾸면 그 스크립트도 같은 PR 에서 고친다 — PR 의 CI 가 `ci/release-notes-test.sh`
-/// 로 지금 표를 그 스크립트에 넣어 본다(배포 잡은 태그에서만 돈다).
-pub(crate) fn table(plugins: &[(PathBuf, PluginManifest)]) -> String {
-    table_in(plugins, Lang::Ko)
-}
-
 /// README 한 벌의 위협 표 — 그 벌의 말로.
+///
+/// 릴리스 본문은 `ci/release-notes.sh` 가 한국어 · 영어 표(`--print [--lang en]`)를 읽어 '하는 일' 칸을 '방식' 칸(머리 ·
+/// 값)으로 바꿔 넣는다 — 칸은 자리로 읽고(셋째 · 넷째가 Windows · Linux 가 아니면 멈춘다), 값은 그 스크립트의 `job_name`
+/// 이 아는 `does` 문구여야 한다. 칸의 차례나 `does` 문구를 바꾸면 그 스크립트도 같은 PR 에서 고친다 — PR 의 CI 가
+/// `ci/release-notes-test.sh` 로 지금 표 둘을 그 스크립트에 넣어 본다(배포 잡은 태그에서만 돈다).
 pub(crate) fn table_in(plugins: &[(PathBuf, PluginManifest)], lang: Lang) -> String {
     let rows = rows(plugins);
     let cell = |v: &[String]| {
@@ -308,7 +318,15 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     }
 
     if args.iter().any(|a| a == "--print") {
-        print!("{}", table(&plugins));
+        let lang = match args.iter().position(|a| a == "--lang") {
+            None => Lang::Ko,
+            Some(i) => match args.get(i + 1).map(String::as_str) {
+                Some("ko") => Lang::Ko,
+                Some("en") => Lang::En,
+                other => return Err(format!("--lang {other:?} — ko · en 가운데 하나다")),
+            },
+        };
+        print!("{}", table_in(&plugins, lang));
         return Ok(());
     }
 
@@ -374,6 +392,11 @@ pub(crate) fn replace(readme: &str, file: &str, table: &str) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 한국어 표 — `--print` 가 내는 것.
+    fn table(plugins: &[(PathBuf, PluginManifest)]) -> String {
+        table_in(plugins, Lang::Ko)
+    }
 
     #[test]
     fn link_text_is_the_host() {
@@ -453,9 +476,10 @@ mod tests {
             rule("b-only-linux", "나 점검", "linux"),
         ]);
         assert_eq!(o.len(), 2);
-        assert_eq!(o[0].0, "가 점검");
-        assert_eq!(o[0].1, vec!["a-check-linux", "a-check-windows"]);
-        assert_eq!(o[1].0, "나 점검");
+        assert_eq!(o[0].name, "가 점검");
+        assert_eq!(o[0].name_en, "x");
+        assert_eq!(o[0].ids, vec!["a-check-linux", "a-check-windows"]);
+        assert_eq!(o[1].name, "나 점검");
     }
 
     #[test]
@@ -480,7 +504,6 @@ mod tests {
             rule("a-check-windows", "가 점검", "windows"),
         ];
         let ko = table_in(&plugins, Lang::Ko);
-        assert_eq!(ko, table(&plugins), "릴리스 본문은 한국어 표 그대로다");
         assert!(ko.contains("| 가 점검 | 찾기만 합니다 |"), "{ko}");
         let en = table_in(&plugins, Lang::En);
         assert!(

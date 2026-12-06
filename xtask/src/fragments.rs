@@ -15,8 +15,16 @@
 //! ---
 //! * **바뀐 것** (Linux)\
 //!   설명 …
+//! <!-- en -->
+//! * **What changed** (Linux)\
+//!   Description …
 //! ```
 //!
+//! - **영어 칸**(2026-12-06 · 릴리스 본문이 영어 본문 + 접어 둔 한국어 본문이다) — 한국어 본문 뒤에 정확히 `<!-- en -->`
+//!   한 줄, 그 아래 같은 꼴의 영어 본문. 영어 칸은 꼭대기 항목(`* ` 줄)의 수 · 차례가 한국어 칸과 같고, 알아 둘 점 접기는
+//!   여는 줄이 `<details><summary><b>Notes and details</b></summary>`(한국어 짝의 자리 그대로)이며, 한글이 없다.
+//!   업데이트 내역 파일은 한국어 칸만 싣는다(`render` · `cargo xtask views`) — 영어 칸은 릴리스 본문의 영어 2절에만(`render_in`
+//!   · `cargo xtask changes --lang en`).
 //! - `rules` 는 `section: rules` 일 때만 — 이 조각이 말하는 룰(매니페스트의 `id`). 데이터 룰은 그 기준을 쓰는 위협
 //!   룰과 함께 적는다. 한 조각의 위협 룰은 한 위협(README 위협 표의 한 줄)이다.
 //! - 본문은 업데이트 내역 머리 주석의 꼴이다(합쇼체 · `* **바뀐 것** (OS)\` 와 두 칸 들인 설명 · 알아 둘 점은
@@ -27,16 +35,25 @@
 //!
 //! `cargo xtask fragments [--base <ref>]` 가 보는 것(`all` 에 들어 있다):
 //! - 조각마다 꼴 — 머리 칸 · 있는 룰인가 · 한 조각의 룰은 한 위협 · 본문의 제목 줄 · 상대 링크 · `<details>` 짝 ·
-//!   코드 블록 짝 · `{{`
+//!   코드 블록 짝 · `{{` · 영어 칸(있는가 · 비지 않았는가 · 같은 꼴 · 한국어 칸과 짝 · 한글 없음)
 //! - 바탕(`crate::gitbase`)보다 `version` 이 바뀐 룰(새 룰 포함)마다 **바탕 뒤에 더한 조각**이 그 룰을 적었는가
 //! - 지운 파일이 되살아나지 않았는가 — 룰 버전 파일 · 잠금 · 룰 폴더의 개발 키 서명(`MANIFEST` · `MANIFEST.minisig`)
 
 use crate::gitbase;
 use crate::threats;
+use crate::threats::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) const DIR: &str = "docs/changes";
+
+/// 조각의 영어 칸을 여는 줄 — 그 위가 한국어 본문, 아래가 영어 본문이다(2026-12-06).
+pub(crate) const EN_MARK: &str = "<!-- en -->";
+
+/// 알아 둘 점 접기의 summary 줄 — 한국어 · 영어. `ci/release-notes.sh` 의 `NOTE_SUMMARY` · `NOTE_SUMMARY_EN` 과 바이트까지
+/// 같다(그 스크립트의 '바뀐 내용의 짧은 꼴(brief)' 블록이 이 줄로 접기를 알아본다).
+const NOTE_SUMMARY: &str = "<summary><b>알아두실 점 및 자세한 내용 보기</b></summary>";
+const NOTE_SUMMARY_EN: &str = "<summary><b>Notes and details</b></summary>";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Section {
@@ -50,7 +67,10 @@ pub(crate) struct Fragment {
     pub path: String,
     pub section: Section,
     pub rules: Vec<String>,
+    /// 한국어 본문(업데이트 내역 파일 · 릴리스 본문의 한국어 2절).
     pub body: String,
+    /// 영어 본문 — `<!-- en -->` 아래. 2026-12-06 전에 공개한 조각에는 없다(지난 출시의 업데이트 내역 칸은 한국어 칸만 쓴다).
+    pub body_en: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -110,13 +130,175 @@ pub(crate) fn parse(path: &str, text: &str) -> Result<Fragment, String> {
     if section != Section::Rules && !head.rules.is_empty() {
         return Err(format!("{path}: rules 는 section 이 rules 일 때만 쓴다"));
     }
+    let (body, body_en) = split_en(path, &body)?;
     body_problems(&body).map_or(Ok(()), |why| Err(format!("{path}: {why}")))?;
+    if let Some(en) = &body_en {
+        body_problems(en)
+            .or_else(|| en_problems(&body, en))
+            .map_or(Ok(()), |why| Err(format!("{path}: 영어 칸 — {why}")))?;
+    }
     Ok(Fragment {
         path: path.to_string(),
         section,
         rules: head.rules,
         body,
+        body_en,
     })
+}
+
+/// 본문을 한국어 칸과 영어 칸으로 — `<!-- en -->` 줄이 없으면 영어 칸이 없다(지난 조각 · 그 빠짐은 `check` 가 막는다).
+fn split_en(path: &str, body: &str) -> Result<(String, Option<String>), String> {
+    let lines: Vec<&str> = body.lines().collect();
+    let marks: Vec<usize> = (0..lines.len()).filter(|&i| lines[i] == EN_MARK).collect();
+    match marks.as_slice() {
+        [] => Ok((body.to_string(), None)),
+        [i] => {
+            let en = lines[i + 1..].join("\n").trim().to_string();
+            if en.is_empty() {
+                return Err(format!(
+                    "{path}: 영어 칸('{EN_MARK}' 아래)이 비었다 — 한국어 본문과 같은 꼴의 영어 본문을 둔다"
+                ));
+            }
+            Ok((lines[..*i].join("\n").trim().to_string(), Some(en)))
+        }
+        _ => Err(format!(
+            "{path}: '{EN_MARK}' 줄이 {}개다 — 한 줄만 둔다(그 위 한국어 · 아래 영어)",
+            marks.len()
+        )),
+    }
+}
+
+/// 조각의 영어 칸 — 없으면 그 까닭(작업 트리의 조각 · 릴리스 본문의 영어 2절은 영어 칸이 있어야 한다).
+fn english(f: &Fragment) -> Result<&str, String> {
+    f.body_en.as_deref().ok_or_else(|| {
+        format!(
+            "{}: 영어 칸이 없다 — 한국어 본문 뒤에 '{EN_MARK}' 한 줄과 같은 꼴의 영어 본문을 둔다(docs/changes/README.md)",
+            f.path
+        )
+    })
+}
+
+fn is_hangul(c: char) -> bool {
+    matches!(c,
+        '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+        | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+}
+
+/// 꼭대기 줄의 뼈대 — `<details>` 밖 · 코드 블록 밖의 줄 가운데 `ci/release-notes.sh` 의 brief 가 첫 화면을 정할 때 보는
+/// 것. 깊이 · 코드 블록은 brief 와 같게 센다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    /// 들이지 않은 '* ' 항목.
+    Item,
+    /// 항목을 세는 구간을 끊는 글 줄 — 들이지 않았고 '* ' 도 접기 줄도 아닌 줄(문단 · 코드 블록을 여는 줄 등 · brief 의
+    /// list_ends). 잇단 것은 하나로 센다.
+    Break,
+    /// 알아 둘 점 접기 — 여는 줄이 `<details>` 와 summary 두 줄이거나 그 둘을 이은 한 줄. `movable` 은 brief 가 첫 화면으로
+    /// 옮길 수 있는 꼴인가(그 접기만 닫는 줄로 닫히고 안쪽이 비지 않았다 — brief 의 note_closes_alone · note_add).
+    Note { movable: bool },
+}
+
+fn skeleton(body: &str, summary: &str) -> Vec<Mark> {
+    let lines: Vec<&str> = body.lines().collect();
+    let mut out = Vec::new();
+    let (mut depth, mut fence) = (0usize, false);
+    for (i, l) in lines.iter().enumerate() {
+        if !fence && depth == 0 {
+            let inner = if *l == "<details>" && lines.get(i + 1) == Some(&summary) {
+                Some(i + 2)
+            } else if l.strip_prefix("<details>") == Some(summary) {
+                Some(i + 1)
+            } else {
+                None
+            };
+            if l.starts_with("* ") {
+                out.push(Mark::Item);
+            } else if let Some(from) = inner {
+                out.push(Mark::Note {
+                    movable: note_movable(&lines, from),
+                });
+            } else if !l.is_empty()
+                && !l.starts_with([' ', '\t'])
+                && !l.contains("<details>")
+                && !l.contains("</details>")
+                && out.last() != Some(&Mark::Break)
+            {
+                out.push(Mark::Break);
+            }
+        }
+        if !fence {
+            depth += l.matches("<details>").count();
+            depth = depth.saturating_sub(l.matches("</details>").count());
+        }
+        if l.trim_start().starts_with("```") {
+            fence = !fence;
+        }
+    }
+    out
+}
+
+/// 정한 꼴의 알아 둘 점 접기(안쪽 첫 줄 lines[from])를 brief 가 옮기는가 — `ci/release-notes.sh` 의 note_closes_alone 과
+/// 같게 센다(깊이는 1 에서 · 줄 끝의 순 증감 · 코드 블록 안은 세지 않음). 지금 깊이만큼 닫고 그 뒤에 다시 여는 줄을 만나거나,
+/// 닫는 줄에 다른 글이 있거나, 닫히지 않거나, 안쪽이 빈 줄뿐이면(note_add) 옮기지 않는다.
+fn note_movable(lines: &[&str], from: usize) -> bool {
+    let (mut depth, mut fence) = (1isize, false);
+    for (k, l) in lines.iter().enumerate().skip(from) {
+        if !fence {
+            let closes = l.matches("</details>").count() as isize;
+            let reopens = l
+                .find("</details>")
+                .is_some_and(|p| l[p..].contains("<details>"));
+            if closes >= depth && reopens {
+                return false;
+            }
+            depth += l.matches("<details>").count() as isize - closes;
+            if depth <= 0 {
+                return l.trim() == "</details>" && lines[from..k].iter().any(|x| !x.is_empty());
+            }
+        }
+        if l.trim_start().starts_with("```") {
+            fence = !fence;
+        }
+    }
+    false
+}
+
+/// 영어 칸이 한국어 칸의 짝인가 — 한글이 없고, 꼭대기 항목 · 문단 줄 · 알아 둘 점 접기(와 옮길 수 있는 꼴인지)의 차례가
+/// 같은가. 릴리스 본문의 영어 2절은 한국어 2절과 같은 규칙(brief)으로 짧은 꼴을 지으므로, 짝이 어긋나면 두 말의 첫 화면이
+/// 다른 것을 말한다. brief 의 규칙 가운데 옮긴 접기 바로 뒤에 다음 접기를 잇는 것(b_cont — 사이에 빈 줄뿐인가)은 견주지
+/// 않는다 — 두 접기 사이에 들인 글 줄을 한쪽에만 두는 조각이면 갈릴 수 있다.
+fn en_problems(ko: &str, en: &str) -> Option<String> {
+    if let Some(l) = en.lines().find(|l| l.chars().any(is_hangul)) {
+        let short: String = l.chars().take(60).collect();
+        return Some(format!(
+            "한글이 있다('{short}') — 영어 칸은 영어로만 적는다"
+        ));
+    }
+    let (k, e) = (skeleton(ko, NOTE_SUMMARY), skeleton(en, NOTE_SUMMARY_EN));
+    if k == e {
+        return None;
+    }
+    let show = |v: &[Mark]| {
+        if v.is_empty() {
+            return "없음".to_string();
+        }
+        v.iter()
+            .map(|m| match m {
+                Mark::Item => "항목",
+                Mark::Break => "문단",
+                Mark::Note { movable: true } => "알아 둘 점 접기",
+                Mark::Note { movable: false } => "옮기지 못하는 알아 둘 점 접기",
+            })
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    Some(format!(
+        "꼭대기 항목 · 문단 · 알아 둘 점 접기가 한국어 칸과 짝이 아니다(한국어: {} / 영어: {}) — 꼭대기 '* ' 항목과 들이지 \
+         않은 문단의 수 · 차례를 같게 두고, 알아 둘 점 접기는 영어 칸에서 '<details>{NOTE_SUMMARY_EN}' 로 같은 자리에 두어 \
+         '</details>' 만 둔 줄로 닫는다",
+        show(&k),
+        show(&e)
+    ))
 }
 
 /// 본문의 꼴 — 릴리스 본문에 그대로 실리므로 `ci/release-notes.sh` 의 멈춤 장치와 같은 것을 PR 에서 먼저 본다.
@@ -176,26 +358,29 @@ pub(crate) fn heading(row_name: &str) -> String {
     t.to_string()
 }
 
-/// 룰 id → (위협 표 줄의 차례, 줄 이름). 데이터 룰은 표에 서지 않아 없다.
+/// 위협 표의 줄 — (차례, 한국어 이름, 영어 이름).
+type ThreatRow = (usize, String, String);
+
+/// 룰 id → 그 위협 표의 줄. 데이터 룰은 표에 서지 않아 없다.
 fn rows_by_id(
     plugins: &[(std::path::PathBuf, remedy_sdk::manifest::PluginManifest)],
-) -> BTreeMap<String, (usize, String)> {
+) -> BTreeMap<String, ThreatRow> {
     let mut out = BTreeMap::new();
-    for (i, (name, ids)) in threats::order(plugins).into_iter().enumerate() {
-        for id in ids {
-            out.insert(id, (i, name.clone()));
+    for (i, row) in threats::order(plugins).into_iter().enumerate() {
+        for id in row.ids {
+            out.insert(id, (i, row.name.clone(), row.name_en.clone()));
         }
     }
     out
 }
 
-/// 조각이 말하는 위협 — (차례, 줄 이름). 데이터 룰만 적었거나 없는 룰이거나 위협이 둘이면 그 까닭.
+/// 조각이 말하는 위협 — 그 표의 줄. 데이터 룰만 적었거나 없는 룰이거나 위협이 둘이면 그 까닭.
 fn threat_of(
     f: &Fragment,
-    rows: &BTreeMap<String, (usize, String)>,
+    rows: &BTreeMap<String, ThreatRow>,
     data: &BTreeSet<String>,
-) -> Result<(usize, String), String> {
-    let mut found: Option<(usize, String)> = None;
+) -> Result<ThreatRow, String> {
+    let mut found: Option<ThreatRow> = None;
     for id in &f.rules {
         if data.contains(id) {
             continue;
@@ -238,11 +423,27 @@ fn join_bodies(bodies: &[&str]) -> String {
     out
 }
 
-/// 조각을 모아 업데이트 내역 한 칸의 본문(`### …` 묶음들)을 짓는다. 위협의 이름 · 차례는 그 조각을 실은 트리의 매니페스트로.
+/// 조각을 모아 업데이트 내역 한 칸의 본문(`### …` 묶음들)을 짓는다 — 한국어 칸만(업데이트 내역 파일 · `cargo xtask views`).
 pub(crate) fn render(
     frags: &[Fragment],
     plugins: &[(std::path::PathBuf, remedy_sdk::manifest::PluginManifest)],
 ) -> Result<String, String> {
+    render_in(frags, plugins, Lang::Ko)
+}
+
+/// 조각을 모아 한 칸의 본문을 그 말로 짓는다 — 한국어는 한국어 칸 · 소제목 `### <위협 표 한국어 이름>` · `### 프로그램` ·
+/// `### 그 밖`, 영어는 영어 칸 · `### <영어 이름>` · `### Program` · `### Other`(릴리스 본문의 영어 2절). 위협의 이름 · 차례는
+/// 그 조각을 실은 트리의 매니페스트로. 영어로 짓는데 영어 칸이 없는 조각이 있으면 멈춘다.
+pub(crate) fn render_in(
+    frags: &[Fragment],
+    plugins: &[(std::path::PathBuf, remedy_sdk::manifest::PluginManifest)],
+    lang: Lang,
+) -> Result<String, String> {
+    let en = match lang {
+        Lang::Ko => false,
+        Lang::En => true,
+        other => return Err(format!("조각은 한국어 · 영어 칸만 있다({other:?})")),
+    };
     let rows = rows_by_id(plugins);
     let data: BTreeSet<String> = plugins
         .iter()
@@ -251,28 +452,35 @@ pub(crate) fn render(
         .collect();
     let mut sorted: Vec<&Fragment> = frags.iter().collect();
     sorted.sort_by(|a, b| a.path.cmp(&b.path));
-    let mut by_threat: BTreeMap<(usize, String), Vec<&str>> = BTreeMap::new();
+    let mut by_threat: BTreeMap<ThreatRow, Vec<&str>> = BTreeMap::new();
     let mut program = Vec::new();
     let mut other = Vec::new();
     for f in sorted {
+        let body = if en { english(f)? } else { f.body.as_str() };
         match f.section {
             Section::Rules => {
                 let k = threat_of(f, &rows, &data)?;
-                by_threat.entry(k).or_default().push(&f.body);
+                by_threat.entry(k).or_default().push(body);
             }
-            Section::Program => program.push(f.body.as_str()),
-            Section::Other => other.push(f.body.as_str()),
+            Section::Program => program.push(body),
+            Section::Other => other.push(body),
         }
     }
+    let (program_head, other_head) = if en {
+        ("Program", "Other")
+    } else {
+        ("프로그램", "그 밖")
+    };
     let mut parts = Vec::new();
-    for ((_, name), bodies) in &by_threat {
+    for ((_, name, name_en), bodies) in &by_threat {
+        let name = if en { name_en } else { name };
         parts.push(format!("### {}\n\n{}", heading(name), join_bodies(bodies)));
     }
     if !program.is_empty() {
-        parts.push(format!("### 프로그램\n\n{}", join_bodies(&program)));
+        parts.push(format!("### {program_head}\n\n{}", join_bodies(&program)));
     }
     if !other.is_empty() {
-        parts.push(format!("### 그 밖\n\n{}", join_bodies(&other)));
+        parts.push(format!("### {other_head}\n\n{}", join_bodies(&other)));
     }
     Ok(parts.join("\n\n"))
 }
@@ -293,7 +501,8 @@ pub(crate) fn added_between(root: &Path, since: &str, head: &str) -> Result<Vec<
     Ok(out)
 }
 
-/// `cargo xtask changes --since <ref> [--head <ref>]` — 그 사이에 더한 조각으로 지은 칸의 본문을 낸다(릴리스 본문 2절).
+/// `cargo xtask changes --since <ref> [--head <ref>] [--lang ko|en]` — 그 사이에 더한 조각으로 지은 칸의 본문을 낸다(릴리스
+/// 본문 2절 — 한국어(기본)는 한국어 칸, 영어는 영어 칸).
 pub fn changes(root: &Path, args: &[String]) -> Result<(), String> {
     let get = |name: &str| -> Option<String> {
         args.iter()
@@ -301,8 +510,17 @@ pub fn changes(root: &Path, args: &[String]) -> Result<(), String> {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let since = get("--since").ok_or("cargo xtask changes --since <ref> [--head <ref>]")?;
+    let usage = "cargo xtask changes --since <ref> [--head <ref>] [--lang ko|en]";
+    let since = get("--since").ok_or(usage)?;
     let head = get("--head").unwrap_or_else(|| "HEAD".into());
+    let lang = match get("--lang").as_deref() {
+        None | Some("ko") => Lang::Ko,
+        Some("en") => Lang::En,
+        Some(other) => return Err(format!("--lang {other} — ko · en 가운데 하나다 ({usage})")),
+    };
+    if args.iter().any(|a| a == "--lang") && get("--lang").is_none() {
+        return Err(usage.into());
+    }
     for r in [&since, &head] {
         if !gitbase::exists(root, r) {
             return Err(format!(
@@ -317,7 +535,7 @@ pub fn changes(root: &Path, args: &[String]) -> Result<(), String> {
         ));
     }
     let plugins = threats::plugins_at(root, &head)?;
-    print!("{}", render(&frags, &plugins)?);
+    print!("{}", render_in(&frags, &plugins, lang)?);
     Ok(())
 }
 
@@ -331,34 +549,47 @@ pub(crate) const REMOVED: &[&str] = &[
     "plugins/*/MANIFEST.minisig",
 ];
 
+/// 작업 트리의 조각 전부 — 읽은 조각을 돌려주고, 꼴이 틀리거나 영어 칸이 없는 조각의 까닭은 `errors` 에 더한다.
+fn working_fragments(root: &Path, errors: &mut Vec<String>) -> Result<Vec<Fragment>, String> {
+    let dir = root.join(DIR);
+    let mut frags = Vec::new();
+    if !dir.is_dir() {
+        return Ok(frags);
+    }
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    for name in names {
+        let path = format!("{DIR}/{name}");
+        if !is_fragment(&path) {
+            continue;
+        }
+        let text = std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
+        match parse(&path, &text) {
+            Ok(f) => {
+                // 영어 칸 — 2026-12-06 부터 릴리스 본문의 영어 2절이 이 칸으로 짓는다(지난 출시의 조각은 공개 뒤
+                // 생성물 걸음이 지우므로 작업 트리에는 새 조각만 남는다).
+                if let Err(e) = english(&f) {
+                    errors.push(e);
+                }
+                frags.push(f)
+            }
+            Err(e) => errors.push(e),
+        }
+    }
+    Ok(frags)
+}
+
 pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
     let base = gitbase::resolve(root, args)?;
     let mut errors = Vec::new();
 
     // 1 조각마다 꼴 — 작업 트리의 조각 전부.
-    let dir = root.join(DIR);
-    let mut frags = Vec::new();
-    if dir.is_dir() {
-        let mut names: Vec<String> = std::fs::read_dir(&dir)
-            .map_err(|e| format!("{}: {e}", dir.display()))?
-            .filter_map(|e| e.ok())
-            .filter(|e| e.path().is_file())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .collect();
-        names.sort();
-        for name in names {
-            let path = format!("{DIR}/{name}");
-            if !is_fragment(&path) {
-                continue;
-            }
-            let text =
-                std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
-            match parse(&path, &text) {
-                Ok(f) => frags.push(f),
-                Err(e) => errors.push(e),
-            }
-        }
-    }
+    let frags = working_fragments(root, &mut errors)?;
     let plugins = threats::plugins(root)?;
     let rows = rows_by_id(&plugins);
     let data: BTreeSet<String> = plugins
@@ -636,6 +867,212 @@ mod tests {
         )
         .unwrap();
         assert!(render(&[none], &plugins).unwrap_err().contains("없다"));
+    }
+
+    const KO_NOTE: &str = "<details><summary><b>알아두실 점 및 자세한 내용 보기</b></summary>";
+    const EN_NOTE: &str = "<details><summary><b>Notes and details</b></summary>";
+
+    /// 한국어 본문 · `<!-- en -->` · 영어 본문.
+    fn two(ko: &str, en: &str) -> String {
+        format!("{ko}\n{EN_MARK}\n{en}")
+    }
+
+    /// 영어 칸 — `<!-- en -->` 아래를 떼어 두고, 한국어 칸은 그 위만이다. 알아 둘 점 접기는 한 줄 · 두 줄 꼴 모두 짝이다.
+    #[test]
+    fn the_english_side_is_split_from_the_korean_side() {
+        let ko =
+            format!("* **바뀐 것** (Linux)\\\n  설명입니다.\n\n{KO_NOTE}\n\n* 알 점\n\n</details>");
+        let en = format!(
+            "* **What changed** (Linux)\\\n  Description.\n\n{EN_NOTE}\n\n* A note\n\n</details>"
+        );
+        let f = frag(
+            "docs/changes/a-0.1.1.md",
+            "section: rules\nrules: [a]",
+            &two(&ko, &en),
+        )
+        .expect("영어 칸");
+        assert_eq!(f.body, ko);
+        assert_eq!(f.body_en.as_deref(), Some(en.as_str()));
+        assert_eq!(english(&f).expect("있다"), en);
+        // 두 줄 꼴(`<details>` · summary)도 같은 자리면 짝이다.
+        let ko2 = "* **가**\n\n<details>\n<summary><b>알아두실 점 및 자세한 내용 보기</b></summary>\n\n* 알\n\n</details>";
+        let en2 = "* **A**\n\n<details>\n<summary><b>Notes and details</b></summary>\n\n* Note\n\n</details>";
+        assert!(frag("docs/changes/b.md", "section: 그 밖", &two(ko2, en2)).is_ok());
+        // 영어 칸이 없는 조각(2026-12-06 전의 꼴)도 읽힌다 — 지난 출시의 업데이트 내역 칸을 다시 짓는다. 빠짐은 check 가 막는다.
+        let old = frag("docs/changes/c.md", "section: 그 밖", "* **가**").expect("옛 꼴");
+        assert!(old.body_en.is_none());
+        assert!(english(&old).unwrap_err().contains("영어 칸이 없다"));
+    }
+
+    /// 영어 칸이 비었거나 · 표지 줄이 둘이거나 · 한글이 있거나 · 꼭대기 항목 · 알아 둘 점 접기의 짝이 다르면 막는다.
+    #[test]
+    fn a_bad_english_side_is_refused() {
+        let ko = format!("* **가**\\\n  설명.\n\n{KO_NOTE}\n\n* 알\n\n</details>\n\n* **나**");
+        let ok_en = format!("* **A**\\\n  Text.\n\n{EN_NOTE}\n\n* Note\n\n</details>\n\n* **B**");
+        assert!(frag("docs/changes/x.md", "section: 그 밖", &two(&ko, &ok_en)).is_ok());
+        let bad = [
+            ("".to_string(), "비었다"),
+            (format!("{ok_en}\n{EN_MARK}\n* **C**"), "줄이 2개다"),
+            (ok_en.replace("Text.", "설명 그대로."), "한글이 있다"),
+            // 항목 하나가 빠졌다.
+            (
+                format!("* **A**\\\n  Text.\n\n{EN_NOTE}\n\n* Note\n\n</details>"),
+                "짝이 아니다",
+            ),
+            // 알아 둘 점 접기의 여는 줄이 정한 꼴이 아니다(첫 화면의 Notes 접기로 옮겨지지 않는다).
+            (
+                ok_en.replace(EN_NOTE, "<details><summary><b>Notes</b></summary>"),
+                "짝이 아니다",
+            ),
+            // 접기가 다른 항목 뒤에 있다.
+            (
+                format!("* **A**\\\n  Text.\n\n* **B**\n\n{EN_NOTE}\n\n* Note\n\n</details>"),
+                "짝이 아니다",
+            ),
+            // 알아 둘 점 접기를 글과 같은 줄에서 닫았다 · 안쪽이 비었다(brief 가 옮기지 않아 첫 화면이 갈린다).
+            (
+                ok_en.replace("* Note\n\n</details>", "* Note</details>"),
+                "옮기지 못하는",
+            ),
+            (ok_en.replace("* Note\n\n", ""), "옮기지 못하는"),
+            (format!("{ok_en}\n\n<details>"), "짝이 맞지 않는다"),
+            (format!("{ok_en}\n\n### Heading"), "제목 줄"),
+            (format!("{ok_en}\n\n* [guide](docs/a.md)"), "상대 링크"),
+        ];
+        for (en, want) in bad {
+            let e = frag("docs/changes/x.md", "section: 그 밖", &two(&ko, &en)).expect_err(&en);
+            assert!(e.contains(want), "{en} → {e}");
+        }
+        // 들이지 않은 문단은 항목을 세는 구간을 끊는다(brief 의 list_ends) — 한쪽에만 있으면 알아 둘 점이 한 말에서만 항목
+        // 아래로 간다. 두 칸에 같은 자리로 두면 줄 수가 달라도 짝이다.
+        let ko_p = format!("* **가**\\\n  설명.\n\n설명 문단입니다.\n이어지는 줄.\n\n{KO_NOTE}\n\n* 알\n\n</details>");
+        let en_p =
+            format!("* **A**\\\n  Text.\n\nA paragraph.\n\n{EN_NOTE}\n\n* Note\n\n</details>");
+        assert!(frag("docs/changes/p.md", "section: 그 밖", &two(&ko_p, &en_p)).is_ok());
+        let en_no_p = format!("* **A**\\\n  Text.\n\n{EN_NOTE}\n\n* Note\n\n</details>");
+        let e = frag("docs/changes/p.md", "section: 그 밖", &two(&ko_p, &en_no_p)).unwrap_err();
+        assert!(
+            e.contains("한국어: 항목 · 문단 · 알아 둘 점 접기 / 영어: 항목 · 알아 둘 점 접기"),
+            "{e}"
+        );
+    }
+
+    fn plugin_named(
+        folder: &str,
+        ko: &str,
+        en: &str,
+    ) -> (std::path::PathBuf, remedy_sdk::manifest::PluginManifest) {
+        let (dir, mut m) = plugin(folder, ko, "linux", "");
+        m.name.insert("en".into(), en.into());
+        (dir, m)
+    }
+
+    /// 영어 2절 — 영어 칸 · 영어 이름(끝의 ' (…)' 한 덩이를 뺀 것) · `### Program` · `### Other`, 차례는 한국어와 같다.
+    #[test]
+    fn the_english_render_uses_the_english_side_and_names() {
+        let plugins = vec![
+            plugin_named("a-check-linux", "가 점검 (CVE-1)", "A check (CVE-1)"),
+            plugin_named("b-check-linux", "나 점검", "B check"),
+        ];
+        let frags = vec![
+            frag(
+                "docs/changes/z.md",
+                "section: 그 밖",
+                &two("* **배포**", "* **Release**"),
+            )
+            .unwrap(),
+            frag(
+                "docs/changes/p.md",
+                "section: 프로그램",
+                &two("* **엔진**", "* **Engine**"),
+            )
+            .unwrap(),
+            frag(
+                "docs/changes/b.md",
+                "section: rules\nrules: [b-check-linux]",
+                &two("* **나**", "* **B**"),
+            )
+            .unwrap(),
+            frag(
+                "docs/changes/a.md",
+                "section: rules\nrules: [a-check-linux]",
+                &two("* **가**", "* **A**"),
+            )
+            .unwrap(),
+        ];
+        assert_eq!(
+            render_in(&frags, &plugins, Lang::En).expect("영어"),
+            "### A check\n\n* **A**\n\n### B check\n\n* **B**\n\n### Program\n\n* **Engine**\n\n### Other\n\n* **Release**"
+        );
+        assert_eq!(
+            render_in(&frags, &plugins, Lang::Ko).expect("한국어"),
+            "### 가 점검\n\n* **가**\n\n### 나 점검\n\n* **나**\n\n### 프로그램\n\n* **엔진**\n\n### 그 밖\n\n* **배포**"
+        );
+        // 영어 칸이 없는 조각이 하나라도 있으면 영어 2절을 짓지 않는다.
+        let mut with_old = frags.clone();
+        with_old.push(frag("docs/changes/o.md", "section: 그 밖", "* **옛**").unwrap());
+        assert!(render_in(&with_old, &plugins, Lang::En)
+            .unwrap_err()
+            .contains("o.md: 영어 칸이 없다"));
+    }
+
+    /// 작업 트리의 조각은 영어 칸이 있어야 한다(`cargo xtask fragments` 의 1번 검사) — 없는 조각은 까닭을 남기고, 있는
+    /// 조각은 지나간다. README 는 조각이 아니다.
+    #[test]
+    fn a_working_tree_fragment_without_an_english_side_is_refused() {
+        let root = std::env::temp_dir().join(format!("xtask-fragments-en-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join(DIR);
+        std::fs::create_dir_all(&dir).expect("폴더");
+        std::fs::write(dir.join("README.md"), "# 안내\n").expect("README");
+        std::fs::write(dir.join("a.md"), "---\nsection: 그 밖\n---\n* **가**\n").expect("a");
+        std::fs::write(
+            dir.join("b.md"),
+            format!("---\nsection: 그 밖\n---\n{}\n", two("* **나**", "* **B**")),
+        )
+        .expect("b");
+        let mut errors = Vec::new();
+        let frags = working_fragments(&root, &mut errors).expect("읽기");
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            frags.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            [format!("{DIR}/a.md"), format!("{DIR}/b.md")]
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].starts_with(&format!("{DIR}/a.md: 영어 칸이 없다")),
+            "{errors:?}"
+        );
+    }
+
+    /// 업데이트 내역 파일(`cargo xtask views`)은 한국어 칸만 싣는다 — 영어 칸의 글은 한 줄도 들지 않는다.
+    #[test]
+    fn views_and_the_update_history_carry_only_the_korean_side() {
+        let plugins = vec![plugin_named("a-check-linux", "가 점검", "A check")];
+        let f = frag(
+            "docs/changes/a.md",
+            "section: rules\nrules: [a-check-linux]",
+            &two(
+                &format!("* **가**\\\n  설명.\n\n{KO_NOTE}\n\n* 알\n\n</details>"),
+                &format!("* **A**\\\n  Text.\n\n{EN_NOTE}\n\n* Note\n\n</details>"),
+            ),
+        )
+        .unwrap();
+        let ko = render(&[f], &plugins).expect("한국어");
+        assert!(ko.starts_with("### 가 점검\n\n* **가**"), "{ko}");
+        for word in [
+            "A check",
+            "**A**",
+            "Text.",
+            "Notes and details",
+            "Note",
+            EN_MARK,
+        ] {
+            assert!(
+                !ko.contains(word),
+                "'{word}' 가 업데이트 내역에 들었다:\n{ko}"
+            );
+        }
     }
 
     #[test]
