@@ -399,7 +399,7 @@ job_name() {
         'ko|적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용)') printf '%s' '웹서버 주소 대상 네트워크 기반 점검' ;;
         'en|Finds only') printf '%s' 'Scan' ;;
         'en|Finds and removes it (can be restored)') printf '%s' 'Malware treatment' ;;
-        'en|Checks the server at the address you enter, from outside (uses the network)') printf '%s' 'Network check of a web server address' ;;
+        'en|Checks the server at the address you enter, from outside (uses the network)') printf '%s' 'Remote check of a web server address' ;;
         *) return 1 ;;
     esac
 }
@@ -421,11 +421,11 @@ titles_ko=(
 titles_en=(
     ''
     '**Malware treatment** (the original is kept before treatment, so it can be restored)'
-    '**Malware scan** (detects only, does not treat)'
+    '**Malware detection** (detects only, does not treat)'
     '**Vulnerable version · setting checks** (detects vulnerable versions · settings only)'
-    '**Security setting checks** (checks applied · not applied only)'
-    '**Network checks of a web server address** (uses the network)'
-    '**Server key exchange (PQC) remote check** (uses the network · checks applied · not applied)'
+    '**Security setting checks** (checks only whether it is applied)'
+    '**Remote checks of a web server address** (uses the network)'
+    '**Server key exchange (PQC) remote check** (uses the network · checks only whether it is applied)'
 )
 trim() {
     local s=$1
@@ -587,17 +587,22 @@ if [ -n "$left" ]; then
     echo "::error::채우지 못한 자리가 남았다: $left" >&2
     exit 1
 fi
-fences=$(grep -c '^[[:space:]]*```' <<<"$out" || true)
-if [ $((fences % 2)) != 0 ]; then
-    echo "::error::닫히지 않은 코드 블록이 있다(\`\`\` 줄 $fences 개)" >&2
-    exit 1
-fi
-open=$(grep -c '<details>' <<<"$out" || true)
-close=$(grep -c '</details>' <<<"$out" || true)
-if [ "$open" != "$close" ]; then
-    echo "::error::<details> $open 개 · </details> $close 개 — 짝이 맞지 않는다" >&2
-    exit 1
-fi
+# 코드 블록 · 접기의 짝은 말마다 센다 — 합쳐 세면 두 말의 어긋남이 서로 지워진다(한국어 쪽이 어긋나면 '한국어' 접기의
+# 닫는 줄이 안쪽 접기를 닫아 바깥 접기가 열린 채 남는다).
+for lang in en ko; do
+    if [ "$lang" = en ]; then part=$out_en; else part=$out_ko; fi
+    fences=$(grep -c '^[[:space:]]*```' <<<"$part" || true)
+    if [ $((fences % 2)) != 0 ]; then
+        echo "::error::$lang 본문에 닫히지 않은 코드 블록이 있다(\`\`\` 줄 $fences 개)" >&2
+        exit 1
+    fi
+    open=$(grep -c '<details>' <<<"$part" || true)
+    close=$(grep -c '</details>' <<<"$part" || true)
+    if [ "$open" != "$close" ]; then
+        echo "::error::$lang 본문의 <details> $open 개 · </details> $close 개 — 짝이 맞지 않는다" >&2
+        exit 1
+    fi
+done
 # 릴리스 본문에서는 상대 링크가 열리지 않는다 — 2026-11-18 의 본문 하나를 공개 전에 손으로 절대 주소로 고쳤다.
 rel=$(grep -oE '\]\([^)]*\)' <<<"$out" | grep -vE '^\]\((https?://|#)' | sort -u | tr '\n' ' ' || true)
 if [ -n "$rel" ]; then

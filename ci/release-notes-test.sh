@@ -5,9 +5,10 @@
 #   bash ci/release-notes-test.sh      (저장소 루트에서)
 #
 # 위협 표는 배포 잡과 같은 `cargo xtask threats --print`(지금 트리의 룰 매니페스트 — 표 머리 · '하는 일' 문구가 스크립트의 칸
-# 읽기 · `job_ko` 와 어긋나면 여기서 깨진다)를 `--table` 로 주고, 바뀐 내용은 두 종류의 칸 본문을 `--changes` 로 준다(배포
-# 잡은 `cargo xtask changes` 로 짓는다). README 의 표는 하루 한 번 짓는 생성물이라 하루 늦을 수 있어 쓰지 않는다 — 룰
-# 폴더를 지우거나 이름을 바꾼 PR 에서 옛 줄 때문에 잘못 멈췄다(2026-11-21 반박 검토). 버전은 가짜 값(룰 2099.01.01 · 엔진
+# 읽기 · `job_name` 과 어긋나면 여기서 깨진다)를 `--table` 로, 영어 표(`--lang en`)를 `--table-en` 으로 주고, 바뀐 내용은 두
+# 종류의 칸 본문을 두 말로 `--changes` · `--changes-en` 으로 준다(배포 잡은 `cargo xtask changes [--lang en]` 으로 짓는다).
+# README 의 표는 하루 한 번 짓는 생성물이라 하루 늦을 수 있어 쓰지 않는다 — 룰 폴더를 지우거나 이름을 바꾼 PR 에서 옛 줄
+# 때문에 잘못 멈췄다(2026-11-21 반박 검토). 버전은 가짜 값(룰 2099.01.01 · 엔진
 # 9.9.9)이고 지금 Latest 는 `--prev` 와 그 Release 이름 `--prev-name` 으로 준다. 망을 쓰지 않는다 — cargo 는 그 표를 짓는 데만
 # 쓴다. Git Bash · 리눅스에서 돈다.
 #
@@ -1325,6 +1326,9 @@ guard table-short-en 1 "영어 위협 표의 줄이" "sed -i '\$d' table-en.md" 
 guard no-template-en 2 "release-notes.en.md 가 없다" "rm .github/release-notes.en.md" "${R[@]}" "${C[@]}"
 guard leftover-slot-en 1 "채우지 못한 자리" "printf '\n{{FOO}}\n' >> .github/release-notes.en.md" "${R[@]}" "${C[@]}"
 guard details-mismatch-en 1 "짝이 맞지 않는다" "add_line_en '<details>'" "${R[@]}" "${C[@]}"
+# 두 말의 어긋남이 합쳐 세면 서로 지워지는 경우 — 짝은 말마다 센다.
+guard open-fence-both 1 "en 본문에 닫히지 않은 코드 블록" "add_line '$FENCE'; add_line_en '$FENCE'" "${R[@]}" "${C[@]}"
+guard details-cancel 1 "en 본문의 <details>" "add_line '<details>'; add_line_en '</details>'" "${R[@]}" "${C[@]}"
 guard relative-link-en 1 "상대 링크" "add_line_en '* See [the guide](docs/a.md).'" "${R[@]}" "${C[@]}"
 
 # 머리의 다섯째 칸 이름만 바뀌면 멈추지 않고 그 이름을 옮긴다(칸 차례가 그대로면 판정이 같다).
@@ -1361,12 +1365,12 @@ G_URL='* **웹서버 주소 대상 네트워크 기반 점검** (네트워크 �
 G_KEX='* **서버 키 교환(PQC) 원격 점검** (네트워크 사용 · 적용 · 미적용 확인)'
 G_ADO='* **보안 설정 적용 점검** (적용 · 미적용 확인만 진행)'
 G_VUL='* **취약한 버전 · 설정 검사** (취약한 버전 · 설정 탐지만 진행)'
-GE_URL='* **Network checks of a web server address** (uses the network)'
-GE_KEX='* **Server key exchange (PQC) remote check** (uses the network · checks applied · not applied)'
-GE_ADO='* **Security setting checks** (checks applied · not applied only)'
+GE_URL='* **Remote checks of a web server address** (uses the network)'
+GE_KEX='* **Server key exchange (PQC) remote check** (uses the network · checks only whether it is applied)'
+GE_ADO='* **Security setting checks** (checks only whether it is applied)'
 GE_VUL='* **Vulnerable version · setting checks** (detects vulnerable versions · settings only)'
 if [ "$code" = 0 ] &&
-    grep -qxF '| Test web server remote check | Network check of a web server address | `zz-url-remote` 0.1.0 | `zz-url-remote` 0.1.0 | — |' <<<"$out" &&
+    grep -qxF '| Test web server remote check | Remote check of a web server address | `zz-url-remote` 0.1.0 | `zz-url-remote` 0.1.0 | — |' <<<"$out" &&
     grep -qxF '| Test key exchange remote check | Server key exchange (PQC) remote check | `zz-kex-remote` 0.1.0 | `zz-kex-remote` 0.1.0 | — |' <<<"$out" &&
     grep -qxF '| Test adoption check | Scan | — | `zz-adoption-linux` 0.1.0 | — |' <<<"$out" &&
     group "$GE_KEX" | grep -qE '^  \* \*\*Windows · Linux:\*\* (.* · )?Test key exchange remote check( · .*)?$' &&

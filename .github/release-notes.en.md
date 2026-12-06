@@ -19,7 +19,7 @@ Download the file for your operating system from **Assets**.
 * **If a *Windows protected your PC* window appears when you run it,** Windows SmartScreen has blocked it. If it is the file you downloaded from this page (see 4. below), click *More info* → *Run anyway*.
 * **Unpack and run it on a local disk of the PC or server you scan** (for example `C:\remedy` · `/root/remedy`). Quarantined files and treatment records are kept in the `state` folder inside the unpacked folder. If you delete that folder, the records and the quarantined files are deleted with it, and a treatment can no longer be undone.
 * **It scans as-is on isolated networks.** The scan and treatment program has no network code; the *remote check*, which checks a server address you enter over the network, is done by `remedy-net`. To leave out network features entirely, delete the `remedy-net` folder in the unpacked folder.
-  *Every scan and treatment still works, except the remote check and the image file · container checks run outside the menu.*
+  *Every scan and treatment still works, except the remote check and the image file · container checks, which are run outside the menu.*
 * How to use it is in `README.txt` in the unpacked folder (in Korean).
   *If you are using it for the first time, see [the guide on the repository's front page]({{REPO_URL}}).*
 * The *Source code* and *Release attestation* (`.json`) files are for development and verification — you do not need to download them to run the program.
@@ -60,13 +60,13 @@ You can check that the downloaded file was not changed or damaged on the way, as
   ```bash
   grep linux SHA256SUMS | sha256sum -c
   ```
-  `remedy-linux-x64.tar.gz: OK` means it is the same file (on a system set to another language, `OK` is translated).
+  `remedy-linux-x64.tar.gz: OK` means it is the same file (on a system set to another language, `OK` may appear in that language).
 * **Windows** (PowerShell)
   ```powershell
   (Get-FileHash remedy-windows-x64.zip).Hash -eq (Select-String windows SHA256SUMS).Line.Split(' ')[0]
   ```
   `True` means it is the same file.
 
-If you get `FAILED` (translated on a system set to another language) or `False`, do not run it — delete it and download it again.
+If you get `FAILED` (or its translation) or `False`, do not run it — delete it and download it again.
 
 </details>
