@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy v1.34.0 — The result of undoing a treatment</title>
+<title>remedy rules-2026.12.06 — The result of undoing a treatment</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
 <text x="34" y="31" textLength="693">[e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
@@ -9,7 +9,7 @@
 <text x="88" y="111" textLength="738">not restorable  ctime: the operating system owns this value; it cannot be restored</text>
 <text x="88" y="131" textLength="639">not restorable  btime: the creation time was not captured at quarantine</text>
 <text x="34" y="151" textLength="162">[e5] av_exclusions</text>
-<text x="34" y="171" textLength="405">Volume C:  needs 508 · free 27563929600 bytes</text>
+<text x="34" y="171" textLength="405">Volume C:  needs 508 · free 27639955456 bytes</text>
 <text x="34" y="211" textLength="351">restored [e0] \Microsoft\Windows\Locust</text>
 <text x="34" y="231" textLength="351">restored [e1] \Microsoft\Windows\Locust</text>
 <text x="34" y="251" textLength="1098">restored [e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater  (HKCU\SOFTWARE\Microsoft\Windows\C</text>

@@ -66,7 +66,7 @@
 | PHP 세션 업로드 진행 설정 점검 (CVE-2026-115560) | 찾기만 합니다 | `php-session-check-windows` 0.5.1 | `php-session-check-linux` 0.6.3 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP2Shell 점검 (CVE-2026-109618 · 109619) | 찾기만 합니다 | `php2shell-check-windows` 0.4.3 | `php2shell-check-linux` 0.6.6 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP2Shell · Apache HTTP/2 원격 점검 (웹서버 응답 헤더) | 적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용) | `php2shell-url-check` 0.2.0 | `php2shell-url-check` 0.2.0 | [www.php.net](https://www.php.net/archive/2026.php) |
-| 양자 내성 암호(PQC) 키 교환 원격 점검 | 적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용) | `pqc-kex-remote-check` 0.1.0 | `pqc-kex-remote-check` 0.1.0 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
+| 양자 내성 암호(PQC) 키 교환 원격 점검 | 적어 주신 주소의 서버를 바깥에서 봅니다 (네트워크 사용) | `pqc-kex-remote-check` 0.2.0 | `pqc-kex-remote-check` 0.2.0 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
 | WinWyvern 점검 (탐지만 · CVE-2025-45737) | 찾기만 합니다 | `winwyvern-1-check` 0.1.0 | — | [asec.ahnlab.com](https://asec.ahnlab.com/ko/96707/) |
 | WinWyvern 제거 (CVE-2025-45737) | 찾아서 치료합니다 (복원할 수 있습니다) | `winwyvern-2-clean` 0.2.0 | — | [asec.ahnlab.com](https://asec.ahnlab.com/ko/96707/) |
 | CWPdoor 점검 (탐지만) | 찾기만 합니다 | — | `cwpdoor-1-check` 0.1.2 | [blog.xlab.qianxin.com](https://blog.xlab.qianxin.com/cwpdoor-the-invisible-backdoor-living-inside-control-web-panel/) |
