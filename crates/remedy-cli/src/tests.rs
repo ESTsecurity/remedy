@@ -1696,3 +1696,75 @@ fn selftest_in_korean_is_the_shape_the_baselines_hold() {
         assert_same_lines(&format!("{file} J"), &got, &want);
     }
 }
+
+// ── `plugin lint` 의 두 언어 (목표 remedy_언어통일_콘솔안내 D6 · L4 · 2026-12-07) ──
+//
+// 명령이 실제로 내는 화면(경로 줄 · 빈 줄 · 합계 줄 · 읽지 못한 파일까지)은 통합 시험 `tests/plugin_lint_screen.rs`
+// 가 실행 파일을 띄워 리눅스 기준선과 견준다. 여기서는 그 틀의 글을 값으로 묶는다.
+
+/// **한국어 `plugin lint` 의 틀은 바탕의 글 그대로다** — 통과 줄 · 문제 줄 · 파일별 집계 · 합계 줄 · 읽지 못한 파일
+/// 꼬리 · 형태가 깨진 매니페스트의 유효값 목록을 값으로 견준다. 영어 틀은 같은 줄 수에 한글이 없다.
+#[test]
+fn plugin_lint_frame_holds_the_korean_text() {
+    use remedy_sdk::catalog::{Op, Operator, Subject};
+    use remedy_sdk::i18n::{Lang, Text};
+    use remedy_sdk::{LintIssue, Severity};
+    let issue = |severity| LintIssue {
+        severity,
+        at: "detect[0]".into(),
+        message: Text::new("문구", "message"),
+        valid: None,
+        doc: None,
+    };
+    let two = [issue(Severity::Error), issue(Severity::Warning)];
+    assert_eq!(
+        lint_result_lines(&[], Lang::Ko),
+        ["  통과 — 오류 0 · 경고 0"]
+    );
+    assert_eq!(
+        lint_result_lines(&two, Lang::Ko),
+        [
+            "  오류 detect[0]: 문구",
+            "  경고 detect[0]: 문구",
+            "  오류 1 · 경고 1"
+        ]
+    );
+    assert_eq!(lint_total_line(1, 2, 0, Lang::Ko), "합계: 오류 1 · 경고 2");
+    assert_eq!(
+        lint_total_line(1, 2, 3, Lang::Ko),
+        "합계: 오류 1 · 경고 2 · 읽지 못한 파일 3"
+    );
+    let ids = |v: Vec<&str>| v.join(" · ");
+    let subjects = ids(Subject::ALL.iter().map(|s| s.id()).collect());
+    let ops = ids(Op::ALL.iter().map(|o| o.id()).collect());
+    let operators = ids(Operator::ALL.iter().map(|o| o.id()).collect());
+    let valid = remedy_sdk::lint::valid_values(Lang::Ko);
+    assert_eq!(
+        valid.lines().next(),
+        Some(format!("subject {}종: {subjects}", Subject::ALL.len()).as_str())
+    );
+    assert_eq!(
+        valid,
+        format!(
+            "subject {}종: {subjects}\nOp {}종: {ops}\n연산자 {}종: {operators}",
+            Subject::ALL.len(),
+            Op::ALL.len(),
+            Operator::ALL.len()
+        )
+    );
+
+    let frame = [
+        lint_result_lines(&[], Lang::En).concat(),
+        lint_result_lines(&two, Lang::En).concat(),
+        lint_total_line(1, 2, 3, Lang::En),
+        remedy_sdk::lint::valid_values(Lang::En),
+    ];
+    for l in &frame {
+        assert!(!has_hangul(l), "영어 plugin lint 의 틀에 한글이 있다: {l}");
+    }
+    assert_eq!(lint_result_lines(&two, Lang::En).len(), 3);
+    assert_eq!(
+        remedy_sdk::lint::valid_values(Lang::En).lines().count(),
+        valid.lines().count()
+    );
+}

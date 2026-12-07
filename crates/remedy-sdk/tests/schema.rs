@@ -909,7 +909,7 @@ fn recursive_delete_without_guard_is_flagged() {
     );
     let issues = validate(&m);
     assert!(
-        issues.iter().any(|i| i.message.contains("guard")),
+        issues.iter().any(|i| i.message.ko().contains("guard")),
         "guard 없는 재귀 삭제는 지적되어야 한다: {issues:?}"
     );
 }
@@ -922,7 +922,7 @@ fn recursive_delete_with_guard_passes() {
     let m: PluginManifest = serde_yaml_ng::from_str(&yaml).expect("형태는 유효하다");
     let issues = validate(&m);
     assert!(
-        !issues.iter().any(|i| i.message.contains("guard")),
+        !issues.iter().any(|i| i.message.ko().contains("guard")),
         "guard 가 있으면 지적하지 않아야 한다"
     );
 }

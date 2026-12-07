@@ -387,7 +387,8 @@ lint() {
         echo "::error::lint 할 룰이 없다(target/rule-dirs.txt)"
         exit 1
     fi
-    "$exe" plugin lint "${files[@]}" >"$base/lint.txt" 2>&1 || rc=$?
+    # 아래 grep 이 한국어 낱말('오류')을 읽는다 — 러너의 로케일과 무관하게 한국어로 고정한다.
+    REMEDY_LANG=ko "$exe" plugin lint "${files[@]}" >"$base/lint.txt" 2>&1 || rc=$?
     tr -d '\r' <"$base/lint.txt" | tail -n 2
     if [ "$rc" != 0 ]; then
         tr -d '\r' <"$base/lint.txt" | grep -E '^/|^[^ ]|오류' | head -40

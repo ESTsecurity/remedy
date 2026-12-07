@@ -144,6 +144,70 @@ impl Lang {
     }
 }
 
+/// 두 말을 함께 지은 문구 — 만들 때는 언어를 모르고, 화면에 낼 때 [`Lang`] 으로 고른다.
+///
+/// `lint()` · `validate()` 는 매니페스트만 받는다. 그 결과를 내는 자리(`plugin lint` · 룰을 싣는 단계)가 언어를
+/// 알므로 두 말을 다 들고 가다가 거기서 고른다([`Text::get`]). **`Display` 는 한국어다** — 그 결과를 글로 읽는
+/// 시험 · 도구가 한국어 문구를 견준다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Text {
+    ko: String,
+    /// `None` 은 [`Text::ko_only`] 로 지은 것 — 영어 화면에서도 한국어로 나온다.
+    en: Option<String>,
+}
+
+impl Text {
+    /// 두 말. **둘 다 요구한다** — 한쪽을 빠뜨리면 컴파일이 막는다.
+    pub fn new(ko: impl Into<String>, en: impl Into<String>) -> Self {
+        Self {
+            ko: ko.into(),
+            en: Some(en.into()),
+        }
+    }
+
+    /// 한국어만 — **영어 짝이 아직 없는 문구다.** 영어 화면에서도 한국어로 나온다.
+    ///
+    /// 남은 lint · validate 문구에 영어 짝을 두는 다음 변경이 모두 [`Text::new`] 로 바꾸고 이 생성자를 없앤다.
+    /// 그때까지 이 크레이트 밖에서는 부르지 못한다(`pub(crate)`). 이 크레이트의 **영어 짝 없는 한글 리터럴** 수를
+    /// lint 의 시험(`korean_only_texts_do_not_grow`)이 파일마다 묶고(늘면 실패), 영어 짝 없음(`en: None`)은 이
+    /// 생성자 한 곳에서만 짓는다고 단정한다.
+    pub(crate) fn ko_only(ko: impl Into<String>) -> Self {
+        Self {
+            ko: ko.into(),
+            en: None,
+        }
+    }
+
+    /// 한국어 문구.
+    pub fn ko(&self) -> &str {
+        &self.ko
+    }
+
+    /// 이 언어의 문구. 영어 짝이 없으면 한국어다.
+    pub fn get(&self, lang: Lang) -> &str {
+        lang.pick(&self.ko, self.en.as_ref().unwrap_or(&self.ko))
+    }
+
+    /// 영어 짝이 있는가.
+    pub fn has_en(&self) -> bool {
+        self.en.is_some()
+    }
+
+    /// 두 말 끝에 각 언어의 꼬리를 붙인다. 영어 짝이 없으면 한국어만 붙는다.
+    pub fn with_tail(&self, ko: &str, en: &str) -> Self {
+        Self {
+            ko: format!("{}{ko}", self.ko),
+            en: self.en.as_ref().map(|e| format!("{e}{en}")),
+        }
+    }
+}
+
+impl std::fmt::Display for Text {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.ko)
+    }
+}
+
 fn env_nonempty(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.trim().is_empty())
 }

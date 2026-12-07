@@ -14,6 +14,7 @@
 //! 오류는 기계가 막는 선이다. 섞으면 둘 다 무뎌진다.
 
 use crate::catalog::{Op, Operator, Subject, RESTORE_DEFAULTS};
+use crate::i18n::{Lang, Text};
 use crate::manifest::{
     CollectExtra, Condition, PluginManifest, Predicate, RemoveTarget, RestoreTarget,
 };
@@ -30,10 +31,10 @@ pub enum Severity {
 }
 
 impl Severity {
-    pub const fn label(self) -> &'static str {
+    pub const fn label(self, lang: Lang) -> &'static str {
         match self {
-            Severity::Error => "오류",
-            Severity::Warning => "경고",
+            Severity::Error => lang.t("오류", "Error"),
+            Severity::Warning => lang.t("경고", "Warning"),
         }
     }
 }
@@ -43,44 +44,79 @@ pub struct LintIssue {
     pub severity: Severity,
     /// 문제가 있는 위치. 예: `detect[1].where[0].value`
     pub at: String,
-    pub message: String,
+    pub message: Text,
     /// 무엇을 쓸 수 있는지. **유효값을 전수로 준다** (설계-09 P3).
     ///
     /// 유효값을 알려 주지 않으면 작성자는 문서를 뒤지거나 추측한다. 추측이
     /// 통과하면 그 추측이 다음 룰에도 쓰인다.
-    pub valid: Option<String>,
-    /// 근거 문서 앵커. 예: `설계-03 §3`
+    pub valid: Option<Text>,
+    /// 근거 문서 앵커. 예: `설계-03 §3` — 영어 화면은 [`doc_anchor`] 로 옮겨 낸다.
     pub doc: Option<&'static str>,
 }
 
-impl std::fmt::Display for LintIssue {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} {}: {}", self.severity.label(), self.at, self.message)?;
-        if let Some(v) = &self.valid {
-            write!(f, "\n      쓸 수 있는 것: {v}")?;
-        }
-        if let Some(d) = self.doc {
-            write!(f, "\n      근거: {d}")?;
-        }
-        Ok(())
+impl LintIssue {
+    /// 화면에 내는 글 — `오류 <위치>: <문구>` 와 그 아래 *쓸 수 있는 것* · *근거* 줄. `plugin lint` 가 부른다.
+    pub fn render(&self, lang: Lang) -> String {
+        let mut s = format!(
+            "{} {}: {}",
+            self.severity.label(lang),
+            self.at,
+            self.message.get(lang)
+        );
+        crate::validate::push_tail(&mut s, self.valid.as_ref(), self.doc, lang);
+        s
     }
 }
 
-fn err(at: impl Into<String>, message: impl Into<String>, doc: &'static str) -> LintIssue {
+/// 한국어 화면의 글 — [`LintIssue::render`] 의 한국어와 같다.
+impl std::fmt::Display for LintIssue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.render(Lang::Ko))
+    }
+}
+
+/// 근거 앵커를 그 언어로 — 한국어는 그대로, 영어는 한국어 설계 문서의 이름을 옮긴다.
+///
+/// 앵커(`doc` 칸)는 한국어로 적어 둔다. 영어 화면은 같은 문서를 가리키되 한글 없이 적는다 — `설계-NN` 은
+/// `design-NN`(번호 · 절은 그대로 · 제품의 다른 영어 문구가 쓰는 꼴), `N층` 은 `layer N`, 경로 뒤의 한글 절
+/// 이름(`#재귀-삭제`)은 뗀다. 앵커를 더할 때 이 셋 밖의 한글을 쓰면 lint 의 시험
+/// (`every_doc_anchor_has_no_hangul_in_english`)이 실패한다.
+pub fn doc_anchor(doc: &str, lang: Lang) -> std::borrow::Cow<'_, str> {
+    if lang == Lang::Ko {
+        return std::borrow::Cow::Borrowed(doc);
+    }
+    let doc = match doc.split_once('#') {
+        Some((path, frag)) if !frag.is_ascii() => path,
+        _ => doc,
+    };
+    let words: Vec<String> = doc
+        .replace("설계-", "design-")
+        .split(' ')
+        .map(|w| match w.strip_suffix('층') {
+            Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
+                format!("layer {n}")
+            }
+            _ => w.to_string(),
+        })
+        .collect();
+    std::borrow::Cow::Owned(words.join(" "))
+}
+
+fn err(at: impl Into<String>, message: Text, doc: &'static str) -> LintIssue {
     LintIssue {
         severity: Severity::Error,
         at: at.into(),
-        message: message.into(),
+        message,
         valid: None,
         doc: Some(doc),
     }
 }
 
-fn warn(at: impl Into<String>, message: impl Into<String>, doc: &'static str) -> LintIssue {
+fn warn(at: impl Into<String>, message: Text, doc: &'static str) -> LintIssue {
     LintIssue {
         severity: Severity::Warning,
         at: at.into(),
-        message: message.into(),
+        message,
         valid: None,
         doc: Some(doc),
     }
@@ -132,7 +168,11 @@ fn check_product_missing(m: &PluginManifest, out: &mut Vec<LintIssue>) {
     {
         out.push(warn(
             "product",
-            "점검 룰에 product 가 없다 — 같은 제품의 다른 점검 룰과 발견을 묶지 못한다. 제품 이름을 적는다(product: PHP)",
+            Text::new(
+                "점검 룰에 product 가 없다 — 같은 제품의 다른 점검 룰과 발견을 묶지 못한다. 제품 이름을 적는다(product: PHP)",
+                "This check rule has no product — its findings cannot be grouped with those of other check rules \
+                 for the same product. Add the product name (product: PHP)",
+            ),
             "docs/plugin-guide/24-check-plugins.md",
         ));
     }
@@ -152,10 +192,12 @@ fn check_name(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: format!("name.{lang}"),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{lang}' 표시명이 없다. name 은 고객 화면의 첫 줄이라 두 언어가 다 있어야 한다"
-                ),
-                valid: Some("name: { ko: \"<위협> 제거\", en: \"<Threat> removal\" }".into()),
+                )),
+                valid: Some(Text::ko_only(
+                    "name: { ko: \"<위협> 제거\", en: \"<Threat> removal\" }",
+                )),
                 doc: Some("10-manifest.md"),
             });
         }
@@ -214,12 +256,12 @@ fn check_subject_platform(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 Severity::Warning
             },
             at: format!("subjects.{}", i.id),
-            message: if only_linux {
+            message: Text::ko_only(if only_linux {
                 format!("{why}. 이 플러그인은 Linux 전용이므로 아무것도 수집하지 못한다")
             } else {
                 format!("{why}. Windows 에서는 동작하지만 **Linux 에서는 0건**이 된다")
-            },
-            valid: Some(linux_collectable()),
+            }),
+            valid: Some(Text::ko_only(linux_collectable())),
             doc: Some("설계-09 P12"),
         };
         out.push(issue);
@@ -253,7 +295,7 @@ fn check_edit_platform(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 Severity::Warning
             },
             at: format!("remediate.edit[{i}]"),
-            message: if only_linux {
+            message: Text::ko_only(if only_linux {
                 format!(
                     "부분 편집 Op({ops})이 Linux 에 없다. 이 플러그인은 Linux 전용이므로 \
                      이 edit 는 늘 보류된다"
@@ -263,7 +305,7 @@ fn check_edit_platform(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     "부분 편집 Op({ops})이 Linux 에 없다. Windows 에서는 동작하지만 \
                      **Linux 에서는 보류**된다"
                 )
-            },
+            }),
             valid: None,
             doc: Some("설계-09 P12"),
         });
@@ -313,8 +355,8 @@ fn check_restore_defaults(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Ve
             out.push(LintIssue {
                 severity: Severity::Error,
                 at,
-                message: format!("없는 규칙 '{}' 를 가리킨다", d.rule_ref),
-                valid: Some(known_rules.clone()),
+                message: Text::ko_only(format!("없는 규칙 '{}' 를 가리킨다", d.rule_ref)),
+                valid: Some(Text::ko_only(known_rules.clone())),
                 doc: Some("설계-02 §6"),
             });
             continue;
@@ -324,21 +366,21 @@ fn check_restore_defaults(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Ve
             Some(target) => out.push(LintIssue {
                 severity: Severity::Error,
                 at: format!("remediate.restore[{i}]"),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{target}' 은 OS 기본값 카탈로그에 없다. \
                      값 하나로 복원이 완결되는 대상만 담는다 — 구조 전체가 필요한 것은 \
                      탐지·보고만 하고 OS 복구 도구로 넘긴다"
-                ),
-                valid: Some(known_targets.clone()),
+                )),
+                valid: Some(Text::ko_only(known_targets.clone())),
                 doc: Some("설계-03 §2"),
             }),
             None => out.push(warn(
                 format!("remediate.restore[{i}]"),
-                format!(
+                Text::ko_only(format!(
                     "'{}' 이 대상을 리터럴로 고정하지 않아 여기서 확인하지 못했다. \
                      계획 단계에서 카탈로그에 없으면 그 Action 은 만들어지지 않는다",
                     d.rule_ref
-                ),
+                )),
                 "설계-03 §2",
             )),
         }
@@ -388,8 +430,8 @@ fn check_collect_extra_refs(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut 
         out.push(LintIssue {
             severity: Severity::Error,
             at: format!("collect_extra[{i}].ref"),
-            message: format!("없는 규칙 '{}' 를 가리킨다", r.rule_ref),
-            valid: Some(known.clone()),
+            message: Text::ko_only(format!("없는 규칙 '{}' 를 가리킨다", r.rule_ref)),
+            valid: Some(Text::ko_only(known.clone())),
             doc: Some("설계-02 §6-1"),
         });
     }
@@ -432,13 +474,13 @@ fn check_restore_named(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: format!("remediate.restore[{i}]"),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{n}' 은 이름으로 지정할 수 있는 원복이 아니다. \
                      여기는 규칙 id 를 적는 자리가 아니라 **되돌릴 대상의 이름**을 \
                      적는 자리이고, 모르는 이름은 조용히 엉뚱한 Op 이 되어 \
                      되돌리기가 통째로 빠진다"
-                ),
-                valid: Some(known_names.clone()),
+                )),
+                valid: Some(Text::ko_only(known_names.clone())),
                 doc: Some("설계-03 §2"),
             });
             continue;
@@ -449,15 +491,15 @@ fn check_restore_named(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         out.push(LintIssue {
             severity: Severity::Error,
             at: format!("remediate.restore[{i}]"),
-            message: format!(
+            message: Text::ko_only(format!(
                 "'{n}' 은 {} 증거를 되돌리는데 그 subject 를 탐지하는 규칙이 없다 \
                  — 되돌릴 것이 잡히지 않아 Action 이 만들어지지 않는다",
                 subject.id()
-            ),
-            valid: Some(format!(
+            )),
+            valid: Some(Text::ko_only(format!(
                 "subject: {} 규칙을 하나 두고 우리 경로를 짚는다",
                 subject.id()
-            )),
+            ))),
             doc: Some("설계-03 §2"),
         });
     }
@@ -489,16 +531,16 @@ fn check_from_subject(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         out.push(LintIssue {
             severity: Severity::Error,
             at: format!("detect[{}].from", r.id),
-            message: format!(
+            message: Text::ko_only(format!(
                 "subject '{}' 에는 path 필드가 없어 from 이 통하지 않는다 \
                  — 이 규칙은 아무 레코드도 매치하지 못한다",
                 r.subject.id()
-            ),
-            valid: Some(format!(
+            )),
+            valid: Some(Text::ko_only(format!(
                 "from 을 쓸 수 있는 subject: {} · 그 밖에는 where 값에 \
                  ${{다른규칙.capture}} 를 넣어 묶는다",
                 usable.join(" · ")
-            )),
+            ))),
             doc: Some("설계-02 §4"),
         });
     }
@@ -527,12 +569,12 @@ fn check_collect_extra_globs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at,
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{}' 가 `<폴더>/<이름 꼴>` 이 아니다. 와일드카드(`*` · `?`)는 마지막 \
                      성분에만 둔다 — 한 폴더 안만 고르므로 담는 범위가 선언에서 바로 읽힌다",
                     g.glob
-                ),
-                valid: Some("예: `/usr/lib64/libkeyutils*`".into()),
+                )),
+                valid: Some(Text::ko_only("예: `/usr/lib64/libkeyutils*`")),
                 doc: Some("설계-02 §6-1"),
             });
             continue;
@@ -541,14 +583,14 @@ fn check_collect_extra_globs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: at.clone(),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{dir}' 가 `scan_roots` 밖이다. 글롭은 주 수집이 걸은 레코드에서 고르므로 \
                      그 폴더에는 고를 것이 없고, 결과는 조용한 0건이다"
-                ),
-                valid: Some(format!(
+                )),
+                valid: Some(Text::ko_only(format!(
                     "`scan_roots` 안의 폴더로 적을 것 — 지금 상한: {}",
                     m.scan_roots.join(" · ")
-                )),
+                ))),
                 doc: Some("설계-02 §2"),
             });
         }
@@ -556,10 +598,11 @@ fn check_collect_extra_globs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at,
-                message: "`subjects` 에 `file` 이 없다. 글롭은 `file` 레코드에서 고르므로 \
-                          고를 것이 없고, 결과는 조용한 0건이다"
-                    .into(),
-                valid: Some("`subjects` 에 `file` 을 넣을 것".into()),
+                message: Text::ko_only(
+                    "`subjects` 에 `file` 이 없다. 글롭은 `file` 레코드에서 고르므로 \
+                          고를 것이 없고, 결과는 조용한 0건이다",
+                ),
+                valid: Some(Text::ko_only("`subjects` 에 `file` 을 넣을 것")),
                 doc: Some("설계-02 §6-1"),
             });
         }
@@ -611,12 +654,13 @@ fn check_yara_without_content(m: &PluginManifest, out: &mut Vec<LintIssue>) {
     out.push(LintIssue {
         severity: Severity::Error,
         at,
-        message: "YARA 를 쓰는데 collect_extra 가 본문을 담지 않는다 — \
-                  실기기에서 이 규칙은 미평가가 되고 판정이 서지 않는다"
-            .into(),
-        valid: Some(
-            "collect_extra 에 `{ ref: <경로로 매치되는 규칙>, content: true }` 를 둔다".into(),
+        message: Text::ko_only(
+            "YARA 를 쓰는데 collect_extra 가 본문을 담지 않는다 — \
+                  실기기에서 이 규칙은 미평가가 되고 판정이 서지 않는다",
         ),
+        valid: Some(Text::ko_only(
+            "collect_extra 에 `{ ref: <경로로 매치되는 규칙>, content: true }` 를 둔다",
+        )),
         doc: Some("설계-06 §6"),
     });
 }
@@ -626,7 +670,10 @@ fn from_schema(i: &SchemaIssue) -> LintIssue {
         severity: Severity::Error,
         at: i.at.clone(),
         message: match i.available_in {
-            Some(p) => format!("{} ({} 에서 사용 가능해진다)", i.message, p.as_str()),
+            Some(p) => i.message.with_tail(
+                &format!(" ({} 에서 사용 가능해진다)", p.as_str()),
+                &format!(" (available from {})", p.as_str()),
+            ),
             None => i.message.clone(),
         },
         valid: i.valid.clone(),
@@ -641,10 +688,10 @@ fn check_duplicate_rule_ids(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         if !seen.insert(r.id.as_str()) {
             out.push(err(
                 format!("detect[{i}].id"),
-                format!(
+                Text::ko_only(format!(
                     "규칙 id '{}' 가 중복이다. 참조가 어느 것을 가리키는지 알 수 없다",
                     r.id
-                ),
+                )),
                 "설계-02 §4",
             ));
         }
@@ -675,12 +722,14 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                     out.push(LintIssue {
                         severity: Severity::Error,
                         at,
-                        message: format!("'${{{key}}}' 는 이 규칙의 capture 가 아니다"),
-                        valid: Some(if rule.capture.is_empty() {
+                        message: Text::ko_only(format!(
+                            "'${{{key}}}' 는 이 규칙의 capture 가 아니다"
+                        )),
+                        valid: Some(Text::ko_only(if rule.capture.is_empty() {
                             "(이 규칙에는 capture 가 없다)".into()
                         } else {
                             rule.capture.keys().cloned().collect::<Vec<_>>().join(" · ")
-                        }),
+                        })),
                         doc: Some("설계-02 §4"),
                     });
                 }
@@ -693,8 +742,10 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                 out.push(LintIssue {
                     severity: Severity::Error,
                     at,
-                    message: format!("'${{{key}}}' 가 없는 규칙 '{rule_id}' 를 가리킨다"),
-                    valid: Some(known()),
+                    message: Text::ko_only(format!(
+                        "'${{{key}}}' 가 없는 규칙 '{rule_id}' 를 가리킨다"
+                    )),
+                    valid: Some(Text::ko_only(known())),
                     doc: Some("설계-02 §4"),
                 });
                 continue;
@@ -705,12 +756,14 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                     out.push(LintIssue {
                         severity: Severity::Error,
                         at,
-                        message: format!("규칙 '{rule_id}' 에 capture '{capture}' 가 없다"),
-                        valid: Some(if t.capture.is_empty() {
+                        message: Text::ko_only(format!(
+                            "규칙 '{rule_id}' 에 capture '{capture}' 가 없다"
+                        )),
+                        valid: Some(Text::ko_only(if t.capture.is_empty() {
                             format!("(규칙 '{rule_id}' 에는 capture 가 없다)")
                         } else {
                             t.capture.keys().cloned().collect::<Vec<_>>().join(" · ")
-                        }),
+                        })),
                         doc: Some("설계-02 §4"),
                     });
                 }
@@ -724,8 +777,8 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: "verdict.require".into(),
-                message: format!("없는 규칙 '{token}' 를 참조한다"),
-                valid: Some(known()),
+                message: Text::ko_only(format!("없는 규칙 '{token}' 를 참조한다")),
+                valid: Some(Text::ko_only(known())),
                 doc: Some("설계-02 §5"),
             });
         }
@@ -737,8 +790,8 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                 out.push(LintIssue {
                     severity: Severity::Error,
                     at: format!("verdict.unconfirmed[{i}].when"),
-                    message: format!("없는 규칙 '{token}' 를 참조한다"),
-                    valid: Some(known()),
+                    message: Text::ko_only(format!("없는 규칙 '{token}' 를 참조한다")),
+                    valid: Some(Text::ko_only(known())),
                     doc: Some("docs/plugin-guide/24-check-plugins.md"),
                 });
             }
@@ -784,12 +837,12 @@ fn check_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 out.push(LintIssue {
                     severity: Severity::Error,
                     at: format!("{at}.field"),
-                    message: format!(
+                    message: Text::ko_only(format!(
                         "'{}' 는 subject '{}' 에 없는 필드다",
                         f.field,
                         rule.subject.id()
-                    ),
-                    valid: Some(known.join(" · ")),
+                    )),
+                    valid: Some(Text::ko_only(known.join(" · "))),
                     doc: Some("설계-02 §3"),
                 });
             }
@@ -802,11 +855,11 @@ fn check_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 out.push(LintIssue {
                     severity: Severity::Error,
                     at: format!("{at}.field"),
-                    message: format!(
+                    message: Text::ko_only(format!(
                         "'{}' 는 Windows 고유 필드인데 platforms 에 windows 가 없다",
                         f.field
-                    ),
-                    valid: Some("platforms: [windows]".into()),
+                    )),
+                    valid: Some(Text::ko_only("platforms: [windows]")),
                     doc: Some("설계-02 §3"),
                 });
             }
@@ -816,9 +869,9 @@ fn check_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
     for s in unknown_subjects {
         out.push(warn(
             format!("subject '{s}'"),
-            format!(
+            Text::ko_only(format!(
                 "'{s}' 의 필드 목록이 아직 정의되지 않아 필드 이름을 검사하지 못했다.                  오타나 없는 필드가 있어도 여기서 걸리지 않는다"
-            ),
+            )),
             "설계-02 §3",
         ));
     }
@@ -929,7 +982,7 @@ fn check_unpopulated_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         out.push(LintIssue {
             severity: Severity::Warning,
             at: format!("{}.field", u.at),
-            message: format!(
+            message: Text::ko_only(format!(
                 "'{}' 는 {}아직 채우지 않는 필드다 — {clause}. {}",
                 u.field,
                 // **어디서 비는지를 말한다.** 한 플랫폼에서만 비는 것을
@@ -939,7 +992,7 @@ fn check_unpopulated_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     None => "이 코어가 ".to_string(),
                 },
                 u.why
-            ),
+            )),
             valid: None,
             doc: Some("설계-02 §3"),
         });
@@ -979,11 +1032,11 @@ fn check_package_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Warning,
                 at: format!("{at}.field"),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{}' 는 `package` subject 를 함께 선언한 리눅스 룰에서만 채운다 — {why}. 이 술어는 \
                      언제나 거짓이다",
                     f.field
-                ),
+                )),
                 valid: None,
                 doc: Some("설계-02 §3"),
             });
@@ -1002,31 +1055,31 @@ fn check_archive_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
     if entry && !file {
         out.push(err(
             "subjects",
-            "`archive_entry` 는 `file` 이 기록한 파일을 연다 — subjects 에 `file` 을 함께 선언한다. 없으면 \
-             아카이브를 하나도 열지 않아 그 subject 의 규칙이 전부 미평가다",
+            Text::ko_only("`archive_entry` 는 `file` 이 기록한 파일을 연다 — subjects 에 `file` 을 함께 선언한다. 없으면 \
+             아카이브를 하나도 열지 않아 그 subject 의 규칙이 전부 미평가다"),
             "설계-02 §3",
         ));
     }
     if entry && m.archive_members.is_empty() {
         out.push(err(
             "archive_members",
-            "`archive_entry` 를 선언했는데 `archive_members` 가 비었다 — 기록할 항목의 잎 이름 꼴\
-             (`[\"pom.properties\", \"*.jar\"]`)이 없으면 아무것도 담기지 않는다",
+            Text::ko_only("`archive_entry` 를 선언했는데 `archive_members` 가 비었다 — 기록할 항목의 잎 이름 꼴\
+             (`[\"pom.properties\", \"*.jar\"]`)이 없으면 아무것도 담기지 않는다"),
             "설계-02 §3",
         ));
     }
     if !entry && !m.archive_members.is_empty() {
         out.push(warn(
             "archive_members",
-            "`archive_members` 를 적었는데 `archive_entry` 를 선언하지 않았다 — 아카이브를 열지 않으므로 \
-             이 칸은 아무 일도 하지 않는다",
+            Text::ko_only("`archive_members` 를 적었는데 `archive_entry` 를 선언하지 않았다 — 아카이브를 열지 않으므로 \
+             이 칸은 아무 일도 하지 않는다"),
             "설계-02 §3",
         ));
     }
     if !file && !m.file_names.is_empty() {
         out.push(warn(
             "file_names",
-            "`file_names` 를 적었는데 `file` 을 선언하지 않았다 — 이 칸은 아무 일도 하지 않는다",
+            Text::ko_only("`file_names` 를 적었는데 `file` 을 선언하지 않았다 — 이 칸은 아무 일도 하지 않는다"),
             "설계-02 §3",
         ));
     }
@@ -1039,10 +1092,10 @@ fn check_archive_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             if t.is_empty() || t.contains(['/', '\\']) {
                 out.push(err(
                     format!("{field}[{i}]"),
-                    format!(
+                    Text::ko_only(format!(
                         "'{p}' 는 이름 하나의 꼴이어야 한다(`*.jar` · `pom.properties`) — 빈 값과 경로 \
                          구분자는 받지 않는다. 자리는 scan_roots 가 정한다"
-                    ),
+                    )),
                     "설계-02 §2",
                 ));
             }
@@ -1129,15 +1182,15 @@ fn check_subject_roots(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: at.clone(),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{}' 가 `subjects` 에 없다. 선언하지 않은 subject 를 좁히는 것은 \
                      아무 효과가 없고, 작성자는 좁혔다고 믿는다",
                     s.id()
-                ),
-                valid: Some(format!(
+                )),
+                valid: Some(Text::ko_only(format!(
                     "`subjects` 에 '{}' 를 넣거나 이 줄을 지울 것",
                     s.id()
-                )),
+                ))),
                 doc: Some("설계-02 §2"),
             });
             continue;
@@ -1147,10 +1200,13 @@ fn check_subject_roots(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: at.clone(),
-                message: "빈 목록이다. 그것은 '이 subject 는 아무 데도 보지 않는다' 이고, \
-                          결과는 조용한 0건이다"
-                    .into(),
-                valid: Some("좁힐 경로를 하나 이상 적거나 이 줄을 지울 것".into()),
+                message: Text::ko_only(
+                    "빈 목록이다. 그것은 '이 subject 는 아무 데도 보지 않는다' 이고, \
+                          결과는 조용한 0건이다",
+                ),
+                valid: Some(Text::ko_only(
+                    "좁힐 경로를 하나 이상 적거나 이 줄을 지울 것",
+                )),
                 doc: Some("설계-02 §2"),
             });
             continue;
@@ -1160,12 +1216,12 @@ fn check_subject_roots(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Warning,
                 at: at.clone(),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{}' 는 자리가 정해진 subject 라 `scan_roots` 를 보지 않는다. \
                      여기 적어도 아무 일도 일어나지 않는다",
                     s.id()
-                ),
-                valid: Some("이 줄을 지울 것".into()),
+                )),
+                valid: Some(Text::ko_only("이 줄을 지울 것")),
                 doc: Some("설계-02 §3"),
             });
         }
@@ -1176,15 +1232,15 @@ fn check_subject_roots(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 out.push(LintIssue {
                     severity: Severity::Error,
                     at: format!("{at}[{i}]"),
-                    message: format!(
+                    message: Text::ko_only(format!(
                         "'{r}' 가 `scan_roots` 밖이다. `subject_roots` 는 **좁히기만** \
                          한다 — 넓힐 수 있으면 읽기 권한의 상한이 두 곳이 되고, \
                          서명 검토자가 한 곳만 읽으면 실제로 무엇을 읽는지 모른다"
-                    ),
-                    valid: Some(format!(
+                    )),
+                    valid: Some(Text::ko_only(format!(
                         "`scan_roots` 안의 경로로 적을 것 — 지금 상한: {}",
                         m.scan_roots.join(" · ")
-                    )),
+                    ))),
                     doc: Some("설계-02 §2"),
                 });
             }
@@ -1207,10 +1263,13 @@ fn check_text_config_dirs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         out.push(LintIssue {
             severity: Severity::Error,
             at: "text_config_dirs".into(),
-            message: "`subjects` 에 'text_config' 가 없다. 그 subject 를 모으지 않으면 \
-                      여기 적은 디렉터리는 아무도 읽지 않고, 작성자는 읽힌다고 믿는다"
-                .into(),
-            valid: Some("`subjects` 에 'text_config' 를 넣거나 이 줄을 지울 것".into()),
+            message: Text::ko_only(
+                "`subjects` 에 'text_config' 가 없다. 그 subject 를 모으지 않으면 \
+                      여기 적은 디렉터리는 아무도 읽지 않고, 작성자는 읽힌다고 믿는다",
+            ),
+            valid: Some(Text::ko_only(
+                "`subjects` 에 'text_config' 를 넣거나 이 줄을 지울 것",
+            )),
             doc: Some("설계-02 §2"),
         });
     }
@@ -1220,11 +1279,11 @@ fn check_text_config_dirs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: at.clone(),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{d}' 는 레지스트리 경로다. 여기는 **파일 디렉터리**를 적는 자리이고, \
                      레지스트리는 디렉터리로 훑을 수 없다"
-                ),
-                valid: Some("파일 디렉터리를 적을 것".into()),
+                )),
+                valid: Some(Text::ko_only("파일 디렉터리를 적을 것")),
                 doc: Some("설계-02 §3"),
             });
             continue;
@@ -1233,15 +1292,15 @@ fn check_text_config_dirs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: at.clone(),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{d}' 가 `scan_roots` 밖이다. 이 선언은 **같은 상한 안에서** 확장자 \
                      밖의 파일까지 읽는 것이고, 상한을 넓히는 길이 아니다 — 넓힐 수 \
                      있으면 읽기 권한의 상한이 두 곳이 된다"
-                ),
-                valid: Some(format!(
+                )),
+                valid: Some(Text::ko_only(format!(
                     "`scan_roots` 안의 경로로 적을 것 — 지금 상한: {}",
                     m.scan_roots.join(" · ")
-                )),
+                ))),
                 doc: Some("설계-02 §2"),
             });
             continue;
@@ -1257,11 +1316,13 @@ fn check_text_config_dirs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity: Severity::Warning,
                 at,
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{d}' 는 `scan_roots` 자체다. 그 아래 **모든** 파일이 확장자와 무관하게 \
                      줄 단위로 스냅샷에 들어온다 — 자격증명과 개인정보가 함께 들어올 수 있다"
-                ),
-                valid: Some("드롭인 디렉터리 하나를 적을 것 — '/etc/pam.d' 처럼".into()),
+                )),
+                valid: Some(Text::ko_only(
+                    "드롭인 디렉터리 하나를 적을 것 — '/etc/pam.d' 처럼",
+                )),
                 doc: Some("설계-02 §3"),
             });
         }
@@ -1317,14 +1378,14 @@ fn check_subject_reachability(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         out.push(LintIssue {
             severity: Severity::Error,
             at: format!("subjects.{}", s.id()),
-            message: format!(
+            message: Text::ko_only(format!(
                 "이 subject 는 {need}가 `scan_roots` 에 하나라도 있어야 모인다 — {what}. \
                  그대로 두면 **언제나 0건**이고, 그 위에서 도는 룰은 아무것도 맞히지 \
                  못한 채 초록이 된다"
-            ),
-            valid: Some(format!(
-                "`{example}` 같은 {need}를 `scan_roots` 에 하나 이상"
             )),
+            valid: Some(Text::ko_only(format!(
+                "`{example}` 같은 {need}를 `scan_roots` 에 하나 이상"
+            ))),
             doc: Some("설계-02 §3"),
         });
     }
@@ -1393,7 +1454,7 @@ fn check_enumerated_values(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             out.push(LintIssue {
                 severity,
                 at: format!("{at}.value"),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{}' 의 값 '{v}' — {head}. 술어가 언제나 {}이라 규칙이 조용히 \
                      0건을 보고한다. {}",
                     f.field,
@@ -1403,11 +1464,11 @@ fn check_enumerated_values(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                         "참"
                     },
                     e.why
-                ),
-                valid: Some(match e.values {
+                )),
+                valid: Some(Text::ko_only(match e.values {
                     [only] => format!("'{only}' 뿐이다"),
                     v => format!("{} 중 하나", v.join(" · ")),
-                }),
+                })),
                 doc: Some("설계-02 §3"),
             });
         }
@@ -1469,31 +1530,29 @@ fn check_sha256_literals(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     out.push(LintIssue {
                         severity: Severity::Error,
                         at,
-                        message: format!(
+                        message: Text::ko_only(format!(
                             "'sha256' 의 값 '{v}' 는 소문자 16진 64자가 아니다. 수집은 지문을 \
                              그 모양으로 적으므로 이 항목은 어느 기계에서도 아무것도 맞히지 \
                              않는다 — 자리 표시를 두어도 문법은 통과한다"
-                        ),
-                        valid: Some(
+                        )),
+                        valid: Some(Text::ko_only(
                             "0-9 · a-f 로만 64자. 값을 모르면 적지 말고, 아는 자리(정기 작업이 \
-                             부르는 파일)에서 sha256 을 capture 해 `${규칙.capture}` 로 모을 것"
-                                .into(),
-                        ),
+                             부르는 파일)에서 sha256 을 capture 해 `${규칙.capture}` 로 모을 것",
+                        )),
                         doc: Some("설계-02 §3"),
                     });
                 } else if one_repeated(v) {
                     out.push(LintIssue {
                         severity: Severity::Warning,
                         at,
-                        message: format!(
+                        message: Text::ko_only(format!(
                             "'sha256' 의 값 '{v}' 는 한 글자의 반복이다 — 실제 지문일 수 없고 \
                              자리 표시로 보인다. 이 항목은 아무것도 맞히지 않는다"
-                        ),
-                        valid: Some(
+                        )),
+                        valid: Some(Text::ko_only(
                             "위협 정보가 준 지문을 그대로 붙이거나, 값을 모르면 아는 자리에서 \
-                             sha256 을 capture 해 `${규칙.capture}` 로 모을 것"
-                                .into(),
-                        ),
+                             sha256 을 capture 해 `${규칙.capture}` 로 모을 것",
+                        )),
                         doc: Some("설계-02 §3"),
                     });
                 }
@@ -1614,17 +1673,16 @@ fn version_error(at: &str, field: &str, v: &str, op: &str) -> LintIssue {
     LintIssue {
         severity: Severity::Error,
         at: format!("{at}.value"),
-        message: format!(
+        message: Text::ko_only(format!(
             "'{field}' 에 걸린 {op} 의 값 '{v}' {} 버전으로 읽지 못했다. 이 항목은 \
              어느 기계에서도 판정을 세우지 못하고 진단만 남긴다",
             crate::i18n::particle(v, "을", "를")
-        ),
-        valid: Some(
+        )),
+        valid: Some(Text::ko_only(
             "점으로 나눈 숫자만 — 예: 8.2.29. 사전 배포 꼬리(RC1 · -dev)와 패키지 \
              개정(-1ubuntu1)은 순서가 서로 반대여서 받지 않는다. 계열을 좁히려면 \
-             `version` 에 `starts_with \"8.2.\"` 를 함께 걸 것"
-                .into(),
-        ),
+             `version` 에 `starts_with \"8.2.\"` 를 함께 걸 것",
+        )),
         doc: Some("24-check-plugins.md"),
     }
 }
@@ -1638,18 +1696,17 @@ fn pkg_version_error(at: &str, field: &str, v: &str) -> LintIssue {
     LintIssue {
         severity: Severity::Error,
         at: format!("{at}.value"),
-        message: format!(
+        message: Text::ko_only(format!(
             "'{field}' 에 걸린 pkg_version_lt 의 값 '{v}' {} 배포판 판으로 읽지 못했다. \
              이 항목은 어느 기계에서도 판정을 세우지 못하고 진단만 남긴다",
             crate::i18n::particle(v, "을", "를")
-        ),
-        valid: Some(
+        )),
+        valid: Some(Text::ko_only(
             "배포판이 적는 그대로 — 예: 8.1.2-1ubuntu2.28 · 1:2.38.1-5+deb12u3 · 3.6.8-r1. \
              숫자로 시작해야 하고 `_` 는 받지 않는다(apk 는 `_alpha` 를 낮게, dpkg 의 \
              규칙은 높게 읽어 순서가 반대다). apk 판(10.3_p1-r2)이면 apk_version_lt 를, \
-             상류 판만 보려면 `upstream_version` 에 `version_lt` 를 걸 것"
-                .into(),
-        ),
+             상류 판만 보려면 `upstream_version` 에 `version_lt` 를 걸 것",
+        )),
         doc: Some("24-check-plugins.md"),
     }
 }
@@ -1659,15 +1716,14 @@ fn rpm_version_error(at: &str, field: &str, v: &str) -> LintIssue {
     LintIssue {
         severity: Severity::Error,
         at: format!("{at}.value"),
-        message: format!(
+        message: Text::ko_only(format!(
             "'{field}' 에 걸린 rpm_version_lt 의 값 '{v}' {} RPM 판으로 읽지 못했다. \
              이 항목은 어느 기계에서도 판정을 세우지 못하고 진단만 남긴다",
             crate::i18n::particle(v, "을", "를")
-        ),
+        )),
         valid: Some(
-            "RPM 이 적는 그대로 — 예: 0:8.0.30-8.el9_8.1 · 7.4.33-8.module+el8.10.0+25117+30337cca. \
-             숫자로 시작해야 한다. dpkg 판은 pkg_version_lt · apk 판은 apk_version_lt 를 쓸 것"
-                .into(),
+            Text::ko_only("RPM 이 적는 그대로 — 예: 0:8.0.30-8.el9_8.1 · 7.4.33-8.module+el8.10.0+25117+30337cca. \
+             숫자로 시작해야 한다. dpkg 판은 pkg_version_lt · apk 판은 apk_version_lt 를 쓸 것"),
         ),
         doc: Some("24-check-plugins.md"),
     }
@@ -1678,16 +1734,15 @@ fn apk_version_error(at: &str, field: &str, v: &str) -> LintIssue {
     LintIssue {
         severity: Severity::Error,
         at: format!("{at}.value"),
-        message: format!(
+        message: Text::ko_only(format!(
             "'{field}' 에 걸린 apk_version_lt 의 값 '{v}' {} apk 판으로 읽지 못했다. \
              이 항목은 어느 기계에서도 판정을 세우지 못하고 진단만 남긴다",
             crate::i18n::particle(v, "을", "를")
-        ),
+        )),
         valid: Some(
-            "apk 가 적는 그대로 — 예: 10.3_p1-r2 · 3.21.3-r0 · 2024a-r0. 숫자로 시작하고 `-r개정` 으로 \
+            Text::ko_only("apk 가 적는 그대로 — 예: 10.3_p1-r2 · 3.21.3-r0 · 2024a-r0. 숫자로 시작하고 `-r개정` 으로 \
              끝나야 하며, 접미사는 소문자 alpha · beta · pre · rc · cvs · svn · git · hg · p 뿐이다. \
-             dpkg 판은 pkg_version_lt · RPM 판은 rpm_version_lt 를 쓸 것"
-                .into(),
+             dpkg 판은 pkg_version_lt · RPM 판은 rpm_version_lt 를 쓸 것"),
         ),
         doc: Some("24-check-plugins.md"),
     }
@@ -1698,16 +1753,15 @@ fn version_unquoted(at: &str, field: &str, degraded: &str, op: &str) -> LintIssu
     LintIssue {
         severity: Severity::Error,
         at: format!("{at}.value"),
-        message: format!(
+        message: Text::ko_only(format!(
             "'{field}' 에 걸린 {op} 의 값을 YAML 이 **실수로** 읽었다 — 따옴표가 없다. \
              엔진에 도착한 값은 '{degraded}' 이고 **뒤의 0 은 돌아오지 않는다**: \
              `8.10` 을 적으면 `8.1` 과 견주게 되어 `8.9` 를 양호로 본다"
-        ),
-        valid: Some(
+        )),
+        valid: Some(Text::ko_only(
             "따옴표로 감싼다 — `value: \"8.10\"`. 정수(`value: 8`)는 왕복하므로 \
-             그대로 둬도 된다"
-                .into(),
-        ),
+             그대로 둬도 된다",
+        )),
         doc: Some("24-check-plugins.md"),
     }
 }
@@ -1716,13 +1770,15 @@ fn version_hint(at: &str, field: &str, v: &str, op: &str) -> LintIssue {
     LintIssue {
         severity: Severity::Warning,
         at: format!("{at}.value"),
-        message: format!(
+        message: Text::ko_only(format!(
             "'{field}' 에 걸린 {op} 의 값 '{v}' {} 버전처럼 보인다. {op} 는 수와 \
              RFC3339 시각만 견주므로 이 항목은 **판정을 세우지 못하고** 진단만 남긴다",
             crate::i18n::particle(v, "은", "는")
-        ),
+        )),
         // `op` 는 `gt` 아니면 `lt` 다 — 그대로 이어 붙이면 새 연산자 이름이 된다.
-        valid: Some(format!("버전을 견주려면 version_{op} 를 쓸 것")),
+        valid: Some(Text::ko_only(format!(
+            "버전을 견주려면 version_{op} 를 쓸 것"
+        ))),
         doc: Some("24-check-plugins.md"),
     }
 }
@@ -1754,7 +1810,7 @@ fn check_regexes(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             if pattern.contains("${") {
                 out.push(warn(
                     format!("{at}.value"),
-                    "capture 참조가 들어 있어 정규식을 미리 컴파일할 수 없다. 평가 시점에 확인된다",
+                    Text::ko_only("capture 참조가 들어 있어 정규식을 미리 컴파일할 수 없다. 평가 시점에 확인된다"),
                     "설계-02 §4",
                 ));
                 continue;
@@ -1763,10 +1819,10 @@ fn check_regexes(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 out.push(LintIssue {
                     severity: Severity::Error,
                     at: format!("{at}.value"),
-                    message: format!("정규식을 컴파일할 수 없다: {e}"),
-                    valid: Some(
-                        "RE2 계열이다 — 역참조(\\1)와 전방탐색((?=...))은 쓸 수 없다".into(),
-                    ),
+                    message: Text::ko_only(format!("정규식을 컴파일할 수 없다: {e}")),
+                    valid: Some(Text::ko_only(
+                        "RE2 계열이다 — 역참조(\\1)와 전방탐색((?=...))은 쓸 수 없다",
+                    )),
                     doc: Some("설계-02 §4"),
                 });
             }
@@ -1804,9 +1860,11 @@ fn check_reputation_direction(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         if text.contains("reputation") {
             out.push(err(
                 at,
-                "remediate 에서 reputation 을 참조할 수 없다. 조회 결과는 파괴 대상을 \
+                Text::ko_only(
+                    "remediate 에서 reputation 을 참조할 수 없다. 조회 결과는 파괴 대상을 \
                  만들 수 없다 — 감염 호스트의 네트워크가 조작되면 정상 파일이 지워진다. \
                  화이트리스트 태그로 **제외**하는 방향만 허용된다",
+                ),
                 "설계-03 §3 5층",
             ));
         }
@@ -1824,8 +1882,8 @@ fn check_remediate_refs(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<
         out.push(LintIssue {
             severity: Severity::Error,
             at,
-            message: format!("없는 규칙 '{name}' 를 가리킨다"),
-            valid: Some(known.clone()),
+            message: Text::ko_only(format!("없는 규칙 '{name}' 를 가리킨다")),
+            valid: Some(Text::ko_only(known.clone())),
             doc: Some("설계-02 §6"),
         });
     };
@@ -1846,13 +1904,13 @@ fn check_remediate_refs(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<
                         out.push(LintIssue {
                             severity: Severity::Error,
                             at: format!("remediate.remove[{i}].descendants"),
-                            message: format!(
+                            message: Text::ko_only(format!(
                                 "'{}' 는 subject '{}' 인데 descendants 는 프로세스에만 쓴다. \
                                  디렉터리 하위는 `path` 항목의 `recursive` 다",
                                 r.rule_ref,
                                 subject.map(|s| s.id()).unwrap_or_default()
-                            ),
-                            valid: Some("subject: process".into()),
+                            )),
+                            valid: Some(Text::ko_only("subject: process")),
                             doc: Some("설계-03 §2"),
                         });
                     }
@@ -1882,13 +1940,13 @@ fn check_remediate_refs(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<
             out.push(LintIssue {
                 severity: Severity::Error,
                 at: format!("remediate.edit[{i}].ref"),
-                message: format!(
+                message: Text::ko_only(format!(
                     "'{}' 는 subject '{}' 인데 edit 는 레지스트리 값만 고친다. {}",
                     e.rule_ref,
                     s.id(),
                     edit_instead(s)
-                ),
-                valid: Some("subject: registry_value · autorun".into()),
+                )),
+                valid: Some(Text::ko_only("subject: registry_value · autorun")),
                 doc: Some("설계-02 §6"),
             });
         }
@@ -2014,7 +2072,7 @@ fn check_recursive_scope(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             if !risky.is_empty() {
                 out.push(warn(
                     at,
-                    format!(
+                    Text::ko_only(format!(
                         "재귀 삭제 대상 '{}' 이 사용자 홈 직하에 놓일 수 있다 — \
                          scan_roots 의 {} 아래에는 Documents·Desktop·Downloads 가 있다. \
                          파생 경로가 그중 하나가 되면 사용자 자료를 통째로 지운다",
@@ -2024,18 +2082,18 @@ fn check_recursive_scope(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                             .map(|s| s.as_str())
                             .collect::<Vec<_>>()
                             .join(" · ")
-                    ),
+                    )),
                     "docs/plugin-guide/30-antipatterns.md#재귀-삭제",
                 ));
             }
         } else if is_directly_under_home(&p.path) {
             out.push(warn(
                 at,
-                format!(
+                Text::ko_only(format!(
                     "재귀 삭제 대상 '{}' 이 사용자 홈 직하다. \
                      그 자리는 Documents·Desktop·Downloads 가 있는 곳이다",
                     p.path
-                ),
+                )),
                 "docs/plugin-guide/30-antipatterns.md#재귀-삭제",
             ));
         }
@@ -2179,7 +2237,7 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         if !star_ok {
             let mut issue = err(
                 at.clone(),
-                if crate::catalog::is_registry_root(r) {
+                Text::ko_only(if crate::catalog::is_registry_root(r) {
                     format!(
                         "'{r}' 의 `*` 자리가 맞지 않는다. 레지스트리 루트는 **한 칸 전체인 \
                          `\\*` 하나**만 받는다(맨 끝 `…\\*` 또는 가운데 `…\\*\\…`) — 그 키의 \
@@ -2196,14 +2254,13 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                          '재귀로 다 본다' 로 읽히지만 그렇게 돌지 않는다. 폴더 아래를 다 보려면 \
                          와일드카드 없이 폴더를 적는다"
                     )
-                },
+                }),
                 "설계-02 §2",
             );
-            issue.valid = Some(
+            issue.valid = Some(Text::ko_only(
                 "실제 디렉터리 경로 · 지정 토큰 · 마지막 칸의 이름 꼴(`…\\*.js`) · 한 칸 \
-                 전체인 `\\*` 하나를 둔 레지스트리 키(`…\\*` · `…\\*\\…`)"
-                    .into(),
-            );
+                 전체인 `\\*` 하나를 둔 레지스트리 키(`…\\*` · `…\\*\\…`)",
+            ));
             out.push(issue);
             continue;
         }
@@ -2235,11 +2292,11 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             if m.subjects.contains(&Subject::File) && m.file_names.is_empty() {
                 out.push(warn(
                     at.clone(),
-                    format!(
+                    Text::ko_only(format!(
                         "'{r}' 은 디스크 전체다. `file_names` 없이 쓰면 모든 파일을 기록하고 32 MiB \
                          이하는 해시한다 — 50만 개에서 잘려 검사가 종료 코드 6 이 되고 몇 시간이 걸린다. \
                          볼 파일의 이름 꼴을 `file_names` 로 적는다(`[\"*.jar\", \"*.war\"]`)"
-                    ),
+                    )),
                     "설계-02 §2",
                 ));
             }
@@ -2251,12 +2308,12 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 {
                     out.push(warn(
                         at.clone(),
-                        format!(
+                        Text::ko_only(format!(
                             "'{r}' 을 상한으로 둔 룰의 `{}` 는 디스크 전체를 걷는다 — 그 수집기는 이름으로 \
                              거르지 않는다. `subject_roots.{}` 로 그 subject 의 자리를 좁힌다",
                             s.id(),
                             s.id()
-                        ),
+                        )),
                         "설계-02 §2",
                     ));
                 }
@@ -2284,7 +2341,7 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 if m.subjects.contains(&Subject::StructuredConfig)
                     && !m.subject_roots.contains_key(&Subject::StructuredConfig)
                 {
-                    format!(
+                    Text::ko_only(format!(
                         "'{r}' 은 사실상 전체를 훑는다(깊이 {d}). scan_roots 는 성능이 아니라 \
                          **읽기 권한 상한**이므로 좁을수록 좋다. \
                          **여기에 structured_config 가 함께 선언돼 있다** — JSON 을 잎 \
@@ -2292,11 +2349,18 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                          6 이 된다. 실측: C:\\ProgramData 에서 Windows 원격 분석 설정 \
                          하나(utc.privacy.json 4 MB)가 그것을 삼켰다. \
                          `subject_roots.structured_config` 로 그 subject 만 좁히면 된다"
-                    )
+                    ))
                 } else {
-                    format!(
-                        "'{r}' 은 사실상 전체를 훑는다(깊이 {d}). scan_roots 는 성능이 아니라 \
-                         **읽기 권한 상한**이므로 좁을수록 좋다"
+                    Text::new(
+                        format!(
+                            "'{r}' 은 사실상 전체를 훑는다(깊이 {d}). scan_roots 는 성능이 아니라 \
+                             **읽기 권한 상한**이므로 좁을수록 좋다"
+                        ),
+                        format!(
+                            "'{r}' covers practically everything (depth {d}). scan_roots is not a \
+                             performance setting but the **upper bound of read access**, so the \
+                             narrower the better"
+                        ),
                     )
                 },
                 "설계-02 §2",
@@ -2305,10 +2369,10 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
             // **모르는 토큰의 폭은 잴 수 없다.** 통과시키면 "검사했다" 가 거짓이 된다.
             None => out.push(warn(
                 at,
-                format!(
+                Text::ko_only(format!(
                     "'{r}' 의 폭을 재지 못했다. 앞머리의 환경 변수가 어디를 가리키는지 \
                      이 코어가 모르므로 과광범위 검사를 건너뛰었다"
-                ),
+                )),
                 "설계-02 §2",
             )),
         }
@@ -2350,24 +2414,32 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 if wide && short {
                     out.push(warn(
                         format!("detect[{i}].where"),
-                        format!(
-                            "조건이 '{} {}' 하나뿐이다. 증거 그룹이 폭증해 계획 단계 상한(50)에 \
-                             걸릴 수 있다",
-                            f.field,
-                            f.op.id()
+                        Text::new(
+                            format!(
+                                "조건이 '{} {}' 하나뿐이다. 증거 그룹이 폭증해 계획 단계 상한(50)에 \
+                                 걸릴 수 있다",
+                                f.field,
+                                f.op.id()
+                            ),
+                            format!(
+                                "The only condition is '{} {}'. Evidence groups can multiply until \
+                                 they hit the planning limit (50)",
+                                f.field,
+                                f.op.id()
+                            ),
                         ),
                         "설계-03 §4",
                     ));
                 } else if restates_from {
                     out.push(warn(
                         format!("detect[{i}].where"),
-                        format!(
+                        Text::ko_only(format!(
                             "조건이 '{} {}' 하나뿐인데 그것은 `from` 이 이미 정한 범위다. \
                              좁히는 것이 없으므로 증거 그룹이 폭증해 계획 단계 상한(50)에 \
                              걸릴 수 있다",
                             f.field,
                             f.op.id()
-                        ),
+                        )),
                         "설계-03 §4",
                     ));
                 }
@@ -2380,11 +2452,11 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
     if tokens.len() == 1 && m.detect.len() > 1 {
         out.push(warn(
             "verdict.require",
-            format!(
+            Text::ko_only(format!(
                 "판정이 규칙 '{}' 하나에만 걸려 있다. 독립적인 두 근거의 논리곱이라야 \
                  룰 하나의 오탐이 곧바로 삭제로 이어지지 않는다",
                 tokens[0]
-            ),
+            )),
             "설계-02 §5",
         ));
     }
@@ -2472,27 +2544,26 @@ pub fn blocking(issues: &[LintIssue]) -> usize {
 }
 
 /// 카탈로그의 유효값 전수. 오류 메시지가 추측을 없애기 위해 쓴다.
-pub fn valid_values() -> String {
-    format!(
-        "subject {}종: {}\nOp {}종: {}\n연산자 {}종: {}",
-        Subject::ALL.len(),
-        Subject::ALL
-            .iter()
-            .map(|s| s.id())
-            .collect::<Vec<_>>()
-            .join(" · "),
-        Op::ALL.len(),
-        Op::ALL
-            .iter()
-            .map(|o| o.id())
-            .collect::<Vec<_>>()
-            .join(" · "),
-        Operator::ALL.len(),
-        Operator::ALL
-            .iter()
-            .map(|o| o.id())
-            .collect::<Vec<_>>()
-            .join(" · "),
+pub fn valid_values(lang: Lang) -> String {
+    let subjects = Subject::ALL
+        .iter()
+        .map(|s| s.id())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let ops = Op::ALL
+        .iter()
+        .map(|o| o.id())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let operators = Operator::ALL
+        .iter()
+        .map(|o| o.id())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let (s, o, x) = (Subject::ALL.len(), Op::ALL.len(), Operator::ALL.len());
+    lang.pick(
+        format!("subject {s}종: {subjects}\nOp {o}종: {ops}\n연산자 {x}종: {operators}"),
+        format!("{s} subjects: {subjects}\n{o} Ops: {ops}\n{x} operators: {operators}"),
     )
 }
 

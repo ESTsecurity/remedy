@@ -111,10 +111,10 @@ fn missing_rule_reference_is_an_error_and_lists_what_exists() {
         .filter(|i| i.severity == Severity::Error)
         .collect();
     assert_eq!(e.len(), 1, "{issues:#?}");
-    assert!(e[0].message.contains("없는룰"));
+    assert!(e[0].message.ko().contains("없는룰"));
     // 유효값을 알려 주지 않으면 작성자는 추측한다. 추측이 통과하면 그 추측이
     // 다음 룰에도 쓰인다.
-    let valid = e[0].valid.as_deref().unwrap_or_default();
+    let valid = e[0].valid.as_ref().map(|v| v.ko()).unwrap_or_default();
     assert!(
         valid.contains("task") && valid.contains("payload"),
         "{valid}"
@@ -868,9 +868,13 @@ fn a_broken_regex_is_caught_before_it_reaches_a_customer_pc() {
         .filter(|i| i.severity == Severity::Error)
         .collect();
     assert_eq!(e.len(), 1, "{issues:#?}");
-    assert!(e[0].message.contains("컴파일할 수 없다"), "{:?}", e[0]);
+    assert!(e[0].message.ko().contains("컴파일할 수 없다"), "{:?}", e[0]);
     assert!(
-        e[0].valid.as_deref().unwrap_or_default().contains("RE2"),
+        e[0].valid
+            .as_ref()
+            .map(|v| v.ko())
+            .unwrap_or_default()
+            .contains("RE2"),
         "무엇이 안 되는지 말해야 한다: {:?}",
         e[0]
     );
@@ -1175,6 +1179,7 @@ fn lt_with_a_version_literal_points_at_the_new_operator() {
             .into_iter()
             .find(|i| i.severity == Severity::Warning)
             .and_then(|i| i.valid)
+            .map(|v| v.to_string())
             .unwrap_or_default();
         assert!(
             valid.contains(want),
@@ -1222,7 +1227,7 @@ fn a_broken_regex_in_exclude_is_caught_too() {
         .collect();
     assert_eq!(e.len(), 1, "{issues:#?}");
     assert!(e[0].at.contains("exclude"), "{:?}", e[0]);
-    assert!(e[0].message.contains("컴파일할 수 없다"), "{:?}", e[0]);
+    assert!(e[0].message.ko().contains("컴파일할 수 없다"), "{:?}", e[0]);
 }
 
 #[test]
@@ -1445,11 +1450,11 @@ fn a_target_outside_the_catalog_is_refused_with_the_list() {
     let issues = lint(&parse(&y));
     let hit = issues
         .iter()
-        .find(|i| i.message.contains("기본값 카탈로그"))
+        .find(|i| i.message.ko().contains("기본값 카탈로그"))
         .unwrap_or_else(|| panic!("카탈로그 밖 대상이 통과했다: {issues:#?}"));
     assert_eq!(hit.severity, Severity::Error);
     // 유효 목록을 줘야 그 자리에서 고친다 (설계-06 §7).
-    let valid = hit.valid.as_deref().unwrap_or("");
+    let valid = hit.valid.as_ref().map(|v| v.ko()).unwrap_or("");
     assert!(valid.contains("Winlogon"), "유효 목록이 없다: {valid}");
 }
 
@@ -2050,6 +2055,7 @@ fn a_restore_name_that_is_not_in_the_table_is_an_error() {
         .into_iter()
         .find(|i| i.at.starts_with("remediate.restore["))
         .and_then(|i| i.valid)
+        .map(|v| v.to_string())
         .unwrap_or_default();
     for (name, _, _) in remedy_sdk::catalog::RESTORE_NAMED {
         assert!(valid.contains(name), "'{name}' 을 보이지 않았다: {valid}");
@@ -2379,7 +2385,7 @@ fn a_windows_only_plugin_with_edit_is_never_asked_about_linux() {
     assert!(
         !issues
             .iter()
-            .any(|i| i.at.starts_with("remediate.edit") && i.message.contains("Linux")),
+            .any(|i| i.at.starts_with("remediate.edit") && i.message.ko().contains("Linux")),
         "{issues:#?}"
     );
 }

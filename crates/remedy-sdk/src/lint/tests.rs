@@ -99,7 +99,7 @@ verdict: {{ require: "r" }}
     fn found(m: &PluginManifest) -> Vec<(Severity, String, String)> {
         lint(m)
             .into_iter()
-            .map(|i| (i.severity, i.at, i.message))
+            .map(|i| (i.severity, i.at, i.message.to_string()))
             .collect()
     }
 
@@ -280,7 +280,7 @@ mod enumerated_tests {
         lint(&with(subject, pred))
             .into_iter()
             .filter(|i| i.at.ends_with(".value"))
-            .map(|i| (i.severity, i.message))
+            .map(|i| (i.severity, i.message.to_string()))
             .collect()
     }
 
@@ -485,7 +485,7 @@ verdict: {{ require: 'r' }}
         lint(&roots(rs))
             .into_iter()
             .filter(|i| i.at.starts_with("scan_roots["))
-            .map(|i| (i.severity, i.message))
+            .map(|i| (i.severity, i.message.to_string()))
             .collect()
     }
 
@@ -812,7 +812,7 @@ verdict: {{ require: r }}
         let w: Vec<String> = lint(&m)
             .into_iter()
             .filter(|i| i.severity == Severity::Warning && i.at.starts_with("subject_roots"))
-            .map(|i| i.message)
+            .map(|i| i.message.to_string())
             .collect();
         assert_eq!(w.len(), 1, "{w:?}");
         assert!(w[0].contains("자리가 정해진"), "{w:?}");
@@ -826,9 +826,11 @@ verdict: {{ require: r }}
         let wide = probe("");
         let narrowed = probe("subject_roots:\n  structured_config: ['C:\\PROGRAMDATA\\Acme']");
         let says = |m: &PluginManifest| {
-            lint(m)
-                .into_iter()
-                .any(|i| i.message.contains("structured_config 가 함께 선언돼 있다"))
+            lint(m).into_iter().any(|i| {
+                i.message
+                    .ko()
+                    .contains("structured_config 가 함께 선언돼 있다")
+            })
         };
         assert!(says(&wide), "좁히지 않았는데 말하지 않는다");
         assert!(
@@ -1040,7 +1042,7 @@ verdict: {{ require: payload }}
     }
 
     fn says(m: &PluginManifest, needle: &str) -> bool {
-        lint(m).iter().any(|i| i.message.contains(needle))
+        lint(m).iter().any(|i| i.message.ko().contains(needle))
     }
 
     #[test]
@@ -1049,14 +1051,17 @@ verdict: {{ require: payload }}
         assert!(
             !says(&m, "채우지 않는 필드"),
             "Windows 에서 채워지는 필드를 죽었다고 말한다: {:?}",
-            lint(&m).iter().map(|i| &i.message).collect::<Vec<_>>()
+            lint(&m).iter().map(|i| i.message.ko()).collect::<Vec<_>>()
         );
     }
 
     #[test]
     fn linux_is_still_told() {
         let m = probe("linux", "signature.trusted");
-        let msgs: Vec<String> = lint(&m).into_iter().map(|i| i.message).collect();
+        let msgs: Vec<String> = lint(&m)
+            .into_iter()
+            .map(|i| i.message.to_string())
+            .collect();
         assert!(
             msgs.iter().any(|x| x.contains("채우지 않는 필드")),
             "Linux 에서는 정말 비는데 말하지 않는다: {msgs:?}"
@@ -1188,6 +1193,1211 @@ collect_extra:
             glob_errors("process", "/usr/lib64/libkeyutils*"),
             1,
             "file 이 없다"
+        );
+    }
+}
+
+/// 두 말 문구 — 영어 화면의 근거 앵커 · 영어 짝 없는 한글 리터럴의 수 · 영어 짝의 글 · 저장소 매니페스트의 영어
+/// 화면(2026-12-07).
+///
+/// 원문을 글자로 찾지 않고 **낱말(토큰)로 읽는다** — 주석은 버리고, 문자열 리터럴은 이스케이프를 푼 글로 보고,
+/// `#[cfg(test)]` 항목은 그 자리만 뺀다. 읽는 규칙 밖의 꼴을 만나면 지나치지 않고 멈춘다(닫힌 쪽) — 남은 문구에
+/// 영어 짝을 두는 다음 변경이 이 시험들을 바탕으로 수를 0 으로 내린다.
+mod two_language_tests {
+    use super::super::{doc_anchor, lint};
+    use crate::i18n::Lang;
+    use crate::manifest::PluginManifest;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::ops::Range;
+    use std::path::Path;
+
+    fn has_hangul(s: &str) -> bool {
+        s.chars().any(|c| {
+            matches!(c,
+                '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+                | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+        })
+    }
+
+    /// Rust 원문의 낱말 — 이 시험들이 쓰는 만큼만 가른다. 주석은 버리고, 문자열 리터럴(원시 · 바이트 포함)은
+    /// 이스케이프를 푼 글로 둔다(원시 문자열은 그대로). 문자 리터럴은 버리고, 수명은 따옴표 하나로 둔다.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Tok {
+        Ident(String),
+        Str(String),
+        Punct(char),
+    }
+
+    fn id(s: &str) -> Tok {
+        Tok::Ident(s.to_string())
+    }
+
+    fn p(c: char) -> Tok {
+        Tok::Punct(c)
+    }
+
+    /// `"` 뒤에서 시작해 닫는 `"` 까지 — (이스케이프를 원문 그대로 둔 본문, 닫는 따옴표 다음 자리).
+    fn quoted(c: &[char], mut i: usize) -> (String, usize) {
+        let mut s = String::new();
+        while i < c.len() && c[i] != '"' {
+            if c[i] == '\\' {
+                s.push('\\');
+                i += 1;
+            }
+            if let Some(&x) = c.get(i) {
+                s.push(x);
+            }
+            i += 1;
+        }
+        (s, i + 1)
+    }
+
+    /// 일반 문자열 리터럴의 이스케이프를 푼다 — `\n` · `\r` · `\t` · `\0` · `\\` · `\'` · `\"` · `\xNN` · `\u{…}` 와
+    /// 줄 잇기(`\` 뒤 줄바꿈과 그 뒤 빈칸). `"\u{AC00}"` 처럼 적은 한글도 한글로 본다.
+    fn unescape(raw: &str) -> String {
+        let c: Vec<char> = raw.chars().collect();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < c.len() {
+            if c[i] != '\\' || i + 1 == c.len() {
+                out.push(c[i]);
+                i += 1;
+                continue;
+            }
+            let e = c[i + 1];
+            i += 2;
+            match e {
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                '0' => out.push('\0'),
+                '\\' | '\'' | '"' => out.push(e),
+                'x' => {
+                    let hex: String = c[i..(i + 2).min(c.len())].iter().collect();
+                    out.extend(u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32));
+                    i += 2;
+                }
+                'u' => {
+                    let close = (i..c.len()).find(|&j| c[j] == '}').unwrap_or(c.len());
+                    let hex: String = c[(i + 1).min(close)..close]
+                        .iter()
+                        .filter(|&&x| x != '_')
+                        .collect();
+                    out.extend(u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32));
+                    i = close + 1;
+                }
+                '\n' | '\r' => {
+                    while i < c.len() && c[i].is_whitespace() {
+                        i += 1;
+                    }
+                }
+                other => {
+                    out.push('\\');
+                    out.push(other);
+                }
+            }
+        }
+        out
+    }
+
+    /// 원시 문자열의 닫는 `"` 자리 — `#` 가 `hashes` 개 따라야 닫힌다.
+    fn raw_close(c: &[char], from: usize, hashes: usize) -> usize {
+        (from..c.len())
+            .find(|&j| c[j] == '"' && (1..=hashes).all(|k| c.get(j + k) == Some(&'#')))
+            .unwrap_or(c.len())
+    }
+
+    fn lex(src: &str) -> Vec<Tok> {
+        let c: Vec<char> = src.chars().collect();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < c.len() {
+            let (ch, next) = (c[i], c.get(i + 1).copied());
+            if ch.is_whitespace() {
+                i += 1;
+            } else if ch == '/' && next == Some('/') {
+                while i < c.len() && c[i] != '\n' {
+                    i += 1;
+                }
+            } else if ch == '/' && next == Some('*') {
+                let mut depth = 0usize;
+                while i < c.len() {
+                    if c[i] == '/' && c.get(i + 1) == Some(&'*') {
+                        depth += 1;
+                        i += 2;
+                    } else if c[i] == '*' && c.get(i + 1) == Some(&'/') {
+                        depth -= 1;
+                        i += 2;
+                        if depth == 0 {
+                            break;
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+            } else if ch == '"' {
+                let (s, end) = quoted(&c, i + 1);
+                out.push(Tok::Str(unescape(&s)));
+                i = end;
+            } else if ch == '\'' && next == Some('\\') {
+                // '\n' · '\'' · '\u{AC00}'
+                i += 3;
+                while i < c.len() && c[i] != '\'' {
+                    i += 1;
+                }
+                i += 1;
+            } else if ch == '\'' && c.get(i + 2) == Some(&'\'') {
+                i += 3;
+            } else if ch.is_alphanumeric() || ch == '_' {
+                let start = i;
+                while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') {
+                    i += 1;
+                }
+                let word: String = c[start..i].iter().collect();
+                let hashes = c[i..].iter().take_while(|&&x| x == '#').count();
+                if matches!(word.as_str(), "r" | "br") && c.get(i + hashes) == Some(&'"') {
+                    let close = raw_close(&c, i + hashes + 1, hashes);
+                    out.push(Tok::Str(c[i + hashes + 1..close].iter().collect()));
+                    i = close + 1 + hashes;
+                } else if word == "b" && c.get(i) == Some(&'"') {
+                    let (s, end) = quoted(&c, i + 1);
+                    out.push(Tok::Str(unescape(&s)));
+                    i = end;
+                } else {
+                    out.push(Tok::Ident(word));
+                }
+            } else {
+                out.push(Tok::Punct(ch));
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// 여는 괄호(`(` · `[` · `{`) 자리에서 그 짝이 닫힌 다음 자리.
+    fn after_group(t: &[Tok], open: usize) -> usize {
+        let mut depth = 0usize;
+        for (k, tok) in t.iter().enumerate().skip(open) {
+            match tok {
+                Tok::Punct('(' | '[' | '{') => depth += 1,
+                Tok::Punct(')' | ']' | '}') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return k + 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        t.len()
+    }
+
+    /// 닫는 괄호 자리에서 그 짝이 열린 자리.
+    fn group_open(t: &[Tok], close: usize) -> usize {
+        let mut depth = 0usize;
+        for k in (0..=close).rev() {
+            match &t[k] {
+                Tok::Punct(')' | ']' | '}') => depth += 1,
+                Tok::Punct('(' | '[' | '{') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return k;
+                    }
+                }
+                _ => {}
+            }
+        }
+        0
+    }
+
+    /// 이 자리를 감싼 여는 괄호의 자리.
+    fn enclosing(t: &[Tok], k: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for j in (0..k).rev() {
+            match &t[j] {
+                Tok::Punct(')' | ']' | '}') => depth += 1,
+                Tok::Punct('(' | '[' | '{') if depth == 0 => return Some(j),
+                Tok::Punct('(' | '[' | '{') => depth -= 1,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// `<` 자리에서 짝 `>` 의 다음 자리(`->` · `=>` 의 `>` 는 세지 않는다).
+    fn after_angles(t: &[Tok], open: usize) -> usize {
+        let mut depth = 0usize;
+        for k in open..t.len() {
+            match &t[k] {
+                Tok::Punct('<') => depth += 1,
+                Tok::Punct('>') if !matches!(&t[k - 1], Tok::Punct('-' | '=')) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return k + 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        t.len()
+    }
+
+    /// 범위를 최상위 쉼표로 가른다. `angles` 면 `<…>` 안의 쉼표도 넘긴다(타입 자리 — 식에서는 `<` 가 비교일 수 있다).
+    fn split_top(t: &[Tok], inner: Range<usize>, angles: bool) -> Vec<Range<usize>> {
+        let (mut out, mut depth, mut start) = (Vec::new(), 0i32, inner.start);
+        for k in inner.clone() {
+            match &t[k] {
+                Tok::Punct('(' | '[' | '{') => depth += 1,
+                Tok::Punct(')' | ']' | '}') => depth -= 1,
+                Tok::Punct('<') if angles => depth += 1,
+                Tok::Punct('>') if angles && !matches!(&t[k - 1], Tok::Punct('-' | '=')) => {
+                    depth -= 1
+                }
+                Tok::Punct(',') if depth == 0 => {
+                    out.push(start..k);
+                    start = k + 1;
+                }
+                _ => {}
+            }
+        }
+        if start < inner.end {
+            out.push(start..inner.end);
+        }
+        out
+    }
+
+    /// 여는 괄호 자리에서 최상위 인자마다의 자리.
+    fn arg_ranges(t: &[Tok], open: usize) -> Vec<Range<usize>> {
+        split_top(t, open + 1..after_group(t, open) - 1, false)
+    }
+
+    /// `#[cfg(test)]` 뒤(다른 속성 다음)에 올 수 있는 항목의 머리 — `pub` 은 `pub(…)` 까지 건너 이 가운데 하나가
+    /// 와야 한다. 이 밖(필드 · 변형 · 갈래 · 문장)이면 그 자리의 끝을 낱말로 가를 수 없어 뒤의 운영 코드까지 지울 수
+    /// 있으므로 멈춘다.
+    const ITEM_HEADS: [&str; 11] = [
+        "mod",
+        "fn",
+        "use",
+        "impl",
+        "const",
+        "static",
+        "struct",
+        "enum",
+        "type",
+        "trait",
+        "macro_rules",
+    ];
+
+    /// `#[cfg(test)]` 이 붙은 항목(시험 모듈 · 시험용 함수 · `mod tests;`)을 뺀 낱말과, 그 꼴로 선언한 파일
+    /// 모듈의 이름(`mod tests;` 의 `tests`). 항목이 아닌 자리에 붙은 `#[cfg(test)]` 은 멈춘다.
+    fn without_tests(t: Vec<Tok>) -> (Vec<Tok>, Vec<String>) {
+        let attr = [
+            p('#'),
+            p('['),
+            id("cfg"),
+            p('('),
+            id("test"),
+            p(')'),
+            p(']'),
+        ];
+        let (mut out, mut test_mods) = (Vec::new(), Vec::new());
+        let mut i = 0;
+        while i < t.len() {
+            if !t[i..].starts_with(&attr) {
+                out.push(t[i].clone());
+                i += 1;
+                continue;
+            }
+            let at = i;
+            i += attr.len();
+            while t.get(i) == Some(&p('#')) {
+                i = after_group(&t, i + 1);
+            }
+            let start = i;
+            let mut head = i;
+            if t.get(head) == Some(&id("pub")) {
+                head += 1;
+                if t.get(head) == Some(&p('(')) {
+                    head = after_group(&t, head);
+                }
+            }
+            let near = &t[at..(at + 24).min(t.len())];
+            assert!(
+                matches!(t.get(head), Some(Tok::Ident(h)) if ITEM_HEADS.contains(&h.as_str())),
+                "#[cfg(test)] 이 항목이 아닌 자리(필드 · 변형 · 갈래 · 문장)에 붙었다 — 이 시험은 그 끝을 가르지 \
+                 못해 뒤의 운영 코드까지 뺄 수 있다. 시험용 값은 시험 모듈 안에 둔다: {near:?}"
+            );
+            let mut depth = 0i32;
+            let end = loop {
+                match t.get(i) {
+                    None => break i,
+                    Some(Tok::Punct('(' | '[')) => depth += 1,
+                    Some(Tok::Punct(')' | ']')) => depth -= 1,
+                    Some(Tok::Punct(';')) if depth == 0 => break i + 1,
+                    Some(Tok::Punct('{')) if depth == 0 => break after_group(&t, i),
+                    Some(Tok::Punct('}')) if depth == 0 => depth = -1,
+                    _ => {}
+                }
+                assert!(
+                    depth >= 0,
+                    "#[cfg(test)] 항목의 끝을 찾기 전에 감싼 괄호가 닫혔다: {near:?}"
+                );
+                i += 1;
+            };
+            if let [.., Tok::Ident(m), Tok::Ident(name), Tok::Punct(';')] = &t[start..end] {
+                if m == "mod" {
+                    test_mods.push(name.clone());
+                }
+            }
+            i = end;
+        }
+        (out, test_mods)
+    }
+
+    /// 이 파일이 선언한 하위 모듈의 폴더 — `lib.rs` · `mod.rs` 는 같은 폴더, `x.rs` 는 `x/`.
+    fn module_dir(rel: &str) -> String {
+        match rel.rsplit_once('/') {
+            _ if rel == "lib.rs" => String::new(),
+            Some((d, "mod.rs")) => format!("{d}/"),
+            _ => format!("{}/", rel.trim_end_matches(".rs")),
+        }
+    }
+
+    /// 이 크레이트의 원문 — `src` 아래 `.rs` 마다 시험 항목을 뺀 낱말. 이름은 `src` 에서의 상대 경로(`lint.rs`).
+    /// `#[cfg(test)] mod 이름;` 으로 선언된 파일 모듈(`lint/tests.rs`)과 그 아래는 빼고, 뺀 모듈을 함께 준다.
+    fn crate_sources() -> (BTreeMap<String, Vec<Tok>>, BTreeSet<String>) {
+        fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).expect("src 폴더").flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        walk(&src, &mut files);
+        let (mut kept, mut test_mods) = (BTreeMap::new(), BTreeSet::new());
+        for f in files {
+            let rel: Vec<String> = f
+                .strip_prefix(&src)
+                .expect("src 아래")
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            let rel = rel.join("/");
+            let dir = module_dir(&rel);
+            let (toks, mods) = without_tests(lex(&std::fs::read_to_string(&f).expect("원문")));
+            test_mods.extend(mods.into_iter().map(|m| format!("{dir}{m}")));
+            kept.insert(rel, toks);
+        }
+        kept.retain(|rel: &String, _| {
+            !test_mods
+                .iter()
+                .any(|m| *rel == format!("{m}.rs") || rel.starts_with(&format!("{m}/")))
+        });
+        (kept, test_mods)
+    }
+
+    /// `경로(` 로 부르는 자리마다 여는 괄호의 자리. 경로는 `::` 로 잇는 이름들(`["Text", "new"]`)이고, 메서드
+    /// (`.err(`) · 정의(`fn err(`)는 뺀다.
+    fn call_sites(t: &[Tok], path: &[&str]) -> Vec<usize> {
+        let mut want: Vec<Tok> = Vec::new();
+        for (n, seg) in path.iter().enumerate() {
+            if n > 0 {
+                want.extend([p(':'), p(':')]);
+            }
+            want.push(id(seg));
+        }
+        want.push(p('('));
+        (0..t.len())
+            .filter(|&k| t[k..].starts_with(&want))
+            .filter(|&k| k == 0 || (t[k - 1] != p('.') && t[k - 1] != id("fn")))
+            .map(|k| k + want.len() - 1)
+            .collect()
+    }
+
+    /// `impl` 블록마다 (타입 이름, 본문 자리) — `impl 트레잇 for 타입` 은 타입의 이름이다. 인자 · 반환 타입 자리의
+    /// `impl 트레잇` 은 블록이 아니다.
+    fn impls(t: &[Tok]) -> Vec<(String, Range<usize>)> {
+        let mut out = Vec::new();
+        for k in 0..t.len() {
+            let item_start = k == 0
+                || matches!(&t[k - 1], Tok::Punct('}' | ';' | ']' | '{'))
+                || t[k - 1] == id("unsafe");
+            if t[k] != id("impl") || !item_start {
+                continue;
+            }
+            let mut j = k + 1;
+            if t.get(j) == Some(&p('<')) {
+                j = after_angles(t, j);
+            }
+            let Some(brace) = (j..t.len()).find(|&x| matches!(&t[x], Tok::Punct('{' | ';'))) else {
+                continue;
+            };
+            if t[brace] != p('{') {
+                continue;
+            }
+            let head = &t[j..brace];
+            let ty = match head.iter().position(|x| *x == id("for")) {
+                Some(f) => &head[f + 1..],
+                None => head,
+            };
+            let ty = &ty[..ty
+                .iter()
+                .position(|x| *x == p('<') || *x == id("where"))
+                .unwrap_or(ty.len())];
+            if let Some(Tok::Ident(name)) = ty.iter().rev().find(|x| matches!(x, Tok::Ident(_))) {
+                out.push((name.clone(), brace..after_group(t, brace)));
+            }
+        }
+        out
+    }
+
+    /// 원문의 `fn` 하나.
+    struct Func {
+        name: String,
+        /// `pub` · `pub(…)` — 크레이트 어디서나 부를 수 있다.
+        public: bool,
+        /// 매개변수 목록(괄호 안)과 매개변수마다의 자리.
+        param_list: Range<usize>,
+        params: Vec<Range<usize>>,
+        /// 본문(중괄호 포함). 선언만 있으면 빈 자리.
+        body: Range<usize>,
+        /// 감싼 `impl` 의 타입 이름.
+        owner: Option<String>,
+    }
+
+    fn funcs(t: &[Tok]) -> Vec<Func> {
+        let blocks = impls(t);
+        let mut out = Vec::new();
+        for k in 0..t.len().saturating_sub(1) {
+            let (Tok::Ident(f), Tok::Ident(name)) = (&t[k], &t[k + 1]) else {
+                continue;
+            };
+            if f != "fn" {
+                continue;
+            }
+            let mut j = k + 2;
+            if t.get(j) == Some(&p('<')) {
+                j = after_angles(t, j);
+            }
+            if t.get(j) != Some(&p('(')) {
+                continue;
+            }
+            let close = after_group(t, j);
+            let mut body = close..close;
+            let mut depth = 0i32;
+            for x in close..t.len() {
+                match &t[x] {
+                    Tok::Punct('(' | '[') => depth += 1,
+                    Tok::Punct(')' | ']') => depth -= 1,
+                    Tok::Punct('{') if depth == 0 => {
+                        body = x..after_group(t, x);
+                        break;
+                    }
+                    Tok::Punct(';') if depth == 0 => break,
+                    _ => {}
+                }
+            }
+            let mut b = k;
+            while b > 0
+                && matches!(&t[b - 1], Tok::Ident(q) if ["const", "async", "unsafe"].contains(&q.as_str()))
+            {
+                b -= 1;
+            }
+            if b > 0 && t[b - 1] == p(')') {
+                b = group_open(t, b - 1);
+            }
+            out.push(Func {
+                name: name.clone(),
+                public: b > 0 && t[b - 1] == id("pub"),
+                param_list: j..close,
+                params: split_top(t, j + 1..close - 1, true),
+                body,
+                owner: blocks
+                    .iter()
+                    .filter(|(_, r)| r.contains(&k))
+                    .min_by_key(|(_, r)| r.len())
+                    .map(|(n, _)| n.clone()),
+            });
+        }
+        out
+    }
+
+    /// `struct` · `enum` 의 본문 — 필드 선언(`doc: Option<…>`)이 놓이는 자리.
+    fn type_bodies(t: &[Tok]) -> Vec<Range<usize>> {
+        (0..t.len())
+            .filter(|&k| t[k] == id("struct") || t[k] == id("enum"))
+            .filter_map(|k| {
+                let brace = (k..t.len()).find(|&x| matches!(&t[x], Tok::Punct('{' | ';' | '(')))?;
+                (t[brace] == p('{')).then(|| brace..after_group(t, brace))
+            })
+            .collect()
+    }
+
+    /// `use` 문 안의 이름인가 — 앞으로 `;` · `}` 를 만나기 전에 `use` 가 있다.
+    fn in_use(t: &[Tok], k: usize) -> bool {
+        for j in (0..k).rev() {
+            match &t[j] {
+                Tok::Punct(';' | '}') => return false,
+                Tok::Ident(u) if u == "use" => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// 그 범위 안의 문자열 리터럴 — (자리, 글).
+    fn strs(t: &[Tok], r: Range<usize>) -> impl Iterator<Item = (usize, &str)> {
+        r.filter_map(move |k| match &t[k] {
+            Tok::Str(s) => Some((k, s.as_str())),
+            _ => None,
+        })
+    }
+
+    /// format 자리 표시(`{…}`)를 뗀 글 — `{{` · `}}` 는 글자 그대로 남긴다.
+    fn without_placeholders(s: &str) -> String {
+        let (mut out, mut it) = (String::new(), s.chars().peekable());
+        while let Some(ch) = it.next() {
+            match ch {
+                '{' | '}' if it.peek() == Some(&ch) => {
+                    it.next();
+                    out.push(ch);
+                }
+                '{' => {
+                    for x in it.by_ref() {
+                        if x == '}' {
+                            break;
+                        }
+                    }
+                }
+                _ => out.push(ch),
+            }
+        }
+        out
+    }
+
+    /// 영어 짝으로 읽히는 인자인가 — 그 안의 문자열 리터럴 모두(`format!` 의 인자까지 · 이스케이프를 푼 글)에
+    /// 한글이 없고, 자리 표시를 뗀 글에 ASCII 글자가 하나 이상 있다. 아니면 그 까닭.
+    fn english(t: &[Tok], r: Range<usize>) -> Result<(), String> {
+        let lits: Vec<&str> = strs(t, r.clone()).map(|(_, s)| s).collect();
+        if let Some(s) = lits.iter().find(|s| has_hangul(s)) {
+            return Err(format!("한글이 있다: {s:?}"));
+        }
+        if !lits.iter().any(|s| {
+            without_placeholders(s)
+                .chars()
+                .any(|c| c.is_ascii_alphabetic())
+        }) {
+            return Err(format!("영어 글자가 든 리터럴이 없다: {:?}", &t[r]));
+        }
+        Ok(())
+    }
+
+    /// `Text::new(` 를 부르는 자리 — 경로(`Text::new` · `crate::i18n::Text::new`)와, `i18n.rs` 의 `impl Text` 안의
+    /// `Self::new`.
+    fn text_new_sites(file: &str, t: &[Tok]) -> Vec<usize> {
+        let mut sites = call_sites(t, &["Text", "new"]);
+        if file == "i18n.rs" {
+            for (_, r) in impls(t).into_iter().filter(|(n, _)| n == "Text") {
+                sites.extend(
+                    call_sites(t, &["Self", "new"])
+                        .into_iter()
+                        .filter(|k| r.contains(k)),
+                );
+            }
+        }
+        sites
+    }
+
+    /// 두 말 짝 — (한국어 인자, 영어 인자, 꼴). `Text::new(ko, en)` · `lang.t(ko, en)` · `lang.pick(ko, en)` ·
+    /// `Lang::t(lang, ko, en)` · `Lang::pick(lang, ko, en)` · `i18n::t(ko, en)`. `….with_tail(ko, en)` 은 짝으로
+    /// 보지 않는다 — 받는 문구가 한국어만이면 영어 꼬리를 버려(`Text::with_tail`) 한국어 꼬리가 영어 화면에 나온다.
+    /// 그래서 그 한국어 꼬리는 셈에 든다.
+    fn pairs(file: &str, t: &[Tok]) -> Vec<(Range<usize>, Range<usize>, &'static str)> {
+        let mut out = Vec::new();
+        let mut take = |open: usize, skip: usize, form: &'static str| {
+            let a = arg_ranges(t, open);
+            if a.len() == skip + 2 {
+                out.push((a[skip].clone(), a[skip + 1].clone(), form));
+            }
+        };
+        for open in text_new_sites(file, t) {
+            take(open, 0, "Text::new");
+        }
+        for (path, skip) in [
+            (&["Lang", "t"][..], 1),
+            (&["Lang", "pick"][..], 1),
+            (&["i18n", "t"][..], 0),
+        ] {
+            for open in call_sites(t, path) {
+                take(open, skip, "lang");
+            }
+        }
+        for k in 0..t.len().saturating_sub(3) {
+            if let [Tok::Ident(r), Tok::Punct('.'), Tok::Ident(m), Tok::Punct('('), ..] = &t[k..] {
+                if r == "lang" && (m == "t" || m == "pick") {
+                    take(k + 3, 0, "lang");
+                }
+            }
+        }
+        out
+    }
+
+    /// 근거 앵커 — 파일마다 그 리터럴의 낱말 자리와, 모은 값.
+    #[derive(Default)]
+    struct Anchors {
+        at: BTreeMap<String, BTreeSet<usize>>,
+        values: BTreeSet<String>,
+    }
+
+    impl Anchors {
+        fn add(&mut self, file: &str, t: &[Tok], k: usize) {
+            let Tok::Str(v) = &t[k] else {
+                panic!("{file}: 앵커 자리가 리터럴이 아니다: {:?}", t[k]);
+            };
+            self.at.entry(file.to_string()).or_default().insert(k);
+            self.values.insert(v.clone());
+        }
+    }
+
+    /// `doc: &'static str` 매개변수(근거 앵커를 받는 자리)인가.
+    fn is_doc_param(param: &[Tok]) -> bool {
+        let param = param.strip_prefix(&[id("mut")]).unwrap_or(param);
+        param == [id("doc"), p(':'), p('&'), p('\''), id("static"), id("str")]
+    }
+
+    /// 근거 앵커를 받는 fn — 정의한 파일 · 그 fn · 근거 인자의 순번 · 메서드인가.
+    struct DocFn<'a> {
+        file: &'a str,
+        f: Func,
+        index: usize,
+        has_self: bool,
+    }
+
+    /// 그 fn 을 부르는 자리 — (여는 괄호, 근거 인자의 순번). 부르지 않고 이름을 쓰는 자리(함수로 넘기기 · 별칭)는
+    /// 멈춘다 — 이 시험이 보지 못하는 앵커가 생기지 않게.
+    fn doc_calls(file: &str, t: &[Tok], d: &DocFn) -> Vec<(usize, usize)> {
+        let blocks = impls(t);
+        let mut out = Vec::new();
+        for k in (0..t.len()).filter(|&k| t[k] == id(&d.f.name)) {
+            let prev = |n: usize| k.checked_sub(n).map(|j| &t[j]);
+            if prev(1) == Some(&id("fn")) {
+                continue;
+            }
+            let qualifier = match (prev(1), prev(2), prev(3)) {
+                (Some(Tok::Punct(':')), Some(Tok::Punct(':')), Some(Tok::Ident(q))) => {
+                    Some(q.as_str())
+                }
+                _ => None,
+            };
+            let called = t.get(k + 1) == Some(&p('('));
+            let ours = match &d.f.owner {
+                None => {
+                    prev(1) != Some(&p('.'))
+                        && !qualifier.is_some_and(|q| q.starts_with(|c: char| c.is_uppercase()))
+                }
+                Some(owner) => {
+                    qualifier == Some(owner.as_str())
+                        || (qualifier == Some("Self")
+                            && file == d.file
+                            && blocks.iter().any(|(n, r)| n == owner && r.contains(&k)))
+                }
+            };
+            let method = d.has_self && prev(1) == Some(&p('.'));
+            if (ours || method) && called {
+                out.push((k + 1, if method { d.index - 1 } else { d.index }));
+            } else if ours && t.get(k + 1) != Some(&p('!')) && !in_use(t, k) {
+                let near = &t[k.saturating_sub(4)..(k + 4).min(t.len())];
+                panic!(
+                    "{file}: 근거를 받는 {} 를 부르지 않고 쓴다(함수로 넘기기 · 별칭) — 이 시험이 그 근거를 읽지 \
+                     못한다. 그 자리에서 불러 근거를 리터럴로 준다: {near:?}",
+                    d.f.name
+                );
+            }
+        }
+        out
+    }
+
+    /// 이름이 `GUIDE` · `DOC` 로 끝나는 상수 — 근거 자리에 이름으로 놓을 수 있는 유일한 상수다.
+    fn anchor_const(name: &str) -> bool {
+        name.ends_with("GUIDE") || name.ends_with("DOC")
+    }
+
+    /// 근거 앵커 — **앵커가 놓이는 자리에서 뽑는다.** 이 크레이트 전부에서:
+    ///
+    /// - `doc: &'static str` 매개변수를 가진 fn(`err` · `warn` · `SchemaIssue::new` 를 이름으로 적지 않는다)을 찾아,
+    ///   부르는 자리마다 그 인자 — 리터럴 · `GUIDE`/`DOC` 상수 · 감싼 fn 의 `doc` 매개변수 가운데 하나.
+    /// - 필드 자리 `doc:` · `.doc =` 의 값 — `Some(리터럴)` · `Some(GUIDE/DOC 상수)` · `None` · `Some(doc)`(doc
+    ///   매개변수) · `x.doc`(다른 문제의 근거) 가운데 하나.
+    /// - 이름이 `GUIDE` · `DOC` 로 끝나는 상수의 값(리터럴 하나).
+    ///
+    /// 이 밖의 꼴(다른 상수 · 식 · 지역 변수 · 줄여 쓴 필드 · 함수로 넘기기)은 멈춘다 — 보지 못하는 앵커가 없게.
+    fn anchors(sources: &BTreeMap<String, Vec<Tok>>) -> Anchors {
+        let mut a = Anchors::default();
+        let mut consts = BTreeSet::new();
+        for (file, t) in sources {
+            for k in 0..t.len().saturating_sub(1) {
+                let (Tok::Ident(c), Tok::Ident(name)) = (&t[k], &t[k + 1]) else {
+                    continue;
+                };
+                if c != "const" || !anchor_const(name) {
+                    continue;
+                }
+                let semi = (k..t.len()).find(|&x| t[x] == p(';')).expect("const 의 ;");
+                assert!(
+                    matches!(&t[semi - 1], Tok::Str(_)) && t[semi - 2] == p('='),
+                    "{file}: const {name} 의 값이 리터럴 하나가 아니다"
+                );
+                consts.insert(name.clone());
+                a.add(file, t, semi - 1);
+            }
+        }
+        let mut doc_fns = Vec::new();
+        for (file, t) in sources {
+            for f in funcs(t) {
+                let Some(index) = f.params.iter().position(|r| is_doc_param(&t[r.clone()])) else {
+                    continue;
+                };
+                let has_self = f
+                    .params
+                    .first()
+                    .is_some_and(|r| t[r.clone()].last() == Some(&id("self")));
+                for k in f.body.clone() {
+                    if t[k] == id("let") {
+                        let bound = t[k + 1..].strip_prefix(&[id("mut")]).unwrap_or(&t[k + 1..]);
+                        assert!(
+                            bound.first() != Some(&id("doc")),
+                            "{file}: {} 가 doc 매개변수를 지역 변수로 가린다",
+                            f.name
+                        );
+                    }
+                }
+                doc_fns.push(DocFn {
+                    file: file.as_str(),
+                    f,
+                    index,
+                    has_self,
+                });
+            }
+        }
+        assert!(
+            doc_fns.len() >= 3,
+            "근거를 받는 fn 을 {}개만 찾았다 — 판정이 공허하다",
+            doc_fns.len()
+        );
+        let in_doc_fn = |file: &str, k: usize| {
+            doc_fns
+                .iter()
+                .any(|d| d.file == file && d.f.body.contains(&k))
+        };
+        for d in &doc_fns {
+            let scope = module_dir(d.file);
+            for (file, t) in sources
+                .iter()
+                .filter(|(f, _)| d.f.public || f.as_str() == d.file || f.starts_with(&scope))
+            {
+                for (open, arg) in doc_calls(file, t, d) {
+                    let args = arg_ranges(t, open);
+                    let Some(r) = args.get(arg) else {
+                        panic!("{file}: {} 의 근거 인자가 없다: {args:?}", d.f.name);
+                    };
+                    match &t[r.clone()] {
+                        [Tok::Str(_)] => a.add(file, t, r.start),
+                        [Tok::Ident(c)] if consts.contains(c) => {}
+                        [Tok::Ident(v)] if v == "doc" && in_doc_fn(file, r.start) => {}
+                        other => panic!(
+                            "{file}: {} 의 근거 인자를 읽지 못한다 — 리터럴이나 GUIDE · DOC 상수로 둔다: {other:?}",
+                            d.f.name
+                        ),
+                    }
+                }
+            }
+        }
+        for (file, t) in sources {
+            let decls: Vec<Range<usize>> = funcs(t)
+                .into_iter()
+                .map(|f| f.param_list)
+                .chain(type_bodies(t))
+                .collect();
+            for k in (0..t.len()).filter(|&k| t[k] == id("doc")) {
+                let (before, after, then) =
+                    (k.checked_sub(1).map(|j| &t[j]), t.get(k + 1), t.get(k + 2));
+                let value = if after == Some(&p(':'))
+                    && then != Some(&p(':'))
+                    && before != Some(&p('.'))
+                {
+                    if decls.iter().any(|r| r.contains(&k)) {
+                        continue;
+                    }
+                    k + 2
+                } else if before == Some(&p('.')) && after == Some(&p('=')) && then != Some(&p('='))
+                {
+                    k + 2
+                } else if matches!(before, Some(Tok::Punct('{' | ',')))
+                    && matches!(after, Some(Tok::Punct(',' | '}')))
+                    && enclosing(t, k).is_some_and(|o| t[o] == p('{'))
+                {
+                    panic!("{file}: 필드 doc 을 줄여 쓴다(`{{ doc }}`) — 근거를 doc: Some(…) 로 적는다");
+                } else {
+                    continue;
+                };
+                let mut end = value;
+                let mut depth = 0i32;
+                while end < t.len() {
+                    match &t[end] {
+                        Tok::Punct('(' | '[' | '{') => depth += 1,
+                        Tok::Punct(')' | ']' | '}') if depth == 0 => break,
+                        Tok::Punct(')' | ']' | '}') => depth -= 1,
+                        Tok::Punct(',' | ';') if depth == 0 => break,
+                        _ => {}
+                    }
+                    end += 1;
+                }
+                match &t[value..end] {
+                    [Tok::Ident(s), Tok::Punct('('), Tok::Str(_), Tok::Punct(')')] if s == "Some" => {
+                        a.add(file, t, value + 2)
+                    }
+                    [Tok::Ident(s), Tok::Punct('('), Tok::Ident(c), Tok::Punct(')')]
+                        if s == "Some" && consts.contains(c) => {}
+                    [Tok::Ident(s), Tok::Punct('('), Tok::Ident(v), Tok::Punct(')')]
+                        if s == "Some" && v == "doc" && in_doc_fn(file, k) => {}
+                    [Tok::Ident(n)] if n == "None" => {}
+                    [Tok::Ident(_), Tok::Punct('.'), Tok::Ident(v)] if v == "doc" => {}
+                    other => panic!(
+                        "{file}: 근거 칸 doc 의 값을 읽지 못한다 — Some(리터럴) · Some(GUIDE/DOC 상수) · None · \
+                         Some(doc) · x.doc 가운데 하나로 둔다: {other:?}"
+                    ),
+                }
+            }
+        }
+        a
+    }
+
+    /// **영어 화면의 근거 앵커에 한글이 없다** — 크레이트 원문에서 앵커가 놓이는 자리의 값을 모두 뽑아
+    /// 옮긴다([`anchors`]). 앞으로 더하는 앵커도 꼴과 무관하게 여기 걸린다(옮기는 규칙 밖의 한글이면 실패 · 읽지
+    /// 못하는 꼴이면 멈춤).
+    #[test]
+    fn every_doc_anchor_has_no_hangul_in_english() {
+        let (sources, _) = crate_sources();
+        let all = anchors(&sources).values;
+        assert!(
+            all.len() >= 20,
+            "앵커를 거의 못 찾았다 — 판정이 공허하다: {all:?}"
+        );
+        for want in [
+            "설계-03 §3 5층",
+            "docs/plugin-guide/30-antipatterns.md#재귀-삭제",
+            "10-manifest.md",
+            "docs/plugin-guide/10-manifest.md",
+            "설계-04 §1",
+        ] {
+            assert!(all.contains(want), "{want} 를 못 찾았다: {all:?}");
+        }
+        for a in &all {
+            assert_eq!(doc_anchor(a, Lang::Ko), a.as_str(), "한국어는 그대로");
+            let en = doc_anchor(a, Lang::En);
+            assert!(!has_hangul(&en), "영어 앵커에 한글이 있다: {a} → {en}");
+        }
+    }
+
+    /// 옮기는 규칙 — `설계-NN` 은 `design-NN`(번호 · 절 그대로 · 제품의 다른 영어 문구와 같은 꼴), `N층` 은
+    /// `layer N`, 경로 뒤 한글 절 이름은 뗀다.
+    #[test]
+    fn doc_anchors_move_by_the_rule() {
+        for (ko, en) in [
+            ("설계-02 §3", "design-02 §3"),
+            ("설계-09 P12", "design-09 P12"),
+            ("설계-02 §6-1", "design-02 §6-1"),
+            ("설계-09 §3.3", "design-09 §3.3"),
+            ("설계-03 §4", "design-03 §4"),
+            ("설계-03 §3 5층", "design-03 §3 layer 5"),
+            ("설계-03 §3 2층", "design-03 §3 layer 2"),
+            (
+                "docs/plugin-guide/30-antipatterns.md#재귀-삭제",
+                "docs/plugin-guide/30-antipatterns.md",
+            ),
+            (
+                "docs/plugin-guide/24-check-plugins.md",
+                "docs/plugin-guide/24-check-plugins.md",
+            ),
+            ("10-manifest.md", "10-manifest.md"),
+        ] {
+            assert_eq!(doc_anchor(ko, Lang::En), en, "{ko}");
+            assert_eq!(doc_anchor(ko, Lang::Ko), ko);
+        }
+    }
+
+    /// **`#[cfg(test)]` 은 항목만 뺀다** — 시험 모듈(파일 · 인라인) · 시험용 함수 · 상수 · `use` · `impl` 은 그 자리만
+    /// 빠지고 앞뒤 운영 코드는 남는다. 필드 · 변형 · 갈래 · 문장 · 구조체 리터럴의 칸에 붙으면 멈춘다 — 끝을 가르지
+    /// 못해 뒤의 운영 코드(숨은 한국어만 문구 · 앵커)까지 시험 밖으로 지우지 않게.
+    #[test]
+    fn without_tests_drops_items_only_and_stops_elsewhere() {
+        let src = r#"
+            fn keep_a() {}
+            #[cfg(test)]
+            mod tests;
+            #[cfg(test)]
+            #[allow(dead_code)]
+            pub(crate) fn only_in_tests() -> u8 { let _ = "가"; 1 }
+            #[cfg(test)]
+            mod inline { fn t() { let _ = "나"; } }
+            #[cfg(test)]
+            const X: [u8; 2] = [1, 2];
+            #[cfg(test)]
+            use std::fmt;
+            #[cfg(test)]
+            impl Probe { fn x() {} }
+            fn keep_b() { let _ = "다"; }
+        "#;
+        let (t, mods) = without_tests(lex(src));
+        assert_eq!(mods, ["tests"]);
+        assert_eq!(
+            t,
+            lex(r#"fn keep_a() {} fn keep_b() { let _ = "다"; }"#),
+            "운영 코드만 남아야 한다"
+        );
+        for bad in [
+            "struct ProbeHolder { #[cfg(test)] seen: u8, n: u8 } fn probe_hidden() {}",
+            "struct ProbeHolder { #[cfg(test)] pub seen: u8 } fn probe_hidden() {}",
+            "enum E { #[cfg(test)] A, B } fn probe_hidden() {}",
+            "fn f(x: u8) { match x { #[cfg(test)] 0 => {} _ => {} } } fn probe_hidden() {}",
+            "fn f() { #[cfg(test)] let a = 1; } fn probe_hidden() {}",
+            "fn f() -> S { S { #[cfg(test)] a: 1, b: 2 } } fn probe_hidden() {}",
+        ] {
+            let r = std::panic::catch_unwind(|| without_tests(lex(bad)));
+            assert!(r.is_err(), "멈추지 않았다: {bad}");
+        }
+    }
+
+    /// 파일마다 **영어 짝 없는 한글 리터럴**의 수 — 지금 수와 같아야 한다. 여기 없는 파일은 0 이다.
+    ///
+    /// lint.rs · validate.rs 가 `plugin lint` 의 문구다 — 남은 문구에 영어 짝을 두는 다음 PR 이 둘을 0 으로 내린다
+    /// (lint.rs 는 둘이 남는다 — [`doc_anchor`] 가 옮기는 글자 `"설계-"` 와, `from_schema` 가 붙이는 두 말 꼬리의
+    /// 한국어 — `with_tail` 은 받는 문구가 한국어만이면 영어 꼬리를 버리므로 짝으로 보지 않는다). 나머지 파일은
+    /// 다른 화면 · 도구의 문구로, 늘지 않게만 묶는다.
+    const KOREAN_ONLY: [(&str, usize); 7] = [
+        ("artifact.rs", 29),
+        ("catalog.rs", 53),
+        ("cmdline.rs", 1),
+        ("generate.rs", 198),
+        ("lint.rs", 138),
+        ("manifest.rs", 2),
+        ("validate.rs", 64),
+    ];
+
+    /// **영어 짝 없는 한글 리터럴이 늘지 않는다.** 이 크레이트의 원문(시험 · 주석 밖) 전부에서 한글이 든 문자열
+    /// 리터럴(이스케이프를 푼 글)을 파일마다 센다. 빼는 것은 셋 — 두 말 짝의 한국어 자리(`Text::new` 의 첫 인자,
+    /// 둘째가 영어인 `lang.t` · `lang.pick` · `Lang::pick` · `i18n::t` 의 한국어 인자)와 근거 앵커(영어 화면은
+    /// [`doc_anchor`] 가 옮긴다)뿐이다. 그래서 부르는 꼴 · 감싼 함수 · 생성자 · `Text` 를 거치지 않는 `String`
+    /// (`schema_hints` 의 문구)과 무관하게 영어 화면에 한국어로 나올 글이 늘면 실패한다. `Text` 의 영어 짝 없음
+    /// (`en: None`)은 `ko_only` 한 곳에서만 짓는다.
+    #[test]
+    fn korean_only_texts_do_not_grow() {
+        let (sources, test_mods) = crate_sources();
+        assert!(
+            test_mods.contains("lint/tests") && !sources.contains_key("lint/tests.rs"),
+            "시험 모듈을 가르지 못했다: {test_mods:?}"
+        );
+        assert!(sources.contains_key("lint.rs") && sources.contains_key("i18n.rs"));
+        let anchors = anchors(&sources);
+        let mut got: BTreeMap<&str, usize> = BTreeMap::new();
+        for (file, t) in &sources {
+            let mut paired = BTreeSet::new();
+            for (ko, en, form) in pairs(file, t) {
+                if form == "Text::new" || english(t, en).is_ok() {
+                    paired.extend(ko);
+                }
+            }
+            let anchored = anchors.at.get(file);
+            let n = strs(t, 0..t.len())
+                .filter(|(k, s)| {
+                    has_hangul(s) && !paired.contains(k) && !anchored.is_some_and(|a| a.contains(k))
+                })
+                .count();
+            if n > 0 {
+                got.insert(file.as_str(), n);
+            }
+        }
+
+        let i18n = &sources["i18n.rs"];
+        let none_en: Vec<usize> = (0..i18n.len())
+            .filter(|&k| {
+                i18n[k..].starts_with(&[id("en"), p(':'), id("None")])
+                    || i18n[k..].starts_with(&[
+                        id("en"),
+                        p(':'),
+                        id("Option"),
+                        p(':'),
+                        p(':'),
+                        id("None"),
+                    ])
+            })
+            .collect();
+        let ko_only: Vec<Range<usize>> = funcs(i18n)
+            .into_iter()
+            .filter(|f| f.name == "ko_only" && f.owner.as_deref() == Some("Text"))
+            .map(|f| f.body)
+            .collect();
+        assert!(
+            none_en.len() == 1 && ko_only.len() == 1 && ko_only[0].contains(&none_en[0]),
+            "영어 짝 없는 Text(en: None)는 Text::ko_only 한 곳에서만 짓는다 — en: None {}곳 · ko_only {}개",
+            none_en.len(),
+            ko_only.len()
+        );
+
+        let want: BTreeMap<&str, usize> = KOREAN_ONLY.into_iter().collect();
+        if got != want {
+            let files: BTreeSet<&str> = got.keys().chain(want.keys()).copied().collect();
+            let diff: Vec<String> = files
+                .into_iter()
+                .filter_map(|f| {
+                    let (g, w) = (got.get(f).copied().unwrap_or(0), want.get(f).copied().unwrap_or(0));
+                    match g.cmp(&w) {
+                        std::cmp::Ordering::Greater => Some(format!(
+                            "{f}: {g} (기대 {w}) — 늘었다. 새 문구는 Text::new(한국어, 영어) 로 두 말을 함께 짓는다"
+                        )),
+                        std::cmp::Ordering::Less => Some(format!(
+                            "{f}: {g} (기대 {w}) — 줄었다. 이 기대값(KOREAN_ONLY)을 {g} 로 내린다"
+                        )),
+                        std::cmp::Ordering::Equal => None,
+                    }
+                })
+                .collect();
+            panic!(
+                "영어 짝 없는 한글 리터럴의 파일별 수가 다르다 — 남은 lint · validate 문구에 영어 짝을 두는 다음 PR 이 \
+                 lint.rs · validate.rs 의 수를 0 으로 만든다(lint.rs 는 doc_anchor 의 '설계-' 1).\n{}\n지금 수: {got:?}",
+                diff.join("\n")
+            );
+        }
+    }
+
+    /// **두 말 문구의 영어 자리가 영어다** — 이 크레이트의 원문에서 `Text::new(한국어, 영어)` 마다 둘째 인자 안의
+    /// 문자열 리터럴 모두(`format!` 의 인자까지 · 이스케이프를 푼 글)에 한글이 없고, 자리 표시를 뗀 글에 ASCII
+    /// 글자가 있다(빈 영어 · 리터럴 없는 영어는 실패). `Text::new` 는 그 자리에서 부른다 — 원문의 `Text::new` 낱말
+    /// 수가 부르는 자리 수와 같고(함수 포인터 · 이름만 넘기기 없음), `Text` 의 별칭(`Text as` · `type … = Text;`)과
+    /// `<Text>::` 꼴이 없다.
+    #[test]
+    fn english_halves_of_two_language_texts_have_no_hangul() {
+        let (sources, _) = crate_sources();
+        let mut checked = 0usize;
+        for (file, t) in &sources {
+            let sites = text_new_sites(file, t);
+            let words = (0..t.len())
+                .filter(|&k| t[k..].starts_with(&[id("Text"), p(':'), p(':'), id("new")]))
+                .count();
+            let selfs = sites.iter().filter(|&&o| t[o - 4] == id("Self")).count();
+            assert_eq!(
+                words + selfs,
+                sites.len(),
+                "{file}: Text::new 를 부르지 않고 쓰는 자리가 있다(함수 포인터 · 이름만 넘기기) — 두 말을 그 자리에서 \
+                 Text::new(한국어, 영어) 로 짓는다"
+            );
+            for k in 0..t.len() {
+                let alias = t[k..].starts_with(&[id("Text"), id("as")])
+                    || t[k..].starts_with(&[p('='), id("Text"), p(';')])
+                    || t[k..].starts_with(&[p('<'), id("Text"), p('>'), p(':'), p(':')]);
+                assert!(
+                    !alias,
+                    "{file}: Text 의 별칭 · <Text>:: 꼴 — 이 시험이 그 자리를 찾지 못한다"
+                );
+            }
+            for open in sites {
+                let args = arg_ranges(t, open);
+                assert_eq!(args.len(), 2, "{file}: Text::new 의 인자: {args:?}");
+                if let Err(why) = english(t, args[1].clone()) {
+                    panic!("{file}: Text::new 의 영어 자리가 영어가 아니다 — {why}");
+                }
+                checked += 1;
+            }
+        }
+        assert!(
+            checked >= 5,
+            "Text::new 를 {checked} 곳만 찾았다 — 판정이 공허하다"
+        );
+    }
+
+    /// 저장소의 매니페스트 — 룰 · 시험 픽스처 · 하네스 · 가이드 예제. 형태가 깨진 것(일부러 틀린 답안)은 뺀다.
+    fn repo_manifests() -> Vec<(std::path::PathBuf, PluginManifest)> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with("plugin.yaml"))
+                {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = Vec::new();
+        for d in [
+            "plugins",
+            "docs/plugin-guide/examples",
+            "testbed/ai-exam",
+            "testbed/fixtures",
+            "testbed/demo",
+            "testbed/harness/guest",
+            "testbed/harness/linux",
+        ] {
+            walk(&root.join(d), &mut files);
+        }
+        files
+            .into_iter()
+            .filter_map(|p| {
+                let text = std::fs::read_to_string(&p).ok()?;
+                let m = serde_yaml_ng::from_str(&text).ok()?;
+                Some((p, m))
+            })
+            .collect()
+    }
+
+    /// **저장소의 모든 매니페스트에서 영어 화면의 근거에 한글이 없고, 두 말이 다 있는 문제는 영어 화면 전체에 한글이
+    /// 없다** — lint · validate 의 문제마다 본다(앵커는 짝 여부와 무관하게). `Display` 가 한국어 화면 그대로인지도
+    /// 함께 단정한다.
+    #[test]
+    fn display_is_the_korean_screen_for_every_manifest() {
+        let manifests = repo_manifests();
+        assert!(manifests.len() >= 80, "매니페스트 {}개", manifests.len());
+        let (mut issues, mut paired, mut anchored) = (0usize, 0usize, 0usize);
+        let mut english_anchor = |doc: Option<&str>, p: &Path| {
+            if let Some(d) = doc {
+                anchored += 1;
+                let en = doc_anchor(d, Lang::En);
+                assert!(!has_hangul(&en), "{}: 영어 근거 {d} → {en}", p.display());
+            }
+        };
+        for (p, m) in &manifests {
+            for i in lint(m) {
+                issues += 1;
+                // `Display` 는 지금 `render(Ko)` 를 부르므로 이 단정은 정의로 참이다 — `Display` 를 다른 글로 바꾸는
+                // 변경을 막는 못이다(시험 · xtask 가 `Display` 를 한국어 화면의 글로 읽는다).
+                assert_eq!(i.to_string(), i.render(Lang::Ko), "{}", p.display());
+                english_anchor(i.doc, p);
+                if i.message.has_en() && i.valid.as_ref().is_none_or(|v| v.has_en()) {
+                    paired += 1;
+                    let en = i.render(Lang::En);
+                    assert!(!has_hangul(&en), "{}: {en}", p.display());
+                }
+            }
+            for i in crate::validate(m) {
+                assert_eq!(i.to_string(), i.render(Lang::Ko), "{}", p.display());
+                english_anchor(i.doc, p);
+            }
+        }
+        assert!(
+            issues > 0 && paired > 0 && anchored > 0,
+            "문제 {issues} · 두 말 {paired} · 근거 {anchored}"
         );
     }
 }
