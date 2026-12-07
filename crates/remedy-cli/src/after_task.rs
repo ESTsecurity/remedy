@@ -308,7 +308,7 @@ pub(super) const SIGNED_OK: (&str, &str) = (
 );
 pub(super) const NO_REVOCATION_YET: (&str, &str) = (
     "'폐기 목록 없음' 은 아직 폐기한 룰이 없다는 뜻입니다.",
-    "'폐기 목록 없음' (no revocation list) means nothing has been revoked yet.",
+    "'no list' on the Revocation line means nothing has been revoked yet.",
 );
 pub(super) const TREATED_NEXT: (&str, &str) = (
     "치료 뒤에 할 일은 위협마다 다릅니다 — README 의 '위협별 안내'에 있습니다:",

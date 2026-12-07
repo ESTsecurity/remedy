@@ -481,7 +481,7 @@ fn a_version_written_without_quotes_is_refused_at_evaluation_too() {
          합니다"
     );
     assert_english_twins(&body);
-    let en = body.issue_in(&body.issues[0], remedy_sdk::i18n::Lang::En);
+    let en = body.line_in(&body.issues[0], remedy_sdk::i18n::Lang::En);
     assert!(
         en.contains("version_lt") && en.contains("'8.1'") && en.contains("`value: \"8.10\"`"),
         "영어 짝이 연산자 · 도착한 값 · 고칠 길을 말하지 않는다: {en}"
@@ -749,7 +749,7 @@ fn cyclic_reference_is_rejected() {
     );
     let env = snapshot(Observations::default());
     let e = evaluate(&Snapshot::from_envelope(&env), &manifest(&yaml), &scope()).unwrap_err();
-    assert!(e.0.contains("순환"), "순환 참조를 지목해야 한다: {e}");
+    assert!(e.0.ko().contains("순환"), "순환 참조를 지목해야 한다: {e}");
 }
 
 #[test]
@@ -757,7 +757,7 @@ fn reference_to_missing_rule_is_rejected() {
     let yaml = MANIFEST.replace("${task.payload_dir}", "${nope.dir}");
     let env = snapshot(Observations::default());
     let e = evaluate(&Snapshot::from_envelope(&env), &manifest(&yaml), &scope()).unwrap_err();
-    assert!(e.0.contains("nope"), "없는 규칙을 지목해야 한다: {e}");
+    assert!(e.0.ko().contains("nope"), "없는 규칙을 지목해야 한다: {e}");
 }
 
 #[test]
@@ -769,7 +769,7 @@ fn verdict_referencing_missing_rule_is_rejected() {
     );
     let env = snapshot(Observations::default());
     let e = evaluate(&Snapshot::from_envelope(&env), &manifest(&yaml), &scope()).unwrap_err();
-    assert!(e.0.contains("ghost"), "{e}");
+    assert!(e.0.ko().contains("ghost"), "{e}");
 }
 
 // ─────────────────────────────────────────── 연산자
@@ -2145,7 +2145,7 @@ fn a_version_that_is_not_a_version_is_unreadable_not_fixed() {
 // 평가기가 두 말로 짓는 사유 — 버전을 견주지 못함(네 연산자 × 세 갈래 · 따옴표 없이 적은 값은
 // `a_version_written_without_quotes_is_refused_at_evaluation_too`)과 채우지 않는 필드(절 둘 × 플랫폼 축
 // 둘). `scan.json` 의 `issues` 는 한국어 그대로이고(아래 기대 줄이 바뀌기 전의 바이트다), 영어는 직렬화하지 않는
-// `issues_en` 으로 화면에만 간다(`ScanBody::issue_in`).
+// `lines_en` 으로 화면에만 간다(`ScanBody::line_in`).
 
 /// 한글(음절 · 자모)이 있는가. 장식(`·` · `—`)은 언어가 아니라 영어 화면에도 나오므로 `is_ascii` 로 재지 않는다.
 fn has_hangul(s: &str) -> bool {
@@ -2156,21 +2156,28 @@ fn has_hangul(s: &str) -> bool {
     })
 }
 
-/// 줄마다 영어 짝이 있고(입력 값이 모두 ASCII 라 한글 0) 한국어 화면은 산출물의 줄 그대로다. 짝은 실린 줄에만
-/// 있고, 직렬화한 본문(`scan.json`)에는 짝이 없으며 키도 이 칸이 생기기 전과 같다.
+/// 줄(사유 · 그룹의 제외 사유)마다 영어 짝이 있고(입력 값이 모두 ASCII 라 한글 0) 한국어 화면은 산출물의 줄
+/// 그대로다. 짝은 실린 줄에만 있고, 직렬화한 본문(`scan.json`)에는 짝이 없으며 키도 이 칸이 생기기 전과 같다.
 fn assert_english_twins(body: &remedy_sdk::artifact::ScanBody) {
     use remedy_sdk::i18n::Lang;
-    assert!(!body.issues.is_empty());
-    for ko in &body.issues {
-        assert_eq!(body.issue_in(ko, Lang::Ko), ko);
-        let en = body.issue_in(ko, Lang::En);
+    let excluded: Vec<&String> = body
+        .groups
+        .iter()
+        .filter_map(|g| g.excluded_reason.as_ref())
+        .collect();
+    assert!(!body.issues.is_empty() || !excluded.is_empty());
+    for ko in body.issues.iter().chain(excluded.iter().copied()) {
+        assert_eq!(body.line_in(ko, Lang::Ko), ko);
+        let en = body.line_in(ko, Lang::En);
         assert_ne!(en, ko, "영어 짝이 없다: {ko}");
         assert!(!has_hangul(en), "영어 짝에 한글: {en}");
     }
     assert!(
-        body.issues_en.keys().all(|k| body.issues.contains(k)),
+        body.lines_en
+            .keys()
+            .all(|k| body.issues.contains(k) || excluded.contains(&k)),
         "실리지 않은 줄의 짝이 남았다: {:?}",
-        body.issues_en
+        body.lines_en
     );
     let json = serde_json::to_value(body).expect("직렬화");
     // 키의 차례는 serde_json 의 기능(preserve_order)이 정하므로 집합으로 견준다.
@@ -2180,24 +2187,25 @@ fn assert_english_twins(body: &remedy_sdk::artifact::ScanBody) {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(
-        keys,
-        [
-            "evidence",
-            "groups",
-            "verdicts",
-            "verdict_rules",
-            "issues",
-            "observation",
-            "scan_roots"
-        ]
-        .into_iter()
-        .collect(),
-        "scan.json 본문의 키가 바뀌었다"
-    );
-    assert_eq!(json["issues"], serde_json::json!(body.issues));
+    // `issues` 는 비면 키가 없다(`skip_serializing_if`) — 제외 사유만 있는 본문이 그렇다.
+    let want: std::collections::BTreeSet<&str> = [
+        "evidence",
+        "groups",
+        "verdicts",
+        "verdict_rules",
+        "issues",
+        "observation",
+        "scan_roots",
+    ]
+    .into_iter()
+    .filter(|k| *k != "issues" || !body.issues.is_empty())
+    .collect();
+    assert_eq!(keys, want, "scan.json 본문의 키가 바뀌었다");
+    if !body.issues.is_empty() {
+        assert_eq!(json["issues"], serde_json::json!(body.issues));
+    }
     let text = serde_json::to_string(body).expect("직렬화");
-    for en in body.issues_en.values() {
+    for en in body.lines_en.values() {
         assert!(
             !text.contains(en.as_str()),
             "영어 짝이 scan.json 에 실렸다: {en}"
@@ -2308,7 +2316,7 @@ fn every_version_reason_has_an_english_twin_and_its_korean_is_unchanged() {
             let body = ext_eval_with(actual, &yaml);
             assert_eq!(body.issues, vec![ko.clone()], "{op} · {actual} · {rule}");
             assert_english_twins(&body);
-            let en = body.issue_in(&ko, remedy_sdk::i18n::Lang::En);
+            let en = body.line_in(&ko, remedy_sdk::i18n::Lang::En);
             assert!(en.starts_with(&en_head), "{op}: {en}");
             assert!(en.contains(op), "어느 연산자인지 말하지 않는다: {en}");
         }
@@ -2345,9 +2353,9 @@ fn the_english_twin_follows_the_reason_through_absorb_sort_and_dedup() {
     let body = ext_eval_with("8.2.28-1", &swap("8.2.29"));
     assert!(body.issues.is_empty(), "{:?}", body.issues);
     assert!(
-        body.issues_en.is_empty(),
+        body.lines_en.is_empty(),
         "버린 이유의 짝: {:?}",
-        body.issues_en
+        body.lines_en
     );
 
     // 레코드 넷 — 같은 값 둘은 한 줄로 지워지고 줄은 정렬된다. 줄마다 제 값의 짝이다.
@@ -2366,7 +2374,7 @@ fn the_english_twin_follows_the_reason_through_absorb_sort_and_dedup() {
             .find(|i| i.contains(&at))
             .unwrap_or_else(|| panic!("{v} 의 줄이 없다: {:?}", body.issues));
         assert!(
-            body.issue_in(ko, remedy_sdk::i18n::Lang::En).contains(&at),
+            body.line_in(ko, remedy_sdk::i18n::Lang::En).contains(&at),
             "{v} 의 줄에 다른 값의 짝이 붙었다"
         );
     }
@@ -2487,7 +2495,7 @@ fn the_unfilled_field_line_has_an_english_twin_on_every_branch() {
             "{field} · exclude {in_exclude}"
         );
         assert_english_twins(&body);
-        let en = body.issue_in(&ko, remedy_sdk::i18n::Lang::En);
+        let en = body.line_in(&ko, remedy_sdk::i18n::Lang::En);
         assert!(
             en.starts_with(&format!(
                 "Detect rule 'signed' looks at '{field}', but this core "
@@ -2501,5 +2509,643 @@ fn the_unfilled_field_line_has_an_english_twin_on_every_branch() {
                 "어디서나 비는 필드인데 플랫폼을 붙였다: {en}"
             );
         }
+    }
+}
+
+// ─────────────────────────────────────────── 영어 화면의 짝 — 나머지 (2026-12-07 · L4)
+//
+// 평가기의 나머지 한국어 — 사유 줄(YARA 를 평가하지 못함 · 다른 subject 필드 · in 의 value · 정규식 · gt/lt ·
+// capture) · 그룹의 제외 사유 · 평가를 멈추는 오류 — 와 그 줄에 끼어드는 출처(엔진의 `YaraError` · capture 의
+// `ExprError` · 판정식의 `ParseError`). 아래 한국어 기대는 모두 **바뀌기 전 글**이다(손으로 적었다 — 새 구현에서
+// 짓지 않는다). 입력 값(규칙 id · 필드 · 값 · 파일 이름)은 ASCII 로 준다 — 영어 짝의 한글 0 이 입력 탓으로 흐려지지
+// 않게. 평가로 닿지 않는 두 사유(뒤 단계의 연산자 · 필드 비교 밖의 연산자)는 단위 시험(`src/eval/tests.rs`)이 잰다.
+
+use remedy_sdk::i18n::Lang;
+
+/// 시험의 YARA 룰 — 공개 룰 · private 룰 · 그것을 쓰는 공개 룰. `rules/bad.yar` 는 컴파일되지 않는다.
+fn lab_rules() -> Vec<(String, String)> {
+    vec![
+        (
+            "rules/a.yar".into(),
+            "rule marker { strings: $m = \"REMEDY-MARKER\" ascii condition: $m }\n\
+             private rule hidden { condition: true }\n\
+             rule shown { condition: hidden }\n"
+                .into(),
+        ),
+        ("rules/bad.yar".into(), "rule x { condition".into()),
+    ]
+}
+
+/// 파일 레코드 하나(`content_ref` 를 준다)와 규칙 `hit` 하나(`detect` 의 몸)로 평가한다. `rules` 면 YARA 룰을 싣는다.
+fn probe(content_ref: Option<&str>, body: &str, rules: bool) -> remedy_sdk::artifact::ScanBody {
+    let mut rec = file(&format!("{ROOT}\\app\\a.js"));
+    rec.content_ref = content_ref.map(Into::into);
+    let env = snapshot(observations(vec![rec], vec![]));
+    let mut snap = Snapshot::from_envelope(&env);
+    if rules {
+        snap = snap.with_rules(&lab_rules());
+    }
+    let yaml = format!(
+        r#"
+schema_version: 1
+id: probe
+version: 0.1.0
+min_core: "1.0.0"
+platforms: [windows]
+name: {{ en: "probe" }}
+scan_roots: ["c:\\users\\t\\appdata\\local\\programs"]
+subjects: [file]
+detect:
+  - id: hit
+    subject: file
+{body}
+verdict:
+  require: "hit"
+"#
+    );
+    evaluate(&snap, &manifest(&yaml), &scope()).unwrap()
+}
+
+/// `where` 한 줄의 규칙.
+fn probe_where(
+    content_ref: Option<&str>,
+    pred: &str,
+    rules: bool,
+) -> remedy_sdk::artifact::ScanBody {
+    probe(content_ref, &format!("    where:\n      - {pred}"), rules)
+}
+
+/// 사유 줄이 꼭 이 한국어 하나이고(바뀌기 전 글) 영어 짝이 이 글이다. 짝 규율은 [`assert_english_twins`].
+fn assert_reason(body: &remedy_sdk::artifact::ScanBody, ko: &str, en: &str) {
+    assert_eq!(body.issues, vec![ko.to_string()]);
+    assert_english_twins(body);
+    assert_eq!(body.line_in(ko, Lang::En), en);
+}
+
+#[test]
+fn every_yara_reason_has_an_english_twin_and_its_korean_is_unchanged() {
+    let bad = remedy_detect::RuleSet::compile(&lab_rules())
+        .failed
+        .get("rules/bad.yar")
+        .cloned()
+        .expect("컴파일 실패");
+    let placeholder = remedy_sdk::artifact::binary_placeholder(17, false);
+    // (본문 참조, 술어, 룰을 싣는가, 바뀌기 전 한국어 줄, 영어 짝)
+    let cases: Vec<(Option<&str>, String, bool, String, String)> = vec![
+        (
+            Some("sha256:k"),
+            "{ field: content_ref, op: yara }".into(),
+            true,
+            "yara 연산자의 value 는 'rules/<파일>.yar:<룰 이름>' 이어야 합니다".into(),
+            "The value of the yara operator must be 'rules/<file>.yar:<rule name>'".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/a.yar\" }".into(),
+            true,
+            "'rules/a.yar' 는 'rules/<파일>.yar:<룰 이름>' 형태가 아닙니다".into(),
+            "'rules/a.yar' is not of the form 'rules/<file>.yar:<rule name>'".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/a.yar:\" }".into(),
+            true,
+            "'rules/a.yar:' 는 'rules/<파일>.yar:<룰 이름>' 형태가 아닙니다".into(),
+            "'rules/a.yar:' is not of the form 'rules/<file>.yar:<rule name>'".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/a.yar:marker\" }".into(),
+            false,
+            "'rules/a.yar:marker' 를 평가하지 못했습니다 — 이 플러그인에 YARA 룰 파일이 실려 있지 않습니다"
+                .into(),
+            "'rules/a.yar:marker' could not be evaluated — this rule folder has no YARA rule files".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/nope.yar:marker\" }".into(),
+            true,
+            "rules/nope.yar 이 플러그인에 없습니다 (있는 파일: rules/a.yar)".into(),
+            "rules/nope.yar is not in this rule folder (files present: rules/a.yar)".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/a.yar:nope\" }".into(),
+            true,
+            "rules/a.yar 에 'nope' 라는 룰이 없습니다".into(),
+            "rules/a.yar has no rule named 'nope'".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/bad.yar:x\" }".into(),
+            true,
+            format!("rules/bad.yar 를 컴파일하지 못했습니다: {bad}"),
+            format!("rules/bad.yar could not be compiled: {bad}"),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/a.yar:hidden\" }".into(),
+            true,
+            "rules/a.yar 의 'hidden' 는 private 룰이라 결과에 나오지 않습니다 — 공개 룰을 가리켜야 합니다"
+                .into(),
+            "'hidden' in rules/a.yar is a private rule, so it never appears in the results — the \
+             reference must point at a public rule"
+                .into(),
+        ),
+        (
+            None,
+            "{ yara: \"rules/a.yar:marker\" }".into(),
+            true,
+            "'rules/a.yar:marker' 를 평가하지 못했습니다 — 이 관찰에 'content_ref' 가 없습니다".into(),
+            "'rules/a.yar:marker' could not be evaluated — this record has no 'content_ref'".into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ yara: \"rules/a.yar:marker\" }".into(),
+            true,
+            "'rules/a.yar:marker' 를 평가하지 못했습니다 — 본문 참조 'sha256:k' 가 스냅샷에 없습니다 \
+             (collect_extra 로 content 를 선언해야 합니다)"
+                .into(),
+            "'rules/a.yar:marker' could not be evaluated — the content reference 'sha256:k' is not in \
+             the snapshot (content must be declared with collect_extra)"
+                .into(),
+        ),
+        (
+            Some(placeholder.as_str()),
+            "{ yara: \"rules/a.yar:marker\" }".into(),
+            true,
+            "'rules/a.yar:marker' 를 평가하지 못했습니다 — 이진 값의 바이트가 스냅샷에 없습니다 (<binary 17 bytes>)"
+                .into(),
+            "'rules/a.yar:marker' could not be evaluated — the bytes of the binary value are not in the \
+             snapshot (<binary 17 bytes>)"
+                .into(),
+        ),
+        (
+            Some("sha256:k"),
+            "{ field: \"file(path).sha256\", op: yara, value: \"rules/a.yar:marker\" }".into(),
+            true,
+            "다른 subject 를 참조하는 필드 'file(path).sha256' 는 지원하지 않습니다".into(),
+            "Field 'file(path).sha256', which refers to another subject, is not supported".into(),
+        ),
+    ];
+    for (content_ref, pred, rules, ko, en) in cases {
+        let body = probe_where(content_ref, &pred, rules);
+        assert_reason(&body, &ko, &en);
+        // 재지 못한 것으로 남는다 — 말만 바뀌었다.
+        assert_eq!(body.observation.unevaluated_rules.len(), 1, "{pred}");
+    }
+}
+
+#[test]
+fn every_field_reason_has_an_english_twin_and_its_korean_is_unchanged() {
+    let path = format!("{ROOT}\\app\\a.js");
+    // 패턴은 값으로 준다 — 리터럴이면 린트(`invalid_regex`)가 컴파일 전에 막는다.
+    let unclosed = String::from("(unclosed");
+    let regex_error = regex::Regex::new(&unclosed).unwrap_err().to_string();
+    assert!(!has_hangul(&regex_error), "{regex_error}");
+    let cases = [
+        (
+            "{ field: \"file(path).sha256\", op: equals, value: \"x\" }".to_string(),
+            "다른 subject 를 참조하는 필드 'file(path).sha256' 는 지원하지 않습니다".to_string(),
+            "Field 'file(path).sha256', which refers to another subject, is not supported".to_string(),
+        ),
+        (
+            "{ field: path, op: in, value: \"a.js\" }".into(),
+            "'path' 에 쓴 in 연산자의 value 가 목록이 아닙니다".into(),
+            "The value of the in operator on 'path' is not a list".into(),
+        ),
+        (
+            "{ field: path, op: matches, value: \"(unclosed\" }".into(),
+            format!("정규식 '(unclosed' 가 올바르지 않습니다: {regex_error}"),
+            format!("The regex '(unclosed' is not valid: {regex_error}"),
+        ),
+        (
+            "{ field: path, op: gt, value: \"1\" }".into(),
+            format!(
+                "'path' 의 값 '{path}' 와 '1' 는 견줄 수 없습니다 — gt 는 크기(수)나 시각(RFC3339 UTC)만 비교합니다"
+            ),
+            format!(
+                "The value '{path}' of 'path' and '1' cannot be compared — gt compares only sizes \
+                 (numbers) or times (RFC3339 UTC)"
+            ),
+        ),
+        (
+            "{ field: path, op: lt, value: \"1\" }".into(),
+            format!(
+                "'path' 의 값 '{path}' 와 '1' 는 견줄 수 없습니다 — lt 는 크기(수)나 시각(RFC3339 UTC)만 비교합니다"
+            ),
+            format!(
+                "The value '{path}' of 'path' and '1' cannot be compared — lt compares only sizes \
+                 (numbers) or times (RFC3339 UTC)"
+            ),
+        ),
+    ];
+    for (pred, ko, en) in cases {
+        let body = probe_where(None, &pred, false);
+        assert_reason(&body, &ko, &en);
+    }
+}
+
+#[test]
+fn a_capture_reason_has_an_english_twin_and_its_korean_is_unchanged() {
+    // 조건이 참인 레코드의 capture 가 풀리지 않는다 — 까닭(`ExprError`)이 사유 줄의 꼬리로 실린다.
+    let cases = [
+        (
+            "path | basename | hex_decode",
+            "규칙 'hit' 의 capture 'c': hex_decode: 16진수가 아닙니다",
+            "Capture 'c' of detect rule 'hit': hex_decode: not hexadecimal",
+        ),
+        (
+            "path | expand_env",
+            "규칙 'hit' 의 capture 'c': expand_env 는 평가하지 않습니다 — 수집할 때의 환경이 결과에 담기지 않아 \
+             같은 결과도 기계마다 답이 달라집니다",
+            "Capture 'c' of detect rule 'hit': expand_env is not evaluated — the environment at collection \
+             time is not in the results, so the same results would give a different answer on each machine",
+        ),
+    ];
+    for (capture, ko, en) in cases {
+        let body = probe(
+            None,
+            &format!(
+                "    where:\n      - {{ field: path, op: ends_with, value: \"a.js\" }}\n    \
+                 capture:\n      c: \"{capture}\""
+            ),
+            false,
+        );
+        assert!(
+            body.evidence.is_empty(),
+            "capture 가 풀리지 않은 레코드는 증거가 아니다"
+        );
+        assert_reason(&body, ko, en);
+    }
+}
+
+#[test]
+fn the_exclusion_reason_has_an_english_twin_and_scan_json_stays_korean() {
+    // 파생 경로가 상한 밖 — 그룹이 제외되고 사유는 `scan.json` 에 한국어로 실린다. 영어는 같은 짝 지도로 화면에만.
+    let outside = "c:\\windows\\temp\\x";
+    let env = snapshot(observations(
+        vec![file(&format!("{outside}\\evil.js"))],
+        vec![task("A", outside)],
+    ));
+    let body = evaluate(
+        &Snapshot::from_envelope(&env),
+        &manifest(MANIFEST),
+        &scope(),
+    )
+    .unwrap();
+    let ko = "규칙 'payload' 의 파생 경로 'c:\\windows\\temp\\x' 가 scan_roots 밖입니다";
+    assert_eq!(body.groups[0].excluded_reason.as_deref(), Some(ko));
+    assert_english_twins(&body);
+    assert_eq!(
+        body.line_in(ko, Lang::En),
+        "The derived path 'c:\\windows\\temp\\x' of detect rule 'payload' is outside scan_roots"
+    );
+    let json = serde_json::to_value(&body).expect("직렬화");
+    assert_eq!(json["groups"][0]["excluded_reason"], serde_json::json!(ko));
+}
+
+/// 평가를 멈춘 오류 — 한국어 = 바뀌기 전 글 · 영어에 한글 없음 · `Display` 는 지금 화면 언어(이 시험 실행 파일은
+/// 언어를 정하지 않아 영어다 — 실행 파일은 시작할 때 정한다).
+fn assert_stop(e: &remedy_detect::EvalError, ko: &str, en: &str) {
+    assert_eq!(e.0.ko(), ko);
+    assert_eq!(e.0.en(), en);
+    assert!(!has_hangul(e.0.en()), "{}", e.0.en());
+    assert_eq!(remedy_sdk::i18n::current(), Lang::En);
+    assert_eq!(e.to_string(), en, "Display 는 지금 화면 언어다");
+}
+
+fn stop_of(env: &ArtifactsEnvelope, yaml: &str, sc: &Scope) -> remedy_detect::EvalError {
+    evaluate(&Snapshot::from_envelope(env), &manifest(yaml), sc).expect_err("평가를 멈춰야 한다")
+}
+
+#[test]
+fn every_stopping_error_speaks_both_languages_and_its_korean_is_unchanged() {
+    let empty = snapshot(Observations::default());
+    // (매니페스트, 바뀌기 전 한국어, 영어)
+    let cases = [
+        (
+            MANIFEST.replace(
+                "  - id: task\n    subject: persistence",
+                "  - id: task\n    subject: persistence\n    from: \"${payload.dir}\"",
+            ),
+            "규칙 참조에 순환이 있습니다: task · payload",
+            "There is a cycle in the detect rule references: task · payload",
+        ),
+        (
+            MANIFEST.replace("${task.payload_dir}", "${nope.dir}"),
+            "규칙 'payload' 가 없는 규칙 'nope' 를 참조합니다",
+            "Detect rule 'payload' refers to detect rule 'nope', which does not exist",
+        ),
+        (
+            MANIFEST.replace(
+                "require: \"task and payload\"",
+                "require: \"task and ghost\"",
+            ),
+            "verdict.require 가 없는 규칙 'ghost' 를 참조합니다",
+            "verdict.require refers to detect rule 'ghost', which does not exist",
+        ),
+        (
+            MANIFEST.replace(
+                "require: \"task and payload\"",
+                "require: \"task > payload\"",
+            ),
+            "verdict.require 문법 오류: '>' 는 지원하지 않습니다. '>=' 만 씁니다",
+            "verdict.require syntax error: '>' is not supported — use '>='",
+        ),
+    ];
+    for (yaml, ko, en) in cases {
+        assert_ne!(yaml, MANIFEST, "바꿀 자리를 찾지 못했다");
+        assert_stop(&stop_of(&empty, &yaml, &scope()), ko, en);
+    }
+
+    // `verdict.unconfirmed` 의 두 갈래 — 없는 규칙 · 문법 오류(머리 `verdict.unconfirmed: ` 는 두 언어에 같다).
+    let ext = ext_snapshot("8.2.30");
+    for (from, to, ko, en) in [
+        (
+            "when: \"present\"",
+            "when: \"ghost\"",
+            "verdict.unconfirmed 가 없는 규칙 'ghost' 를 참조합니다",
+            "verdict.unconfirmed refers to detect rule 'ghost', which does not exist",
+        ),
+        (
+            "when: \"present\"",
+            "when: \"present && old\"",
+            "verdict.unconfirmed: verdict.require 문법 오류: 알 수 없는 문자: '&'",
+            "verdict.unconfirmed: verdict.require syntax error: unknown character: '&'",
+        ),
+    ] {
+        let yaml = review_manifest().replace(from, to);
+        assert_ne!(yaml, review_manifest(), "바꿀 자리를 찾지 못했다");
+        assert_stop(&stop_of(&ext, &yaml, &ext_scope()), ko, en);
+    }
+}
+
+#[test]
+fn too_many_groups_stops_in_both_languages() {
+    // 부모 증거 하나가 그룹 하나다 — 513 개면 상한(512)을 넘는다.
+    let tasks: Vec<PersistenceRecord> = (0..513)
+        .map(|i| task(&format!("T{i}"), &format!("{ROOT}\\app-{i}")))
+        .collect();
+    let env = snapshot(observations(vec![], tasks));
+    assert_stop(
+        &stop_of(&env, MANIFEST, &scope()),
+        "증거 그룹이 512개를 넘었습니다. 룰의 범위가 지나치게 넓습니다",
+        "There are more than 512 evidence groups. The rule's scope is too broad",
+    );
+}
+
+#[test]
+fn every_verdict_syntax_error_speaks_both_languages() {
+    // (식, 바뀌기 전 한국어, 영어) — 머리 없이. 머리는 `message()` 가 붙인다.
+    let cases = [
+        (
+            "count(a) > 1",
+            "'>' 는 지원하지 않습니다. '>=' 만 씁니다",
+            "'>' is not supported — use '>='",
+        ),
+        (
+            "count(a) >= 99999999999999999999999",
+            "숫자가 너무 큽니다: 99999999999999999999999",
+            "the number is too large: 99999999999999999999999",
+        ),
+        ("a && b", "알 수 없는 문자: '&'", "unknown character: '&'"),
+        (
+            "(a and b",
+            "RParen 를 기대했으나 None",
+            "expected RParen but found None",
+        ),
+        (
+            "count(1) >= 1",
+            "count( 안에 룰 id 가 아닌 Some(Num(1))",
+            "count( holds Some(Num(1)), not a detect rule id",
+        ),
+        (
+            "count(a) >= b",
+            "숫자를 기대했으나 Some(Ident(\"b\"))",
+            "expected a number but found Some(Ident(\"b\"))",
+        ),
+        ("a and", "예상치 못한 토큰: None", "unexpected token: None"),
+        ("", "비어 있습니다", "it is empty"),
+        (
+            "a b",
+            "끝까지 읽지 못했습니다 (1번째 토큰에서 멈춤)",
+            "could not read to the end (stopped at token 1)",
+        ),
+    ];
+    for (src, ko, en) in cases {
+        let e = remedy_detect::verdict::parse(src).expect_err(src);
+        assert_eq!(e.0.ko(), ko, "{src}");
+        assert_eq!(e.0.en(), en, "{src}");
+        assert!(!has_hangul(e.0.en()), "{src}");
+        let m = e.message();
+        assert_eq!(m.ko(), format!("verdict.require 문법 오류: {ko}"));
+        assert_eq!(m.en(), format!("verdict.require syntax error: {en}"));
+        assert_eq!(e.to_string(), m.ko(), "Display 는 한국어다");
+    }
+}
+
+#[test]
+fn every_capture_error_speaks_both_languages() {
+    use remedy_sdk::catalog::CaptureFn;
+    let all = CaptureFn::ALL
+        .iter()
+        .map(|c| c.id())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let big_hex = "00".repeat((1 << 20) + 1);
+    let big_b64 = "A".repeat(4 * ((1 << 20) / 3 + 2));
+    // (식, 값, 바뀌기 전 한국어, 영어)
+    let cases = [
+        (
+            "",
+            "x",
+            "capture 표현식이 비어 있습니다".to_string(),
+            "The capture expression is empty".to_string(),
+        ),
+        (
+            "v | dirnmae",
+            "x",
+            format!("capture 함수 'dirnmae' 는 없습니다. 쓸 수 있는 것: {all}"),
+            format!("There is no capture function 'dirnmae'. Options: {all}"),
+        ),
+        (
+            "v | expand_env",
+            "x",
+            "expand_env 는 평가하지 않습니다 — 수집할 때의 환경이 결과에 담기지 않아 같은 결과도 기계마다 답이 \
+             달라집니다"
+                .into(),
+            "expand_env is not evaluated — the environment at collection time is not in the results, so \
+             the same results would give a different answer on each machine"
+                .into(),
+        ),
+        (
+            "v | hex_decode",
+            "abc",
+            "hex_decode: 길이가 홀수입니다".into(),
+            "hex_decode: the length is odd".into(),
+        ),
+        (
+            "v | hex_decode",
+            big_hex.as_str(),
+            "hex_decode: 결과가 상한을 넘습니다".into(),
+            "hex_decode: the result exceeds the limit".into(),
+        ),
+        (
+            "v | hex_decode",
+            "zz",
+            "hex_decode: 16진수가 아닙니다".into(),
+            "hex_decode: not hexadecimal".into(),
+        ),
+        (
+            "v | hex_decode",
+            "az",
+            "hex_decode: 16진수가 아닙니다".into(),
+            "hex_decode: not hexadecimal".into(),
+        ),
+        (
+            "v | base64_decode",
+            big_b64.as_str(),
+            "base64_decode: 결과가 상한을 넘습니다".into(),
+            "base64_decode: the result exceeds the limit".into(),
+        ),
+    ];
+    let none = std::collections::BTreeMap::new();
+    for (expression, value, ko, en) in cases {
+        let rec = serde_json::json!({ "v": value });
+        let e = remedy_detect::expr::capture(expression, &rec, &none).expect_err(expression);
+        assert_eq!(e.message.ko(), ko, "{expression}");
+        assert_eq!(e.message.en(), en, "{expression}");
+        assert!(!has_hangul(e.message.en()), "{expression}");
+        assert_eq!(e.to_string(), ko, "Display 는 한국어다");
+    }
+    // 디코더(base64 크레이트)의 까닭은 그 말 그대로 두 언어에 같다.
+    let rec = serde_json::json!({ "v": "!!!" });
+    let e = remedy_detect::expr::capture("v | base64_decode", &rec, &none).unwrap_err();
+    assert!(e.message.ko().starts_with("base64_decode: "), "{e}");
+    assert_eq!(e.message.ko(), e.message.en());
+    assert!(!has_hangul(e.message.en()));
+}
+
+// ─────────────────────────────────────────── 짝 없는 한국어가 늘지 않는다 (2026-12-07)
+
+/// Rust 원문의 낱말 읽기 — `remedy-sdk` 의 lint 시험과 같은 파일(`two_language_tests` 가 `#[cfg(test)]` 모듈로
+/// 쓴다).
+#[path = "../../remedy-sdk/src/lint/rust_tokens.rs"]
+mod rust_tokens;
+
+/// **영어 짝 없는 한글 리터럴이 늘지 않는다** — `remedy-sdk` 의 `two_language_tests::korean_only_texts_do_not_grow`
+/// 를 이 크레이트와 그것이 싣는 엔진 래퍼(`remedy-yara`)에 맞춘 것이다.
+///
+/// 두 크레이트의 원문(시험 · 주석 밖) 전부에서 한글이 든 문자열 리터럴(이스케이프를 푼 글)을 파일마다 센다. 빼는
+/// 것은 두 말을 짓는 자리의 한국어 인자뿐이다 — `Text::new(한국어, 영어)` 와 엔진의 `YaraError::new(한국어, 영어)`
+/// (`remedy-yara` 는 `remedy-sdk` 를 들이지 않고 두 칸을 든다). 평가기가 짓는 글(사유 줄 · 제외 사유 · 평가를
+/// 멈추는 오류)과 그 줄에 끼어드는 출처는 모두 두 말이라 기대는 파일마다 0 이다.
+///
+/// 이 시험이 판정하는 글은 둘이다 — 두 말 자리의 한국어 인자 밖에 한글 리터럴이 없는지, 영어 인자 안 리터럴에
+/// 한글이 없는지(읽기가 무너지지 않았는지 보는 단언은 따로 있다). 영어 인자에 영어가 실제로 들어 있는지는 보지
+/// 않는다 — 런타임 시험(이 파일의 두 말 시험 · `eval/tests.rs` · `remedy-yara` 의 `two_language_tests`)이 본다.
+mod korean_only_texts {
+    use super::has_hangul;
+    use super::rust_tokens::{arg_ranges, call_sites, crate_sources, id, p, Tok};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::Path;
+
+    /// 두 말을 짓는 자리의 경로 — 한국어가 첫째 인자, 영어가 둘째다.
+    const TWO_LANGUAGE: [[&str; 2]; 2] = [["Text", "new"], ["YaraError", "new"]];
+
+    /// 파일 하나에서 (짝 없는 한글 리터럴, 두 말 자리 수). 두 말 자리의 영어 인자 안 리터럴에 한글이 있으면 멈춘다.
+    fn lone_korean(file: &str, t: &[Tok]) -> (Vec<String>, usize) {
+        let mut paired = BTreeSet::new();
+        let mut sites = 0;
+        for path in TWO_LANGUAGE {
+            for open in call_sites(t, &path) {
+                let args = arg_ranges(t, open);
+                assert_eq!(
+                    args.len(),
+                    2,
+                    "{file}: {}::{} 의 인자: {args:?}",
+                    path[0],
+                    path[1]
+                );
+                if let Some(Tok::Str(s)) = t[args[1].clone()]
+                    .iter()
+                    .find(|x| matches!(x, Tok::Str(s) if has_hangul(s)))
+                {
+                    panic!("{file}: 두 말의 영어 자리에 한글 {s:?}");
+                }
+                paired.extend(args[0].clone());
+                sites += 1;
+            }
+            // 이름만 넘기기(함수 포인터) · 별칭은 이 시험이 그 자리를 찾지 못한다 — 부르는 자리만 둔다.
+            let words = (0..t.len())
+                .filter(|&k| t[k..].starts_with(&[id(path[0]), p(':'), p(':'), id(path[1])]))
+                .count();
+            let calls = call_sites(t, &path).len();
+            assert_eq!(
+                words, calls,
+                "{file}: {}::{} 를 부르지 않고 쓴다",
+                path[0], path[1]
+            );
+            assert!(
+                !(0..t.len()).any(|k| t[k..].starts_with(&[id(path[0]), id("as")])),
+                "{file}: {} 의 별칭 — 이 시험이 그 자리를 찾지 못한다",
+                path[0]
+            );
+        }
+        let lone = t
+            .iter()
+            .enumerate()
+            .filter_map(|(k, x)| match x {
+                Tok::Str(s) if has_hangul(s) && !paired.contains(&k) => Some(s.clone()),
+                _ => None,
+            })
+            .collect();
+        (lone, sites)
+    }
+
+    /// 파일마다 짝 없는 한글 리터럴의 수(`크레이트/파일`). 여기 없는 파일은 0 이다.
+    const KOREAN_ONLY: [(&str, usize); 0] = [];
+
+    #[test]
+    fn korean_only_texts_do_not_grow() {
+        let detect = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let yara = Path::new(env!("CARGO_MANIFEST_DIR")).join("../remedy-yara/src");
+        let mut got: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut sites = 0;
+        for (krate, src, test_mod) in [
+            ("remedy-detect", detect, "eval/tests"),
+            ("remedy-yara", yara, "two_language_tests"),
+        ] {
+            let (sources, test_mods) = crate_sources(&src);
+            assert!(
+                test_mods.contains(test_mod) && !sources.keys().any(|f| f.starts_with(test_mod)),
+                "{krate}: 시험 모듈을 가르지 못했다: {test_mods:?}"
+            );
+            assert!(
+                sources.contains_key("lib.rs"),
+                "{krate}: {:?}",
+                sources.keys()
+            );
+            for (file, t) in &sources {
+                let (lone, n) = lone_korean(&format!("{krate}/{file}"), t);
+                sites += n;
+                if !lone.is_empty() {
+                    got.insert(format!("{krate}/{file}"), lone);
+                }
+            }
+        }
+        // 두 크레이트의 두 말 자리 — 이보다 적게 찾으면 읽기가 무너진 것이다(판정이 공허하다).
+        assert!(sites >= 50, "두 말 자리를 {sites} 곳만 찾았다");
+        let want: BTreeMap<String, usize> = KOREAN_ONLY
+            .into_iter()
+            .map(|(f, n)| (f.to_string(), n))
+            .collect();
+        let counts: BTreeMap<String, usize> =
+            got.iter().map(|(f, v)| (f.clone(), v.len())).collect();
+        assert_eq!(
+            counts, want,
+            "영어 짝 없는 한글 리터럴 — 새 문구는 Text::new(한국어, 영어) 로 두 말을 함께 짓는다: {got:#?}"
+        );
     }
 }

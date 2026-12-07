@@ -19,12 +19,41 @@ use std::collections::BTreeMap;
 
 pub const CRATE_NAME: &str = "remedy-yara";
 
+/// 엔진이 말하는 까닭 — **한국어와 영어를 함께 든다**(2026-12-07 · 목표 remedy_언어통일_콘솔안내 L4).
+///
+/// `remedy-detect` 가 이것을 평가기의 사유 줄로 옮기고(`scan.json` 에는 한국어 · 화면은 그 언어), 언어는 거기서
+/// 고른다. 이 크레이트는 엔진만 담아 `remedy-sdk` 의 두 말 타입을 들이지 않고 두 칸을 든다. 이 크레이트는
+/// [`YaraError::new`] 로 짓는다 — 칸이 공개라 구조체 식으로도 지을 수 있지만, 이 크레이트와 `remedy-detect` 의
+/// 원문에서 두 말 자리 밖에 한글 리터럴을 두면 정적 시험(`remedy-detect` 의 `korean_only_texts`)이 실패한다.
+///
+/// **`Display` 는 한국어다** — 개발 도구(`cargo xtask yara`)가 글로 찍는다. 그 출력은 바뀌기 전과 같다.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct YaraError(pub String);
+pub struct YaraError {
+    pub ko: String,
+    pub en: String,
+}
+
+impl YaraError {
+    /// 두 말. **둘 다 요구한다.**
+    fn new(ko: impl Into<String>, en: impl Into<String>) -> Self {
+        Self {
+            ko: ko.into(),
+            en: en.into(),
+        }
+    }
+
+    /// 훑다 실패했다 — 미매치와 다르다([`RuleSet::matches`]). 엔진의 까닭(`e`)은 엔진의 말 그대로 두 언어에 싣는다.
+    fn scan_failed(r: &RuleRef, e: impl std::fmt::Display) -> Self {
+        YaraError::new(
+            format!("{} 스캔 실패: {e}", r.as_text()),
+            format!("{} scan failed: {e}", r.as_text()),
+        )
+    }
+}
 
 impl std::fmt::Display for YaraError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "{}", self.ko)
     }
 }
 
@@ -44,14 +73,16 @@ impl RuleRef {
     pub fn parse(s: &str) -> Result<Self, YaraError> {
         // 경로에 `:` 가 들어갈 수 있으므로(`C:\...`) **마지막** 콜론으로 가른다.
         let (file, rule) = s.rsplit_once(':').ok_or_else(|| {
-            YaraError(format!(
-                "'{s}' 는 'rules/<파일>.yar:<룰 이름>' 형태가 아닙니다"
-            ))
+            YaraError::new(
+                format!("'{s}' 는 'rules/<파일>.yar:<룰 이름>' 형태가 아닙니다"),
+                format!("'{s}' is not of the form 'rules/<file>.yar:<rule name>'"),
+            )
         })?;
         if file.is_empty() || rule.is_empty() {
-            return Err(YaraError(format!(
-                "'{s}' 는 'rules/<파일>.yar:<룰 이름>' 형태가 아닙니다"
-            )));
+            return Err(YaraError::new(
+                format!("'{s}' 는 'rules/<파일>.yar:<룰 이름>' 형태가 아닙니다"),
+                format!("'{s}' is not of the form 'rules/<file>.yar:<rule name>'"),
+            ));
         }
         Ok(Self {
             file: file.replace('\\', "/"),
@@ -116,7 +147,7 @@ impl RuleSet {
         // 것은 심장박동이 보인다.
         let results = scanner
             .scan(bytes)
-            .map_err(|e| YaraError(format!("{} 스캔 실패: {e}", r.as_text())))?;
+            .map_err(|e| YaraError::scan_failed(r, e))?;
         Ok(results.matching_rules().any(|m| m.identifier() == r.rule))
     }
 
@@ -131,21 +162,31 @@ impl RuleSet {
 
     fn compiled(&self, r: &RuleRef) -> Result<&yara_x::Rules, YaraError> {
         if let Some(why) = self.failed.get(&r.file) {
-            return Err(YaraError(format!(
-                "{} 를 컴파일하지 못했습니다: {why}",
-                r.file
-            )));
+            // `why` 는 엔진(yara-x)의 말이다 — 두 언어에 그대로 싣는다.
+            return Err(YaraError::new(
+                format!("{} 를 컴파일하지 못했습니다: {why}", r.file),
+                format!("{} could not be compiled: {why}", r.file),
+            ));
         }
         let rules = self.by_file.get(&r.file).ok_or_else(|| {
-            YaraError(format!(
-                "{} 이 플러그인에 없습니다 (있는 파일: {})",
-                r.file,
-                if self.by_file.is_empty() {
-                    "없음".to_string()
-                } else {
-                    self.files().join(" · ")
-                }
-            ))
+            let files = self.files().join(" · ");
+            let none = self.by_file.is_empty();
+            YaraError::new(
+                format!(
+                    "{} 이 플러그인에 없습니다 (있는 파일: {})",
+                    r.file,
+                    if none {
+                        "없음".to_string()
+                    } else {
+                        files.clone()
+                    }
+                ),
+                format!(
+                    "{} is not in this rule folder (files present: {})",
+                    r.file,
+                    if none { "none" } else { files.as_str() }
+                ),
+            )
         })?;
 
         // 룰 이름이 그 파일에 있는지 **먼저** 본다. 없는 이름을 미매치로
@@ -153,19 +194,26 @@ impl RuleSet {
         // 룰이 왜 안 도는지 알 수 없다.
         match rules.iter().find(|x| x.identifier() == r.rule) {
             None => {
-                return Err(YaraError(format!(
-                    "{} 에 '{}' 라는 룰이 없습니다",
-                    r.file, r.rule
-                )))
+                return Err(YaraError::new(
+                    format!("{} 에 '{}' 라는 룰이 없습니다", r.file, r.rule),
+                    format!("{} has no rule named '{}'", r.file, r.rule),
+                ))
             }
             // **private 룰은 결과에 나오지 않는다** — 바이트가 맞아도 늘 "안
             // 맞았다" 가 된다. 다른 룰이 안에서 쓰는 것이라 직접 부르지 않는다
             // (가이드 20). 오류로 말하지 않으면 그 오타가 조용히 미탐이 된다.
             Some(x) if x.is_private() => {
-                return Err(YaraError(format!(
-                "{} 의 '{}' 는 private 룰이라 결과에 나오지 않습니다 — 공개 룰을 가리켜야 합니다",
-                r.file, r.rule
-            )))
+                return Err(YaraError::new(
+                    format!(
+                        "{} 의 '{}' 는 private 룰이라 결과에 나오지 않습니다 — 공개 룰을 가리켜야 합니다",
+                        r.file, r.rule
+                    ),
+                    format!(
+                        "'{}' in {} is a private rule, so it never appears in the results — the \
+                         reference must point at a public rule",
+                        r.rule, r.file
+                    ),
+                ))
             }
             Some(_) => {}
         }
@@ -182,6 +230,11 @@ fn compile_one(text: &str) -> Result<yara_x::Rules, String> {
     c.add_source(text).map_err(|e| e.to_string())?;
     Ok(c.build())
 }
+
+/// [`YaraError`] 의 두 말 — 갈래마다 한국어 = 바뀌기 전 글 · 영어에 한글 없음(2026-12-07). 기대 글은 따로 둔
+/// 파일에 있다(이 파일의 한국어 리터럴이 늘지 않게).
+#[cfg(test)]
+mod two_language_tests;
 
 #[cfg(test)]
 mod tests {
@@ -246,7 +299,7 @@ mod tests {
         let rs = ruleset();
         let bad = RuleRef::parse("rules/a.yar:없는룰").unwrap();
         let e = rs.matches(&bad, b"x").unwrap_err();
-        assert!(e.0.contains("없는룰"), "{e}");
+        assert!(e.ko.contains("없는룰"), "{e}");
         // **바이트 없이도 같은 말을 한다** — 훑을 본문이 없는 레코드에서도.
         assert_eq!(rs.check(&bad), Err(e));
         assert_eq!(
@@ -262,7 +315,7 @@ mod tests {
         let bad = RuleRef::parse("rules/nope.yar:marker").unwrap();
         let e = rs.matches(&bad, b"x").unwrap_err();
         assert!(
-            e.0.contains("rules/a.yar"),
+            e.ko.contains("rules/a.yar"),
             "있는 파일을 알려주지 않는다: {e}"
         );
     }
@@ -290,7 +343,7 @@ mod tests {
         )]);
         let hidden = RuleRef::parse("rules/p.yar:hidden").unwrap();
         let e = rs.check(&hidden).unwrap_err();
-        assert!(e.0.contains("private"), "{e}");
+        assert!(e.ko.contains("private"), "{e}");
         assert!(rs.matches(&hidden, b"PRIVATE-MARK").is_err());
         let shown = RuleRef::parse("rules/p.yar:shown").unwrap();
         assert_eq!(rs.matches(&shown, b"PRIVATE-MARK"), Ok(true));

@@ -330,7 +330,7 @@ fn lines_in_one_file_go_and_come_back_byte_for_byte() {
             verdicts: vec!["g0".into()],
             verdict_rules: Vec::new(),
             issues: Vec::new(),
-            issues_en: Default::default(),
+            lines_en: Default::default(),
             observation: Default::default(),
             scan_roots: vec![root.clone()],
             removable_roots: Vec::new(),
