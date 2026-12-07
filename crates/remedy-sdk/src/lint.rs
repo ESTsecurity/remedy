@@ -3314,3 +3314,7 @@ fn predicate_hints(v: &serde_yaml_ng::Value, at: &str, out: &mut Vec<Text>) {
 
 #[cfg(test)]
 mod tests;
+
+/// Rust 원문의 낱말 읽기 — 두 크레이트의 정적 시험이 함께 쓴다(`remedy-detect` 는 `#[path]` 로 같은 파일).
+#[cfg(test)]
+mod rust_tokens;

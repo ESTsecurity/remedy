@@ -409,9 +409,10 @@ fn a_plan_that_does_not_ask_says_nothing_about_the_restart_check() {
 #[test]
 fn text_carried_by_the_artifact_passes_through_untranslated() {
     // **경계를 시험으로 못 박는다.** 렌더러는 제가 만든 문장만 번역한다.
-    // `DeferredItem.reason` · `ActionResult.error` · `ScanBody.issues` 는
-    // 계획기·실행기·평가기가 **쓴 그대로**의 자료이고, 임의 문자열을 번역할
-    // 방법은 없다.
+    // `DeferredItem.reason` · `ActionResult.error` 는 계획기·실행기가
+    // **쓴 그대로**의 자료이고, 임의 문자열을 번역할 방법은 없다.
+    // (`ScanBody.issues` 는 평가기가 영어 짝 `lines_en` 을 함께 지어 화면에만
+    // 낸다 — 이 렌더러 밖이다.)
     //
     // 이것은 알려진 한계이고 감추지 않는다 — 진단문 전체를 구조화된 코드로
     // 바꾸는 것은 SDK 전반의 결정이라 P9 의 크기가 아니다 (설계-09 P9).

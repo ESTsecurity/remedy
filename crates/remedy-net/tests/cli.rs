@@ -66,6 +66,11 @@ fn help_is_the_default_and_ends_with_zero() {
             out.contains("Exit codes (the same table as remedy):"),
             "{out}"
         );
+        // 본체가 이 프로그램을 띄우는 점검은 메뉴 묶음 이름(Remote checks) · README 와 같은 낱말로 부른다.
+        assert!(
+            out.contains("when a remote check is picked") && !out.contains("network check"),
+            "{out}"
+        );
     }
 }
 

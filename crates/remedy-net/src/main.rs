@@ -136,7 +136,7 @@ fn help(lang: Lang) -> String {
          컨테이너. 본체는 통신하지 않는다 — 네트워크 점검 항목을 고르면 remedy 가 이 프로그램을 실행해 맡기고,\n\
          종료 코드만 받는다. image · container 는 이 프로그램을 직접 실행한다.\n\n",
         "Runs the checks the main program (remedy) does not do — remote web server checks, server key exchanges,\n\
-         image files and containers. remedy does not communicate — when a network check is picked, remedy\n\
+         image files and containers. remedy does not communicate — when a remote check is picked, remedy\n\
          starts this program and takes only its exit code. image and container are run directly with this\n\
          program.\n\n",
     ));

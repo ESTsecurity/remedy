@@ -317,11 +317,28 @@ fn a_resumed_treatment_gets_the_treatment_next_steps() {
 }
 
 /// 룰 서명 확인이 **성공했을 때만** 끝줄을 풀이한다 — 실패(5)에는 화면의 거부 줄이 할 말을 한다.
+///
+/// 풀이는 화면 언어의 폐기 줄 낱말을 부른다 — 한국어는 `폐기  목록 없음` 의 `폐기 목록 없음`, 영어는
+/// `Revocation  no list` 의 `no list` 와 `Revocation`(`trust_cmd::cmd_plugin_verify`). 시험 실행 파일의 `ui().lang`
+/// 은 늘 영어라 전의 단언(`guidance`)은 영어 출력에서 한국어 낱말을 보고 있었다 — 언어를 받는 `guidance_in` 으로
+/// 두 언어를 다 본다.
 #[test]
 fn a_good_signature_check_explains_the_revocation_line() {
-    let g = guidance(Flow::Signature, Code::NoThreat, true, &[]).unwrap();
-    assert!(g.contains("폐기 목록 없음"), "{g}");
-    assert!(guidance(Flow::Signature, Code::GuardStop, true, &[]).is_none());
+    use remedy_sdk::i18n::Lang;
+    let ko = guidance_in(Lang::Ko, Flow::Signature, Code::NoThreat, true, &[]).unwrap();
+    assert!(ko.contains("'폐기 목록 없음'"), "{ko}");
+    let en = guidance_in(Lang::En, Flow::Signature, Code::NoThreat, true, &[]).unwrap();
+    assert!(
+        en.contains("'no list' on the Revocation line"),
+        "영어 풀이가 영어 폐기 줄의 낱말을 부르지 않는다: {en}"
+    );
+    assert!(
+        !en.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
+        "영어 풀이에 한글: {en}"
+    );
+    for lang in [Lang::Ko, Lang::En] {
+        assert!(guidance_in(lang, Flow::Signature, Code::GuardStop, true, &[]).is_none());
+    }
 }
 
 /// 치료가 끝나면 위협별 안내를 가리킨다 — 패널 다시 설치 · 자격 증명 · 다시 시작 같은 일은

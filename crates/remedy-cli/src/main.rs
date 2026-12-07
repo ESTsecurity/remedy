@@ -3151,23 +3151,25 @@ fn report_scan(scan: &remedy_sdk::artifact::ScanEnvelope, m: &PluginManifest) {
             d.dot(),
             scan.body.verdicts.len()
         );
+        // 제외 사유도 산출물에 한국어 한 벌이다 — 영어는 사유 줄과 같은 짝(`line_in`).
         for g in &scan.body.groups {
             if let Some(r) = &g.excluded_reason {
                 outln!(
-                    "  {} {} {}: {r}",
+                    "  {} {} {}: {}",
                     lang.t("그룹", "group"),
                     g.id,
-                    lang.t("제외", "excluded")
+                    lang.t("제외", "excluded"),
+                    scan.body.line_in(r, lang)
                 );
             }
         }
     }
-    // 사유 줄은 산출물에 한국어 한 벌로 실린다 — 영어 화면은 평가기가 지은 짝이 있으면 그것을 낸다(`issue_in`).
+    // 사유 줄은 산출물에 한국어 한 벌로 실린다 — 영어 화면은 평가기가 지은 짝이 있으면 그것을 낸다(`line_in`).
     for i in &scan.body.issues {
         errln!(
             "  {} {}",
             lang.t("주의", "Note"),
-            scan.body.issue_in(i, lang)
+            scan.body.line_in(i, lang)
         );
     }
     warn_incomplete(&scan.body.observation, voice);

@@ -1014,15 +1014,15 @@ pub struct ScanBody {
     /// 평가 중 발생한 문제. 룰이 아직 구현되지 않은 기능을 쓴 경우 등.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<String>,
-    /// `issues` 의 영어 짝 — 한국어 줄 → 영어 줄(2026-12-07 · 목표 remedy_언어통일_콘솔안내 L4).
+    /// 평가기가 실은 줄의 영어 짝 — 한국어 줄 → 영어 줄(2026-12-07 · 목표 remedy_언어통일_콘솔안내 L4). 짝이 있는
+    /// 줄은 `issues` 의 사유와 그룹의 제외 사유(`groups[].excluded_reason`)다.
     ///
-    /// **산출물에 싣지 않는다**(`serde(skip)` — 스키마에도 없다). `scan.json` 의 사유는 로케일과 무관하게 한국어
-    /// 한 벌이다 — 번역하면 기록이 로케일에 따라 달라진다(콘솔은-이렇게-보인다 C-1). 평가기가 방금 지은
-    /// 봉투를 화면이 곧바로 그릴 때만 쓰고([`ScanBody::issue_in`]), 파일에서 읽은 봉투에는 비어 있어 화면이
-    /// 한국어 줄을 그대로 낸다. 짝이 있는 것은 평가기가 두 말로 지은 사유뿐이다(버전을 견주지 못함 · 채우지
-    /// 않는 필드).
+    /// **산출물에 싣지 않는다**(`serde(skip)` — 스키마에도 없다). `scan.json` 의 사유 · 제외 사유는 로케일과
+    /// 무관하게 한국어 한 벌이다 — 번역하면 기록이 로케일에 따라 달라진다(콘솔은-이렇게-보인다 C-1). 평가기가
+    /// 방금 지은 봉투를 화면이 곧바로 그릴 때만 쓰고([`ScanBody::line_in`]), 파일에서 읽은 봉투에는 비어 있어
+    /// 화면이 한국어 줄을 그대로 낸다. 평가기는 그 줄을 모두 두 말로 짓는다.
     #[serde(skip)]
-    pub issues_en: BTreeMap<String, String>,
+    pub lines_en: BTreeMap<String, String>,
     /// 이 평가가 기대는 관측의 완전성. 스냅샷의 사실은 `artifacts.json` 에서 실려
     /// 오고, 재지 못한 YARA(`unevaluated_rules`)와 견주지 못한 버전
     /// (`unreadable_versions`)은 이 평가가 더한다.
@@ -1044,11 +1044,12 @@ pub struct ScanBody {
 }
 
 impl ScanBody {
-    /// 화면 언어의 사유 줄 — 영어면 짝([`ScanBody::issues_en`])이 있을 때 그것, 없으면 산출물의 줄 그대로.
-    pub fn issue_in<'a>(&'a self, issue: &'a str, lang: crate::i18n::Lang) -> &'a str {
+    /// 화면 언어의 줄(사유 · 제외 사유) — 영어면 짝([`ScanBody::lines_en`])이 있을 때 그것, 없으면 산출물의 줄
+    /// 그대로.
+    pub fn line_in<'a>(&'a self, line: &'a str, lang: crate::i18n::Lang) -> &'a str {
         match lang {
-            crate::i18n::Lang::Ko => issue,
-            crate::i18n::Lang::En => self.issues_en.get(issue).map_or(issue, String::as_str),
+            crate::i18n::Lang::Ko => line,
+            crate::i18n::Lang::En => self.lines_en.get(line).map_or(line, String::as_str),
         }
     }
 }

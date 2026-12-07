@@ -696,7 +696,7 @@ impl CronCase {
                 verdicts: vec!["g0".into()],
                 verdict_rules: Vec::new(),
                 issues: Vec::new(),
-                issues_en: Default::default(),
+                lines_en: Default::default(),
                 observation: Default::default(),
                 scan_roots: vec![root.to_string_lossy().to_string()],
                 removable_roots: Vec::new(),

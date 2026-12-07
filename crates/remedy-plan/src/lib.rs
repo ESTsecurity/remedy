@@ -386,7 +386,7 @@ mod tests {
                 verdicts,
                 verdict_rules: Vec::new(),
                 issues: Vec::new(),
-                issues_en: Default::default(),
+                lines_en: Default::default(),
                 observation: Default::default(),
                 scan_roots: Vec::new(),
             },

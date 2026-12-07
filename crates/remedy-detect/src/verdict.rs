@@ -6,6 +6,7 @@
 //! 문법은 닫혀 있다 — `and` `or` `not` `(...)` 과 `<rule-id>`,
 //! `count(<rule-id>) >= N` 만이다. 넓히면 그만큼 판정이 불투명해진다.
 
+use remedy_sdk::i18n::Text;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,12 +22,24 @@ pub enum Expr {
     Or(Box<Expr>, Box<Expr>),
 }
 
+/// 판정식을 읽지 못한 까닭 — **두 말을 든다**(2026-12-07). 평가기가 평가를 멈추는 오류로 옮겨 화면 언어로
+/// 찍는다([`ParseError::message`]). `Display` 는 [`Text`] 처럼 한국어다.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseError(pub String);
+pub struct ParseError(pub Text);
+
+impl ParseError {
+    /// 머리(`verdict.require` 문법 오류)를 붙인 두 말.
+    pub fn message(&self) -> Text {
+        Text::new(
+            format!("verdict.require 문법 오류: {}", self.0.ko()),
+            format!("verdict.require syntax error: {}", self.0.en()),
+        )
+    }
+}
 
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "verdict.require 문법 오류: {}", self.0)
+        f.write_str(self.message().ko())
     }
 }
 
@@ -67,9 +80,10 @@ fn lex(s: &str) -> Result<Vec<Tok>, ParseError> {
                     i += 2;
                 } else {
                     // '>' 단독은 지원하지 않는다. count 비교는 '>=' 뿐이다.
-                    return Err(ParseError(
-                        "'>' 는 지원하지 않습니다. '>=' 만 씁니다".into(),
-                    ));
+                    return Err(ParseError(Text::new(
+                        "'>' 는 지원하지 않습니다. '>=' 만 씁니다",
+                        "'>' is not supported — use '>='",
+                    )));
                 }
             }
             _ if c.is_ascii_digit() => {
@@ -78,10 +92,12 @@ fn lex(s: &str) -> Result<Vec<Tok>, ParseError> {
                     i += 1;
                 }
                 let n: String = cs[start..i].iter().collect();
-                out.push(Tok::Num(
-                    n.parse()
-                        .map_err(|_| ParseError(format!("숫자가 너무 큽니다: {n}")))?,
-                ));
+                out.push(Tok::Num(n.parse().map_err(|_| {
+                    ParseError(Text::new(
+                        format!("숫자가 너무 큽니다: {n}"),
+                        format!("the number is too large: {n}"),
+                    ))
+                })?));
             }
             // 룰 id 에 '-' 가 들어가므로(예: malicious-task) '-' 를 연산자로 쓰지 않는다.
             _ if c.is_alphanumeric() || c == '-' || c == '_' => {
@@ -97,7 +113,12 @@ fn lex(s: &str) -> Result<Vec<Tok>, ParseError> {
                     _ => Tok::Ident(w),
                 });
             }
-            _ => return Err(ParseError(format!("알 수 없는 문자: '{c}'"))),
+            _ => {
+                return Err(ParseError(Text::new(
+                    format!("알 수 없는 문자: '{c}'"),
+                    format!("unknown character: '{c}'"),
+                )))
+            }
         }
     }
     Ok(out)
@@ -120,7 +141,10 @@ impl P {
     fn expect(&mut self, want: Tok) -> Result<(), ParseError> {
         match self.next() {
             Some(t) if t == want => Ok(()),
-            other => Err(ParseError(format!("{want:?} 를 기대했으나 {other:?}"))),
+            other => Err(ParseError(Text::new(
+                format!("{want:?} 를 기대했으나 {other:?}"),
+                format!("expected {want:?} but found {other:?}"),
+            ))),
         }
     }
 
@@ -165,21 +189,32 @@ impl P {
                     let rule = match self.next() {
                         Some(Tok::Ident(r)) => r,
                         other => {
-                            return Err(ParseError(format!("count( 안에 룰 id 가 아닌 {other:?}")))
+                            return Err(ParseError(Text::new(
+                                format!("count( 안에 룰 id 가 아닌 {other:?}"),
+                                format!("count( holds {other:?}, not a detect rule id"),
+                            )))
                         }
                     };
                     self.expect(Tok::RParen)?;
                     self.expect(Tok::Ge)?;
                     let n = match self.next() {
                         Some(Tok::Num(n)) => n,
-                        other => return Err(ParseError(format!("숫자를 기대했으나 {other:?}"))),
+                        other => {
+                            return Err(ParseError(Text::new(
+                                format!("숫자를 기대했으나 {other:?}"),
+                                format!("expected a number but found {other:?}"),
+                            )))
+                        }
                     };
                     Ok(Expr::Count { rule, at_least: n })
                 } else {
                     Ok(Expr::Rule(name))
                 }
             }
-            other => Err(ParseError(format!("예상치 못한 토큰: {other:?}"))),
+            other => Err(ParseError(Text::new(
+                format!("예상치 못한 토큰: {other:?}"),
+                format!("unexpected token: {other:?}"),
+            ))),
         }
     }
 }
@@ -187,14 +222,14 @@ impl P {
 pub fn parse(s: &str) -> Result<Expr, ParseError> {
     let toks = lex(s)?;
     if toks.is_empty() {
-        return Err(ParseError("비어 있습니다".into()));
+        return Err(ParseError(Text::new("비어 있습니다", "it is empty")));
     }
     let mut p = P { t: toks, i: 0 };
     let e = p.or_expr()?;
     if p.i != p.t.len() {
-        return Err(ParseError(format!(
-            "끝까지 읽지 못했습니다 ({}번째 토큰에서 멈춤)",
-            p.i
+        return Err(ParseError(Text::new(
+            format!("끝까지 읽지 못했습니다 ({}번째 토큰에서 멈춤)", p.i),
+            format!("could not read to the end (stopped at token {})", p.i),
         )));
     }
     Ok(e)

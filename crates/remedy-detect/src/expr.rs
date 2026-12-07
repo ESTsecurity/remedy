@@ -4,19 +4,23 @@
 //! 읽는 것만으로 알 수 있고, 평가가 결정적이다.
 
 use remedy_sdk::catalog::CaptureFn;
+use remedy_sdk::i18n::Text;
 use remedy_sdk::normalize;
 use std::collections::BTreeMap;
 
 /// capture 를 평가하지 못한 까닭. 기다리면 되는 문제는 없다 — 1.21.1 까지 `expand_env` 하나가
 /// *"P4 에서 사용 가능해집니다"* 를 달았는데, P4 가 지난 뒤에도 평가기는 그것을 거절했다.
+///
+/// **두 말을 든다**(2026-12-07) — 평가기가 사유 줄(`scan.json` 에는 한국어 · 화면은 그 언어)로 옮긴다.
+/// `Display` 는 [`Text`] 처럼 한국어다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExprError {
-    pub message: String,
+    pub message: Text,
 }
 
 impl ExprError {
-    fn now(m: impl Into<String>) -> Self {
-        Self { message: m.into() }
+    fn now(message: Text) -> Self {
+        Self { message }
     }
 }
 
@@ -88,7 +92,10 @@ pub fn capture(
     let mut parts = expression.split('|').map(str::trim);
     let source = parts.next().unwrap_or("");
     if source.is_empty() {
-        return Err(ExprError::now("capture 표현식이 비어 있습니다"));
+        return Err(ExprError::now(Text::new(
+            "capture 표현식이 비어 있습니다",
+            "The capture expression is empty",
+        )));
     }
 
     let mut value = if source.contains("${") {
@@ -114,13 +121,17 @@ fn apply(name: &str, v: &str) -> Result<String, ExprError> {
         .into_iter()
         .find(|c| c.id() == name)
         .ok_or_else(|| {
-            ExprError::now(format!(
-                "capture 함수 '{name}' 는 없습니다. 쓸 수 있는 것: {}",
-                CaptureFn::ALL
-                    .iter()
-                    .map(|c| c.id())
-                    .collect::<Vec<_>>()
-                    .join(" · ")
+            let all = CaptureFn::ALL
+                .iter()
+                .map(|c| c.id())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            ExprError::now(Text::new(
+                format!(
+                    "capture 함수 '{name}' 는 없습니다. 쓸 수 있는 것: {}",
+                    all.as_str()
+                ),
+                format!("There is no capture function '{name}'. Options: {all}"),
             ))
         })?;
 
@@ -137,10 +148,12 @@ fn apply(name: &str, v: &str) -> Result<String, ExprError> {
             // 현재 프로세스의 환경을 읽으면 **평가가 기계에 따라 달라진다.**
             // 같은 스냅샷을 두 번 평가해 같은 결과가 나와야 한다는 P2 의 결정성
             // 요건과 정면으로 어긋난다. 수집 시점의 환경은 스냅샷에 담기지 않는다.
-            return Err(ExprError::now(
+            return Err(ExprError::now(Text::new(
                 "expand_env 는 평가하지 않습니다 — 수집할 때의 환경이 결과에 담기지 않아 \
                  같은 결과도 기계마다 답이 달라집니다",
-            ));
+                "expand_env is not evaluated — the environment at collection time is not in the \
+                 results, so the same results would give a different answer on each machine",
+            )));
         }
     })
 }
@@ -248,20 +261,32 @@ const MAX_DECODED: usize = 1 << 20;
 fn hex_decode(v: &str) -> Result<String, ExprError> {
     let s: String = v.chars().filter(|c| !c.is_whitespace()).collect();
     if !s.len().is_multiple_of(2) {
-        return Err(ExprError::now("hex_decode: 길이가 홀수입니다"));
+        return Err(ExprError::now(Text::new(
+            "hex_decode: 길이가 홀수입니다",
+            "hex_decode: the length is odd",
+        )));
     }
     if s.len() / 2 > MAX_DECODED {
-        return Err(ExprError::now("hex_decode: 결과가 상한을 넘습니다"));
+        return Err(ExprError::now(Text::new(
+            "hex_decode: 결과가 상한을 넘습니다",
+            "hex_decode: the result exceeds the limit",
+        )));
     }
     let mut out = Vec::with_capacity(s.len() / 2);
     let b = s.as_bytes();
     for pair in b.chunks(2) {
-        let hi = (pair[0] as char)
-            .to_digit(16)
-            .ok_or_else(|| ExprError::now("hex_decode: 16진수가 아닙니다"))?;
-        let lo = (pair[1] as char)
-            .to_digit(16)
-            .ok_or_else(|| ExprError::now("hex_decode: 16진수가 아닙니다"))?;
+        let hi = (pair[0] as char).to_digit(16).ok_or_else(|| {
+            ExprError::now(Text::new(
+                "hex_decode: 16진수가 아닙니다",
+                "hex_decode: not hexadecimal",
+            ))
+        })?;
+        let lo = (pair[1] as char).to_digit(16).ok_or_else(|| {
+            ExprError::now(Text::new(
+                "hex_decode: 16진수가 아닙니다",
+                "hex_decode: not hexadecimal",
+            ))
+        })?;
         out.push((hi * 16 + lo) as u8);
     }
     Ok(String::from_utf8_lossy(&out).into_owned())
@@ -271,11 +296,20 @@ fn base64_decode(v: &str) -> Result<String, ExprError> {
     use base64::Engine;
     let s: String = v.chars().filter(|c| !c.is_whitespace()).collect();
     if s.len() / 4 * 3 > MAX_DECODED {
-        return Err(ExprError::now("base64_decode: 결과가 상한을 넘습니다"));
+        return Err(ExprError::now(Text::new(
+            "base64_decode: 결과가 상한을 넘습니다",
+            "base64_decode: the result exceeds the limit",
+        )));
     }
+    // 디코더(base64 크레이트)의 까닭은 그 말 그대로 두 언어에 싣는다.
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(s.as_bytes())
-        .map_err(|e| ExprError::now(format!("base64_decode: {e}")))?;
+        .map_err(|e| {
+            ExprError::now(Text::new(
+                format!("base64_decode: {e}"),
+                format!("base64_decode: {e}"),
+            ))
+        })?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -382,7 +416,10 @@ mod tests {
     fn unknown_capture_function_lists_valid_ones() {
         let b = BTreeMap::new();
         let e = capture("args | dirnmae", &rec(), &b).unwrap_err();
-        assert!(e.message.contains("dirname"), "유효값을 알려줘야 한다: {e}");
+        assert!(
+            e.message.ko().contains("dirname"),
+            "유효값을 알려줘야 한다: {e}"
+        );
     }
 
     #[test]
@@ -390,7 +427,7 @@ mod tests {
         // 현재 프로세스 환경을 읽으면 결정성이 깨진다.
         let b = BTreeMap::new();
         let e = capture("args | expand_env", &rec(), &b).unwrap_err();
-        assert!(e.message.contains("expand_env"), "{e}");
+        assert!(e.message.ko().contains("expand_env"), "{e}");
         // 지난 단계를 약속하지 않는다 — P4 는 지났고 평가기는 여전히 거절한다.
         assert!(!e.to_string().contains("P4"), "{e}");
     }

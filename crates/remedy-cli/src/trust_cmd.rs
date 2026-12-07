@@ -202,12 +202,31 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
         },
     })?;
 
+    // 꼬리표 뒤의 값은 한 열에 선다 — 한국어는 두 글자(네 칸) + 두 칸, 영어는 가장 긴 꼬리표(`Revocation`) + 두 칸에
+    // 맞춰 채운다. 메뉴의 '룰 서명 확인' 이 이 화면을 보이고, 끝줄 풀이(`after_task::NO_REVOCATION_YET`)가 폐기 줄의
+    // 낱말을 부른다.
+    let lang = ui().lang;
     let c = signed.comment();
     outln!("{}", dir.display());
-    outln!("  서명  {} {} ({})", c.id, c.version, c.signed_at);
     outln!(
-        "  파일  {} 개 — 매니페스트와 전부 일치",
-        signed.files().len()
+        "{}",
+        lang.pick(
+            format!("  서명  {} {} ({})", c.id, c.version, c.signed_at),
+            format!("  Signature   {} {} ({})", c.id, c.version, c.signed_at),
+        )
+    );
+    outln!(
+        "{}",
+        lang.pick(
+            format!(
+                "  파일  {} 개 — 매니페스트와 전부 일치",
+                signed.files().len()
+            ),
+            format!(
+                "  Files       {} — all match the manifest",
+                signed.files().len()
+            ),
+        )
     );
 
     // ── 폐기와 역행 금지 (설계-03 §6) ────────────────────────────
@@ -229,11 +248,26 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
         })?;
 
     match &list {
-        Some(l) => outln!("  폐기  serial {} — 이 판을 겨누는 항목 없음", l.serial()),
+        Some(l) => outln!(
+            "{}",
+            lang.pick(
+                format!("  폐기  serial {} — 이 판을 겨누는 항목 없음", l.serial()),
+                format!(
+                    "  Revocation  serial {} — no entry targets this version",
+                    l.serial()
+                ),
+            )
+        ),
         None => {
             // 목록이 없다는 사실을 **말한다.** 조용히 넘어가면 "폐기를
             // 확인했다" 로 읽힌다 (설계-03 §6 신선도 정책).
-            outln!("  폐기  목록 없음 — 폐기 여부를 확인하지 못했습니다");
+            outln!(
+                "{}",
+                lang.t(
+                    "  폐기  목록 없음 — 폐기 여부를 확인하지 못했습니다",
+                    "  Revocation  no list — could not check whether this version is revoked",
+                )
+            );
         }
     }
     Ok(Code::NoThreat)

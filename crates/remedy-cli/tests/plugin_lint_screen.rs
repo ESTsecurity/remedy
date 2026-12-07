@@ -6,7 +6,8 @@
 //! 줄마다 견주되 OS 오류 문구(로케일의 것)와 serde 문구(라이브러리의 것)의 꼬리만 가린다.
 //!
 //! 같은 꼴로 다른 화면 둘도 잰다(2026-12-07) — 하위 명령이 빠진 줄과 `evaluate` 의 주의 줄(평가기가 두 말로 지은
-//! 사유 · `scan.json` 은 그대로).
+//! 사유 · `scan.json` 은 그대로). 평가기의 나머지 줄(YARA 를 평가하지 못함 · capture 의 까닭 · 그룹의 제외 사유 ·
+//! 평가를 멈추는 오류)과 `plugin verify` 의 성공 화면도 같은 꼴이다.
 
 use remedy_sdk::i18n::Lang;
 use std::path::{Path, PathBuf};
@@ -558,10 +559,438 @@ fn evaluate_notes_follow_the_screen_language_and_scan_json_stays() {
     assert_eq!(issues, want_issues);
     let text = String::from_utf8(ko_json).expect("UTF-8");
     assert!(
-        !text.contains("issues_en")
+        !text.contains("lines_en")
             && !text.contains("could not be read")
             && !text.contains("Detect rule"),
         "scan.json 에 영어 짝이 실렸다"
     );
     let _ = std::fs::remove_dir_all(&d);
+}
+
+// ─────────────────────────────────────────── 평가기의 나머지 줄 · 룰 서명 확인 (2026-12-07 · L4)
+//
+// 평가기의 나머지 한국어(YARA 를 평가하지 못함 · capture 의 까닭 · 그룹의 제외 사유 · 평가를 멈추는 오류)와
+// `plugin verify` 의 성공 화면을 실행 파일로 잰다. 한국어 줄은 바뀌기 전 글(손으로 적은 기대)이고, 영어 화면(표준
+// 출력 · 표준 오류)에는 제품이 지은 한글이 없다 — 되풀이된 작업 폴더 경로는 빼고 본다(임시 폴더가 한글이어도 재는
+// 것이 같게).
+
+/// 작업 폴더 경로를 지운 글 — 경로는 입력의 되풀이라 화면 언어와 무관하다.
+fn without_paths(text: &str, d: &Path) -> String {
+    let full = d.display().to_string();
+    text.replace(&full, "<D>")
+        .replace(&full.replace('\\', "/"), "<D>")
+}
+
+/// 영어 화면에 한글이 없다 — 작업 폴더 경로만 빼고.
+fn assert_no_hangul(what: &str, out: &str, err: &str, d: &Path) {
+    for l in without_paths(out, d)
+        .lines()
+        .chain(without_paths(err, d).lines())
+    {
+        assert!(!has_hangul(l), "{what}: 영어 화면에 한글이 있다: {l}");
+    }
+}
+
+/// 한 언어의 `evaluate` — (종료 코드, 표준 출력, 표준 오류, scan.json — 평가에서 멈췄으면 없다).
+type Evaluated = (i32, String, String, Option<Vec<u8>>);
+
+/// [`evaluate_langs`] 에 scan.json 이 있어야 하는 것 — (작업 폴더, 한국어 (종료 코드, 출력, 오류, scan.json), 영어
+/// 같은 것).
+#[allow(clippy::type_complexity)]
+fn evaluate_both(
+    name: &str,
+    detect: &str,
+    require: &str,
+    extra: &[&str],
+) -> (
+    PathBuf,
+    (i32, String, String, Vec<u8>),
+    (i32, String, String, Vec<u8>),
+) {
+    let (d, ko, en) = evaluate_langs(name, detect, require, extra);
+    let json = |(code, out, err, json): Evaluated| {
+        let json = json.unwrap_or_else(|| panic!("scan.json 이 없다 — 종료 {code}\n{out}\n{err}"));
+        (code, out, err, json)
+    };
+    (d, json(ko), json(en))
+}
+
+/// 트리(`a.js` 하나)와 룰 폴더(`plugin.yaml` + `rules/a.yar`)를 만들고 `collect` 로 스냅샷을 뜬 뒤 두 언어로 같은
+/// 스냅샷을 `evaluate` 한다 — (작업 폴더, 한국어, 영어). 스냅샷은 평가하지 않는 `collect` 로 뜬다 — 평가에서 멈추는
+/// 룰도 스냅샷은 남는다(`scan` 은 평가까지 해 멈추면 스냅샷을 쓰지 않는다).
+fn evaluate_langs(
+    name: &str,
+    detect: &str,
+    require: &str,
+    extra: &[&str],
+) -> (PathBuf, Evaluated, Evaluated) {
+    let d = work(name);
+    let tree = d.join("tree");
+    std::fs::create_dir_all(&tree).expect("트리");
+    std::fs::write(tree.join("a.js"), "var x = 1;\n").expect("a.js");
+    let plugin = d.join("plugin");
+    std::fs::create_dir_all(plugin.join("rules")).expect("룰 폴더");
+    std::fs::write(
+        plugin.join("rules").join("a.yar"),
+        "rule marker { strings: $m = \"REMEDY-MARKER\" ascii condition: $m }\n",
+    )
+    .expect("a.yar");
+    let rule = plugin.join("plugin.yaml");
+    std::fs::write(
+        &rule,
+        format!(
+            "schema_version: 1
+id: english-rest
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows, linux]
+name: {{ ko: '나머지 줄 시험', en: 'remaining lines probe' }}
+scan_roots: ['{root}']
+subjects: [file]
+detect:
+{detect}
+verdict:
+  require: '{require}'
+",
+            root = tree.display().to_string().replace('\\', "/")
+        ),
+    )
+    .expect("plugin.yaml");
+    let s = |p: &Path| p.to_str().expect("경로").to_string();
+    let artifacts = d.join("artifacts.json");
+    let (_, stdout, stderr) = remedy(
+        "ko",
+        &["collect", "--plugin", &s(&rule), "--out", &s(&artifacts)],
+    );
+    assert!(artifacts.is_file(), "스냅샷이 없다\n{stdout}\n{stderr}");
+    let evaluate = |lang: &str| {
+        let scan = d.join(format!("scan-{lang}.json"));
+        let mut args = vec![
+            "evaluate".to_string(),
+            "--artifacts".into(),
+            s(&artifacts),
+            "--plugin".into(),
+            s(&rule),
+            "--out".into(),
+            s(&scan),
+        ];
+        args.extend(extra.iter().map(|a| a.to_string()));
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (code, stdout, stderr) = remedy(lang, &args);
+        (code, stdout, stderr, std::fs::read(&scan).ok())
+    };
+    let ko = evaluate("ko");
+    let en = evaluate("en");
+    (d, ko, en)
+}
+
+/// 두 언어의 `evaluate` 가 같은 종료 코드 · 같은 scan.json 바이트이고, 한국어 화면에 그 줄이 그대로 있고, 영어
+/// 화면에 그 짝이 있고 한글이 없다.
+#[allow(clippy::too_many_arguments)]
+fn assert_evaluate_line(
+    what: &str,
+    d: &Path,
+    ko: &(i32, String, String, Vec<u8>),
+    en: &(i32, String, String, Vec<u8>),
+    ko_line: &str,
+    en_line: &str,
+    en_fragment: &str,
+) {
+    assert_eq!(ko.0, en.0, "{what}: 종료 코드\n{}\n{}", ko.2, en.2);
+    assert!(
+        ko.3 == en.3,
+        "{what}: 화면 언어에 따라 scan.json 이 달라졌다"
+    );
+    let ko_text = format!("{}{}", ko.1, ko.2);
+    let en_text = format!("{}{}", en.1, en.2);
+    assert!(
+        ko_text.lines().any(|l| l == ko_line),
+        "{what}: 한국어 줄이 없다 — {ko_line}\n{ko_text}"
+    );
+    assert!(
+        en_text.lines().any(|l| l == en_line),
+        "{what}: 영어 줄이 없다 — {en_line}\n{en_text}"
+    );
+    assert_no_hangul(what, &en.1, &en.2, d);
+    let json = String::from_utf8(ko.3.clone()).expect("UTF-8");
+    assert!(en_line.contains(en_fragment), "{what}: 조각 {en_fragment}");
+    assert!(
+        !json.contains("lines_en") && !json.contains(en_fragment),
+        "{what}: scan.json 에 영어 짝이 실렸다"
+    );
+}
+
+/// **YARA 를 평가하지 못한 줄**(본문 없음)이 화면 언어를 따르고 scan.json 은 그대로다 — 종료 6.
+#[test]
+fn evaluate_unevaluated_yara_line_follows_the_screen_language() {
+    let (d, ko, en) = evaluate_both(
+        "evaluate-yara",
+        "  - id: hit
+    subject: file
+    where:
+      - { yara: 'rules/a.yar:marker' }",
+        "hit",
+        &[],
+    );
+    assert_eq!(ko.0, 6, "재지 못한 YARA — 6\n{}", ko.2);
+    assert_evaluate_line(
+        "YARA",
+        &d,
+        &ko,
+        &en,
+        "  주의 'rules/a.yar:marker' 를 평가하지 못했습니다 — 이 관찰에 'content_ref' 가 없습니다",
+        "  Note 'rules/a.yar:marker' could not be evaluated — this record has no 'content_ref'",
+        "could not be evaluated",
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **capture 의 까닭**(`hex_decode` 가 16진수가 아닌 값을 받음)이 화면 언어를 따른다.
+#[test]
+fn evaluate_capture_line_follows_the_screen_language() {
+    let (d, ko, en) = evaluate_both(
+        "evaluate-capture",
+        "  - id: hit
+    subject: file
+    where:
+      - { field: path, op: ends_with, value: 'a.js' }
+    capture:
+      c: 'path | basename | hex_decode'",
+        "hit",
+        &[],
+    );
+    assert_evaluate_line(
+        "capture",
+        &d,
+        &ko,
+        &en,
+        "  주의 규칙 'hit' 의 capture 'c': hex_decode: 16진수가 아닙니다",
+        "  Note Capture 'c' of detect rule 'hit': hex_decode: not hexadecimal",
+        "not hexadecimal",
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **그룹의 제외 사유**(`--verbose`)가 화면 언어를 따르고 scan.json 의 `excluded_reason` 은 한국어 그대로다 — 자식
+/// 규칙의 `from` 이 트리의 부모 폴더(상한 밖)를 가리킨다.
+#[test]
+fn evaluate_exclusion_line_follows_the_screen_language() {
+    let (d, ko, en) = evaluate_both(
+        "evaluate-exclusion",
+        "  - id: p
+    subject: file
+    where:
+      - { field: path, op: ends_with, value: 'a.js' }
+    capture:
+      d1: 'path | dirname'
+      d2: '${d1} | dirname'
+  - id: c
+    subject: file
+    from: '${p.d2}'
+    where:
+      - { field: path, op: ends_with, value: 'a.js' }",
+        "p and c",
+        &["--verbose"],
+    );
+    let v: serde_json::Value = serde_json::from_slice(&ko.3).expect("scan.json");
+    let g = &v["groups"][0];
+    let outside = g["captures"]["p.d2"].as_str().expect("파생 경로");
+    let ko_reason = format!("규칙 'c' 의 파생 경로 '{outside}' 가 scan_roots 밖입니다");
+    assert_eq!(g["excluded_reason"].as_str(), Some(ko_reason.as_str()));
+    assert_evaluate_line(
+        "제외",
+        &d,
+        &ko,
+        &en,
+        &format!("  그룹 g0 제외: {ko_reason}"),
+        &format!(
+            "  group g0 excluded: The derived path '{outside}' of detect rule 'c' is outside scan_roots"
+        ),
+        "is outside scan_roots",
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **평가를 멈추는 오류**(`verdict.require` 의 문법 오류 — 매니페스트 확인은 지나고 평가에서 멈춘다)가 화면 언어를
+/// 따른다 — 종료 4 · scan.json 없음. 한국어 줄은 바뀌기 전 실행 파일이 낸 글 그대로다.
+#[test]
+fn evaluate_stop_error_follows_the_screen_language() {
+    let (d, ko, en) = evaluate_langs(
+        "evaluate-stop",
+        "  - id: hit
+    subject: file
+    where:
+      - { field: path, op: ends_with, value: 'a.js' }",
+        "hit hit",
+        &[],
+    );
+    assert_eq!(
+        (ko.0, en.0),
+        (4, 4),
+        "평가에서 멈춤 — 4\n{}\n{}",
+        ko.2,
+        en.2
+    );
+    assert!(
+        ko.3.is_none() && en.3.is_none(),
+        "멈춘 평가가 scan.json 을 썼다"
+    );
+    let ko_line =
+        "실패: 평가 실패: verdict.require 문법 오류: 끝까지 읽지 못했습니다 (1번째 토큰에서 멈춤)";
+    assert!(
+        ko.2.lines().any(|l| l == ko_line),
+        "한국어 줄이 없다 — {ko_line}\n{}",
+        ko.2
+    );
+    let en_line =
+        "Error: evaluation failed: verdict.require syntax error: could not read to the end \
+         (stopped at token 1)";
+    assert!(
+        en.2.lines().any(|l| l == en_line),
+        "영어 줄이 없다 — {en_line}\n{}",
+        en.2
+    );
+    assert_no_hangul("평가 멈춤", &en.1, &en.2, &d);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// 서명한 룰 폴더(`plugin.yaml` 하나)와 공개키 · 상태 폴더 — 시험이 키쌍을 만들어 `cargo xtask sign` 과 같은 꼴로
+/// 서명한다(`tests/net_launch.rs`). `listed` 면 다른 룰을 겨누는 폐기 목록(serial 1)을 같은 키로 서명해 둔다.
+fn signed_plugin(name: &str, listed: bool) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    let d = work(name);
+    let dir = d.join("verify-demo");
+    let state = d.join("state");
+    std::fs::create_dir_all(&dir).expect("룰 폴더");
+    std::fs::create_dir_all(&state).expect("상태 폴더");
+    std::fs::write(
+        dir.join("plugin.yaml"),
+        "schema_version: 1\nid: verify-demo\nversion: 1.0.0\nmin_core: '1.0.0'\n\
+         platforms: [windows, linux]\nname: { en: 'verify demo' }\nscan_roots: []\nsubjects: []\n\
+         detect: []\n",
+    )
+    .expect("plugin.yaml");
+    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("키쌍");
+    let tree = remedy_trust::collect(&dir).expect("트리");
+    let manifest = remedy_trust::Manifest::render(&tree);
+    let comment =
+        remedy_trust::TrustedComment::render("verify-demo", "1.0.0", "2026-11-10T00:00:00Z");
+    let sig = minisign::sign(
+        Some(&kp.pk),
+        &kp.sk,
+        manifest.as_bytes(),
+        Some(&comment),
+        Some("remedy plugin signature"),
+    )
+    .expect("서명");
+    std::fs::write(dir.join(remedy_trust::MANIFEST_NAME), manifest).expect("매니페스트");
+    std::fs::write(dir.join(remedy_trust::SIGNATURE_NAME), sig.to_string()).expect("서명 파일");
+    if listed {
+        let entries = [remedy_trust::revocation::Entry {
+            plugin: "other-plugin".into(),
+            below: None,
+            exact: Some("1.0.0".into()),
+            reason: "lab reason".into(),
+        }];
+        let body = remedy_trust::revocation::render_body(&entries).expect("본문");
+        let comment = remedy_trust::revocation::render_comment(1, "2026-11-17T00:00:00Z");
+        let sig = minisign::sign(
+            Some(&kp.pk),
+            &kp.sk,
+            body.as_bytes(),
+            Some(&comment),
+            Some("remedy revocation list"),
+        )
+        .expect("서명");
+        let mut text = sig.to_string();
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push('\n');
+        text.push_str(&body);
+        std::fs::write(state.join(remedy_trust::revocation::LIST_FILE), text).expect("목록");
+    }
+    let pk = d.join("pub.key");
+    std::fs::write(&pk, kp.pk.to_box().expect("공개키 상자").to_string()).expect("공개키");
+    (d, dir, pk, state)
+}
+
+/// **룰 서명 확인의 성공 화면이 화면 언어를 따른다**(메뉴의 '룰 서명 확인' 이 이 화면을 보인다) — 폐기 목록이
+/// 없을 때와 다른 룰만 겨누는 목록이 있을 때. 한국어는 바뀌기 전 글 그대로이고, 영어 꼬리표는 값이 한 열에 서게
+/// 채우며 한글이 없다. 끝줄 풀이(`NO_REVOCATION_YET`)가 부르는 낱말(`no list` · `Revocation`)이 그 줄에 있다.
+#[test]
+fn plugin_verify_success_screen_follows_the_screen_language() {
+    for (name, listed, ko_last, en_last) in [
+        (
+            "verify-no-list",
+            false,
+            "  폐기  목록 없음 — 폐기 여부를 확인하지 못했습니다",
+            "  Revocation  no list — could not check whether this version is revoked",
+        ),
+        (
+            "verify-listed",
+            true,
+            "  폐기  serial 1 — 이 판을 겨누는 항목 없음",
+            "  Revocation  serial 1 — no entry targets this version",
+        ),
+    ] {
+        let (d, dir, pk, state) = signed_plugin(name, listed);
+        let args = [
+            "plugin",
+            "verify",
+            "--dir",
+            dir.to_str().expect("경로"),
+            "--public-key",
+            pk.to_str().expect("경로"),
+            "--state-dir",
+            state.to_str().expect("경로"),
+        ];
+        let (ko_code, ko, ko_err) = remedy("ko", &args);
+        let (en_code, en, en_err) = remedy("en", &args);
+        assert_eq!((ko_code, en_code), (0, 0), "{name}\n{ko_err}\n{en_err}");
+        let head = dir.display().to_string();
+        assert_eq!(
+            trimmed(ko.lines()),
+            [
+                head.as_str(),
+                "  서명  verify-demo 1.0.0 (2026-11-10T00:00:00Z)",
+                "  파일  1 개 — 매니페스트와 전부 일치",
+                ko_last,
+            ],
+            "{name}: 한국어 화면"
+        );
+        let en_lines = trimmed(en.lines());
+        assert_eq!(
+            en_lines,
+            [
+                head.as_str(),
+                "  Signature   verify-demo 1.0.0 (2026-11-10T00:00:00Z)",
+                "  Files       1 — all match the manifest",
+                en_last,
+            ],
+            "{name}: 영어 화면"
+        );
+        // 값이 한 열에 선다 — 꼬리표 셋 뒤의 첫 글자 자리가 같다.
+        let cols: Vec<usize> = en_lines[1..]
+            .iter()
+            .map(|l| {
+                l.len()
+                    - l[2..]
+                        .trim_start_matches(char::is_alphabetic)
+                        .trim_start()
+                        .len()
+            })
+            .collect();
+        assert!(
+            cols.windows(2).all(|w| w[0] == w[1]),
+            "{name}: 값의 열 {cols:?}"
+        );
+        assert_no_hangul(name, &en, &en_err, &d);
+        if !listed {
+            assert!(
+                en_last.contains("Revocation  no list"),
+                "끝줄 풀이가 부르는 낱말"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
