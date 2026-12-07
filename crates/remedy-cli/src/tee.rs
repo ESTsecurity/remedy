@@ -254,7 +254,13 @@ pub fn open(state_dir: &Path, name: &str) {
     let _ = STATE_DIR.set(state_dir.to_path_buf());
     #[cfg(debug_assertions)]
     if std::env::var("REMEDY_PANIC_TEST").is_ok_and(|v| v == "1") {
-        panic!("REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험");
+        panic!(
+            "{}",
+            crate::ui().lang.t(
+                "REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험",
+                "REMEDY_PANIC_TEST: panic test (development builds only)"
+            )
+        );
     }
     let header = format!(
         "remedy {} pid {} · {}",

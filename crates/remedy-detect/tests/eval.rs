@@ -472,6 +472,20 @@ fn a_version_written_without_quotes_is_refused_at_evaluation_too() {
         "고칠 길을 말하지 않았다: {}",
         body.issues[0]
     );
+    // 한국어 줄은 영어 짝이 생기기 전의 바이트 그대로이고(`scan.json` 에 실리는 줄), 영어 화면에는 짝이 있다.
+    assert_eq!(
+        body.issues[0],
+        "'version' 에 걸린 version_lt 의 값을 버전으로 읽지 못했습니다 — 룰이 따옴표 없이 \
+         적어 YAML 이 실수로 읽었습니다. 엔진에 도착한 값은 '8.1' 이고 \
+         뒤의 0 은 돌아오지 않습니다. `value: \"8.10\"` 처럼 따옴표로 감싸야 \
+         합니다"
+    );
+    assert_english_twins(&body);
+    let en = body.issue_in(&body.issues[0], remedy_sdk::i18n::Lang::En);
+    assert!(
+        en.contains("version_lt") && en.contains("'8.1'") && en.contains("`value: \"8.10\"`"),
+        "영어 짝이 연산자 · 도착한 값 · 고칠 길을 말하지 않는다: {en}"
+    );
 
     // **음성 대조.** 따옴표를 치면 의도한 대로 취약이다.
     let ok = VERSION_MANIFEST.replace("value: \"8.2.29\"", "value: \"8.10\"");
@@ -2123,5 +2137,369 @@ fn a_version_that_is_not_a_version_is_unreadable_not_fixed() {
             !body.observation.is_complete_for_check(),
             "{version}: 재지 못한 판으로 0 을 냈다"
         );
+    }
+}
+
+// ─────────────────────────────────────────── 영어 화면의 짝 (2026-12-07 · 목표 remedy_언어통일_콘솔안내 L4)
+//
+// 평가기가 두 말로 짓는 사유 — 버전을 견주지 못함(네 연산자 × 세 갈래 · 따옴표 없이 적은 값은
+// `a_version_written_without_quotes_is_refused_at_evaluation_too`)과 채우지 않는 필드(절 둘 × 플랫폼 축
+// 둘). `scan.json` 의 `issues` 는 한국어 그대로이고(아래 기대 줄이 바뀌기 전의 바이트다), 영어는 직렬화하지 않는
+// `issues_en` 으로 화면에만 간다(`ScanBody::issue_in`).
+
+/// 한글(음절 · 자모)이 있는가. 장식(`·` · `—`)은 언어가 아니라 영어 화면에도 나오므로 `is_ascii` 로 재지 않는다.
+fn has_hangul(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(c,
+            '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+            | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+    })
+}
+
+/// 줄마다 영어 짝이 있고(입력 값이 모두 ASCII 라 한글 0) 한국어 화면은 산출물의 줄 그대로다. 짝은 실린 줄에만
+/// 있고, 직렬화한 본문(`scan.json`)에는 짝이 없으며 키도 이 칸이 생기기 전과 같다.
+fn assert_english_twins(body: &remedy_sdk::artifact::ScanBody) {
+    use remedy_sdk::i18n::Lang;
+    assert!(!body.issues.is_empty());
+    for ko in &body.issues {
+        assert_eq!(body.issue_in(ko, Lang::Ko), ko);
+        let en = body.issue_in(ko, Lang::En);
+        assert_ne!(en, ko, "영어 짝이 없다: {ko}");
+        assert!(!has_hangul(en), "영어 짝에 한글: {en}");
+    }
+    assert!(
+        body.issues_en.keys().all(|k| body.issues.contains(k)),
+        "실리지 않은 줄의 짝이 남았다: {:?}",
+        body.issues_en
+    );
+    let json = serde_json::to_value(body).expect("직렬화");
+    // 키의 차례는 serde_json 의 기능(preserve_order)이 정하므로 집합으로 견준다.
+    let keys: std::collections::BTreeSet<&str> = json
+        .as_object()
+        .expect("본문")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "evidence",
+            "groups",
+            "verdicts",
+            "verdict_rules",
+            "issues",
+            "observation",
+            "scan_roots"
+        ]
+        .into_iter()
+        .collect(),
+        "scan.json 본문의 키가 바뀌었다"
+    );
+    assert_eq!(json["issues"], serde_json::json!(body.issues));
+    let text = serde_json::to_string(body).expect("직렬화");
+    for en in body.issues_en.values() {
+        assert!(
+            !text.contains(en.as_str()),
+            "영어 짝이 scan.json 에 실렸다: {en}"
+        );
+    }
+}
+
+/// 브라우저 확장 레코드 여럿의 평가 — 줄의 정렬 · 중복 지움을 지나도 짝이 따라가는지 본다.
+fn ext_eval_many(versions: &[&str], yaml: &str) -> remedy_sdk::artifact::ScanBody {
+    let mut o = Observations::default();
+    let recs: Vec<_> = versions.iter().map(|v| ext(v)).collect();
+    o.put(Subject::BrowserExtension, &recs);
+    let env = remedy_artifacts::assemble(
+        "r".into(),
+        "2026-08-20T00:00:00Z".into(),
+        HostInfo {
+            hostname: "H".into(),
+            os: "windows".into(),
+            version: "10".into(),
+            arch: "amd64".into(),
+        },
+        CoreInfo {
+            version: "0".into(),
+            build: "d".into(),
+        },
+        &ext_scope(),
+        o,
+    );
+    evaluate(
+        &Snapshot::from_envelope(&env),
+        &manifest(yaml),
+        &ext_scope(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn every_version_reason_has_an_english_twin_and_its_korean_is_unchanged() {
+    // (연산자, 읽는 값, 못 읽는 값, 한국어의 '어떻게', 한국어 낱말). 못 읽는 값은 모두 `1` 로 끝나 조사가 `을` 이다.
+    let cases = [
+        (
+            "version_lt",
+            "8.2.29",
+            "8.2.29-1",
+            "version_lt 는 점으로 나눈 숫자만 비교합니다(예: 8.2.29). 사전 배포 꼬리(RC1 · -dev)와 \
+             패키지 개정(-1ubuntu1)은 순서가 서로 반대여서 받지 않습니다",
+            "버전",
+        ),
+        (
+            "pkg_version_lt",
+            "8.2.29",
+            "8.2_1",
+            "pkg_version_lt 는 배포판이 적는 판을 비교합니다(예: 8.1.2-1ubuntu2.28 · 1:2.38.1-5+deb12u3). \
+             숫자로 시작해야 하고, `_` 는 받지 않습니다 — apk 는 `_alpha` 를 그 판보다 낮게 읽고 dpkg 의 \
+             규칙은 높게 읽어 **순서가 반대**입니다",
+            "판",
+        ),
+        (
+            "rpm_version_lt",
+            "8.0.30-8.el9_8.1",
+            "x8.1",
+            "rpm_version_lt 는 RPM 이 적는 판을 비교합니다(예: 0:8.0.30-8.el9_8.1 · \
+             7.4.33-8.module+el8.10.0+25117+30337cca). 숫자로 시작해야 합니다",
+            "판",
+        ),
+        (
+            "apk_version_lt",
+            "10.3_p1-r2",
+            "10.3_p1",
+            "apk_version_lt 는 apk 가 적는 판을 비교합니다(예: 10.3_p1-r2 · 3.21.3-r0). 숫자로 시작하고 \
+             `-r개정` 으로 끝나야 하며, 접미사는 소문자 alpha · beta · pre · rc · cvs · svn · git · hg · p \
+             뿐입니다",
+            "판",
+        ),
+    ];
+    for (op, good, bad, how, noun) in cases {
+        // (관측 값, 룰이 적은 값, 바뀌기 전 한국어 줄, 영어의 첫머리)
+        let branches = [
+            (
+                bad,
+                good,
+                format!("'version' 의 값 '{bad}' 을 {noun}으로 읽지 못했습니다 — {how}"),
+                format!("The value '{bad}' of 'version' could not be read as a version — "),
+            ),
+            (
+                good,
+                bad,
+                format!("룰이 적은 '{bad}' 을 {noun}으로 읽지 못했습니다 — {how}"),
+                format!("The value '{bad}' written in the rule could not be read as a version — "),
+            ),
+            (
+                bad,
+                bad,
+                format!(
+                    "'version' 의 값 '{bad}' 과 룰이 적은 '{bad}' 을 모두 {noun}으로 읽지 못했습니다 — {how}"
+                ),
+                format!(
+                    "Neither the value '{bad}' of 'version' nor the value '{bad}' written in the \
+                     rule could be read as a version — "
+                ),
+            ),
+        ];
+        for (actual, rule, ko, en_head) in branches {
+            let yaml = VERSION_MANIFEST.replace(
+                "op: version_lt, value: \"8.2.29\"",
+                &format!("op: {op}, value: \"{rule}\""),
+            );
+            let body = ext_eval_with(actual, &yaml);
+            assert_eq!(body.issues, vec![ko.clone()], "{op} · {actual} · {rule}");
+            assert_english_twins(&body);
+            let en = body.issue_in(&ko, remedy_sdk::i18n::Lang::En);
+            assert!(en.starts_with(&en_head), "{op}: {en}");
+            assert!(en.contains(op), "어느 연산자인지 말하지 않는다: {en}");
+        }
+    }
+}
+
+#[test]
+fn the_english_twin_follows_the_reason_through_absorb_sort_and_dedup() {
+    // 룰이 적은 값을 못 읽은 술어(플러그인의 결함)가 앞에 서고 형제 술어가 거짓으로 정한 `all` — 그 이유는 결과를
+    // 가르지 않아 관측에는 실리지 않고, `absorb` 의 플러그인 갈래로 메시지가 된다. 짝이 따라간다.
+    let swap = |version_value: &str| {
+        VERSION_MANIFEST.replace(
+            "        - { field: ext_id,  op: equals,     value: \"abc\" }\n        \
+             - { field: version, op: version_lt, value: \"8.2.29\" }\n",
+            &format!(
+                "        - {{ field: version, op: version_lt, value: \"{version_value}\" }}\n        \
+                 - {{ field: ext_id,  op: equals,     value: \"zzz\" }}\n"
+            ),
+        )
+    };
+    let yaml = swap("8.2.29-1");
+    assert_ne!(yaml, VERSION_MANIFEST, "바꿀 자리를 찾지 못했다");
+    let body = ext_eval_with("8.2.28", &yaml);
+    assert!(body.observation.unreadable_versions.is_empty());
+    assert_eq!(body.issues.len(), 1, "{:?}", body.issues);
+    assert!(
+        body.issues[0].starts_with("룰이 적은 '8.2.29-1'"),
+        "{:?}",
+        body.issues
+    );
+    assert_english_twins(&body);
+
+    // 레코드의 사정(관측 값을 못 읽음)이 결과를 가르지 않았으면 이유를 버린다 — 짝도 남지 않는다.
+    let body = ext_eval_with("8.2.28-1", &swap("8.2.29"));
+    assert!(body.issues.is_empty(), "{:?}", body.issues);
+    assert!(
+        body.issues_en.is_empty(),
+        "버린 이유의 짝: {:?}",
+        body.issues_en
+    );
+
+    // 레코드 넷 — 같은 값 둘은 한 줄로 지워지고 줄은 정렬된다. 줄마다 제 값의 짝이다.
+    let values = ["8.2.28-1", "8.2.28-1", "7.0-dev1", "8.2.0RC1"];
+    let body = ext_eval_many(&values, VERSION_MANIFEST);
+    assert_eq!(body.issues.len(), 3, "{:?}", body.issues);
+    let mut sorted = body.issues.clone();
+    sorted.sort();
+    assert_eq!(body.issues, sorted);
+    assert_english_twins(&body);
+    for v in ["8.2.28-1", "7.0-dev1", "8.2.0RC1"] {
+        let at = format!("'{v}'");
+        let ko = body
+            .issues
+            .iter()
+            .find(|i| i.contains(&at))
+            .unwrap_or_else(|| panic!("{v} 의 줄이 없다: {:?}", body.issues));
+        assert!(
+            body.issue_in(ko, remedy_sdk::i18n::Lang::En).contains(&at),
+            "{v} 의 줄에 다른 값의 짝이 붙었다"
+        );
+    }
+}
+
+/// 채우지 않는 필드를 `where` 나 `exclude` 에 쓴 룰.
+fn unfilled_manifest(field: &str, in_exclude: bool) -> String {
+    let clause = if in_exclude {
+        format!(
+            "where: [{{ field: path, op: ends_with, value: 'evil.js' }}]\n    \
+             exclude: [{{ field: '{field}', op: exists }}]"
+        )
+    } else {
+        format!("where: [{{ field: '{field}', op: exists }}]")
+    };
+    format!(
+        r#"
+schema_version: 1
+id: unfilled
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows, linux]
+name: {{ en: 'unfilled' }}
+scan_roots: ['c:\users\t\appdata\local\programs']
+subjects: [file]
+detect:
+  - id: signed
+    subject: file
+    {clause}
+verdict: {{ require: 'signed' }}
+"#
+    )
+}
+
+#[test]
+fn the_unfilled_field_line_has_an_english_twin_on_every_branch() {
+    let why = |field: &str| {
+        Subject::NOT_POPULATED_YET
+            .iter()
+            .find(|(_, f, _, _)| *f == field)
+            .map(|(_, _, _, w)| *w)
+            .expect("카탈로그의 이유")
+    };
+    let (streams, signature) = (why("streams"), why("signature"));
+    let mut linux = scope();
+    linux.platform = Platform::Linux;
+    let where_tail = "이 술어는 언제나 거짓입니다";
+    let exclude_tail = "exclude 라 제외가 일어나지 않습니다. 걸러 내려던 것이 그대로 남습니다";
+    // (필드, exclude 인가, 평가 범위, 바뀌기 전 한국어 줄, 영어에 있어야 할 조각)
+    let cases = [
+        (
+            "streams",
+            false,
+            scope(),
+            format!(
+                "'signed' 가 'streams' 를 보는데 이 코어는 그 필드를 채우지 않습니다 — {where_tail}. {}",
+                streams.ko()
+            ),
+            format!(
+                "does not fill that field — this predicate is always false. {}",
+                streams.en()
+            ),
+        ),
+        (
+            "streams",
+            true,
+            scope(),
+            format!(
+                "'signed' 가 'streams' 를 보는데 이 코어는 그 필드를 채우지 않습니다 — {exclude_tail}. {}",
+                streams.ko()
+            ),
+            format!(
+                "does not fill that field — it is in exclude, so nothing is excluded. What it meant to \
+                 filter out stays. {}",
+                streams.en()
+            ),
+        ),
+        (
+            "signature.subject",
+            false,
+            linux.clone(),
+            format!(
+                "'signed' 가 'signature.subject' 를 보는데 이 코어는 linux 에서 그 필드를 채우지 않습니다 — \
+                 {where_tail}. {}",
+                signature.ko()
+            ),
+            format!(
+                "does not fill that field on linux — this predicate is always false. {}",
+                signature.en()
+            ),
+        ),
+        (
+            "signature.subject",
+            true,
+            linux,
+            format!(
+                "'signed' 가 'signature.subject' 를 보는데 이 코어는 linux 에서 그 필드를 채우지 않습니다 — \
+                 {exclude_tail}. {}",
+                signature.ko()
+            ),
+            format!(
+                "does not fill that field on linux — it is in exclude, so nothing is excluded. What it \
+                 meant to filter out stays. {}",
+                signature.en()
+            ),
+        ),
+    ];
+    let env = snapshot(observations(
+        vec![file(&format!(r"{ROOT}\app-a\evil.js"))],
+        vec![],
+    ));
+    let snap = Snapshot::from_envelope(&env);
+    for (field, in_exclude, sc, ko, en_part) in cases {
+        let body = evaluate(&snap, &manifest(&unfilled_manifest(field, in_exclude)), &sc).unwrap();
+        assert_eq!(
+            body.issues,
+            vec![ko.clone()],
+            "{field} · exclude {in_exclude}"
+        );
+        assert_english_twins(&body);
+        let en = body.issue_in(&ko, remedy_sdk::i18n::Lang::En);
+        assert!(
+            en.starts_with(&format!(
+                "Detect rule 'signed' looks at '{field}', but this core "
+            )),
+            "{en}"
+        );
+        assert!(en.ends_with(&en_part), "{en}");
+        if sc.platform == Platform::Windows {
+            assert!(
+                !en.contains(" on windows") && !en.contains(" on linux"),
+                "어디서나 비는 필드인데 플랫폼을 붙였다: {en}"
+            );
+        }
     }
 }

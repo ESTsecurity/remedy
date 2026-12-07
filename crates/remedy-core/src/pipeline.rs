@@ -1173,6 +1173,7 @@ mod verify_tests {
                 verdicts,
                 verdict_rules: Vec::new(),
                 issues: Vec::new(),
+                issues_en: Default::default(),
                 observation: Observation::default(),
                 scan_roots: vec![r"C:".into()],
                 removable_roots: Vec::new(),

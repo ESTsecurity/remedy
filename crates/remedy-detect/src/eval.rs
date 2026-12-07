@@ -12,6 +12,7 @@ use crate::verdict;
 use remedy_artifacts::Scope;
 use remedy_sdk::artifact::{Evidence, EvidenceGroup, MatchedPredicate, ScanBody};
 use remedy_sdk::catalog::{Operator, Subject};
+use remedy_sdk::i18n::Text;
 use remedy_sdk::manifest::{Condition, DetectRule, PluginManifest, Predicate};
 use remedy_sdk::normalize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -313,10 +314,17 @@ type Regexes = BTreeMap<String, Result<regex::Regex, String>>;
 /// 확정 제외 · capture 실패로 어차피 증거가 안 되는 레코드에서는 YARA 가 무엇을
 /// 냈어도 결과가 같다. **판정식은 보지 않는다** — 다른 필수 규칙이 0 이라 판정이
 /// 어차피 서지 않아도 올라간다(보수 쪽 · 사고-대응-도구-구조-설계 §11).
+///
+/// # 영어 짝은 한국어 줄을 열쇠로 따로 든다
+///
+/// 메시지 · 재지 못한 것의 이유는 한국어 한 벌로 다닌다(`scan.json` 에 그대로 실린다). 두 말로 지은 사유는
+/// 영어를 `english` 에 그 한국어 줄을 열쇠로 적어 둔다([`Issues::remember`]) — 갈래를 올리고(`absorb`) 이유를
+/// 메시지로 옮기고 정렬 · 중복을 지워도 열쇠가 같아 짝이 따라간다. 화면만 읽는다([`ScanBody::issues_en`]).
 #[derive(Default)]
 struct Issues {
     messages: Vec<String>,
     unevaluated: Vec<Unevaluated>,
+    english: BTreeMap<String, String>,
 }
 
 /// 재지 못한 것이 **무엇인가.**
@@ -348,6 +356,13 @@ struct Unevaluated {
 impl Issues {
     fn push(&mut self, message: impl Into<String>) {
         self.messages.push(message.into());
+    }
+
+    /// 두 말로 지은 사유의 영어를 적어 두고 한국어 줄을 돌려준다 — 메시지 · 이유로는 한국어가 간다.
+    fn remember(&mut self, why: Text) -> String {
+        self.english
+            .insert(why.ko().to_string(), why.en().to_string());
+        why.ko().to_string()
     }
 
     /// YARA 술어 하나를 이 **레코드에서** 재지 못했다 — 본문이 없다 · 필드가 없다.
@@ -382,6 +397,7 @@ impl Issues {
         Issues {
             messages: Vec::new(),
             unevaluated: self.unevaluated,
+            english: self.english,
         }
     }
 
@@ -411,6 +427,7 @@ impl Issues {
     /// 남으면 읽는 사람이 무엇을 해야 할지 모른다. 플러그인의 결함은 줄만 남긴다.
     fn absorb(&mut self, other: Issues, decisive: bool) {
         self.messages.extend(other.messages);
+        self.english.extend(other.english);
         if decisive {
             self.unevaluated.extend(other.unevaluated);
         } else {
@@ -779,14 +796,24 @@ fn eval_predicate(
                 .as_ref()
                 .is_some_and(remedy_sdk::catalog::unquoted_version_number) =>
         {
-            let why = format!(
-                "'{}' 에 걸린 {} 의 값을 버전으로 읽지 못했습니다 — 룰이 따옴표 없이 \
-                 적어 YAML 이 실수로 읽었습니다. 엔진에 도착한 값은 '{expected}' 이고 \
-                 뒤의 0 은 돌아오지 않습니다. `value: \"8.10\"` 처럼 따옴표로 감싸야 \
-                 합니다",
-                f.field,
-                f.op.id()
-            );
+            let why = issues.remember(Text::new(
+                format!(
+                    "'{}' 에 걸린 {} 의 값을 버전으로 읽지 못했습니다 — 룰이 따옴표 없이 \
+                     적어 YAML 이 실수로 읽었습니다. 엔진에 도착한 값은 '{expected}' 이고 \
+                     뒤의 0 은 돌아오지 않습니다. `value: \"8.10\"` 처럼 따옴표로 감싸야 \
+                     합니다",
+                    f.field,
+                    f.op.id()
+                ),
+                format!(
+                    "The {} value on '{}' could not be read as a version — the rule wrote it \
+                     without quotes, so YAML read it as a floating-point number. The value that \
+                     reached the engine is '{expected}', and trailing zeros do not come back. The \
+                     value must be put in quotes, as in `value: \"8.10\"`",
+                    f.op.id(),
+                    f.field
+                ),
+            ));
             return issues.unreadable_version(format!("{}: {expected}", f.field), why, true);
         }
         // 배포판이 적은 판 — **개정 꼬리까지** 견준다. 규칙은 dpkg 의 것이고
@@ -799,7 +826,8 @@ fn eval_predicate(
             None => {
                 let rule_side = !remedy_sdk::catalog::is_pkg_version(&expected);
                 let bad = if rule_side { &expected } else { &actual };
-                let why = pkg_version_issue(&f.field, &actual, &expected, f.op.id());
+                let why =
+                    issues.remember(pkg_version_issue(&f.field, &actual, &expected, f.op.id()));
                 return issues.unreadable_version(version_label(&f.field, bad), why, rule_side);
             }
         },
@@ -810,7 +838,7 @@ fn eval_predicate(
             None => {
                 let rule_side = !remedy_sdk::catalog::is_rpm_version(&expected);
                 let bad = if rule_side { &expected } else { &actual };
-                let why = rpm_version_issue(&f.field, &actual, &expected);
+                let why = issues.remember(rpm_version_issue(&f.field, &actual, &expected));
                 return issues.unreadable_version(version_label(&f.field, bad), why, rule_side);
             }
         },
@@ -821,7 +849,7 @@ fn eval_predicate(
             None => {
                 let rule_side = !remedy_sdk::catalog::is_apk_version(&expected);
                 let bad = if rule_side { &expected } else { &actual };
-                let why = apk_version_issue(&f.field, &actual, &expected);
+                let why = issues.remember(apk_version_issue(&f.field, &actual, &expected));
                 return issues.unreadable_version(version_label(&f.field, bad), why, rule_side);
             }
         },
@@ -837,7 +865,8 @@ fn eval_predicate(
                 None => {
                     let rule_side = !crate::compare::is_version(&expected);
                     let bad = if rule_side { &expected } else { &actual };
-                    let why = version_issue(&f.field, &actual, &expected, f.op.id());
+                    let why =
+                        issues.remember(version_issue(&f.field, &actual, &expected, f.op.id()));
                     return issues.unreadable_version(version_label(&f.field, bad), why, rule_side);
                 }
             }
@@ -888,16 +917,23 @@ fn version_label(field: &str, value: &str) -> String {
 /// **[`version_issue`] 를 쓸 수 없다.** 그쪽은 *"패키지 개정(-1ubuntu1)은 받지
 /// 않습니다"* 라고 말하는데, 이 연산자는 그것을 받는 것이 요점이다 — 그 문구를
 /// 그대로 내보내면 작성자가 맞게 적은 룰을 의심한다.
-fn pkg_version_issue(field: &str, actual: &str, expected: &str, op: &str) -> String {
+fn pkg_version_issue(field: &str, actual: &str, expected: &str, op: &str) -> Text {
     use remedy_sdk::catalog::is_pkg_version;
     let how = format!(
         "{op} 는 배포판이 적는 판을 비교합니다(예: 8.1.2-1ubuntu2.28 · 1:2.38.1-5+deb12u3). \
          숫자로 시작해야 하고, `_` 는 받지 않습니다 — apk 는 `_alpha` 를 그 판보다 \
          낮게 읽고 dpkg 의 규칙은 높게 읽어 **순서가 반대**입니다"
     );
+    let how_en = format!(
+        "{op} compares versions as the distribution writes them (e.g. 8.1.2-1ubuntu2.28 · \
+         1:2.38.1-5+deb12u3). They must start with a digit, and `_` is not accepted — apk reads \
+         `_alpha` as lower than the version without it and dpkg's rules read it as higher, so the \
+         order is **reversed**"
+    );
     use remedy_sdk::i18n::particle;
     let (pa, pe) = (particle(actual, "을", "를"), particle(expected, "을", "를"));
-    match (is_pkg_version(actual), is_pkg_version(expected)) {
+    let sides = (is_pkg_version(actual), is_pkg_version(expected));
+    let ko = match sides {
         (false, true) => {
             format!("'{field}' 의 값 '{actual}' {pa} 판으로 읽지 못했습니다 — {how}")
         }
@@ -906,54 +942,70 @@ fn pkg_version_issue(field: &str, actual: &str, expected: &str, op: &str) -> Str
             "'{field}' 의 값 '{actual}' 과 룰이 적은 '{expected}' {pe} \
              모두 판으로 읽지 못했습니다 — {how}"
         ),
-    }
+    };
+    Text::new(ko, unreadable_en(field, actual, expected, sides, &how_en))
 }
 
 /// `rpm_version_lt` 가 못 읽었을 때의 사유 — 모양 규칙이 `pkg_version_lt` 와 달라(`_` 를 받는다) 문구를
 /// 따로 둔다.
-fn rpm_version_issue(field: &str, actual: &str, expected: &str) -> String {
+fn rpm_version_issue(field: &str, actual: &str, expected: &str) -> Text {
     use remedy_sdk::catalog::is_rpm_version;
     use remedy_sdk::i18n::particle;
     let how = "rpm_version_lt 는 RPM 이 적는 판을 비교합니다(예: 0:8.0.30-8.el9_8.1 · \
                7.4.33-8.module+el8.10.0+25117+30337cca). 숫자로 시작해야 합니다";
+    let how_en = "rpm_version_lt compares versions as RPM writes them (e.g. 0:8.0.30-8.el9_8.1 · \
+                  7.4.33-8.module+el8.10.0+25117+30337cca). They must start with a digit";
     let (pa, pe) = (particle(actual, "을", "를"), particle(expected, "을", "를"));
-    match (is_rpm_version(actual), is_rpm_version(expected)) {
+    let sides = (is_rpm_version(actual), is_rpm_version(expected));
+    let ko = match sides {
         (false, true) => format!("'{field}' 의 값 '{actual}' {pa} 판으로 읽지 못했습니다 — {how}"),
         (true, false) => format!("룰이 적은 '{expected}' {pe} 판으로 읽지 못했습니다 — {how}"),
         _ => format!(
             "'{field}' 의 값 '{actual}' 과 룰이 적은 '{expected}' {pe} 모두 판으로 읽지 못했습니다 — {how}"
         ),
-    }
+    };
+    Text::new(ko, unreadable_en(field, actual, expected, sides, how_en))
 }
 
-fn apk_version_issue(field: &str, actual: &str, expected: &str) -> String {
+fn apk_version_issue(field: &str, actual: &str, expected: &str) -> Text {
     use remedy_sdk::catalog::is_apk_version;
     use remedy_sdk::i18n::particle;
     let how = "apk_version_lt 는 apk 가 적는 판을 비교합니다(예: 10.3_p1-r2 · 3.21.3-r0). 숫자로 시작하고 \
                `-r개정` 으로 끝나야 하며, 접미사는 소문자 alpha · beta · pre · rc · cvs · svn · git · hg · p \
                뿐입니다";
+    let how_en = "apk_version_lt compares versions as apk writes them (e.g. 10.3_p1-r2 · 3.21.3-r0). They \
+                  must start with a digit and end with `-r<revision>`, and the only suffixes are lowercase \
+                  alpha · beta · pre · rc · cvs · svn · git · hg · p";
     let (pa, pe) = (particle(actual, "을", "를"), particle(expected, "을", "를"));
-    match (is_apk_version(actual), is_apk_version(expected)) {
+    let sides = (is_apk_version(actual), is_apk_version(expected));
+    let ko = match sides {
         (false, true) => format!("'{field}' 의 값 '{actual}' {pa} 판으로 읽지 못했습니다 — {how}"),
         (true, false) => format!("룰이 적은 '{expected}' {pe} 판으로 읽지 못했습니다 — {how}"),
         _ => format!(
             "'{field}' 의 값 '{actual}' 과 룰이 적은 '{expected}' {pe} 모두 판으로 읽지 못했습니다 — {how}"
         ),
-    }
+    };
+    Text::new(ko, unreadable_en(field, actual, expected, sides, how_en))
 }
 
-fn version_issue(field: &str, actual: &str, expected: &str, op: &str) -> String {
+fn version_issue(field: &str, actual: &str, expected: &str, op: &str) -> Text {
     let how = format!(
         "{op} 는 점으로 나눈 숫자만 비교합니다(예: 8.2.29). \
          사전 배포 꼬리(RC1 · -dev)와 패키지 개정(-1ubuntu1)은 \
          순서가 서로 반대여서 받지 않습니다"
+    );
+    let how_en = format!(
+        "{op} compares only dot-separated numbers (e.g. 8.2.29). Pre-release suffixes \
+         (RC1 · -dev) and package revisions (-1ubuntu1) sort in opposite directions, so they are \
+         not accepted"
     );
     // 조사는 **값의 마지막 글자**가 정한다 — `'8.2.29'` 는 *구* 로 끝나 `를` 다.
     // 손으로 박으면 값에 따라 틀린다 (`i18n::particle`).
     use remedy_sdk::i18n::particle;
     let (pa, pe) = (particle(actual, "을", "를"), particle(expected, "을", "를"));
     let actual_ok = crate::compare::is_version(actual);
-    match (actual_ok, crate::compare::is_version(expected)) {
+    let sides = (actual_ok, crate::compare::is_version(expected));
+    let ko = match sides {
         (false, true) => {
             format!("'{field}' 의 값 '{actual}' {pa} 버전으로 읽지 못했습니다 — {how}")
         }
@@ -961,6 +1013,31 @@ fn version_issue(field: &str, actual: &str, expected: &str, op: &str) -> String 
         _ => format!(
             "'{field}' 의 값 '{actual}' 과 룰이 적은 '{expected}' {pe} \
              모두 버전으로 읽지 못했습니다 — {how}"
+        ),
+    };
+    Text::new(ko, unreadable_en(field, actual, expected, sides, &how_en))
+}
+
+/// 버전 사유의 영어 — 네 연산자가 같은 세 갈래(관측 값 · 룰이 적은 값 · 둘 다)를 쓴다. `sides` 는 (관측 값을
+/// 읽었는가, 룰이 적은 값을 읽었는가)다. 한국어는 `버전` · `판` 으로 갈려 함수마다 그대로 두고, 영어는 둘 다
+/// version 이다.
+fn unreadable_en(
+    field: &str,
+    actual: &str,
+    expected: &str,
+    sides: (bool, bool),
+    how: &str,
+) -> String {
+    match sides {
+        (false, true) => {
+            format!("The value '{actual}' of '{field}' could not be read as a version — {how}")
+        }
+        (true, false) => format!(
+            "The value '{expected}' written in the rule could not be read as a version — {how}"
+        ),
+        _ => format!(
+            "Neither the value '{actual}' of '{field}' nor the value '{expected}' written in the \
+             rule could be read as a version — {how}"
         ),
     }
 }
@@ -1269,6 +1346,43 @@ fn eval_rule(
     Ok(out)
 }
 
+/// 아직 채워지지 않는 필드를 쓴 규칙의 사유(설계-02 §3) — 두 말. `scan.json` 에는 한국어가 실린다.
+fn unpopulated_issue(u: &remedy_sdk::lint::UnpopulatedUse) -> Text {
+    let (tail, tail_en) = if u.in_exclude {
+        (
+            "exclude 라 제외가 일어나지 않습니다. 걸러 내려던 것이 그대로 남습니다",
+            "it is in exclude, so nothing is excluded. What it meant to filter out stays",
+        )
+    } else {
+        (
+            "이 술어는 언제나 거짓입니다",
+            "this predicate is always false",
+        )
+    };
+    Text::new(
+        format!(
+            "'{}' 가 '{}' 를 보는데 이 코어는 {}그 필드를 채우지 않습니다 — {tail}. {}",
+            u.rule,
+            u.field,
+            match u.only_on {
+                Some(p) => format!("{} 에서 ", p.id()),
+                None => String::new(),
+            },
+            u.why.ko()
+        ),
+        format!(
+            "Detect rule '{}' looks at '{}', but this core does not fill that field{} — {tail_en}. {}",
+            u.rule,
+            u.field,
+            match u.only_on {
+                Some(p) => format!(" on {}", p.id()),
+                None => String::new(),
+            },
+            u.why.en()
+        ),
+    )
+}
+
 /// 스냅샷과 매니페스트로 `scan.json` 본문을 만든다.
 pub fn evaluate(
     snapshot: &Snapshot,
@@ -1345,21 +1459,9 @@ pub fn evaluate(
     // 사정이 아니라 이 코어의 사정이므로, 5천 건을 돌며 같은 줄을 5천 번 적을
     // 이유가 없다.
     for u in remedy_sdk::lint::unpopulated_field_uses(manifest, &[scope.platform]) {
-        let tail = if u.in_exclude {
-            "exclude 라 제외가 일어나지 않습니다. 걸러 내려던 것이 그대로 남습니다"
-        } else {
-            "이 술어는 언제나 거짓입니다"
-        };
-        issues.push(format!(
-            "'{}' 가 '{}' 를 보는데 이 코어는 {}그 필드를 채우지 않습니다 — {tail}. {}",
-            u.rule,
-            u.field,
-            match u.only_on {
-                Some(p) => format!("{} 에서 ", p.id()),
-                None => String::new(),
-            },
-            u.why.ko()
-        ));
+        let why = unpopulated_issue(&u);
+        let line = issues.remember(why);
+        issues.push(line);
     }
 
     for &i in &order {
@@ -1472,6 +1574,7 @@ pub fn evaluate(
     let Issues {
         mut messages,
         unevaluated,
+        mut english,
     } = issues;
     let mut unevaluated_rules = BTreeSet::new();
     let mut unreadable_versions = BTreeSet::new();
@@ -1484,6 +1587,8 @@ pub fn evaluate(
     }
     messages.sort();
     messages.dedup();
+    // 갈래가 버린 이유(결과를 가르지 않은 레코드의 사정)의 짝은 남기지 않는다 — 짝은 실린 줄에만.
+    english.retain(|ko, _| messages.binary_search(ko).is_ok());
 
     Ok(ScanBody {
         evidence: all_evidence,
@@ -1492,6 +1597,7 @@ pub fn evaluate(
         // 화면이 판정 그룹에서 이 규칙들의 증거만 적는다(`ScanBody::verdict_rules`).
         verdict_rules: wanted,
         issues: messages,
+        issues_en: english,
         // 평가기는 **스냅샷의** 완전성과 범위를 판단할 위치가 아니다 — 둘 다 수집
         // 범위의 사실이고, 봉투를 조립하는 쪽(remedy-core)이 실어 온다.
         //

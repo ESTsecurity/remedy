@@ -190,29 +190,45 @@ fn state_hint_names_only_a_non_default_dir_and_quotes_what_a_shell_would_split()
 /// 기준 4 — **찾기만 하는 룰이 찾았으면 치료를 권하지 않는다.** 메뉴도 그 줄을 꺼 둔다.
 #[test]
 fn a_detect_only_find_suggests_no_treatment_and_points_at_the_steps() {
+    use remedy_sdk::i18n::Lang;
     for f in [Flow::Scan, Flow::ScanAll] {
         assert!(next_steps(f, Code::FoundNotRemediated, false).is_empty());
-        // 대신 조치 차례가 있는 곳을 가리킨다 — 다음 할 일이 비지 않는다.
-        assert!(guidance(f, Code::FoundNotRemediated, false, &[])
-            .is_some_and(|g| g.contains("#위협별-안내") && !g.contains("인터넷이")));
+        // 대신 조치 차례가 있는 곳을 가리킨다 — 다음 할 일이 비지 않는다. 받은 폴더의 기록이 없으면 그
+        // 기록을 가리키는 줄(인터넷이 막힌 곳의 몫)은 서지 않는다 — 두 언어 모두.
+        for lang in [Lang::Ko, Lang::En] {
+            let g = guidance_in(lang, f, Code::FoundNotRemediated, false, &[])
+                .expect("조치 차례가 있는 곳");
+            assert!(g.contains(guide_url(lang)), "{g}");
+            assert!(
+                !g.contains(lang.t(CHECKER_OFFLINE.0, CHECKER_OFFLINE.1)),
+                "{g}"
+            );
+        }
         assert!(guidance(f, Code::FoundNotRemediated, true, &[]).is_none());
     }
     // 받은 폴더의 기록이 있으면 그 경로를 그대로 적는다 — 인터넷이 막힌 서버의 몫이다.
     let note = std::path::PathBuf::from("plugins")
         .join("ebury-check")
         .join("RELEASE.md");
-    let g = guidance(
-        Flow::ScanAll,
-        Code::FoundNotRemediated,
-        false,
-        std::slice::from_ref(&note),
-    )
-    .unwrap();
-    assert!(g.contains("#위협별-안내"), "{g}");
-    assert!(
-        g.lines().any(|l| l.trim() == note.display().to_string()),
-        "{g}"
-    );
+    for lang in [Lang::Ko, Lang::En] {
+        let g = guidance_in(
+            lang,
+            Flow::ScanAll,
+            Code::FoundNotRemediated,
+            false,
+            std::slice::from_ref(&note),
+        )
+        .unwrap();
+        assert!(g.contains(guide_url(lang)), "{g}");
+        assert!(
+            g.contains(lang.t(CHECKER_OFFLINE.0, CHECKER_OFFLINE.1)),
+            "{g}"
+        );
+        assert!(
+            g.lines().any(|l| l.trim() == note.display().to_string()),
+            "{g}"
+        );
+    }
     // 리눅스 콘솔은 흔히 80칸이다 — 두 언어 모두 들여쓰기(2칸)까지 넘지 않는다. 한글은 두 칸.
     let cols = |s: &str| {
         s.chars()
@@ -244,27 +260,23 @@ fn a_detect_only_find_suggests_no_treatment_and_points_at_the_steps() {
 /// 더한다. 관측 불완전(6)에는 내지 않는다 — 그쪽은 *주의* 줄이 까닭을 말한다.
 #[test]
 fn a_clean_result_still_says_what_it_covered() {
+    use remedy_sdk::i18n::Lang;
     let note = std::path::PathBuf::from("plugins")
         .join("ebury-check")
         .join("RELEASE.md");
     for f in [Flow::Scan, Flow::ScanAll, Flow::Treat] {
         for treats in [true, false] {
-            let g = guidance(f, Code::NoThreat, treats, std::slice::from_ref(&note))
-                .expect("깨끗한 결과에도 범위 한 줄");
-            // 시험은 기본 언어(영어)로 돈다 — 두 판 가운데 어느 쪽이든 받는다.
-            assert!(
-                g.contains(CLEAN_SCOPE.0) || g.contains(CLEAN_SCOPE.1),
-                "{g}"
-            );
-            assert!(g.contains("#위협별-안내"), "{g}");
-            assert!(
-                g.contains(CLEAN_OFFLINE.0) || g.contains(CLEAN_OFFLINE.1),
-                "{g}"
-            );
-            assert!(
-                g.lines().any(|l| l.trim() == note.display().to_string()),
-                "{g}"
-            );
+            for lang in [Lang::Ko, Lang::En] {
+                let g = guidance_in(lang, f, Code::NoThreat, treats, std::slice::from_ref(&note))
+                    .expect("깨끗한 결과에도 범위 한 줄");
+                assert!(g.contains(lang.t(CLEAN_SCOPE.0, CLEAN_SCOPE.1)), "{g}");
+                assert!(g.contains(guide_url(lang)), "{g}");
+                assert!(g.contains(lang.t(CLEAN_OFFLINE.0, CLEAN_OFFLINE.1)), "{g}");
+                assert!(
+                    g.lines().any(|l| l.trim() == note.display().to_string()),
+                    "{g}"
+                );
+            }
         }
     }
     assert!(guidance(Flow::Scan, Code::IncompleteObservation, true, &[]).is_none());
@@ -317,24 +329,178 @@ fn a_good_signature_check_explains_the_revocation_line() {
 /// 복원 뒤에는 지금 그대로다.
 #[test]
 fn a_finished_treatment_points_at_the_per_threat_steps() {
+    use remedy_sdk::i18n::Lang;
     let note = std::path::PathBuf::from("plugins")
         .join("cwpdoor-2-clean")
         .join("RELEASE.md");
-    let g = guidance(
-        Flow::Treat,
-        Code::Remediated,
-        true,
-        std::slice::from_ref(&note),
-    )
-    .unwrap();
-    assert!(g.contains("#위협별-안내"), "{g}");
-    assert!(
-        g.lines().any(|l| l.trim() == note.display().to_string()),
-        "{g}"
-    );
+    for lang in [Lang::Ko, Lang::En] {
+        let g = guidance_in(
+            lang,
+            Flow::Treat,
+            Code::Remediated,
+            true,
+            std::slice::from_ref(&note),
+        )
+        .unwrap();
+        assert!(g.starts_with(lang.t(TREATED_NEXT.0, TREATED_NEXT.1)), "{g}");
+        assert!(g.contains(guide_url(lang)), "{g}");
+        assert!(
+            g.lines().any(|l| l.trim() == note.display().to_string()),
+            "{g}"
+        );
+    }
     assert!(guidance(Flow::Treat, Code::PartialFailure, true, &[]).is_none());
     assert!(guidance(Flow::Restore, Code::NoThreat, true, &[]).is_none());
     assert!(guidance(Flow::Verify, Code::NoThreat, true, &[]).is_none());
+}
+
+/// 위협별 안내의 주소 — 화면 언어의 README 머리.
+fn guide_url(lang: remedy_sdk::i18n::Lang) -> &'static str {
+    lang.t(
+        "https://github.com/ESTsecurity/remedy#위협별-안내",
+        "https://github.com/ESTsecurity/remedy#per-threat-guidance",
+    )
+}
+
+/// **위협별 안내의 주소가 화면 언어를 따른다** — 두 언어 공통 주소라 영어 화면에 한글 앵커(`#위협별-안내`)가 남았다
+/// (영어 기준선 Windows A11 · 리눅스 A13). 영어는 README.md 의 *Per-threat guidance* 머리(`#per-threat-guidance`)로,
+/// 한국어는 바뀌기 전의 글 그대로다(아래 기대 글은 바뀌기 전 `guidance` 의 형식 문자열로 지었다). 두 앵커가 README 에
+/// 있어 링크가 산다.
+#[test]
+fn the_per_threat_link_follows_the_screen_language() {
+    use remedy_sdk::i18n::Lang;
+    let note = std::path::PathBuf::from("plugins")
+        .join("ebury-check")
+        .join("RELEASE.md");
+    // (흐름, 결과, 치료하는가, 머리, 받은 폴더 줄)
+    let cases = [
+        (
+            Flow::Scan,
+            Code::FoundNotRemediated,
+            false,
+            CHECKER_FOUND,
+            CHECKER_OFFLINE,
+        ),
+        (
+            Flow::ScanAll,
+            Code::FoundNotRemediated,
+            false,
+            CHECKER_FOUND,
+            CHECKER_OFFLINE,
+        ),
+        (Flow::Scan, Code::NoThreat, true, CLEAN_SCOPE, CLEAN_OFFLINE),
+        (
+            Flow::ScanAll,
+            Code::NoThreat,
+            false,
+            CLEAN_SCOPE,
+            CLEAN_OFFLINE,
+        ),
+        (
+            Flow::TreatAll,
+            Code::NoThreat,
+            true,
+            CLEAN_SCOPE,
+            CLEAN_OFFLINE,
+        ),
+        (
+            Flow::Treat,
+            Code::Remediated,
+            true,
+            TREATED_NEXT,
+            CHECKER_OFFLINE,
+        ),
+        (
+            Flow::TreatAll,
+            Code::Remediated,
+            true,
+            TREATED_NEXT,
+            CHECKER_OFFLINE,
+        ),
+    ];
+    for (flow, code, treats, head, off) in cases {
+        for notes in [Vec::new(), vec![note.clone()]] {
+            let mut want = format!(
+                "{}\n    https://github.com/ESTsecurity/remedy#위협별-안내",
+                head.0
+            );
+            for n in &notes {
+                want.push_str(&format!("\n  {}\n    {}", off.0, n.display()));
+            }
+            assert_eq!(
+                guidance_in(Lang::Ko, flow, code, treats, &notes),
+                Some(want)
+            );
+            let en = guidance_in(Lang::En, flow, code, treats, &notes).expect("영어도 선다");
+            assert!(!has_hangul(&en), "영어 화면에 한글: {en}");
+            assert!(
+                en.starts_with(&format!(
+                    "{}\n    https://github.com/ESTsecurity/remedy#per-threat-guidance",
+                    head.1
+                )),
+                "{en}"
+            );
+            assert_eq!(en.contains(off.1), !notes.is_empty(), "{en}");
+        }
+    }
+    let readme = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md"),
+    )
+    .expect("README.md");
+    assert!(
+        readme.lines().any(|l| l == "## Per-threat guidance"),
+        "영어 앵커 #per-threat-guidance 의 머리가 README 에 없다"
+    );
+    // 절을 이름으로 부르는 머리는 링크가 가는 README 머리와 같은 이름을 쓴다 — 한국어 짝이 '위협별 안내' 를 부르듯.
+    for head in [CHECKER_FOUND, TREATED_NEXT] {
+        assert!(head.0.contains("'위협별 안내'"), "{}", head.0);
+        assert!(head.1.contains("'Per-threat guidance'"), "{}", head.1);
+    }
+    assert!(
+        readme.lines().any(|l| l == "<a id=\"위협별-안내\"></a>"),
+        "한국어 앵커 #위협별-안내 가 README 에 없다"
+    );
+}
+
+/// 모두 검사가 빼 둔 룰의 요약 줄 — 영어 낱말은 메뉴 묶음(*Remote checks*) · README 와 같은 remote check 다.
+/// 한국어는 바뀌기 전 글 그대로다.
+#[test]
+fn a_skipped_rule_note_says_remote_check_in_english() {
+    use remedy_sdk::i18n::Lang;
+    assert_eq!(
+        skip_note(guided::Skip::Network, Lang::Ko),
+        "돌리지 않았습니다 (네트워크 점검은 그 항목을 골라 주소를 적어야 합니다)"
+    );
+    assert_eq!(
+        skip_note(guided::Skip::FullDisk, Lang::Ko),
+        "정밀 검사에서만 합니다 (디스크 전체를 봅니다)"
+    );
+    for why in [guided::Skip::Network, guided::Skip::FullDisk] {
+        let en = skip_note(why, Lang::En);
+        assert!(!has_hangul(en), "{en}");
+    }
+    let net = skip_note(guided::Skip::Network, Lang::En);
+    assert!(
+        net.contains("a remote check") && !net.contains("network check"),
+        "{net}"
+    );
+    // 한국어 짝처럼 일반 규칙을 말하는 평서문이다 — 그 항목을 고르고 주소를 적어야 돈다.
+    assert_eq!(
+        net,
+        "not run (a remote check runs only when you pick that item and enter the addresses)"
+    );
+}
+
+/// 네트워크 점검 룰이 아닌 룰을 그 길로 넘기면 입력 오류(4)다 — 영어는 remote check, 한국어는 바뀌기 전 글 그대로.
+#[test]
+fn a_rule_that_is_not_a_remote_check_is_refused_in_the_screen_language() {
+    assert_eq!(NOT_A_REMOTE_CHECK.0, "이 룰은 네트워크 점검 룰이 아닙니다");
+    assert!(!has_hangul(NOT_A_REMOTE_CHECK.1));
+    assert!(NOT_A_REMOTE_CHECK.1.contains("remote check"));
+    // 시험 실행 파일의 화면은 기본값(영어)이다 — 영어 줄로 거절한다.
+    let e = net_kind(&gate_manifest("not-net", "1.0.0")).expect_err("네트워크 점검 룰이 아니다");
+    assert_eq!(e.message, NOT_A_REMOTE_CHECK.1);
+    assert_eq!(e.code, Code::UsageError);
 }
 
 /// 룰이 여럿인 세션의 다음 할 일 — **먼저 고를 룰**을 앞에 적는다. 작업 뒤 Enter 는 룰을

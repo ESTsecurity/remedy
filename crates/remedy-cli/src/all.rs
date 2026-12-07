@@ -183,17 +183,7 @@ pub(super) fn scan_all(
     // 검사 앞이 아니라 여기 적는 까닭은 이 요약이 있는 까닭과 같다: 앞에 적은 줄은 룰마다의 화면에
     // 밀려 창 밖으로 나간다. 종료 코드에는 들지 않는다 — 돌리지 않은 것은 결과가 아니다.
     for (label, why) in skipped {
-        let note = match why {
-            guided::Skip::Network => lang.t(
-                "돌리지 않았습니다 (네트워크 점검은 그 항목을 골라 주소를 적어야 합니다)",
-                "not run (a network check: pick that item and enter the addresses)",
-            ),
-            guided::Skip::FullDisk => lang.t(
-                "정밀 검사에서만 합니다 (디스크 전체를 봅니다)",
-                "full scan only (it reads whole disks)",
-            ),
-        };
-        outln!("  {label}{}{note}", d.dash());
+        outln!("  {label}{}{}", d.dash(), skip_note(*why, lang));
     }
     // **같은 제품의 발견을 묶는다**(목표 remedy_기본검사_룰관리 결정 ③④) — 요약 밑에 빈 줄을 두고 따로 선다. 판정은
     // 룰마다 위 줄 그대로이고, 이 묶음은 '어디까지 올리면 모두 해결되는가' 를 한 번 적을 뿐이다. 룰이 선언한 확인
@@ -229,6 +219,20 @@ pub(super) fn scan_all(
         treat: treat_found,
         other: other_found,
         notes: found_notes,
+    }
+}
+
+/// 빼 둔 룰의 요약 줄 꼬리 — 영어 낱말은 메뉴 묶음(*Remote checks*) · README 와 같은 remote check 다.
+pub(super) fn skip_note(why: guided::Skip, lang: remedy_sdk::i18n::Lang) -> &'static str {
+    match why {
+        guided::Skip::Network => lang.t(
+            "돌리지 않았습니다 (네트워크 점검은 그 항목을 골라 주소를 적어야 합니다)",
+            "not run (a remote check runs only when you pick that item and enter the addresses)",
+        ),
+        guided::Skip::FullDisk => lang.t(
+            "정밀 검사에서만 합니다 (디스크 전체를 봅니다)",
+            "full scan only (it reads whole disks)",
+        ),
     }
 }
 
@@ -513,7 +517,7 @@ pub(super) fn treat_all(
             "  {}",
             lang.t(
                 "아래 항목은 찾기만 합니다 — 바꾸지 않았습니다. 할 일은 README 의 '위협별 안내'에 있습니다:",
-                "These items only detect — nothing was changed. What to do is in the README's per-threat notes:"
+                "These items only detect — nothing was changed. What to do is in 'Per-threat guidance' in the README:"
             )
         );
         for l in other {

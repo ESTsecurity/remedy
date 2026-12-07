@@ -4,6 +4,9 @@
 //! **한국어는 한 바이트도 바뀌지 않았다** — 리눅스 한국어 기준선의 I · L4 절(실제 회차의 화면)과 경로 줄 밖에서
 //! 줄마다 같고 종료 코드도 같다. 영어는 같은 줄 수에 한글이 없다. 읽지 못한 파일 · 형태가 깨진 파일은 기대 줄과
 //! 줄마다 견주되 OS 오류 문구(로케일의 것)와 serde 문구(라이브러리의 것)의 꼬리만 가린다.
+//!
+//! 같은 꼴로 다른 화면 둘도 잰다(2026-12-07) — 하위 명령이 빠진 줄과 `evaluate` 의 주의 줄(평가기가 두 말로 지은
+//! 사유 · `scan.json` 은 그대로).
 
 use remedy_sdk::i18n::Lang;
 use std::path::{Path, PathBuf};
@@ -351,4 +354,214 @@ fn schema_errors_this_repository_writes_follow_the_language() {
             panic!("영어 plugin lint({name})에 한글이 있다: {l}");
         }
     }
+}
+
+// ─────────────────────────────────────────── 같은 꼴로 재는 다른 화면 (2026-12-07 · L4)
+
+/// `REMEDY_LANG=<lang> remedy <args…>` — (종료 코드, 표준 출력, 표준 오류). [`plugin_lint`] 와 같은 조건으로 띄운다.
+/// 관리자 문은 시험이 넘긴다(`REMEDY_ELEVATION=yes` — 다른 통합 시험과 같다).
+fn remedy(lang: &str, args: &[&str]) -> (i32, String, String) {
+    let out = Command::new(EXE)
+        .args(args)
+        .env("REMEDY_LANG", lang)
+        .env("REMEDY_ASCII", "0")
+        .env("LANG", "C.UTF-8")
+        .env("REMEDY_ELEVATION", "yes")
+        .output()
+        .unwrap_or_else(|e| panic!("{EXE} 실행 실패: {e}"));
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8(out.stdout).expect("표준 출력이 UTF-8 이 아니다"),
+        String::from_utf8(out.stderr).expect("표준 오류가 UTF-8 이 아니다"),
+    )
+}
+
+/// **하위 명령이 빠진 줄의 영어는 `Options:` 다** — `plugin <모르는 것>` 의 줄(`Options: lint · verify`)과 같은 꼬리표.
+/// 한국어는 바뀌기 전 글 그대로이고 종료 코드는 둘 다 4 다.
+#[test]
+fn a_missing_subcommand_names_the_options_in_both_languages() {
+    let cases = [
+        (
+            "allowlist",
+            "allowlist 뒤에 하위 명령이 필요합니다. 쓸 수 있는 것: verify · import",
+            "allowlist needs a subcommand. Options: verify · import",
+        ),
+        (
+            "revocation",
+            "revocation 뒤에 하위 명령이 필요합니다. 쓸 수 있는 것: verify · import",
+            "revocation needs a subcommand. Options: verify · import",
+        ),
+        (
+            "plugin",
+            "plugin 뒤에 하위 명령이 필요합니다. 쓸 수 있는 것: lint · verify",
+            "plugin needs a subcommand. Options: lint · verify",
+        ),
+    ];
+    for (cmd, ko_line, en_line) in cases {
+        let (ko_code, _, ko) = remedy("ko", &[cmd]);
+        let (en_code, en_out, en) = remedy("en", &[cmd]);
+        assert_eq!((ko_code, en_code), (4, 4), "{cmd}\n{ko}\n{en}");
+        assert!(ko.lines().any(|l| l == ko_line), "{cmd}: {ko}");
+        assert!(en.lines().any(|l| l == en_line), "{cmd}: {en}");
+        assert!(
+            !has_hangul(&en) && !has_hangul(&en_out),
+            "{cmd}: 영어 화면에 한글\n{en_out}\n{en}"
+        );
+    }
+}
+
+/// 버전을 견주지 못하는 값(`8.2.28-1ubuntu1` — 리눅스 기준선 L5 의 값)과 이 코어가 채우지 않는 필드(`streams`)를
+/// 함께 보는 점검 룰. 두 OS 모두 돈다.
+fn notes_rule(root: &Path) -> String {
+    format!(
+        "schema_version: 1
+id: english-notes
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows, linux]
+kind: check
+name: {{ ko: '주의 줄 시험', en: 'note lines probe' }}
+scan_roots: ['{root}']
+subjects: [text_config, file]
+detect:
+  - id: old
+    subject: text_config
+    where:
+      all:
+        - {{ field: key,   op: equals,     value: 'engine_version' }}
+        - {{ field: value, op: version_lt, value: '8.2.29' }}
+  - id: ads
+    subject: file
+    where: [{{ field: streams, op: contains, value: 'Zone.Identifier' }}]
+verdict:
+  require: 'old or ads'
+",
+        root = root.display().to_string().replace('\\', "/")
+    )
+}
+
+/// **evaluate 의 주의 줄이 화면 언어를 따르고 `scan.json` 은 그대로다**(L4) — 버전을 견주지 못한 사유와 채우지 않는
+/// 필드의 사유. 한국어 줄은 바뀌기 전 글 그대로다(버전 줄은 리눅스 한국어 기준선 L5 의 줄과 같다). 영어 화면(표준
+/// 출력 · 표준 오류)에는 한글이 없고 종료 코드는 같다. 두 언어가 쓴 `scan.json` 은 바이트가 같고, 사유는 한국어
+/// 한 벌이며 영어 짝은 실리지 않는다.
+#[test]
+fn evaluate_notes_follow_the_screen_language_and_scan_json_stays() {
+    let d = work("evaluate-notes");
+    let root = d.join("tree");
+    std::fs::create_dir_all(&root).expect("트리");
+    std::fs::write(
+        root.join("engine.ini"),
+        "[core]\nengine_version=8.2.28-1ubuntu1\n",
+    )
+    .expect("engine.ini");
+    let rule = d.join("rule.yaml");
+    std::fs::write(&rule, notes_rule(&root)).expect("rule.yaml");
+    let s = |p: &Path| p.to_str().expect("경로").to_string();
+    let out = d.join("out");
+    let (code, stdout, stderr) = remedy(
+        "ko",
+        &[
+            "scan",
+            "--plugin",
+            &s(&rule),
+            "--out-dir",
+            &s(&out),
+            "--state-dir",
+            &s(&d.join("state")),
+        ],
+    );
+    assert_eq!(code, 6, "버전을 견주지 못했다 — 6\n{stdout}\n{stderr}");
+
+    let artifacts = s(&out.join("artifacts.json"));
+    let evaluate = |lang: &str| {
+        let scan = d.join(format!("scan-{lang}.json"));
+        let (code, stdout, stderr) = remedy(
+            lang,
+            &[
+                "evaluate",
+                "--artifacts",
+                &artifacts,
+                "--plugin",
+                &s(&rule),
+                "--out",
+                &s(&scan),
+            ],
+        );
+        let json = std::fs::read(&scan).expect("scan.json");
+        (code, stdout, stderr, json)
+    };
+    let (ko_code, ko_out, ko, ko_json) = evaluate("ko");
+    let (en_code, en_out, en, en_json) = evaluate("en");
+    assert_eq!((ko_code, en_code), (6, 6), "{ko}\n{en}");
+
+    // 한국어 — 바뀌기 전 글 그대로. 줄은 정렬돼 나온다.
+    let (want_version, _) = baseline_section("L5");
+    let want_version: Vec<&String> = want_version
+        .iter()
+        .filter(|l| l.starts_with("  주의 'value'"))
+        .collect();
+    assert_eq!(
+        want_version.len(),
+        1,
+        "기준선 L5 의 버전 줄: {want_version:?}"
+    );
+    let streams = remedy_sdk::catalog::Subject::NOT_POPULATED_YET
+        .iter()
+        .find(|(_, f, _, _)| *f == "streams")
+        .map(|(_, _, _, w)| w.ko())
+        .expect("카탈로그의 이유");
+    let want_ko = vec![
+        format!(
+            "  주의 'ads' 가 'streams' 를 보는데 이 코어는 그 필드를 채우지 않습니다 — 이 술어는 언제나 거짓입니다. \
+             {streams}"
+        ),
+        want_version[0].clone(),
+    ];
+    let ko_notes: Vec<String> = ko
+        .lines()
+        .filter(|l| l.starts_with("  주의 "))
+        .map(str::to_string)
+        .collect();
+    assert_same_lines("한국어 evaluate 의 주의 줄", &ko_notes, &want_ko);
+
+    // 영어 — 같은 수의 주의 줄 · 한글 0(입력 값은 모두 ASCII 다).
+    let en_notes: Vec<&str> = en.lines().filter(|l| l.starts_with("  Note ")).collect();
+    assert_eq!(en_notes.len(), 2, "{en}");
+    assert!(
+        en_notes[0].starts_with("  Note Detect rule 'ads' looks at 'streams'"),
+        "{en}"
+    );
+    assert!(
+        en_notes[1].starts_with(
+            "  Note The value '8.2.28-1ubuntu1' of 'value' could not be read as a version — version_lt "
+        ),
+        "{en}"
+    );
+    if let Some(l) = en_out.lines().chain(en.lines()).find(|l| has_hangul(l)) {
+        panic!("영어 evaluate 화면에 한글이 있다: {l}");
+    }
+    assert!(ko_out.lines().chain(ko.lines()).any(has_hangul));
+
+    // scan.json — 두 언어가 같은 바이트 · 사유는 한국어 한 벌 · 영어 짝 없음.
+    assert!(ko_json == en_json, "화면 언어에 따라 scan.json 이 달라졌다");
+    let v: serde_json::Value = serde_json::from_slice(&ko_json).expect("scan.json");
+    let issues: Vec<&str> = v["issues"]
+        .as_array()
+        .expect("issues")
+        .iter()
+        .map(|i| i.as_str().expect("문자열"))
+        .collect();
+    let want_issues: Vec<&str> = want_ko
+        .iter()
+        .map(|l| l.strip_prefix("  주의 ").expect("꼬리표"))
+        .collect();
+    assert_eq!(issues, want_issues);
+    let text = String::from_utf8(ko_json).expect("UTF-8");
+    assert!(
+        !text.contains("issues_en")
+            && !text.contains("could not be read")
+            && !text.contains("Detect rule"),
+        "scan.json 에 영어 짝이 실렸다"
+    );
+    let _ = std::fs::remove_dir_all(&d);
 }
