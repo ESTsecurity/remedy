@@ -236,9 +236,8 @@ fn frame_lines(
 }
 
 /// **읽지 못한 파일 · 형태가 깨진 매니페스트의 틀** — 세 파일을 한 번에 lint 한 표준 출력을 기대 줄과 줄마다
-/// 견준다(가리는 것은 OS 오류 꼬리와 serde 문구 꼬리뿐). 영어는 같은 줄 수 · 같은 빈 줄 자리이고, OS 오류 줄과
-/// 아직 한국어만인 힌트 줄(`schema_hints` — lint 의 시험 `korean_only_texts_do_not_grow` 가 세는 문구) 밖에 한글이
-/// 없다.
+/// 견준다(가리는 것은 OS 오류 꼬리와 serde 문구 꼬리뿐). 영어는 같은 줄 수 · 같은 빈 줄 자리이고, OS 오류 줄
+/// 밖에 한글이 없다 — 힌트 줄(`schema_hints`)도 영어다.
 #[test]
 fn unreadable_and_broken_files_keep_the_frame() {
     let d = work("frame");
@@ -248,8 +247,11 @@ fn unreadable_and_broken_files_keep_the_frame() {
     std::fs::write(&broken, "schema_version: 1\nno_such_field: 1\n").expect("broken.yaml");
     std::fs::write(&hinted, HINTED).expect("hinted.yaml");
     let paths = [missing.as_path(), broken.as_path(), hinted.as_path()];
-    // 힌트 문구는 아직 한국어만이다(다음 PR 이 영어 짝을 둔다) — 두 언어 모두 이 줄이다.
-    let hint = "      → detect[0] ('probe').where[0]: 모르는 칸 'foo' — 필드 술어는 field · op · value 만 쓴다";
+    let ko_hint =
+        "      → detect[0] ('probe').where[0]: 모르는 칸 'foo' — 필드 술어는 field · op · value 만 쓴다";
+    let en_hint =
+        "      → detect[0] ('probe').where[0]: unknown key 'foo' — a field predicate uses \
+                   only field · op · value";
 
     let ko_tags = [
         "  오류 읽을 수 없습니다: ",
@@ -265,7 +267,7 @@ fn unreadable_and_broken_files_keep_the_frame() {
             Lang::Ko,
             paths,
             ko_tags,
-            hint,
+            ko_hint,
             "합계: 오류 2 · 경고 0 · 읽지 못한 파일 1",
         ),
     );
@@ -284,16 +286,69 @@ fn unreadable_and_broken_files_keep_the_frame() {
             Lang::En,
             paths,
             en_tags,
-            hint,
+            en_hint,
             "Total: Errors 2 · Warnings 0 · Unreadable files 1",
         ),
     );
     assert_eq!(en.len(), ko.len(), "영어와 한국어의 줄 수");
     for (i, (e, k)) in en.iter().zip(&ko).enumerate() {
         assert_eq!(e.is_empty(), k.is_empty(), "{}째 줄의 빈 줄 자리", i + 1);
-        let known_korean = k.starts_with("      → ") && e == k;
-        if has_hangul(e) && !e.starts_with(en_tags[0]) && !known_korean {
+        if has_hangul(e) && !e.starts_with(en_tags[0]) {
             panic!("영어 plugin lint 의 틀에 한글이 있다({}째 줄): {e}", i + 1);
+        }
+    }
+}
+
+/// **형태가 깨진 매니페스트의 역직렬화 문구도 화면의 언어로 나온다** — 폐기된 subject · 모르는 subject · 값 없는
+/// `product` · `added` 는 serde 가 아니라 이 저장소가 짓는 문구다(`plugin lint` 가 `오류 스키마:` 줄에 그대로
+/// 싣는다). 파일마다 따로 lint 해 경로 줄 밖을 본다 — 영어에는 한글이 없고, 한국어에는 그 문구가 있다.
+#[test]
+fn schema_errors_this_repository_writes_follow_the_language() {
+    let d = work("schema-errors");
+    let base = HINTED.replace(", foo: 1", "");
+    let cases = [
+        (
+            "retired.yaml",
+            base.replace("subjects: [file]", "subjects: [file, network_conn]"),
+            "카탈로그에서 빠졌다",
+            "was removed from the catalog",
+        ),
+        (
+            "unknown.yaml",
+            base.replace("subjects: [file]", "subjects: [file, netwrok_conn]"),
+            "모르는 subject 'netwrok_conn'",
+            "unknown subject 'netwrok_conn'",
+        ),
+        (
+            "product.yaml",
+            base.replace("platforms:", "kind: check\nproduct: ~\nplatforms:"),
+            "product 를 적었으면 제품 이름이 있어야 한다",
+            "product needs a product name",
+        ),
+        (
+            "added.yaml",
+            base.replace("platforms:", "added: ~\nplatforms:"),
+            "added 를 적었으면 날짜(YYYY-MM-DD)가 있어야 한다",
+            "added needs a date (YYYY-MM-DD)",
+        ),
+    ];
+    for (name, yaml, ko_says, en_says) in cases {
+        let path = d.join(name);
+        std::fs::write(&path, &yaml).expect(name);
+        let (ko_code, ko) = plugin_lint("ko", &[&path]);
+        let (en_code, en) = plugin_lint("en", &[&path]);
+        assert_eq!((ko_code, en_code), (4, 4), "{name}: {ko:#?}\n{en:#?}");
+        assert!(
+            ko[1..].iter().any(|l| l.contains(ko_says)),
+            "{name}: 한국어에 '{ko_says}' 가 없다: {ko:#?}"
+        );
+        assert!(
+            en[1..].iter().any(|l| l.contains(en_says)),
+            "{name}: 영어에 '{en_says}' 가 없다: {en:#?}"
+        );
+        assert_eq!(en.len(), ko.len(), "{name}: 영어와 한국어의 줄 수");
+        if let Some(l) = en[1..].iter().find(|l| has_hangul(l)) {
+            panic!("영어 plugin lint({name})에 한글이 있다: {l}");
         }
     }
 }

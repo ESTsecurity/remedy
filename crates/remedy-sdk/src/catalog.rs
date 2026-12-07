@@ -4,6 +4,7 @@
 //! 메타데이터를 채우기 전까지 컴파일이 되지 않는다. 표를 따로 두면 언젠가
 //! 열거형과 어긋나고, 그 순간 "스키마 단일 소스"가 이름뿐이 된다.
 
+use crate::i18n::StaticText;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -242,7 +243,8 @@ pub struct EnumeratedField {
     /// `false` 면 OS 표기를 그대로 통과시키는 자리다. 우리가 전수의 주인이
     /// 아니므로 **경고**에 그친다. 새 값이 나타나면 그때 여기에 더한다.
     pub defined: bool,
-    pub why: &'static str,
+    /// 왜 이 전수인가 — lint 가 어긋난 값의 문구 끝에 그 화면의 언어로 싣는다. 생성 문서는 한국어다.
+    pub why: StaticText,
 }
 
 impl EnumeratedField {
@@ -271,12 +273,18 @@ impl EnumeratedField {
 ///
 /// [`Subject`] 의 역직렬화가 여기를 본다. 그래서 `plugin.yaml` 뿐 아니라
 /// **예전에 만들어진 `artifacts.json` 을 읽을 때도** 같은 설명이 나온다.
-pub const RETIRED_SUBJECTS: [(&str, &str); 1] = [(
+pub const RETIRED_SUBJECTS: [(&str, StaticText); 1] = [(
     "network_conn",
-    "연결 목록은 판정 입력이 아니다 — 표본이라 두 번 재면 답이 달라지고, \
+    StaticText::new(
+        "연결 목록은 판정 입력이 아니다 — 표본이라 두 번 재면 답이 달라지고, \
      지울 Op 도 없다(설계-03 §2 의 28종 어디에도 없다). \
      프로세스를 노린 것이라면 `process` 로 적고, 분석가에게 보여줄 정보라면 \
      치료 경로 밖의 `enrich` 를 쓰라 (설계-01 D11)",
+        "A connection list is not a verdict input — it is a sample, so measuring twice gives \
+         different answers, and there is no Op to remove it (it is nowhere among the 28 Ops \
+         of design-03 §2). If you were after a process, write `process`; if it is information \
+         to show an analyst, use `enrich`, outside the treatment path (design-01 D11)",
+    ),
 )];
 
 impl Subject {
@@ -402,7 +410,7 @@ impl Subject {
     /// 실측: 프로세스 158개 중 139개의 목록을 읽었고, 나머지는 보호 프로세스(PPL) 16 ·
     /// `Idle` · 스스로 목록을 거부하는 보안 제품 둘이다. 그 둘은 레코드의
     /// `modules_denied` 로 남는다(룰이 본다).
-    pub const NOT_POPULATED_YET: [(Subject, &'static str, Option<Platform>, &'static str); 3] = [
+    pub const NOT_POPULATED_YET: [(Subject, &'static str, Option<Platform>, StaticText); 3] = [
         (
             Subject::File,
             "signature",
@@ -410,27 +418,44 @@ impl Subject {
             // 없어 `verify` 가 `Unsupported` 를 내고, 수집기는 그것을 `None` 으로
             // 남긴다 — "확인하지 않았다" 와 같은 값이다.
             Some(Platform::Linux),
-            "Linux 에는 Authenticode 가 없다. `remedy-wintrust` 가 그 플랫폼에서 \
+            StaticText::new(
+                "Linux 에는 Authenticode 가 없다. `remedy-wintrust` 가 그 플랫폼에서 \
              `Unsupported` 를 내고, 수집기는 그것을 `None` 으로 남긴다 — \
              **Windows 에서는 채워진다**",
+                "Linux has no Authenticode. `remedy-wintrust` returns `Unsupported` on that \
+                 platform, and the collector leaves it as `None` — **on Windows it is filled**",
+            ),
         ),
         (
             Subject::File,
             "streams",
             None,
-            "대체 데이터 스트림 열거에는 `FindFirstStreamW` 가 필요하고 그것은 \
+            StaticText::new(
+                "대체 데이터 스트림 열거에는 `FindFirstStreamW` 가 필요하고 그것은 \
              unsafe 다 — 이 저장소는 크레이트 전부에 `forbid(unsafe_code)` 를 \
              건다. 이름을 아는 스트림만 훑는 방식은 임의 이름을 쓰는 악성 \
              스트림을 체계적으로 놓치므로 열거의 대체재가 되지 못한다",
+                "Enumerating alternate data streams needs `FindFirstStreamW`, which is unsafe — \
+                 this repository sets `forbid(unsafe_code)` on every crate. Scanning only \
+                 streams with known names systematically misses malicious streams with \
+                 arbitrary names, so it cannot replace enumeration",
+            ),
         ),
         (
             Subject::File,
             "zone",
             None,
-            "Mark of the Web 은 `Zone.Identifier` 대체 스트림에 있다. 이름을 \
+            StaticText::new(
+                "Mark of the Web 은 `Zone.Identifier` 대체 스트림에 있다. 이름을 \
              알고 있으므로 열거 없이 읽을 수 있으나 수집기가 아직 읽지 않는다. \
              `referrer_url`·`host_url` 은 개인정보라 수집 범위와 제출 범위를 \
              따로 잡아야 하고(설계-02 §3), 그 결정이 아직이다",
+                "The Mark of the Web is in the `Zone.Identifier` alternate stream. Its name is \
+                 known, so it can be read without enumeration, but the collector does not read \
+                 it yet. `referrer_url`·`host_url` are personal data, so the collection scope \
+                 and the submission scope must be set separately (design-02 §3), and that \
+                 decision is still open",
+            ),
         ),
     ];
 
@@ -468,11 +493,18 @@ impl Subject {
             field: "state",
             values: &["unknown"],
             defined: true,
-            why: "**실행 여부는 어느 쪽에도 없다.** Windows 수집기는 레지스트리를, Linux \
+            why: StaticText::new(
+                "**실행 여부는 어느 쪽에도 없다.** Windows 수집기는 레지스트리를, Linux \
                 수집기는 유닛 파일을 읽는다 — 둘 다 살아 있는 서비스 관리자에게 묻지 \
                 않는다. 없는 것을 '정지' 로 적으면 돌고 있는 악성 서비스가 멈춘 것으로 \
                 보고되므로 양쪽 다 `unknown` 만 적는다. `running`·`stopped` 로 비교하는 \
                 술어는 어느 기계에서도 참이 되지 않는다",
+                "**Neither side has the running state.** The Windows collector reads the registry \
+                 and the Linux collector reads unit files — neither asks the live service \
+                 manager. Writing what is unknown as 'stopped' would report a running malicious \
+                 service as stopped, so both write only `unknown`. A predicate that compares \
+                 with `running`·`stopped` is never true on any machine",
+            ),
         },
         EnumeratedField {
             subject: Subject::Service,
@@ -481,10 +513,16 @@ impl Subject {
                 "boot", "system", "auto", "manual", "disabled", "unknown", "enabled", "static",
             ],
             defined: true,
-            why: "앞의 여섯은 Windows 의 `Start` REG_DWORD 를 옮긴 것이고, \
+            why: StaticText::new(
+                "앞의 여섯은 Windows 의 `Start` REG_DWORD 를 옮긴 것이고, \
                 `enabled`·`static` 은 systemd 쪽이다(`[Install]` 이 없는 유닛을 systemd 가 \
                 `static` 이라 부른다). 두 플랫폼의 낱말이 겹치지 않으므로 한쪽 이름을 다른 \
                 쪽에 쓰면 언제나 거짓이다",
+                "The first six carry over Windows' `Start` REG_DWORD, and `enabled`·`static` come \
+                 from systemd (systemd calls a unit without `[Install]` `static`). The words of \
+                 the two platforms do not overlap, so using one side's name on the other is \
+                 always false",
+            ),
         },
         EnumeratedField {
             subject: Subject::RegistryValue,
@@ -498,84 +536,143 @@ impl Subject {
                 "REG_UNKNOWN",
             ],
             defined: true,
-            why: "`RegValue::type_name()` 의 전수다. 레지스트리 자신은 더 많은 형을 갖지만 \
+            why: StaticText::new(
+                "`RegValue::type_name()` 의 전수다. 레지스트리 자신은 더 많은 형을 갖지만 \
                 수집기가 이 여섯으로 접는다 — 예컨대 `REG_EXPAND_SZ` 는 `REG_SZ` 로 온다. \
                 **`REG_MULTI_SZ` 의 여러 값은 `data` 에 줄바꿈으로 이어 붙는다** — \
                 구분자를 다르게 짐작한 조건은 오류 없이 조용히 안 맞는다. \
                 그 목록에는 **빈 항목이 섞여 있을 수 있고 빈 줄로 나타난다** \
                 (`BootExecute` 가 실기기에서 그렇다) — 그래서 `ends_with`·\
                 `starts_with` 를 이 필드에 걸면 부서지기 쉽다. `contains` 를 쓸 것",
+                "The full set of `RegValue::type_name()`. The registry itself has more types, but \
+                 the collector folds them into these six — for example `REG_EXPAND_SZ` arrives \
+                 as `REG_SZ`. **The values of a `REG_MULTI_SZ` are joined with line breaks in \
+                 `data`** — a condition that guesses another separator silently fails to match, \
+                 with no error. That list **can contain empty entries, which show up as empty \
+                 lines** (`BootExecute` does on real machines) — so `ends_with`·`starts_with` \
+                 on this field are fragile. Use `contains`",
+            ),
         },
         EnumeratedField {
             subject: Subject::StructuredConfig,
             field: "format",
             values: &["json", "xml"],
             defined: true,
-            why: "구조적 설정으로 펴는 형식은 둘이다 — `.json` 은 JSON, `.xml` · `.config` 는 XML \
+            why: StaticText::new(
+                "구조적 설정으로 펴는 형식은 둘이다 — `.json` 은 JSON, `.xml` · `.config` 는 XML \
                 (코어 1.6.0). `yaml`·`toml` 로 비교하는 술어는 언제나 거짓이다. **키 경로의 꼴이 \
                 다르다** — JSON 은 `a.b.0.c`, XML 은 요소를 `/` 로 잇고 같은 이름 형제를 `[n]` \
                 (0부터)으로 가르며 속성은 `/@이름` 이다(`configuration[0]/system.webServer[0]/\
                 fastCgi[0]/application[0]/@fullPath`). 고치는 Op(`structured_config.*`)은 JSON 만 \
                 고치고 XML 은 아무것도 쓰지 않고 거부한다",
+                "Two formats are parsed into structured settings — `.json` is JSON, `.xml` · \
+                 `.config` are XML (core 1.6.0). A predicate that compares with `yaml`·`toml` \
+                 is always false. **The key paths look different** — JSON is `a.b.0.c`; XML \
+                 joins elements with `/`, tells same-named siblings apart with `[n]` (from 0), \
+                 and writes attributes as `/@name` \
+                 (`configuration[0]/system.webServer[0]/fastCgi[0]/application[0]/@fullPath`). \
+                 The Ops that change it (`structured_config.*`) change JSON only and refuse XML \
+                 without writing anything",
+            ),
         },
         EnumeratedField {
             subject: Subject::Package,
             field: "manager",
             values: &["dpkg", "apk", "rpm"],
             defined: true,
-            why: "**어느 DB 에서 읽었는가**다. 이 코어는 셋을 파일로 직접 읽는다 — \
+            why: StaticText::new(
+                "**어느 DB 에서 읽었는가**다. 이 코어는 셋을 파일로 직접 읽는다 — \
                 `/var/lib/dpkg/status` · `/lib/apk/db/installed`(텍스트)와 rpm DB \
                 (SQLite · Berkeley DB · NDB — `%_dbpath` 의 한 자리 · 코어 1.3.0). \
                 수집은 자식 프로세스를 띄우지 않으므로 `dpkg-query` · `rpm` 을 부르지 \
                 않는다. **rpm 의 판은 `rpm_version_lt` 로 견주고 공급사는 `vendor` 로 \
                 가른다** — 같은 판 문자열을 여러 공급사가 낸다",
+                "**Which DB it was read from.** This core reads all three directly as files — \
+                 `/var/lib/dpkg/status` · `/lib/apk/db/installed` (text) and the rpm DB (SQLite \
+                 · Berkeley DB · NDB — at the single `%_dbpath` location · core 1.3.0). \
+                 Collection starts no child processes, so it does not call `dpkg-query` · \
+                 `rpm`. **Compare rpm \
+                 versions with `rpm_version_lt` and tell vendors apart with `vendor`** — \
+                 several vendors ship the same version string",
+            ),
         },
         EnumeratedField {
             subject: Subject::CertStore,
             field: "store",
             values: &["ROOT", "CA", "TrustedPublisher", "TrustedPeople", "local", "system"],
             defined: true,
-            why: "Windows 는 네 저장소를 훑는다(`certstore::STORES`). Linux 는 **자리가 \
+            why: StaticText::new(
+                "Windows 는 네 저장소를 훑는다(`certstore::STORES`). Linux 는 **자리가 \
                 둘**이다(`certstore::CERT_DIRS`) — `local` 은 \
                 `/usr/local/share/ca-certificates`(손으로 더한 CA), `system` 은 \
                 `/usr/share/ca-certificates`(배포판이 넣은 것)다. **악성 루트 CA 는 \
                 거의 `local` 로 들어온다.** **대소문자가 플랫폼마다 다르다** — Linux \
                 평가는 접지 않으므로 표기 그대로 써야 한다",
+                "Windows scans four stores (`certstore::STORES`). Linux has **two places** \
+                 (`certstore::CERT_DIRS`) — `local` is `/usr/local/share/ca-certificates` (CAs \
+                 added by hand) and `system` is `/usr/share/ca-certificates` (what the \
+                 distribution installed). **A malicious root CA almost always comes in through \
+                 `local`.** **Case differs by platform** — Linux evaluation does not fold case, \
+                 so write values exactly as shown",
+            ),
         },
         EnumeratedField {
             subject: Subject::Autorun,
             field: "scope",
             values: &["system", "user"],
             defined: true,
-            why: "기계 전체의 자리에서 왔는지 한 사용자의 자리에서 왔는지 둘뿐이다",
+            why: StaticText::new(
+                "기계 전체의 자리에서 왔는지 한 사용자의 자리에서 왔는지 둘뿐이다",
+                "Only two: whether it came from a machine-wide place or from one user's place",
+            ),
         },
         EnumeratedField {
             subject: Subject::BootConfig,
             field: "entry",
             values: &["{current}"],
             defined: true,
-            why: "수집기가 부팅 항목을 **열거하지 않는다** — 지금 도는 항목 하나를                 건강 요약으로 적을 뿐이라 이 이름이 못박혀 있다",
+            why: StaticText::new(
+                "수집기가 부팅 항목을 **열거하지 않는다** — 지금 도는 항목 하나를                 건강 요약으로 적을 뿐이라 이 이름이 못박혀 있다",
+                "The collector **does not enumerate** boot entries — it only records the one \
+                 currently running as a health summary, so this name is fixed",
+            ),
         },
         EnumeratedField {
             subject: Subject::BootConfig,
             field: "recoveryenabled",
             values: &["unknown"],
             defined: true,
-            why: "**BCD 는 레지스트리 하이브지만 마운트되어 있지 않다.** 읽지 못한 것을                 '꺼져 있다' 로 적으면 복구가 살아 있는 기계를 껐다고 보고하므로                 `boot_health` 가 언제나 모른다고 적는다. `yes`·`no` 로 비교하는 술어는                 어느 기계에서도 참이 되지 않는다",
+            why: StaticText::new(
+                "**BCD 는 레지스트리 하이브지만 마운트되어 있지 않다.** 읽지 못한 것을                 '꺼져 있다' 로 적으면 복구가 살아 있는 기계를 껐다고 보고하므로                 `boot_health` 가 언제나 모른다고 적는다. `yes`·`no` 로 비교하는 술어는                 어느 기계에서도 참이 되지 않는다",
+                "**The BCD is a registry hive, but it is not mounted.** Writing what could not be \
+                 read as 'off' would report recovery as turned off on a machine where it works, \
+                 so `boot_health` always writes that it does not know. A predicate that \
+                 compares with `yes`·`no` is never true on any machine",
+            ),
         },
         EnumeratedField {
             subject: Subject::BootConfig,
             field: "safeboot_available",
             values: &["yes", "partial", "no", "unreadable", "unknown"],
             defined: true,
-            why: "`SafeBoot` 키와 그 아래 `Minimal`·`Network` 를 보고 정한다. **없는 것과                 못 읽는 것을 가른다** — 잠긴 키를 `no` 로 적으면 안전 모드가 멀쩡한                 기계를 깨졌다고 보고한다(`unreadable`). 하나라도 못 읽었으면 나머지가                 무엇이든 `unknown` 이다",
+            why: StaticText::new(
+                "`SafeBoot` 키와 그 아래 `Minimal`·`Network` 를 보고 정한다. **없는 것과                 못 읽는 것을 가른다** — 잠긴 키를 `no` 로 적으면 안전 모드가 멀쩡한                 기계를 깨졌다고 보고한다(`unreadable`). 하나라도 못 읽었으면 나머지가                 무엇이든 `unknown` 이다",
+                "Decided from the `SafeBoot` key and the `Minimal`·`Network` under it. **It tells \
+                 missing apart from unreadable** — writing a locked key as `no` would report \
+                 safe mode as broken on a machine where it is fine (`unreadable`). If any one \
+                 could not be read, it is `unknown` whatever the rest are",
+            ),
         },
         EnumeratedField {
             subject: Subject::ProxyConfig,
             field: "scope",
             values: &["user", "system"],
             defined: true,
-            why: "설정이 어느 하이브에서 왔는지다 — `PROXY_KEYS` 가 HKCU 를 `user`, HKLM 을                 `system` 으로 적는다. 그 둘뿐이다",
+            why: StaticText::new(
+                "설정이 어느 하이브에서 왔는지다 — `PROXY_KEYS` 가 HKCU 를 `user`, HKLM 을                 `system` 으로 적는다. 그 둘뿐이다",
+                "Which hive the setting came from — `PROXY_KEYS` writes HKCU as `user` and HKLM \
+                 as `system`. Only those two",
+            ),
         },
         EnumeratedField {
             subject: Subject::BrowserExtension,
@@ -591,62 +688,104 @@ impl Subject {
                 "unknown",
             ],
             defined: true,
-            why: "설치 경로에서 알아본 이름이다. 앞의 일곱 중 어느 것도 경로에 없으면                 `unknown` 이 적히므로 그것도 전수에 든다 — 이름을 못 알아본 확장을                 거르려면 그 값으로 비교해야 한다",
+            why: StaticText::new(
+                "설치 경로에서 알아본 이름이다. 앞의 일곱 중 어느 것도 경로에 없으면                 `unknown` 이 적히므로 그것도 전수에 든다 — 이름을 못 알아본 확장을                 거르려면 그 값으로 비교해야 한다",
+                "The name recognized from the install path. If none of the first seven is in the \
+                 path, `unknown` is written, so it is part of the full set too — to filter \
+                 extensions whose browser was not recognized, compare with that value",
+            ),
         },
         EnumeratedField {
             subject: Subject::FirewallRule,
             field: "direction",
             values: &["In", "Out"],
             defined: false,
-            why: "방화벽 규칙 문자열의 `Dir=` 토큰을 **그대로** 옮긴다 — 수집기가 고쳐 \
+            why: StaticText::new(
+                "방화벽 규칙 문자열의 `Dir=` 토큰을 **그대로** 옮긴다 — 수집기가 고쳐 \
                 적지 않는다. 청정 코퍼스 509건이 전부 이 둘이다(In 286 · Out 223)",
+                "Carries the `Dir=` token of the firewall rule text **as is** — the collector \
+                 does not rewrite it. All 509 entries in the clean corpus are one of these two \
+                 (In 286 · Out 223)",
+            ),
         },
         EnumeratedField {
             subject: Subject::FirewallRule,
             field: "action",
             values: &["Allow", "Block"],
             defined: false,
-            why: "규칙 문자열의 `Action=` 토큰을 그대로 옮긴다. 청정 코퍼스에는 `Allow` \
+            why: StaticText::new(
+                "규칙 문자열의 `Action=` 토큰을 그대로 옮긴다. 청정 코퍼스에는 `Allow` \
                 509건만 있고 `Block` 은 아직 관측되지 않았다 — 그래서 이 전수는 우리가 \
                 보증하는 것이 아니라 **아는 만큼**이다",
+                "Carries the `Action=` token of the firewall rule text as is. The clean corpus \
+                 has only 509 `Allow` entries and `Block` has not been observed yet — so this set \
+                 is not something we guarantee, it is **as much as we know**",
+            ),
         },
         EnumeratedField {
             subject: Subject::UnixSocket,
             field: "kind",
             values: &["stream", "dgram", "seqpacket"],
             defined: true,
-            why: "`/proc/net/unix` 의 `Type` 열(1 · 2 · 5)을 이름으로 옮긴다. 그 밖의 값은 \
+            why: StaticText::new(
+                "`/proc/net/unix` 의 `Type` 열(1 · 2 · 5)을 이름으로 옮긴다. 그 밖의 값은 \
                 `type-<16진>` 그대로 담아 지어내지 않는다",
+                "Turns the `Type` column of `/proc/net/unix` (1 · 2 · 5) into names. Other values \
+                 are kept as `type-<hex>` rather than made up",
+            ),
         },
         EnumeratedField {
             subject: Subject::File,
             field: "package_match",
             values: &PACKAGE_MATCH,
             defined: true,
-            why: "이 파일을 깐 패키지(dpkg · RPM)의 기록과 내용이 같은가 — `same` 같다 · \
+            why: StaticText::new(
+                "이 파일을 깐 패키지(dpkg · RPM)의 기록과 내용이 같은가 — `same` 같다 · \
                 `different` 다르다 · `unrecorded` 목록에는 있는데 다이제스트가 없다 · \
                 `unreadable` 크기 상한이나 읽기 오류로 끝까지 못 읽었다(코어 1.7.0). 패키지가 \
                 소유하지 않은 파일은 칸이 없다. **`package` subject 를 함께 선언한 리눅스 룰에서만 \
                 채운다** — 패키지 판으로 판정하는 룰은 `same` 이 아닐 때 그 판을 믿지 않는다",
+                "Whether the content matches the record of the package (dpkg · RPM) that \
+                 installed this file — `same` matches · `different` differs · `unrecorded` is \
+                 listed but has no digest · `unreadable` could not be read to the end because \
+                 of the size limit or a read error (core 1.7.0). For a file no package owns, the \
+                 field is absent, not empty. **Filled only in Linux rules that also declare the \
+                 `package` subject** — a rule that decides by package version does not trust that \
+                 version unless it is `same`",
+            ),
         },
         EnumeratedField {
             subject: Subject::Firmware,
             field: "boot_mode",
             values: &["uefi", "bios", "unknown"],
             defined: true,
-            why: "`/sys/firmware/efi` 가 있으면 `uefi`, 없고 `/sys/firmware` 의 `acpi` · `dmi` 가 보이면 \
+            why: StaticText::new(
+                "`/sys/firmware/efi` 가 있으면 `uefi`, 없고 `/sys/firmware` 의 `acpi` · `dmi` 가 보이면 \
                 `bios`, 그 밖은 `unknown` 이다 — 컨테이너는 `/sys/firmware` 가 가려져 `unknown` 이다(코어 1.31.0). \
                 소문자다 — `UEFI` 로 비교하는 술어는 리눅스에서 언제나 거짓이다",
+                "`uefi` if `/sys/firmware/efi` exists, `bios` if it does not and `acpi` · `dmi` \
+                 of `/sys/firmware` are visible, otherwise `unknown` — in a container \
+                 `/sys/firmware` is hidden, so it is `unknown` (core 1.31.0). Lowercase — a \
+                 predicate that compares with `UEFI` is always false on Linux",
+            ),
         },
         EnumeratedField {
             subject: Subject::Firmware,
             field: "network_boot",
             values: &["yes", "no", "unknown"],
             defined: true,
-            why: "다음 부팅(`BootNext`)과 부팅 순서에서 쓰는 항목(켜짐 · 부팅 범주)에 네트워크 부팅(PXE · HTTP · \
+            why: StaticText::new(
+                "다음 부팅(`BootNext`)과 부팅 순서에서 쓰는 항목(켜짐 · 부팅 범주)에 네트워크 부팅(PXE · HTTP · \
                 iSCSI 등)이 있으면 `yes`. `no` 는 쓰는 항목이 하나 이상이고 모두 가렸을 때만이고, 쓰는 항목이 없거나 \
                 읽지 못했거나 공급사 고유 · 뜻을 모르는 장치 경로라 가르지 못했거나 UEFI 가 아니면 `unknown` 이다 — \
                 **`no` 만 *없다* 로 읽는다**",
+                "`yes` if the next boot (`BootNext`) or an entry in use in the boot order \
+                 (enabled · boot category) is a network boot (PXE · HTTP · iSCSI and so on). \
+                 `no` only when at least one entry is in use and every one of them could be \
+                 classified, and `unknown` when no entry is in use, one could not be read, a \
+                 vendor-specific or unrecognized device path could not be classified, or it is \
+                 not UEFI — **read only `no` as *none***",
+            ),
         },
     ];
 
@@ -1149,7 +1288,7 @@ impl Subject {
     }
 
     /// 이 id 가 **폐기된** 것이면 그 이유.
-    pub fn retired_reason(s: &str) -> Option<&'static str> {
+    pub fn retired_reason(s: &str) -> Option<StaticText> {
         RETIRED_SUBJECTS
             .iter()
             .find(|(id, _)| *id == s)
@@ -1163,24 +1302,37 @@ impl Subject {
 /// 구분해 주지 않으므로 작성자가 철자를 고쳐 보다가 결국 사람에게 묻게 된다.
 /// 여기가 파싱 지점이라 `plugin.yaml` 과 **예전 `artifacts.json`** 이 같은
 /// 설명을 받는다 — 린트에 넣으면 앞의 것만 받는다.
+///
+/// 문구는 **지금 언어**([`crate::i18n::current`])로 낸다 — 역직렬화는 언어를 받을 자리가 없다(오류 `Display` 와 같은
+/// 길). `plugin lint` 는 형태가 깨진 매니페스트의 이 문구를 그대로 화면에 싣는다.
 impl<'de> Deserialize<'de> for Subject {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
         if let Some(v) = Subject::from_id(&s) {
             return Ok(v);
         }
+        let lang = crate::i18n::current();
         if let Some(why) = Subject::retired_reason(&s) {
-            return Err(serde::de::Error::custom(format!(
-                "subject '{s}' 는 카탈로그에서 빠졌다. {why}"
+            let why = why.get(lang);
+            return Err(serde::de::Error::custom(lang.pick(
+                format!("subject '{s}' 는 카탈로그에서 빠졌다. {why}"),
+                format!("subject '{s}' was removed from the catalog. {why}"),
             )));
         }
         // 모르는 id 에는 **전수**를 준다. 하나만 지적하면 다음 것을 지어낸다
         // (설계-06 §7, `fields()` 와 같은 이유).
         let all: Vec<&str> = Subject::ALL.iter().map(|x| x.id()).collect();
-        Err(serde::de::Error::custom(format!(
-            "모르는 subject '{s}'. 쓸 수 있는 것 {}종: {}",
-            all.len(),
-            all.join(", ")
+        Err(serde::de::Error::custom(lang.pick(
+            format!(
+                "모르는 subject '{s}'. 쓸 수 있는 것 {}종: {}",
+                all.len(),
+                all.join(", ")
+            ),
+            format!(
+                "unknown subject '{s}'. Options ({}): {}",
+                all.len(),
+                all.join(", ")
+            ),
         )))
     }
 }

@@ -104,13 +104,19 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
         issues.push(
             SchemaIssue::new(
                 "schema_version",
-                Text::ko_only(format!(
-                    "이 코어는 schema_version {SCHEMA_VERSION} 만 이해한다 (선언: {})",
-                    m.schema_version
-                )),
+                Text::new(
+                    format!(
+                        "이 코어는 schema_version {SCHEMA_VERSION} 만 이해한다 (선언: {})",
+                        m.schema_version
+                    ),
+                    format!(
+                        "This core understands only schema_version {SCHEMA_VERSION} (declared: {})",
+                        m.schema_version
+                    ),
+                ),
                 "설계-02 §8",
             )
-            .with_valid(Text::ko_only(SCHEMA_VERSION.to_string())),
+            .with_valid(Text::same(SCHEMA_VERSION.to_string())),
         );
     }
 
@@ -125,9 +131,13 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
     if m.id == COMPANION_ID {
         issues.push(SchemaIssue::new(
             "id",
-            Text::ko_only(format!(
-                "'{COMPANION_ID}' 은 동반 프로그램의 이름이다 — 룰의 id 로 쓸 수 없다"
-            )),
+            Text::new(
+                format!("'{COMPANION_ID}' 은 동반 프로그램의 이름이다 — 룰의 id 로 쓸 수 없다"),
+                format!(
+                    "'{COMPANION_ID}' is the name of the companion program — it cannot be used as \
+                     this rule's id"
+                ),
+            ),
             "설계-04 §1",
         ));
     }
@@ -150,17 +160,24 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
         issues.push(
             SchemaIssue::new(
                 "verdict.require",
-                Text::ko_only("비어 있다. 무엇이 서야 판정이 서는지 적어야 한다"),
+                Text::new(
+                    "비어 있다. 무엇이 서야 판정이 서는지 적어야 한다",
+                    "It is empty. Write what must hold for the verdict to stand",
+                ),
                 "설계-02 §5",
             )
-            .with_valid(Text::ko_only(rule_ids(m))),
+            .with_valid(rule_ids(m)),
         );
     }
 
     if m.scan_roots.is_empty() {
         issues.push(SchemaIssue::new(
             "scan_roots",
-            Text::ko_only("비어 있다. scan_roots 는 읽기 권한 상한이므로 최소 하나가 있어야 한다"),
+            Text::new(
+                "비어 있다. scan_roots 는 읽기 권한 상한이므로 최소 하나가 있어야 한다",
+                "It is empty. scan_roots is the upper bound of read access, so it needs at least \
+                 one entry",
+            ),
             "설계-02 §2",
         ));
     }
@@ -193,7 +210,7 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
     if m.detect.is_empty() {
         issues.push(SchemaIssue::new(
             "detect",
-            Text::ko_only("규칙이 하나도 없다"),
+            Text::new("규칙이 하나도 없다", "There are no detect rules"),
             "설계-02 §4",
         ));
     }
@@ -204,21 +221,29 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
             issues.push(
                 SchemaIssue::new(
                     format!("detect[{i}].subject"),
-                    Text::ko_only(format!(
-                        "'{}' 를 쓰려면 최상위 subjects 에 선언해야 한다",
-                        rule.subject.id()
-                    )),
+                    Text::new(
+                        format!(
+                            "'{}' 를 쓰려면 최상위 subjects 에 선언해야 한다",
+                            rule.subject.id()
+                        ),
+                        format!(
+                            "To use '{}', declare it in the top-level subjects",
+                            rule.subject.id()
+                        ),
+                    ),
                     "설계-02 §4",
                 )
-                .with_valid(Text::ko_only(if m.subjects.is_empty() {
-                    "(subjects 가 비어 있다)".to_string()
+                .with_valid(if m.subjects.is_empty() {
+                    Text::new("(subjects 가 비어 있다)", "(subjects is empty)")
                 } else {
-                    m.subjects
-                        .iter()
-                        .map(|s| s.id())
-                        .collect::<Vec<_>>()
-                        .join(" · ")
-                })),
+                    Text::same(
+                        m.subjects
+                            .iter()
+                            .map(|s| s.id())
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                    )
+                }),
             );
         }
     }
@@ -229,14 +254,21 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
             issues.push(
                 SchemaIssue::new(
                     format!("subjects[{i}]"),
-                    Text::ko_only(format!(
-                        "'{}' 의 수집기는 아직 없다 (현재 코어: {})",
-                        subject.id(),
-                        IMPLEMENTED_THROUGH.as_str()
-                    )),
+                    Text::new(
+                        format!(
+                            "'{}' 의 수집기는 아직 없다 (현재 코어: {})",
+                            subject.id(),
+                            IMPLEMENTED_THROUGH.as_str()
+                        ),
+                        format!(
+                            "There is no collector for '{}' yet (current core: {})",
+                            subject.id(),
+                            IMPLEMENTED_THROUGH.as_str()
+                        ),
+                    ),
                     "설계-09 §3.3",
                 )
-                .with_valid(Text::ko_only(implemented_subjects()))
+                .with_valid(Text::same(implemented_subjects()))
                 .available(phase),
             );
         }
@@ -251,10 +283,14 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
                     issues.push(
                         SchemaIssue::new(
                             format!("remediate.remove[{i}]"),
-                            Text::ko_only("recursive: true 는 guard 를 요구한다. guard 는 그 디렉터리 안에서 악성으로 판정된 파일 증거를 가리켜야 한다"),
+                            Text::new(
+                                "recursive: true 는 guard 를 요구한다. guard 는 그 디렉터리 안에서 악성으로 판정된 파일 증거를 가리켜야 한다",
+                                "recursive: true requires guard. guard must point to file \
+                                 evidence judged malicious inside that directory",
+                            ),
                             "설계-03 §4",
                         )
-                        .with_valid(Text::ko_only(rule_ids(m))),
+                        .with_valid(rule_ids(m)),
                     );
                 }
             }
@@ -267,10 +303,17 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
             issues.push(
                 SchemaIssue::new(
                     format!("signed_malware[{i}]"),
-                    Text::ko_only("subject 또는 thumbprint 중 하나는 있어야 한다. 둘 다 없으면 포괄적 무시가 된다"),
+                    Text::new(
+                        "subject 또는 thumbprint 중 하나는 있어야 한다. 둘 다 없으면 포괄적 무시가 된다",
+                        "Either subject or thumbprint is required. If neither is given, the \
+                         entry becomes a blanket exception",
+                    ),
                     "설계-03 §3 2층",
                 )
-                .with_valid(Text::ko_only("subject: '<서명 주체>' 또는 thumbprint: '<지문>'")),
+                .with_valid(Text::new(
+                    "subject: '<서명 주체>' 또는 thumbprint: '<지문>'",
+                    "subject: '<signer>' or thumbprint: '<thumbprint>'",
+                )),
             );
         }
     }
@@ -295,13 +338,16 @@ fn check_unconfirmed(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "verdict.unconfirmed",
-                Text::ko_only(
+                Text::new(
                     "점검 룰(kind: check)만 쓸 수 있다 — 치료 룰의 6 은 '다 보지 못했다' 하나다",
+                    "Only check rules (kind: check) can use it — for a treatment rule, exit code 6 \
+                     means only 'not everything could be seen'",
                 ),
                 "docs/plugin-guide/24-check-plugins.md",
             )
-            .with_valid(Text::ko_only(
+            .with_valid(Text::new(
                 "kind: check 를 적거나 verdict.unconfirmed 를 빼라",
+                "Write kind: check or remove verdict.unconfirmed",
             )),
         );
     }
@@ -311,12 +357,16 @@ fn check_unconfirmed(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                 issues.push(
                     SchemaIssue::new(
                         format!("verdict.unconfirmed[{i}].why"),
-                        Text::ko_only(format!(
-                            "'{lang}' 까닭이 없다 — 사유 줄이 6 의 유일한 설명이다"
-                        )),
+                        Text::new(
+                            format!("'{lang}' 까닭이 없다 — 사유 줄이 6 의 유일한 설명이다"),
+                            format!(
+                                "The '{lang}' reason is missing — the reason line is the only \
+                                 explanation of exit code 6"
+                            ),
+                        ),
                         "docs/plugin-guide/24-check-plugins.md",
                     )
-                    .with_valid(Text::ko_only("why: { ko: '…', en: '…' }")),
+                    .with_valid(Text::same("why: { ko: '…', en: '…' }")),
                 );
             }
         }
@@ -326,16 +376,31 @@ fn check_unconfirmed(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "verdict.unconfirmed 는 코어 1.3.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 \
-                     받아 확인 필요를 내지 못한다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "verdict.unconfirmed 는 코어 1.3.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 \
+                         받아 확인 필요를 내지 못한다",
+                        m.min_core
+                    ),
+                    format!(
+                        "verdict.unconfirmed is available from core 1.3.0 — with min_core '{}', an \
+                         older core accepts this rule but cannot report 'needs review'",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.3.0\" 이상")),
+            .with_valid(min_core_at_least("1.3.0")),
         );
     }
+}
+
+/// `min_core` 를 그 판 이상으로 올리라는 *쓸 수 있는 것* 줄.
+fn min_core_at_least(v: &str) -> Text {
+    Text::new(
+        format!("min_core: \"{v}\" 이상"),
+        format!("min_core: \"{v}\" or later"),
+    )
 }
 
 /// 제품 이름의 글자 상한 — 화면의 한 줄(*"PHP 를 … 이상으로 올리면"*)에 이름 그대로 적힌다.
@@ -355,27 +420,45 @@ fn check_product(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
     if m.kind != Some(crate::manifest::PluginKind::Check) {
         issues.push(SchemaIssue::new(
             "product",
-            Text::ko_only("점검 룰(kind: check)에만 적는다 — 다른 룰에서는 묶음에 쓰이지 않는다"),
+            Text::new(
+                "점검 룰(kind: check)에만 적는다 — 다른 룰에서는 묶음에 쓰이지 않는다",
+                "Write it only on check rules (kind: check) — on other rules it is not used for \
+                 grouping",
+            ),
             GUIDE,
         ));
     }
     let problem = if p.trim().is_empty() {
-        Some("비어 있다 — 제품 이름을 적는다".to_string())
+        Some(Text::new(
+            "비어 있다 — 제품 이름을 적는다",
+            "It is empty — write the product name",
+        ))
     } else if p.trim() != p {
-        Some("앞뒤에 빈칸이 있다 — 화면에 이름 그대로 적힌다".to_string())
+        Some(Text::new(
+            "앞뒤에 빈칸이 있다 — 화면에 이름 그대로 적힌다",
+            "It has leading or trailing spaces — the name appears on screen as written",
+        ))
     } else if p.chars().any(char::is_control) {
-        Some("줄바꿈 · 제어 문자가 있다 — 화면의 한 줄에 적힌다".to_string())
+        Some(Text::new(
+            "줄바꿈 · 제어 문자가 있다 — 화면의 한 줄에 적힌다",
+            "It has a line break · control character — it appears on one line of the screen",
+        ))
     } else if p.chars().count() > PRODUCT_MAX_CHARS {
-        Some(format!(
-            "{PRODUCT_MAX_CHARS}자를 넘는다 — 제품 이름만 적는다"
+        Some(Text::new(
+            format!("{PRODUCT_MAX_CHARS}자를 넘는다 — 제품 이름만 적는다"),
+            format!(
+                "It is longer than {PRODUCT_MAX_CHARS} characters — write only the product name"
+            ),
         ))
     } else {
         None
     };
     if let Some(why) = problem {
         issues.push(
-            SchemaIssue::new("product", Text::ko_only(why), GUIDE)
-                .with_valid(Text::ko_only("product: PHP — 제품 이름 한 줄")),
+            SchemaIssue::new("product", why, GUIDE).with_valid(Text::new(
+                "product: PHP — 제품 이름 한 줄",
+                "product: PHP — the product name on one line",
+            )),
         );
     }
     const SINCE: (u64, u64, u64) = (1, 21, 0);
@@ -383,13 +466,20 @@ fn check_product(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "product 는 코어 1.21.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "product 는 코어 1.21.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "product is available from core 1.21.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.21.0\" 이상")),
+            .with_valid(min_core_at_least("1.21.0")),
         );
     }
 }
@@ -408,7 +498,10 @@ fn check_added(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
     if m.kind == Some(crate::manifest::PluginKind::Data) {
         issues.push(SchemaIssue::new(
             "added",
-            Text::ko_only("데이터 룰에는 적지 않는다 — 고르는 화면에 서지 않는다"),
+            Text::new(
+                "데이터 룰에는 적지 않는다 — 고르는 화면에 서지 않는다",
+                "Do not write it on data rules — they do not appear on the selection screen",
+            ),
             GUIDE,
         ));
     }
@@ -416,13 +509,17 @@ fn check_added(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "added",
-                Text::ko_only(format!(
-                    "'{date}' 을 날짜로 읽지 못했다 — YYYY-MM-DD 의 있는 날이어야 한다"
-                )),
+                Text::new(
+                    format!("'{date}' 을 날짜로 읽지 못했다 — YYYY-MM-DD 의 있는 날이어야 한다"),
+                    format!(
+                        "'{date}' could not be read as a date — it must be a real day in YYYY-MM-DD"
+                    ),
+                ),
                 GUIDE,
             )
-            .with_valid(Text::ko_only(
+            .with_valid(Text::new(
                 "added: \"2026-11-19\" — 이 위협을 더한 한국 날짜",
+                "added: \"2026-11-19\" — the date (Korea time) this threat was added",
             )),
         );
     }
@@ -431,13 +528,20 @@ fn check_added(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "added 는 코어 1.25.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "added 는 코어 1.25.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "added is available from core 1.25.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.25.0\" 이상")),
+            .with_valid(min_core_at_least("1.25.0")),
         );
     }
 }
@@ -458,10 +562,17 @@ fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "terms",
-                Text::ko_only("점검 룰(kind: check)만 쓸 수 있다 — 치료 룰 · 데이터 룰의 화면은 이 칸을 읽지 않는다"),
+                Text::new(
+                    "점검 룰(kind: check)만 쓸 수 있다 — 치료 룰 · 데이터 룰의 화면은 이 칸을 읽지 않는다",
+                    "Only check rules (kind: check) can use it — the screens of treatment rules · \
+                     data rules do not read this field",
+                ),
                 GUIDE,
             )
-            .with_valid(Text::ko_only("kind: check 를 적거나 terms 를 빼라")),
+            .with_valid(Text::new(
+                "kind: check 를 적거나 terms 를 빼라",
+                "Write kind: check or remove terms",
+            )),
         );
     }
     if let Some(n) = m.network {
@@ -469,17 +580,25 @@ fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
             issues.push(
                 SchemaIssue::new(
                     "terms",
-                    Text::ko_only(format!(
-                        "network: {} 의 화면(remedy-net {})은 이 낱말 묶음으로 말하지 않는다",
-                        n.id(),
-                        n.id()
-                    )),
+                    Text::new(
+                        format!(
+                            "network: {} 의 화면(remedy-net {})은 이 낱말 묶음으로 말하지 않는다",
+                            n.id(),
+                            n.id()
+                        ),
+                        format!(
+                            "The screen of network: {} (remedy-net {}) does not use this set of \
+                             words",
+                            n.id(),
+                            n.id()
+                        ),
+                    ),
                     GUIDE,
                 )
-                .with_valid(Text::ko_only(match n.terms() {
-                    Some(_) => "terms: adoption".to_string(),
-                    None => "terms 를 빼라".to_string(),
-                })),
+                .with_valid(match n.terms() {
+                    Some(_) => Text::same("terms: adoption"),
+                    None => Text::new("terms 를 빼라", "Remove terms"),
+                }),
             );
         }
     }
@@ -488,13 +607,20 @@ fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "terms 는 코어 1.32.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "terms 는 코어 1.32.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "terms is available from core 1.32.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.32.0\" 이상")),
+            .with_valid(min_core_at_least("1.32.0")),
         );
     }
 }
@@ -515,19 +641,34 @@ fn check_labels(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         for lang in ["ko", "en"] {
             let text = label.get(lang).map(|t| t.trim()).unwrap_or_default();
             let problem = if text.is_empty() {
-                format!("'{lang}' 문구가 없다 — 그 언어의 화면에 찾은 것의 뜻이 빠진다")
+                Text::new(
+                    format!("'{lang}' 문구가 없다 — 그 언어의 화면에 찾은 것의 뜻이 빠진다"),
+                    format!(
+                        "The '{lang}' text is missing — the screen in that language loses what the \
+                         finding means"
+                    ),
+                )
             } else if text.contains(['\n', '\r']) {
-                format!("'{lang}' 문구에 줄바꿈이 있다 — 찾은 줄 아래 한 줄로 적힌다")
+                Text::new(
+                    format!("'{lang}' 문구에 줄바꿈이 있다 — 찾은 줄 아래 한 줄로 적힌다"),
+                    format!(
+                        "The '{lang}' text has a line break — it appears as one line under the \
+                         finding line"
+                    ),
+                )
             } else {
                 continue;
             };
             issues.push(
                 SchemaIssue::new(
                     format!("detect[{i}].label"),
-                    Text::ko_only(problem),
+                    problem,
                     "docs/plugin-guide/20-detect-recipes.md",
                 )
-                .with_valid(Text::ko_only("label: { ko: '…', en: '…' } — 한 줄씩")),
+                .with_valid(Text::new(
+                    "label: { ko: '…', en: '…' } — 한 줄씩",
+                    "label: { ko: '…', en: '…' } — one line each",
+                )),
             );
         }
     }
@@ -536,13 +677,20 @@ fn check_labels(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "detect[].label 은 코어 1.13.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "detect[].label 은 코어 1.13.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "detect[].label is available from core 1.13.0 — with min_core '{}', an \
+                         older core stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.13.0\" 이상")),
+            .with_valid(min_core_at_least("1.13.0")),
         );
     }
 }
@@ -562,27 +710,37 @@ fn check_network(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "network",
-                Text::ko_only("네트워크 점검은 kind: check 여야 한다 — 본체는 그 결과로 아무것도 바꾸지 않는다"),
+                Text::new(
+                    "네트워크 점검은 kind: check 여야 한다 — 본체는 그 결과로 아무것도 바꾸지 않는다",
+                    "A network check must be kind: check — the main program changes nothing based \
+                     on its result",
+                ),
                 DOC,
             )
-            .with_valid(Text::ko_only("kind: check")),
+            .with_valid(Text::same("kind: check")),
         );
     }
     for at in local_fields(m) {
         issues.push(
             SchemaIssue::new(
                 at,
-                Text::ko_only("네트워크 점검 룰은 이 기계를 보지 않는다 — 이 칸은 비워야 한다"),
+                Text::new(
+                    "네트워크 점검 룰은 이 기계를 보지 않는다 — 이 칸은 비워야 한다",
+                    "A network check rule does not look at this machine — this field must be empty",
+                ),
                 DOC,
             )
-            .with_valid(Text::ko_only(EMPTY_THEM.to_string())),
+            .with_valid(empty_them()),
         );
     }
     // remediate 는 위 `kind: check` 와 함께면 모순이고, kind 가 빠졌으면 여기서 따로 말한다.
     if m.remediate.is_some() {
         issues.push(SchemaIssue::new(
             "remediate",
-            Text::ko_only("네트워크 점검 룰은 치료하지 않는다 — remediate 를 뺄 것"),
+            Text::new(
+                "네트워크 점검 룰은 치료하지 않는다 — remediate 를 뺄 것",
+                "A network check rule does not treat anything — remove remediate",
+            ),
             DOC,
         ));
     }
@@ -594,34 +752,55 @@ fn check_network(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "network: {} 는 코어 {a}.{b}.{c} 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    n.id(),
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "network: {} 는 코어 {a}.{b}.{c} 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        n.id(),
+                        m.min_core
+                    ),
+                    format!(
+                        "network: {} is available from core {a}.{b}.{c} — with min_core '{}', an \
+                         older core stops while reading this rule",
+                        n.id(),
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only(format!("min_core: \"{a}.{b}.{c}\" 이상"))),
+            .with_valid(min_core_at_least(&format!("{a}.{b}.{c}"))),
         );
     }
     if n.terms().is_some() && m.terms.is_none() {
         issues.push(
             SchemaIssue::new(
                 "terms",
-                Text::ko_only(format!(
-                    "network: {} 의 화면(remedy-net {})은 적용 · 미적용으로 말한다 — terms: adoption 을 적어라",
-                    n.id(),
-                    n.id()
-                )),
+                Text::new(
+                    format!(
+                        "network: {} 의 화면(remedy-net {})은 적용 · 미적용으로 말한다 — terms: adoption 을 적어라",
+                        n.id(),
+                        n.id()
+                    ),
+                    format!(
+                        "The screen of network: {} (remedy-net {}) speaks in applied · not applied \
+                         — write terms: adoption",
+                        n.id(),
+                        n.id()
+                    ),
+                ),
                 DOC,
             )
-            .with_valid(Text::ko_only("terms: adoption")),
+            .with_valid(Text::same("terms: adoption")),
         );
     }
 }
 
 /// 이 기계를 읽는 칸을 비우라고 할 때 적는 고칠 길.
-const EMPTY_THEM: &str = "비우거나 지울 것 (scan_roots · subjects · detect 는 [] 로 적는다)";
+fn empty_them() -> Text {
+    Text::new(
+        "비우거나 지울 것 (scan_roots · subjects · detect 는 [] 로 적는다)",
+        "Empty it or delete it (write scan_roots · subjects · detect as [])",
+    )
+}
 
 /// 이 기계를 읽는 칸 가운데 채워진 것 — 네트워크 점검 룰과 데이터 룰은 이것이 비어야 한다.
 fn local_fields(m: &PluginManifest) -> Vec<&'static str> {
@@ -669,12 +848,14 @@ fn check_data(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 at,
-                Text::ko_only(
+                Text::new(
                     "데이터 룰은 이 기계를 보지 않는다 — 기준 파일만 담는다. 이 칸은 비워야 한다",
+                    "A data rule does not look at this machine — it only holds reference files. This \
+                     field must be empty",
                 ),
                 DOC,
             )
-            .with_valid(Text::ko_only(EMPTY_THEM.to_string())),
+            .with_valid(empty_them()),
         );
     }
     const SINCE: (u64, u64, u64) = (1, 12, 0);
@@ -682,13 +863,20 @@ fn check_data(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "kind: data 는 코어 1.12.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "kind: data 는 코어 1.12.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "kind: data is available from core 1.12.0 — with min_core '{}', an older \
+                         core stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.12.0\" 이상")),
+            .with_valid(min_core_at_least("1.12.0")),
         );
     }
 }
@@ -711,24 +899,40 @@ fn check_hash_large(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
             issues.push(
                 SchemaIssue::new(
                     format!("hash_large[{i}]"),
-                    Text::ko_only(format!(
-                        "'{p}' 은 파일 이름 하나의 꼴이 아니다 — 읽는 자리는 scan_roots 가 정한다"
-                    )),
+                    Text::new(
+                        format!(
+                            "'{p}' 은 파일 이름 하나의 꼴이 아니다 — 읽는 자리는 scan_roots 가 정한다"
+                        ),
+                        format!(
+                            "'{p}' is not a single file-name pattern — scan_roots decides where to \
+                             read"
+                        ),
+                    ),
                     "docs/plugin-guide/10-manifest.md",
                 )
-                .with_valid(Text::ko_only("node.exe · php*.dll 처럼 이름만")),
+                .with_valid(Text::new(
+                    "node.exe · php*.dll 처럼 이름만",
+                    "Names only, like node.exe · php*.dll",
+                )),
             );
         } else if !name.chars().any(char::is_alphanumeric) {
             issues.push(
                 SchemaIssue::new(
                     format!("hash_large[{i}]"),
-                    Text::ko_only(format!(
-                        "'{p}' 은 어느 이름에나 맞는다 — 상한을 넘는 파일을 전부 흘려 읽는다"
-                    )),
+                    Text::new(
+                        format!(
+                            "'{p}' 은 어느 이름에나 맞는다 — 상한을 넘는 파일을 전부 흘려 읽는다"
+                        ),
+                        format!(
+                            "'{p}' matches any name — every file over the limit would be read in \
+                             full"
+                        ),
+                    ),
                     "docs/plugin-guide/10-manifest.md",
                 )
-                .with_valid(Text::ko_only(
+                .with_valid(Text::new(
                     "이름에 글자를 하나 이상 적을 것 (예: node.exe)",
+                    "Write at least one letter in the name (e.g. node.exe)",
                 )),
             );
         }
@@ -738,13 +942,20 @@ fn check_hash_large(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "hash_large 는 코어 1.3.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "hash_large 는 코어 1.3.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "hash_large is available from core 1.3.0 — with min_core '{}', an older \
+                         core stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.3.0\" 이상")),
+            .with_valid(min_core_at_least("1.3.0")),
         );
     }
 }
@@ -767,14 +978,22 @@ fn check_glob_tokens(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "collect_extra[{i}].glob 의 폴더 칸 토큰은 코어 1.27.0 부터 편다 — min_core '{}' 로는 낮은 \
-                     코어가 그 폴더를 scan_roots 밖으로 보고 본문을 담지 못한다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "collect_extra[{i}].glob 의 폴더 칸 토큰은 코어 1.27.0 부터 편다 — min_core '{}' 로는 낮은 \
+                         코어가 그 폴더를 scan_roots 밖으로 보고 본문을 담지 못한다",
+                        m.min_core
+                    ),
+                    format!(
+                        "Tokens in the folder part of collect_extra[{i}].glob are expanded from \
+                         core 1.27.0 — with min_core '{}', an older core sees that folder as \
+                         outside scan_roots and cannot collect the content",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("min_core: \"1.27.0\" 이상")),
+            .with_valid(min_core_at_least("1.27.0")),
         );
     }
 }
@@ -816,31 +1035,58 @@ fn check_min_core(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!("'{}' 을 버전으로 읽지 못했다", m.min_core)),
+                Text::new(
+                    format!("'{}' 을 버전으로 읽지 못했다", m.min_core),
+                    format!("'{}' could not be read as a version", m.min_core),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only("`주.부.수` 세 자리 수 — 예: 1.0.0")),
+            .with_valid(Text::new(
+                "`주.부.수` 세 자리 수 — 예: 1.0.0",
+                "Three numbers `major.minor.patch` — e.g. 1.0.0",
+            )),
         );
         return;
     };
     // 코어 버전은 우리가 짓는 값이다. 여기서 파싱이 실패하면 그것은 플러그인의
     // 문제가 아니라 이 저장소의 문제이므로 검사를 건너뛰지 않고 드러낸다.
-    let have = semver3(core).expect("코어 버전이 세 자리 수가 아니다");
+    let have = semver3(core).unwrap_or_else(|| {
+        panic!(
+            "{}",
+            crate::i18n::t(
+                "코어 버전이 세 자리 수가 아니다",
+                "the core version is not three numbers",
+            )
+        )
+    });
     if want > have {
         issues.push(
             SchemaIssue::new(
                 "min_core",
-                Text::ko_only(format!(
-                    "이 룰은 코어 {} 이상을 요구하는데 이 코어는 {core} 다. 낮은 코어에서 \
-                     돌리면 모르는 Op·필드를 쓴 룰이 조용히 0건을 보고한다",
-                    m.min_core
-                )),
+                Text::new(
+                    format!(
+                        "이 룰은 코어 {} 이상을 요구하는데 이 코어는 {core} 다. 낮은 코어에서 \
+                         돌리면 모르는 Op·필드를 쓴 룰이 조용히 0건을 보고한다",
+                        m.min_core
+                    ),
+                    format!(
+                        "This rule requires core {} or later, but this core is {core}. On an older \
+                         core, a rule that uses unknown Ops · fields silently reports 0 records",
+                        m.min_core
+                    ),
+                ),
                 "설계-02 §10",
             )
-            .with_valid(Text::ko_only(format!(
-                "이 코어가 만족하는 min_core: {core} 이하 — 받은 룰이면 같은 릴리스의 \
-                 remedy 로 돌린다"
-            ))),
+            .with_valid(Text::new(
+                format!(
+                    "이 코어가 만족하는 min_core: {core} 이하 — 받은 룰이면 같은 릴리스의 \
+                     remedy 로 돌린다"
+                ),
+                format!(
+                    "min_core this core satisfies: {core} or earlier — if you received this \
+                     rule, run it with remedy from the same release"
+                ),
+            )),
         );
     }
 }
@@ -867,15 +1113,17 @@ fn implemented_subjects() -> String {
         .join(" · ")
 }
 
-fn rule_ids(m: &PluginManifest) -> String {
+fn rule_ids(m: &PluginManifest) -> Text {
     if m.detect.is_empty() {
-        return "(규칙이 없다)".to_string();
+        return Text::new("(규칙이 없다)", "(no detect rules)");
     }
-    m.detect
-        .iter()
-        .map(|r| r.id.as_str())
-        .collect::<Vec<_>>()
-        .join(" · ")
+    Text::same(
+        m.detect
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>()
+            .join(" · "),
+    )
 }
 
 /// 아직 구현되지 않았다면 예정 Phase 를 돌려준다.

@@ -41,7 +41,7 @@ pub(super) fn cmd_plugin_lint(raw: &[String]) -> Result<Code, Failure> {
                 outln!("  {}: {e}", lang.t("오류 스키마", "Error schema"));
                 // serde 는 꼴로 갈리는 조건식에서 무엇이 틀렸는지 말하지 않는다 — 원문으로 짚는다.
                 for h in remedy_sdk::lint::schema_hints(&text) {
-                    outln!("      → {h}");
+                    outln!("      → {}", h.get(lang));
                 }
                 outln!(
                     "      {}:

@@ -1358,7 +1358,7 @@ pub fn evaluate(
                 Some(p) => format!("{} 에서 ", p.id()),
                 None => String::new(),
             },
-            u.why
+            u.why.ko()
         ));
     }
 

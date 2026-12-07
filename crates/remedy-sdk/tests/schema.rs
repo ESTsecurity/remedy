@@ -147,22 +147,32 @@ fn a_retired_subject_is_refused_with_its_reason() {
     // **"모르는 subject" 로는 부족하다.** 작성자는 오타를 의심하고 철자를 고쳐
     // 보다가 결국 같은 제안을 다시 들고 온다. 뺐다는 사실과 대안이 그 자리에서
     // 나와야 한다.
+    //
+    // 문구는 지금 언어로 나온다 — 이 시험 실행 파일은 언어를 정하지 않으므로 영어다(`i18n::current`). 한국어
+    // 화면은 `remedy-cli` 의 `plugin_lint_screen` 시험이 실행 파일로 잰다.
     let e = serde_yaml_ng::from_str::<Subject>("network_conn")
         .expect_err("폐기된 subject 가 그대로 파싱됐다");
     let msg = e.to_string();
     assert!(
-        msg.contains("카탈로그에서 빠졌다"),
+        msg.contains("was removed from the catalog"),
         "뺐다는 말이 없다: {msg}"
     );
-    assert!(msg.contains("판정 입력이 아니다"), "이유가 없다: {msg}");
+    assert!(msg.contains("not a verdict input"), "이유가 없다: {msg}");
     assert!(msg.contains("process"), "대안이 없다: {msg}");
 
     // 폐기 목록에 있는 id 는 **살아 있는 목록에 없어야** 한다. 둘 다에 있으면
-    // 역직렬화가 통과시키고 폐기 안내는 영영 나오지 않는다.
-    for (id, _) in RETIRED_SUBJECTS {
+    // 역직렬화가 통과시키고 폐기 안내는 영영 나오지 않는다. 이유는 두 말이다.
+    for (id, why) in RETIRED_SUBJECTS {
         assert!(
             Subject::from_id(id).is_none(),
             "'{id}' 가 폐기 목록과 ALL 에 동시에 있다"
+        );
+        assert!(why.ko().contains("판정 입력이 아니다"), "{why:?}");
+        assert!(
+            !why.en()
+                .chars()
+                .any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
+            "영어 이유에 한글이 있다: {why:?}"
         );
     }
 }
@@ -172,7 +182,7 @@ fn an_unknown_subject_gets_the_whole_list() {
     // 하나만 지적하면 다음 것을 지어낸다 (설계-06 §7).
     let e = serde_yaml_ng::from_str::<Subject>("netwrok_conn").expect_err("오타가 통과했다");
     let msg = e.to_string();
-    assert!(msg.contains("모르는 subject"), "{msg}");
+    assert!(msg.contains("unknown subject"), "{msg}");
     for s in Subject::ALL {
         assert!(msg.contains(s.id()), "'{}' 가 목록에 없다: {msg}", s.id());
     }

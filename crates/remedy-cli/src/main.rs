@@ -295,7 +295,7 @@ fn main() -> ExitCode {
                 errln!(
                     "{}",
                     ui().lang
-                        .t("쓸 수 있는 것: lint · verify", "available: lint · verify")
+                        .t("쓸 수 있는 것: lint · verify", "Options: lint · verify")
                 );
                 Ok(Code::UsageError)
             }

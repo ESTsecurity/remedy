@@ -493,9 +493,13 @@ fn load_manifest(path: &str) -> Result<PluginManifest, String> {
 
 /// `plugin.yaml` 의 글을 해석하고 의미 검사를 한다 — 두 빌드가 같은 코드를 쓴다.
 fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
+    let lang = ui().lang;
     let m: PluginManifest = serde_yaml_ng::from_str(text).map_err(|e| {
         // 틀린 술어를 이름으로 짚는다 — serde 의 문구만으로는 모르는 연산자가 보이지 않는다.
-        let hints = remedy_sdk::lint::schema_hints(text);
+        let hints: Vec<String> = remedy_sdk::lint::schema_hints(text)
+            .iter()
+            .map(|h| h.get(lang).to_string())
+            .collect();
         if hints.is_empty() {
             format!("{path}: {e}")
         } else {
@@ -505,7 +509,6 @@ fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
 
     // 스키마는 통과했지만 의미가 어긋난 것들. 여기서 막지 않으면 결과가 조용히
     // 비어 있고, 작성자는 룰이 안 맞는 이유를 찾느라 시간을 버린다.
-    let lang = ui().lang;
     let issues = remedy_sdk::validate(&m);
     let blocking = issues.iter().filter(|i| i.available_in.is_none()).count();
     for i in &issues {
@@ -1053,6 +1056,26 @@ mod tests {
                 en.ends_with('.') && en.contains(&shown) && !hangul(&en),
                 "{en}"
             );
+        }
+    }
+
+    /// **룰을 실을 때 형태가 깨진 매니페스트의 힌트가 화면의 언어로 나온다** — `parse_manifest` 는 `schema_hints` 의
+    /// 두 말을 `ui().lang` 으로 고른다. 이 시험 실행 파일은 `main` 을 거치지 않아 화면 언어가 기본값(영어)이다 — 힌트
+    /// 줄에 영어 문구가 있고 한글이 없다.
+    #[test]
+    fn schema_hints_on_loading_follow_the_screen_language() {
+        assert_eq!(ui().lang, Lang::En, "시험 실행 파일의 화면 언어");
+        let hangul = |t: &str| t.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c));
+        let broken = LOCAL.replace("value: '.evil' }", "value: '.evil', foo: 1 }");
+        assert_ne!(broken, LOCAL, "모르는 칸을 넣지 못했다");
+        let e = parse_manifest("hinted.yaml", &broken).expect_err("모르는 칸이 통과했다");
+        let hints: Vec<&str> = e.lines().skip(1).collect();
+        assert!(
+            hints.iter().any(|h| h.contains("unknown key 'foo'")),
+            "영어 힌트가 없다: {e}"
+        );
+        if let Some(h) = hints.iter().find(|h| hangul(h)) {
+            panic!("영어 화면의 힌트에 한글이 있다: {h}");
         }
     }
 }
