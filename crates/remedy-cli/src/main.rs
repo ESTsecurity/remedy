@@ -253,7 +253,7 @@ fn main() -> ExitCode {
                     "{}",
                     ui().lang.t(
                         "allowlist 뒤에 하위 명령이 필요합니다. 쓸 수 있는 것: verify · import",
-                        "allowlist needs a subcommand. available: verify · import"
+                        "allowlist needs a subcommand. Options: verify · import"
                     )
                 );
                 Ok(Code::UsageError)
@@ -277,7 +277,7 @@ fn main() -> ExitCode {
                     "{}",
                     ui().lang.t(
                         "revocation 뒤에 하위 명령이 필요합니다. 쓸 수 있는 것: verify · import",
-                        "revocation needs a subcommand. available: verify · import"
+                        "revocation needs a subcommand. Options: verify · import"
                     )
                 );
                 Ok(Code::UsageError)
@@ -304,7 +304,7 @@ fn main() -> ExitCode {
                     "{}",
                     ui().lang.t(
                         "plugin 뒤에 하위 명령이 필요합니다. 쓸 수 있는 것: lint · verify",
-                        "plugin needs a subcommand. available: lint · verify"
+                        "plugin needs a subcommand. Options: lint · verify"
                     )
                 );
                 Ok(Code::UsageError)
@@ -1237,13 +1237,15 @@ fn scan_started() {
 
 /// 네트워크 점검의 종류 — 그 룰이 네트워크 점검 룰이 아니면 입력 오류(4)다.
 fn net_kind(m: &PluginManifest) -> Result<remedy_sdk::manifest::NetworkCheck, Failure> {
-    m.network.ok_or_else(|| {
-        Failure::from(ui().lang.t(
-            "이 룰은 네트워크 점검 룰이 아닙니다",
-            "this rule is not a network check",
-        ))
-    })
+    m.network
+        .ok_or_else(|| Failure::from(ui().lang.t(NOT_A_REMOTE_CHECK.0, NOT_A_REMOTE_CHECK.1)))
 }
+
+/// [`net_kind`] 의 거절 — 영어는 메뉴 묶음(*Remote checks*) · README 와 같은 낱말 remote check 다.
+const NOT_A_REMOTE_CHECK: (&str, &str) = (
+    "이 룰은 네트워크 점검 룰이 아닙니다",
+    "this rule is not a remote check",
+);
 
 /// 네트워크 점검 룰을 명령줄로 — `scan --plugin <룰> --out-dir <폴더> --url <주소> [--url …]`.
 ///
@@ -3160,8 +3162,13 @@ fn report_scan(scan: &remedy_sdk::artifact::ScanEnvelope, m: &PluginManifest) {
             }
         }
     }
+    // 사유 줄은 산출물에 한국어 한 벌로 실린다 — 영어 화면은 평가기가 지은 짝이 있으면 그것을 낸다(`issue_in`).
     for i in &scan.body.issues {
-        errln!("  {} {i}", lang.t("주의", "Note"));
+        errln!(
+            "  {} {}",
+            lang.t("주의", "Note"),
+            scan.body.issue_in(i, lang)
+        );
     }
     warn_incomplete(&scan.body.observation, voice);
     note_not_applicable(&scan.body.observation, kind, &scan.body.verdicts);

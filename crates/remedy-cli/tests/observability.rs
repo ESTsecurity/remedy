@@ -153,7 +153,60 @@ fn panic_exits_seven_and_leaves_a_crash_record() {
         "기록 위치를 말하지 않았다: {}",
         out.stderr
     );
+
+    // **영어 화면의 크래시 줄에도 한글이 없다**(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-07) — 시험 패닉의 문구가
+    // 두 언어 공통 한국어였다. 한국어 줄은 바뀌기 전 글 그대로이고, 패닉 자리(`파일:줄:칸`)는 두 언어가 같다 — 한국어
+    // 기준선이 그 자리를 찍는다.
+    let state_en = base.join("state-en");
+    let en = run(
+        &[
+            "verify",
+            "--plugin",
+            &s(&plugin),
+            "--state-dir",
+            &s(&state_en),
+        ],
+        &[("REMEDY_PANIC_TEST", "1"), ("REMEDY_LANG", "en")],
+    );
+    assert_eq!(en.code, 7, "stdout:\n{}\nstderr:\n{}", en.stdout, en.stderr);
+    // 화면 전체(표준 출력 · 표준 오류)를 본다. 화면이 되풀이한 입력 경로(이 시험의 임시 폴더)만 빼고 잰다 — 계정
+    // 이름이 한글인 기계에서는 그 경로에 한글이 있어 거짓 실패가 난다.
+    let work_dir = s(&base);
+    if let Some(l) = en
+        .stdout
+        .lines()
+        .chain(en.stderr.lines())
+        .find(|l| has_hangul(&l.replace(&work_dir, "")))
+    {
+        panic!(
+            "영어 크래시 화면에 한글이 있다: {l}\nstdout:\n{}\nstderr:\n{}",
+            en.stdout, en.stderr
+        );
+    }
+    let site = |stderr: &str, says: &str| -> String {
+        stderr
+            .lines()
+            .find_map(|l| l.trim_start().strip_suffix(&format!(": {says}")))
+            .unwrap_or_else(|| panic!("'{says}' 줄이 없다:\n{stderr}"))
+            .to_string()
+    };
+    let ko_site = site(&out.stderr, "REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험");
+    let en_site = site(
+        &en.stderr,
+        "REMEDY_PANIC_TEST: panic test (development builds only)",
+    );
+    assert!(ko_site.contains("tee.rs:"), "{ko_site}");
+    assert_eq!(ko_site, en_site, "언어에 따라 패닉 자리가 달라졌다");
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// 한글(음절 · 자모)이 있는가. 장식(`·` · `—`)은 언어가 아니라 영어 화면에도 나오므로 `is_ascii` 로 재지 않는다.
+fn has_hangul(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(c,
+            '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+            | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+    })
 }
 
 #[test]

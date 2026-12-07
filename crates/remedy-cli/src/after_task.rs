@@ -198,13 +198,27 @@ pub(super) fn guidance(
     treats: bool,
     notes: &[std::path::PathBuf],
 ) -> Option<String> {
+    guidance_in(ui().lang, flow, code, treats, notes)
+}
+
+/// [`guidance`] 의 몸 — 언어를 받는다. 시험 실행 파일의 `ui().lang` 은 늘 기본값(영어)이라, 언어를 받아야
+/// 시험이 두 언어를 다 본다.
+///
+/// 위협별 안내의 주소는 화면 언어의 README 머리를 가리킨다 — 영어는 `#per-threat-guidance`(README.md 의
+/// *Per-threat guidance*), 한국어는 `#위협별-안내`(README.md 가 그 이름의 앵커를 함께 두어 영어 README 에서도 산다).
+pub(super) fn guidance_in(
+    lang: remedy_sdk::i18n::Lang,
+    flow: Flow,
+    code: Code,
+    treats: bool,
+    notes: &[std::path::PathBuf],
+) -> Option<String> {
     // **만든 묶음을 어디로 보내는지가 화면에 없었다**(1.21.1 · 목표 remedy_시연전_안정화 흐름 표) — 묶음에는
     // 경로 · 호스트명 · 사용자명이 그대로 들어 있어 공개 이슈에 붙이면 안 된다.
     if matches!((flow, code), (Flow::Report, Code::NoThreat)) {
-        return Some(ui().lang.t(SEND_TO.0, SEND_TO.1).to_string());
+        return Some(lang.t(SEND_TO.0, SEND_TO.1).to_string());
     }
     if matches!((flow, code), (Flow::Signature, Code::NoThreat)) {
-        let lang = ui().lang;
         return Some(format!(
             "{}\n  {}",
             lang.t(SIGNED_OK.0, SIGNED_OK.1),
@@ -234,7 +248,6 @@ pub(super) fn guidance(
     if !found_by_a_checker && !treated && !clean {
         return None;
     }
-    let lang = ui().lang;
     let head = if treated {
         TREATED_NEXT
     } else if clean {
@@ -242,9 +255,15 @@ pub(super) fn guidance(
     } else {
         CHECKER_FOUND
     };
-    let mut s = format!(
-        "{}\n    https://github.com/ESTsecurity/remedy#위협별-안내",
-        lang.t(head.0, head.1)
+    let mut s = lang.pick(
+        format!(
+            "{}\n    https://github.com/ESTsecurity/remedy#위협별-안내",
+            head.0
+        ),
+        format!(
+            "{}\n    https://github.com/ESTsecurity/remedy#per-threat-guidance",
+            head.1
+        ),
     );
     if !notes.is_empty() {
         // 깨끗한 결과에는 '같은 차례' 라고 하지 않는다 — 할 차례가 없다. 적혀 있는 것은 범위다.
@@ -273,7 +292,7 @@ pub(super) const SEND_TO: (&str, &str) = (
 
 pub(super) const CHECKER_FOUND: (&str, &str) = (
     "이 항목은 찾기만 합니다 — 조치 차례는 README 의 '위협별 안내'에 있습니다:",
-    "This rule only detects — what to do is in the README's per-threat notes:",
+    "This rule only detects — what to do is in 'Per-threat guidance' in the README:",
 );
 pub(super) const CLEAN_OFFLINE: (&str, &str) = (
     "인터넷이 막힌 곳이면 받은 폴더의 이 파일에 적혀 있습니다:",
@@ -293,7 +312,7 @@ pub(super) const NO_REVOCATION_YET: (&str, &str) = (
 );
 pub(super) const TREATED_NEXT: (&str, &str) = (
     "치료 뒤에 할 일은 위협마다 다릅니다 — README 의 '위협별 안내'에 있습니다:",
-    "After-treatment steps differ by threat — see the README's per-threat notes:",
+    "Follow-up steps differ by threat — see 'Per-threat guidance' in the README:",
 );
 pub(super) const CHECKER_OFFLINE: (&str, &str) = (
     "인터넷이 막힌 곳이면 받은 폴더의 이 파일에 같은 차례가 있습니다:",
