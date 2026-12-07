@@ -149,11 +149,13 @@ impl Lang {
 /// `lint()` · `validate()` 는 매니페스트만 받는다. 그 결과를 내는 자리(`plugin lint` · 룰을 싣는 단계)가 언어를
 /// 알므로 두 말을 다 들고 가다가 거기서 고른다([`Text::get`]). **`Display` 는 한국어다** — 그 결과를 글로 읽는
 /// 시험 · 도구가 한국어 문구를 견준다.
+///
+/// **영어는 없을 수 없다** — 칸이 `String` 이고 짓는 길이 둘뿐이다: 두 말을 받는 [`Text::new`] 와, 말이 아닌 값을
+/// 두 언어에 같게 두는 [`Text::same`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text {
     ko: String,
-    /// `None` 은 [`Text::ko_only`] 로 지은 것 — 영어 화면에서도 한국어로 나온다.
-    en: Option<String>,
+    en: String,
 }
 
 impl Text {
@@ -161,20 +163,20 @@ impl Text {
     pub fn new(ko: impl Into<String>, en: impl Into<String>) -> Self {
         Self {
             ko: ko.into(),
-            en: Some(en.into()),
+            en: en.into(),
         }
     }
 
-    /// 한국어만 — **영어 짝이 아직 없는 문구다.** 영어 화면에서도 한국어로 나온다.
+    /// 두 언어에 같은 글 — 규칙 id · 칸 이름 · 값의 목록처럼 **말이 아닌 것**만 둔다(*쓸 수 있는 것* 줄의 목록).
     ///
-    /// 남은 lint · validate 문구에 영어 짝을 두는 다음 변경이 모두 [`Text::new`] 로 바꾸고 이 생성자를 없앤다.
-    /// 그때까지 이 크레이트 밖에서는 부르지 못한다(`pub(crate)`). 이 크레이트의 **영어 짝 없는 한글 리터럴** 수를
-    /// lint 의 시험(`korean_only_texts_do_not_grow`)이 파일마다 묶고(늘면 실패), 영어 짝 없음(`en: None`)은 이
-    /// 생성자 한 곳에서만 짓는다고 단정한다.
-    pub(crate) fn ko_only(ko: impl Into<String>) -> Self {
+    /// 문구를 여기 두면 영어 화면에 한국어로 나온다. 그래서 lint 의 시험이 막는다 — 여기 넘긴 문자열 리터럴에 한글이
+    /// 있으면 실패하고(`english_halves_of_two_language_texts_have_no_hangul`), 한글 리터럴을 짝 없는 것으로 센다
+    /// (`korean_only_texts_do_not_grow`).
+    pub(crate) fn same(s: impl Into<String>) -> Self {
+        let s = s.into();
         Self {
-            ko: ko.into(),
-            en: None,
+            ko: s.clone(),
+            en: s,
         }
     }
 
@@ -183,21 +185,21 @@ impl Text {
         &self.ko
     }
 
-    /// 이 언어의 문구. 영어 짝이 없으면 한국어다.
+    /// 영어 문구.
+    pub fn en(&self) -> &str {
+        &self.en
+    }
+
+    /// 이 언어의 문구.
     pub fn get(&self, lang: Lang) -> &str {
-        lang.pick(&self.ko, self.en.as_ref().unwrap_or(&self.ko))
+        lang.pick(&self.ko, &self.en)
     }
 
-    /// 영어 짝이 있는가.
-    pub fn has_en(&self) -> bool {
-        self.en.is_some()
-    }
-
-    /// 두 말 끝에 각 언어의 꼬리를 붙인다. 영어 짝이 없으면 한국어만 붙는다.
+    /// 두 말 끝에 각 언어의 꼬리를 붙인다.
     pub fn with_tail(&self, ko: &str, en: &str) -> Self {
         Self {
             ko: format!("{}{ko}", self.ko),
-            en: self.en.as_ref().map(|e| format!("{e}{en}")),
+            en: format!("{}{en}", self.en),
         }
     }
 }
@@ -205,6 +207,61 @@ impl Text {
 impl std::fmt::Display for Text {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.ko)
+    }
+}
+
+/// [`Text`] 의 `const` 짝 — 카탈로그의 표처럼 `const` 자리에 두는 두 말. lint 가 그 칸을 문구에 싣는다
+/// (`Subject::ENUMERATED_FIELDS` 의 `why` 등).
+///
+/// `Display` 를 두지 않는다 — 형식 문자열에 그대로 끼우면 어느 언어인지 보이지 않는다. 부르는 쪽이
+/// [`StaticText::ko`] · [`StaticText::en`] · [`StaticText::get`] 으로 고른다. 직렬화(파일 · 생성 문서)는 한국어다 —
+/// 그 칸이 `&'static str` 이던 때와 같은 글이다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaticText {
+    ko: &'static str,
+    en: &'static str,
+}
+
+impl StaticText {
+    /// 두 말. **둘 다 요구한다.**
+    pub const fn new(ko: &'static str, en: &'static str) -> Self {
+        Self { ko, en }
+    }
+
+    /// 한국어 문구.
+    pub const fn ko(self) -> &'static str {
+        self.ko
+    }
+
+    /// 영어 문구.
+    pub const fn en(self) -> &'static str {
+        self.en
+    }
+
+    /// 이 언어의 문구.
+    pub const fn get(self, lang: Lang) -> &'static str {
+        lang.t(self.ko, self.en)
+    }
+}
+
+impl serde::Serialize for StaticText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.ko)
+    }
+}
+
+/// 스키마는 글 하나 — `&'static str` 칸과 같다.
+impl schemars::JsonSchema for StaticText {
+    fn schema_name() -> String {
+        String::schema_name()
+    }
+
+    fn json_schema(gen: &mut schemars::gen::SchemaGenerator) -> schemars::schema::Schema {
+        String::json_schema(gen)
+    }
+
+    fn is_referenceable() -> bool {
+        false
     }
 }
 

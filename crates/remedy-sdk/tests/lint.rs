@@ -4,8 +4,43 @@
 //! 함께 본다. 늘 거부하는 린터는 늘 통과하는 린터만큼 쓸모없고, 전자는 작성자가
 //! 우회로를 만들게 만들어 더 나쁘다.
 
-use remedy_sdk::lint::{blocking, lint, Severity};
+use remedy_sdk::i18n::Lang;
+use remedy_sdk::lint::{blocking, LintIssue, Severity};
 use remedy_sdk::manifest::PluginManifest;
+
+/// `plugin lint` 의 검사 — 그리고 **모든 문제의 영어 화면(문구 · *쓸 수 있는 것* · 근거)에 제품이 지은 한글이
+/// 없음을 함께 단정한다**(목표 remedy_언어통일_콘솔안내 L4). 이 파일의 시험은 모두 이 길로 lint 하므로 나쁜
+/// 매니페스트마다 영어 화면을 밟는다.
+///
+/// 매니페스트에 적힌 값(규칙 id `없는룰` · capture 이름 · 날짜 `어제`)은 작성자의 글이라 문구가 그대로 되풀이한다 —
+/// 영어 화면의 한글 덩어리마다 그 매니페스트(직렬화한 글)에 있는 것이어야 한다.
+fn lint(m: &PluginManifest) -> Vec<LintIssue> {
+    let issues = remedy_sdk::lint::lint(m);
+    let input = serde_json::to_string(m).expect("매니페스트 직렬화");
+    for i in &issues {
+        let en = i.render(Lang::En);
+        for run in hangul_runs(&en) {
+            assert!(
+                input.contains(&run),
+                "영어 plugin lint 화면에 한글 '{run}' 이 있다 — 매니페스트에 없는 글이다: {en}"
+            );
+        }
+    }
+    issues
+}
+
+/// 글 안의 한글 덩어리(이어진 한글 글자).
+fn hangul_runs(s: &str) -> Vec<String> {
+    let hangul = |c: char| {
+        matches!(c,
+            '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+            | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+    };
+    s.split(|c: char| !hangul(c))
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
 
 /// 통과하는 최소 매니페스트. 각 시험은 여기서 한 곳만 비튼다.
 const BASE: &str = r#"
@@ -1678,7 +1713,8 @@ fn every_unfilled_field_names_a_field_that_actually_exists() {
             "'{}' 의 '{field}' 가 subject 필드 목록에 없다: {known:?}",
             s.id()
         );
-        assert!(why.len() > 40, "'{field}': 이유가 너무 짧다");
+        assert!(why.ko().len() > 40, "'{field}': 이유가 너무 짧다");
+        assert!(why.en().len() > 40, "'{field}': 영어 이유가 너무 짧다");
     }
 }
 

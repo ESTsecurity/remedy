@@ -356,11 +356,14 @@ fn product_if_present<'de, D>(d: D) -> Result<Option<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
+    // 문구는 지금 언어로 — `catalog::Subject` 의 역직렬화와 같은 까닭이다(`plugin lint` 가 그대로 싣는다).
     match Option::<String>::deserialize(d)? {
         Some(name) => Ok(Some(name)),
-        None => Err(serde::de::Error::custom(
+        None => Err(serde::de::Error::custom(crate::i18n::t(
             "product 를 적었으면 제품 이름이 있어야 한다 — 묶지 않으려면 키를 지운다",
-        )),
+            "product needs a product name when it is present — to leave the rule ungrouped, delete \
+             the key",
+        ))),
     }
 }
 
@@ -372,9 +375,11 @@ where
 {
     match Option::<String>::deserialize(d)? {
         Some(date) => Ok(Some(date)),
-        None => Err(serde::de::Error::custom(
+        None => Err(serde::de::Error::custom(crate::i18n::t(
             "added 를 적었으면 날짜(YYYY-MM-DD)가 있어야 한다 — 새로 추가된 항목으로 올리지 않으려면 키를 지운다",
-        )),
+            "added needs a date (YYYY-MM-DD) when it is present — to keep the rule off the newly \
+             added list, delete the key",
+        ))),
     }
 }
 

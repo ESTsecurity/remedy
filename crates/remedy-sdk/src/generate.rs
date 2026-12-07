@@ -158,7 +158,7 @@ fn enumerated_of(s: Subject) -> serde_json::Value {
                     // `false` 면 OS 표기를 그대로 통과시키는 자리라 **아는
                     // 만큼**이다 — 린트도 오류가 아니라 경고로 말한다.
                     "defined": e.defined,
-                    "why": e.why,
+                    "why": e.why.ko(),
                 }),
             )
         })

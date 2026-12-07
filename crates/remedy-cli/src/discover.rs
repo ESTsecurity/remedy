@@ -493,9 +493,13 @@ fn load_manifest(path: &str) -> Result<PluginManifest, String> {
 
 /// `plugin.yaml` 의 글을 해석하고 의미 검사를 한다 — 두 빌드가 같은 코드를 쓴다.
 fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
+    let lang = ui().lang;
     let m: PluginManifest = serde_yaml_ng::from_str(text).map_err(|e| {
         // 틀린 술어를 이름으로 짚는다 — serde 의 문구만으로는 모르는 연산자가 보이지 않는다.
-        let hints = remedy_sdk::lint::schema_hints(text);
+        let hints: Vec<String> = remedy_sdk::lint::schema_hints(text)
+            .iter()
+            .map(|h| h.get(lang).to_string())
+            .collect();
         if hints.is_empty() {
             format!("{path}: {e}")
         } else {
@@ -505,7 +509,6 @@ fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
 
     // 스키마는 통과했지만 의미가 어긋난 것들. 여기서 막지 않으면 결과가 조용히
     // 비어 있고, 작성자는 룰이 안 맞는 이유를 찾느라 시간을 버린다.
-    let lang = ui().lang;
     let issues = remedy_sdk::validate(&m);
     let blocking = issues.iter().filter(|i| i.available_in.is_none()).count();
     for i in &issues {
