@@ -281,7 +281,7 @@ pub const RETIRED_SUBJECTS: [(&str, StaticText); 1] = [(
      프로세스를 노린 것이라면 `process` 로 적고, 분석가에게 보여줄 정보라면 \
      치료 경로 밖의 `enrich` 를 쓰라 (설계-01 D11)",
         "A connection list is not a verdict input — it is a sample, so measuring twice gives \
-         different answers, and there is no Op to remove it (it is nowhere among the 28 kinds \
+         different answers, and there is no Op to remove it (it is nowhere among the 28 Ops \
          of design-03 §2). If you were after a process, write `process`; if it is information \
          to show an analyst, use `enrich`, outside the treatment path (design-01 D11)",
     ),
@@ -565,7 +565,7 @@ impl Subject {
                 (0부터)으로 가르며 속성은 `/@이름` 이다(`configuration[0]/system.webServer[0]/\
                 fastCgi[0]/application[0]/@fullPath`). 고치는 Op(`structured_config.*`)은 JSON 만 \
                 고치고 XML 은 아무것도 쓰지 않고 거부한다",
-                "Two formats are spread as structured settings — `.json` is JSON, `.xml` · \
+                "Two formats are parsed into structured settings — `.json` is JSON, `.xml` · \
                  `.config` are XML (core 1.6.0). A predicate that compares with `yaml`·`toml` \
                  is always false. **The key paths look different** — JSON is `a.b.0.c`; XML \
                  joins elements with `/`, tells same-named siblings apart with `[n]` (from 0), \
@@ -589,8 +589,9 @@ impl Subject {
                 가른다** — 같은 판 문자열을 여러 공급사가 낸다",
                 "**Which DB it was read from.** This core reads all three directly as files — \
                  `/var/lib/dpkg/status` · `/lib/apk/db/installed` (text) and the rpm DB (SQLite \
-                 · Berkeley DB · NDB — one place of `%_dbpath` · core 1.3.0). Collection starts \
-                 no child processes, so it does not call `dpkg-query` · `rpm`. **Compare rpm \
+                 · Berkeley DB · NDB — at the single `%_dbpath` location · core 1.3.0). \
+                 Collection starts no child processes, so it does not call `dpkg-query` · \
+                 `rpm`. **Compare rpm \
                  versions with `rpm_version_lt` and tell vendors apart with `vendor`** — \
                  several vendors ship the same version string",
             ),
@@ -702,7 +703,7 @@ impl Subject {
             why: StaticText::new(
                 "방화벽 규칙 문자열의 `Dir=` 토큰을 **그대로** 옮긴다 — 수집기가 고쳐 \
                 적지 않는다. 청정 코퍼스 509건이 전부 이 둘이다(In 286 · Out 223)",
-                "Carries the `Dir=` token of the firewall rule string **as is** — the collector \
+                "Carries the `Dir=` token of the firewall rule text **as is** — the collector \
                  does not rewrite it. All 509 entries in the clean corpus are one of these two \
                  (In 286 · Out 223)",
             ),
@@ -716,9 +717,9 @@ impl Subject {
                 "규칙 문자열의 `Action=` 토큰을 그대로 옮긴다. 청정 코퍼스에는 `Allow` \
                 509건만 있고 `Block` 은 아직 관측되지 않았다 — 그래서 이 전수는 우리가 \
                 보증하는 것이 아니라 **아는 만큼**이다",
-                "Carries the `Action=` token of the rule string as is. The clean corpus has only \
-                 509 `Allow` entries and `Block` has not been observed yet — so this set is not \
-                 something we guarantee, it is **as much as we know**",
+                "Carries the `Action=` token of the firewall rule text as is. The clean corpus \
+                 has only 509 `Allow` entries and `Block` has not been observed yet — so this set \
+                 is not something we guarantee, it is **as much as we know**",
             ),
         },
         EnumeratedField {
@@ -747,10 +748,10 @@ impl Subject {
                 "Whether the content matches the record of the package (dpkg · RPM) that \
                  installed this file — `same` matches · `different` differs · `unrecorded` is \
                  listed but has no digest · `unreadable` could not be read to the end because \
-                 of the size limit or a read error (core 1.7.0). Files no package owns have no \
-                 value. **Filled only in Linux rules that also declare the `package` subject** \
-                 — a rule that decides by package version does not trust that version unless it \
-                 is `same`",
+                 of the size limit or a read error (core 1.7.0). For a file no package owns, the \
+                 field is absent, not empty. **Filled only in Linux rules that also declare the \
+                 `package` subject** — a rule that decides by package version does not trust that \
+                 version unless it is `same`",
             ),
         },
         EnumeratedField {
@@ -780,10 +781,10 @@ impl Subject {
                 **`no` 만 *없다* 로 읽는다**",
                 "`yes` if the next boot (`BootNext`) or an entry in use in the boot order \
                  (enabled · boot category) is a network boot (PXE · HTTP · iSCSI and so on). \
-                 `no` only when there is at least one entry in use and all of them were told \
-                 apart, and `unknown` when no entry is in use, one could not be read, a \
-                 vendor-specific · unknown device path could not be told apart, or it is not \
-                 UEFI — **read only `no` as *none***",
+                 `no` only when at least one entry is in use and every one of them could be \
+                 classified, and `unknown` when no entry is in use, one could not be read, a \
+                 vendor-specific or unrecognized device path could not be classified, or it is \
+                 not UEFI — **read only `no` as *none***",
             ),
         },
     ];

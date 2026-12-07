@@ -75,6 +75,57 @@ verdict: {{ require: "r" }}
         assert!(en.contains("exclude[0]: unknown operator 'inside'"), "{en}");
     }
 
+    /// **힌트의 갈래마다 영어 화면에 한글이 없다** — 아홉 갈래(조건 목록이 아님 · 술어가 아님 · yara 의 모르는 칸 ·
+    /// 묶음의 다른 칸 · 모르는 칸 · field 없음 · op 없음 · 모르는 연산자 · 글자가 아닌 op)를 한 매니페스트로 밟아 갈래마다
+    /// 그 힌트가 나옴을 단정하고, 영어 힌트에 한글이 없는지 본다. 힌트는 `lint()` 를 거치지 않으므로 그 영어 화면
+    /// 감시가 보지 못한다 — 그래서 여기서 본다(입력에 한글이 없어 되풀이할 한글도 없다).
+    #[test]
+    fn every_hint_branch_is_english_on_the_english_screen() {
+        let y = manifest(
+            "      - all: 1\n      - just text\n      - { yara: 'rules/a.yar:x', op: equals }\n      \
+             - { all: [], field: path }\n      - { field: path, op: ends_with, valu: '.jar' }\n      \
+             - { op: ends_with, value: '.jar' }\n      - { field: path, value: '.jar' }\n      \
+             - { field: path, op: zip_contains, value: '.jar' }\n      \
+             - { field: path, op: [ends_with], value: '.jar' }",
+            "",
+        );
+        let hints = schema_hints(&y);
+        let ko: Vec<&str> = hints.iter().map(|h| h.ko()).collect();
+        let at = "detect[0] ('r').where";
+        let want = [
+            format!("{at}[0].all: 조건의 목록이어야 한다"),
+            format!("{at}[1]: 술어가 아니다"),
+            format!("{at}[2]: yara 술어에 모르는 칸 'op'"),
+            format!("{at}[3]: `all` · `any` 는 그 칸 하나만"),
+            format!("{at}[4]: 모르는 칸 'valu'"),
+            format!("{at}[5]: `field` 가 없다"),
+            format!("{at}[6]: `op` 가 없다"),
+            format!("{at}[7]: 모르는 연산자 'zip_contains'"),
+            format!("{at}[8]: `op` 가 글자가 아니다"),
+        ];
+        assert_eq!(hints.len(), want.len(), "{ko:#?}");
+        for (h, w) in ko.iter().zip(&want) {
+            assert!(h.starts_with(w.as_str()), "{w} 가 아니다: {h}");
+        }
+        let hangul = |c: char| {
+            matches!(c,
+                '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+                | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+        };
+        for h in &hints {
+            assert!(
+                !h.en().contains(hangul),
+                "영어 힌트에 한글이 있다: {}",
+                h.en()
+            );
+            assert!(
+                h.en().starts_with(at),
+                "영어 힌트가 자리를 말하지 않는다: {}",
+                h.en()
+            );
+        }
+    }
+
     #[test]
     fn a_manifest_that_parses_has_no_hints() {
         let y = manifest("      - { field: path, op: ends_with, value: '.jar' }", "");
@@ -200,6 +251,19 @@ verdict: {{ require: "r" }}
         let narrow = m("file_names: [\"*.jar\"]", "file", "file");
         let n = found(&narrow);
         assert!(!n.iter().any(|(_, at, _)| at == "scan_roots[0]"), "{n:#?}");
+    }
+
+    #[test]
+    fn the_disk_token_warns_for_a_path_subject_that_does_not_filter_by_name() {
+        // `file` 은 `file_names` 로 좁혔어도 `dir` 의 수집기는 이름으로 거르지 않는다 — 그 subject 의 자리를 좁히라고 말한다.
+        let mm = m("file_names: [\"*.jar\"]", "file, dir", "file");
+        let got = found(&mm);
+        assert!(
+            got.iter().any(|(s, at, msg)| *s == Severity::Warning
+                && at == "scan_roots[0]"
+                && msg.contains("`dir` 는 디스크 전체를 걷는다")),
+            "{got:#?}"
+        );
     }
 }
 
@@ -1838,8 +1902,8 @@ mod two_language_tests {
 
     /// 두 말 짝 — (한국어 인자, 영어 인자, 꼴). `Text::new(ko, en)` · `StaticText::new(ko, en)` · `lang.t(ko, en)` ·
     /// `lang.pick(ko, en)` · `Lang::t(lang, ko, en)` · `Lang::pick(lang, ko, en)` · `i18n::t(ko, en)`.
-    /// `….with_tail(ko, en)` 은 짝 꼴로 읽지 않는다 — 그 한국어 꼬리(`from_schema` 의 하나)는 셈에 남는다. 영어 화면에
-    /// 나오지 않음은 렌더로 잰다(`display_is_the_korean_screen_for_every_manifest` · `tests/lint.rs`).
+    /// `….with_tail(ko, en)` 은 짝 꼴로 읽지 않는다 — 그 한국어 꼬리(`from_schema` 의 하나)는 셈에 남는다. 그 영어
+    /// 꼬리는 `english_halves_of_two_language_texts_have_no_hangul` 이 영어 짝으로 읽는다(`with_tail_sites`).
     fn pairs(file: &str, t: &[Tok]) -> Vec<(Range<usize>, Range<usize>, &'static str)> {
         let mut out = Vec::new();
         let mut take = |open: usize, skip: usize, form: &'static str| {
@@ -2298,14 +2362,15 @@ mod two_language_tests {
 
     /// **두 말 문구의 영어 자리가 영어다** — 이 크레이트의 원문에서 `Text::new(한국어, 영어)` ·
     /// `StaticText::new(한국어, 영어)` 마다 둘째 인자 안의 문자열 리터럴 모두(`format!` 의 인자까지 · 이스케이프를
-    /// 푼 글)에 한글이 없고, 자리 표시를 뗀 글에 ASCII 글자가 있다(빈 영어 · 리터럴 없는 영어는 실패). 두 언어에 같은
-    /// 글(`Text::same`)의 인자에는 한글 리터럴이 없다 — 말이 아닌 값만 둔다. 셋 다 그 자리에서 부른다 — 원문의
+    /// 푼 글)에 한글이 없고, 자리 표시를 뗀 글에 ASCII 글자가 있다(빈 영어 · 리터럴 없는 영어는 실패).
+    /// `….with_tail(한국어, 영어)` 의 둘째 인자(영어 꼬리)도 같은 판정이다. 두 언어에 같은 글(`Text::same`)의
+    /// 인자에는 한글 리터럴이 없다 — 말이 아닌 값만 둔다. 셋 다 그 자리에서 부른다 — 원문의
     /// `Text::new` · `StaticText::new` · `Text::same` 낱말 수가 부르는 자리 수와 같고(함수 포인터 · 이름만 넘기기
     /// 없음), 별칭(`Text as` · `type … = Text;`)과 `<Text>::` 꼴이 없다.
     #[test]
     fn english_halves_of_two_language_texts_have_no_hangul() {
         let (sources, _) = crate_sources();
-        let (mut checked, mut same) = (0usize, 0usize);
+        let (mut checked, mut same, mut tails) = (0usize, 0usize, 0usize);
         for (file, t) in &sources {
             let sites = text_new_sites(file, t);
             let words: usize = TWO_LANGUAGE_TYPES
@@ -2359,11 +2424,28 @@ mod two_language_tests {
                 }
                 checked += 1;
             }
+            for open in with_tail_sites(t) {
+                let args = arg_ranges(t, open);
+                assert_eq!(args.len(), 2, "{file}: with_tail 의 인자: {args:?}");
+                if let Err(why) = english(t, args[1].clone()) {
+                    panic!("{file}: with_tail 의 영어 꼬리가 영어가 아니다 — {why}");
+                }
+                tails += 1;
+            }
         }
         assert!(
-            checked >= 150 && same >= 10,
-            "Text::new · StaticText::new 를 {checked} 곳 · Text::same 을 {same} 곳만 찾았다 — 판정이 공허하다"
+            checked >= 150 && same >= 10 && tails >= 1,
+            "Text::new · StaticText::new 를 {checked} 곳 · Text::same 을 {same} 곳 · with_tail 을 \
+             {tails} 곳만 찾았다 — 판정이 공허하다"
         );
+    }
+
+    /// `….with_tail(ko, en)` 을 부르는 자리마다 여는 괄호의 자리 — 정의(`fn with_tail(`)는 빼고 메서드 부름만.
+    fn with_tail_sites(t: &[Tok]) -> Vec<usize> {
+        (0..t.len().saturating_sub(2))
+            .filter(|&k| t[k..].starts_with(&[p('.'), id("with_tail"), p('(')]))
+            .map(|k| k + 2)
+            .collect()
     }
 
     /// 저장소의 매니페스트 — 룰 · 시험 픽스처 · 하네스 · 가이드 예제. 형태가 깨진 것(일부러 틀린 답안)은 뺀다.
@@ -2438,5 +2520,412 @@ mod two_language_tests {
             issues > 0 && anchored > 0 && korean == issues,
             "문제 {issues} · 근거 {anchored} · 한국어에 한글 {korean}"
         );
+    }
+
+    /// **`lint()` 는 돌려주기 바로 앞에서 영어 화면 감시를 부른다** — 원문(시험 항목을 뺀 낱말)의 `lint()` 본문이
+    /// `english_screen_guard(m, &out); out` 으로 끝난다. 모든 검사가 문제를 더한 뒤라 감시가 그 전부를 본다. 이 부름이
+    /// 빠지면 단위 시험의 `lint()` 가 영어 화면을 보지 않는데, 감시는 한글이 없을 때 말이 없으므로 다른 시험은 모두
+    /// 그대로 통과한다 — 그래서 원문으로 본다. 감시가 한글을 실제로 잡는지는 `english_screen_guard_tests` 가 본다.
+    #[test]
+    fn lint_hands_every_issue_to_the_english_screen_guard() {
+        let (sources, _) = crate_sources();
+        let t = &sources["lint.rs"];
+        let found: Vec<Func> = funcs(t)
+            .into_iter()
+            .filter(|f| f.name == "lint" && f.owner.is_none())
+            .collect();
+        assert_eq!(found.len(), 1, "lint.rs 의 fn lint 를 하나로 찾지 못했다");
+        let body = &t[found[0].body.clone()];
+        let tail = [
+            id("english_screen_guard"),
+            p('('),
+            id("m"),
+            p(','),
+            p('&'),
+            id("out"),
+            p(')'),
+            p(';'),
+            id("out"),
+            p('}'),
+        ];
+        assert!(
+            body.ends_with(&tail),
+            "lint() 가 돌려주기 바로 앞에서 english_screen_guard(m, &out) 를 부르지 않는다 — 단위 시험의 lint() 가 \
+             영어 화면을 보지 않게 된다: …{:?}",
+            &body[body.len().saturating_sub(tail.len())..]
+        );
+    }
+}
+
+/// **영어 화면 감시 자체** — 영어 글에 매니페스트에 없는 한글이 있으면 멈추고, 매니페스트에 적힌 값(작성자의
+/// 글)을 되풀이한 한글은 통과시킨다. 감시가 비거나 늘 통과하면 단위 시험의 `lint()` 가 영어 화면을 보는 판정이
+/// 조용히 꺼진다.
+mod english_screen_guard_tests {
+    use super::super::{english_screen_guard, LintIssue, Severity};
+    use crate::i18n::Text;
+    use crate::manifest::PluginManifest;
+
+    /// 작성자의 글에 한글이 있는 매니페스트 — 표시명과 규칙 id `감시규칙`.
+    fn manifest() -> PluginManifest {
+        let y = r#"
+schema_version: 1
+id: guard
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows]
+name: { ko: '감시 시험', en: 'guard' }
+scan_roots: ['C:\remedy-lab\fixtures']
+subjects: [file]
+detect:
+  - id: 감시규칙
+    subject: file
+    where:
+      - { field: path, op: ends_with, value: '\main.js' }
+verdict: { require: '감시규칙' }
+"#;
+        serde_yaml_ng::from_str(y).unwrap_or_else(|e| panic!("{e}\n{y}"))
+    }
+
+    /// 영어 문구 · 영어 *쓸 수 있는 것* 을 받은 문제 — 한국어 짝과 근거 앵커는 한국어 그대로다.
+    fn issue(en: &str, valid_en: &str) -> LintIssue {
+        LintIssue {
+            severity: Severity::Error,
+            at: "detect[0]".into(),
+            message: Text::new("한국어 문구", en),
+            valid: Some(Text::new("한국어로 쓸 수 있는 것", valid_en)),
+            doc: Some("설계-02 §3"),
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "영어 plugin lint 화면에 한글 '예약' 이 있다")]
+    fn hangul_in_the_english_message_stops_the_guard() {
+        english_screen_guard(
+            &manifest(),
+            &[issue(
+                "'persistence' (예약 작업) is a fixed-place subject",
+                "Delete this line",
+            )],
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "영어 plugin lint 화면에 한글 '고정' 이 있다")]
+    fn hangul_in_the_english_options_stops_the_guard() {
+        english_screen_guard(
+            &manifest(),
+            &[issue("Points to a detect rule that does not exist", "고정")],
+        );
+    }
+
+    #[test]
+    fn hangul_the_manifest_holds_passes() {
+        // 규칙 id 와 표시명은 작성자의 글이다 — 문구가 되풀이해도 제품이 지은 한글이 아니다. 한국어 근거 앵커는 영어
+        // 화면에서 옮겨진다(design-02).
+        english_screen_guard(
+            &manifest(),
+            &[issue(
+                "Refers to a detect rule that does not exist: '감시규칙'",
+                "'감시 시험'",
+            )],
+        );
+    }
+}
+
+/// **다른 시험이 밟지 않던 갈래** — 실제 매니페스트로 나오는데 어느 시험도 그 문제를 그리지 않던 lint · validate
+/// 문구마다 `lint()` 를 불러 그 문제가 나옴을 단정한다. 시험 빌드의 `lint()` 는 모든 문제의 영어 화면을 함께 보므로
+/// (`english_screen_guard`) 이 갈래의 영어 문구에 한국어만 칸을 끼우는 회귀도 여기서 멈춘다.
+mod guarded_branch_tests {
+    use super::super::{lint, Severity};
+    use crate::manifest::PluginManifest;
+
+    /// 통과하는 윈도우 치료 룰(`tests/lint.rs` 의 BASE 와 같은 모양) — 각 사례는 여기서 한 곳만 비튼다.
+    const BASE: &str = r#"
+schema_version: 1
+id: branch-base
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows]
+name: { ko: '시험', en: 'branch base' }
+scan_roots: ['C:\remedy-lab\fixtures', '%SystemRoot%\System32\Tasks']
+subjects: [persistence, file]
+detect:
+  - id: task
+    subject: persistence
+    where:
+      all:
+        - { field: command, op: contains, value: '\remedy-lab\fixtures\' }
+    capture:
+      payload_dir: 'command | dirname'
+  - id: payload
+    subject: file
+    from: '${task.payload_dir}'
+    where:
+      - { field: path, op: ends_with, value: '\main.js' }
+verdict: { require: 'task and payload' }
+"#;
+
+    /// 네트워크 점검 룰의 온전한 모양(`tests/lint.rs` 의 NETWORK).
+    const NETWORK: &str = r#"
+schema_version: 1
+id: branch-network
+version: 1.0.0
+min_core: '1.4.0'
+platforms: [windows, linux]
+name: { ko: '원격 점검', en: 'remote check' }
+kind: check
+network: url
+scan_roots: []
+subjects: []
+detect: []
+"#;
+
+    /// 데이터 룰의 온전한 모양(`tests/lint.rs` 의 DATA) — `added` 를 함께 적을 수 있게 코어 1.25.0.
+    const DATA: &str = r#"
+schema_version: 1
+id: branch-data
+version: 1.0.0
+min_core: '1.25.0'
+platforms: [windows, linux]
+name: { ko: '기준', en: 'criteria' }
+kind: data
+scan_roots: []
+subjects: []
+detect: []
+"#;
+
+    /// 한국어 화면의 (심각도, 자리, 문구, *쓸 수 있는 것*).
+    fn found(yaml: &str) -> Vec<(Severity, String, String, String)> {
+        let m: PluginManifest =
+            serde_yaml_ng::from_str(yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"));
+        lint(&m)
+            .into_iter()
+            .map(|i| {
+                let valid = i
+                    .valid
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default();
+                (i.severity, i.at, i.message.to_string(), valid)
+            })
+            .collect()
+    }
+
+    /// 그 자리 · 그 심각도에서 문구에 `says` 가 든 문제의 *쓸 수 있는 것* — 그런 문제가 없으면 실패한다.
+    fn one(yaml: &str, severity: Severity, at: &str, says: &str) -> String {
+        let got = found(yaml);
+        got.iter()
+            .find(|(s, a, msg, _)| *s == severity && a == at && msg.contains(says))
+            .map(|(_, _, _, valid)| valid.clone())
+            .unwrap_or_else(|| panic!("{at} 에 '{says}' 가 없다: {got:#?}"))
+    }
+
+    #[test]
+    fn the_three_bases_are_clean() {
+        for y in [BASE, NETWORK, DATA] {
+            let got = found(y);
+            assert!(got.is_empty(), "{got:#?}");
+        }
+    }
+
+    #[test]
+    fn a_capture_this_rule_does_not_have_lists_its_captures_or_says_there_are_none() {
+        // capture 가 없는 규칙 — 쓸 수 있는 것이 없다고 말한다.
+        let none = BASE.replace("value: '\\main.js'", "value: '${nope}'");
+        let v = one(
+            &none,
+            Severity::Error,
+            "detect[1].where[0].value",
+            "이 규칙의 capture 가 아니다",
+        );
+        assert_eq!(v, "(이 규칙에는 capture 가 없다)");
+        // capture 가 있는 규칙 — 그 이름들을 준다.
+        let some = BASE.replace("value: '\\remedy-lab\\fixtures\\'", "value: '${nope}'");
+        let v = one(
+            &some,
+            Severity::Error,
+            "detect[0].where.all[0].value",
+            "이 규칙의 capture 가 아니다",
+        );
+        assert_eq!(v, "payload_dir");
+    }
+
+    #[test]
+    fn a_reference_into_a_rule_without_captures_says_it_has_none() {
+        let y = BASE.replace("value: '\\remedy-lab\\fixtures\\'", "value: '${payload.x}'");
+        let v = one(
+            &y,
+            Severity::Error,
+            "detect[0].where.all[0].value",
+            "규칙 'payload' 에 capture 'x' 가 없다",
+        );
+        assert_eq!(v, "(규칙 'payload' 에는 capture 가 없다)");
+    }
+
+    #[test]
+    fn a_windows_field_without_windows_in_platforms_is_an_error() {
+        let y = BASE
+            .replace("platforms: [windows]", "platforms: [linux]")
+            .replace(
+                "field: command, op: contains",
+                "field: win.task.run_level, op: contains",
+            );
+        let v = one(
+            &y,
+            Severity::Error,
+            "detect[0].where.all[0].field",
+            "Windows 고유 필드인데",
+        );
+        assert_eq!(v, "platforms: [windows]");
+    }
+
+    #[test]
+    fn a_registry_path_in_text_config_dirs_is_an_error() {
+        let y = BASE
+            .replace(
+                "subjects: [persistence, file]",
+                "subjects: [persistence, file, text_config]",
+            )
+            .replace(
+                "detect:",
+                "text_config_dirs: ['HKLM\\SOFTWARE\\Vendor']\ndetect:",
+            );
+        let v = one(
+            &y,
+            Severity::Error,
+            "text_config_dirs[0]",
+            "레지스트리 경로다",
+        );
+        assert_eq!(v, "파일 디렉터리를 적을 것");
+    }
+
+    #[test]
+    fn edit_on_a_subject_with_its_own_remove_points_to_remove() {
+        // 바로가기 · structured_config 밖의 subject — `remove` 가 그 subject 에 맞는 Op 을 고른다고 말한다.
+        let y = format!(
+            "{BASE}remediate:\n  edit:\n    - {{ ref: task, op: strip, value: '${{task.payload_dir}}' }}\n"
+        );
+        one(
+            &y,
+            Severity::Error,
+            "remediate.edit[0].ref",
+            "그 subject 는 `remove` 가 맞는 Op 을 고른다",
+        );
+    }
+
+    #[test]
+    fn a_schema_version_this_core_does_not_know_is_an_error() {
+        let y = BASE.replace("schema_version: 1", "schema_version: 2");
+        let v = one(
+            &y,
+            Severity::Error,
+            "schema_version",
+            "schema_version 1 만 이해한다 (선언: 2)",
+        );
+        assert_eq!(v, "1");
+    }
+
+    #[test]
+    fn the_companion_program_name_is_not_a_rule_id() {
+        let y = BASE.replace("id: branch-base", "id: remedy-net");
+        one(&y, Severity::Error, "id", "동반 프로그램의 이름이다");
+    }
+
+    #[test]
+    fn an_empty_scan_roots_is_an_error() {
+        let y = BASE.replace(
+            "scan_roots: ['C:\\remedy-lab\\fixtures', '%SystemRoot%\\System32\\Tasks']",
+            "scan_roots: []",
+        );
+        one(&y, Severity::Error, "scan_roots", "읽기 권한 상한이므로");
+    }
+
+    #[test]
+    fn a_signed_malware_entry_without_subject_or_thumbprint_is_an_error() {
+        let y = BASE.replace("detect:", "signed_malware:\n  - {}\ndetect:");
+        let v = one(
+            &y,
+            Severity::Error,
+            "signed_malware[0]",
+            "포괄적 무시가 된다",
+        );
+        assert_eq!(v, "subject: '<서명 주체>' 또는 thumbprint: '<지문>'");
+    }
+
+    #[test]
+    fn added_on_a_data_rule_is_an_error() {
+        let y = DATA.replace("kind: data", "kind: data\nadded: '2026-11-19'");
+        one(&y, Severity::Error, "added", "데이터 룰에는 적지 않는다");
+    }
+
+    #[test]
+    fn a_network_check_with_remediate_is_an_error() {
+        let y = format!("{NETWORK}remediate: {{ remove: [] }}\n");
+        one(
+            &y,
+            Severity::Error,
+            "remediate",
+            "네트워크 점검 룰은 치료하지 않는다",
+        );
+    }
+
+    #[test]
+    fn a_min_core_above_this_core_is_an_error_that_says_what_to_run() {
+        let y = BASE.replace("min_core: '1.0.0'", "min_core: '9.0.0'");
+        let v = one(
+            &y,
+            Severity::Error,
+            "min_core",
+            "코어 9.0.0 이상을 요구하는데",
+        );
+        assert!(
+            v.contains("받은 룰이면 같은 릴리스의 remedy 로 돌린다"),
+            "{v}"
+        );
+    }
+
+    #[test]
+    fn a_lone_condition_that_restates_from_warns() {
+        let y = BASE.replace(
+            "{ field: path, op: ends_with, value: '\\main.js' }",
+            "{ field: path, op: starts_with, value: '${task.payload_dir}' }",
+        );
+        one(
+            &y,
+            Severity::Warning,
+            "detect[1].where",
+            "그것은 `from` 이 이미 정한 범위다",
+        );
+    }
+
+    #[test]
+    fn a_rule_whose_subject_is_not_declared_says_subjects_is_empty() {
+        let y = BASE.replace("subjects: [persistence, file]", "subjects: []");
+        let v = one(
+            &y,
+            Severity::Error,
+            "detect[0].subject",
+            "최상위 subjects 에 선언해야 한다",
+        );
+        assert_eq!(v, "(subjects 가 비어 있다)");
+    }
+
+    #[test]
+    fn no_detect_rules_and_an_empty_verdict_are_errors() {
+        let y = r#"
+schema_version: 1
+id: branch-empty
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows]
+name: { ko: '시험', en: 'empty' }
+scan_roots: ['C:\remedy-lab\fixtures']
+subjects: [file]
+detect: []
+verdict: { require: '' }
+"#;
+        one(y, Severity::Error, "detect", "규칙이 하나도 없다");
+        let v = one(y, Severity::Error, "verdict.require", "비어 있다");
+        assert_eq!(v, "(규칙이 없다)");
     }
 }

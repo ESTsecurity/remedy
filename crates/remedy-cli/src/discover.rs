@@ -1058,4 +1058,24 @@ mod tests {
             );
         }
     }
+
+    /// **룰을 실을 때 형태가 깨진 매니페스트의 힌트가 화면의 언어로 나온다** — `parse_manifest` 는 `schema_hints` 의
+    /// 두 말을 `ui().lang` 으로 고른다. 이 시험 실행 파일은 `main` 을 거치지 않아 화면 언어가 기본값(영어)이다 — 힌트
+    /// 줄에 영어 문구가 있고 한글이 없다.
+    #[test]
+    fn schema_hints_on_loading_follow_the_screen_language() {
+        assert_eq!(ui().lang, Lang::En, "시험 실행 파일의 화면 언어");
+        let hangul = |t: &str| t.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c));
+        let broken = LOCAL.replace("value: '.evil' }", "value: '.evil', foo: 1 }");
+        assert_ne!(broken, LOCAL, "모르는 칸을 넣지 못했다");
+        let e = parse_manifest("hinted.yaml", &broken).expect_err("모르는 칸이 통과했다");
+        let hints: Vec<&str> = e.lines().skip(1).collect();
+        assert!(
+            hints.iter().any(|h| h.contains("unknown key 'foo'")),
+            "영어 힌트가 없다: {e}"
+        );
+        if let Some(h) = hints.iter().find(|h| hangul(h)) {
+            panic!("영어 화면의 힌트에 한글이 있다: {h}");
+        }
+    }
 }

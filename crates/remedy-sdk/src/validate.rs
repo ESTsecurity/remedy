@@ -135,7 +135,7 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
                 format!("'{COMPANION_ID}' 은 동반 프로그램의 이름이다 — 룰의 id 로 쓸 수 없다"),
                 format!(
                     "'{COMPANION_ID}' is the name of the companion program — it cannot be used as \
-                     a rule id"
+                     this rule's id"
                 ),
             ),
             "설계-04 §1",
@@ -210,7 +210,7 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
     if m.detect.is_empty() {
         issues.push(SchemaIssue::new(
             "detect",
-            Text::new("규칙이 하나도 없다", "There are no rules"),
+            Text::new("규칙이 하나도 없다", "There are no detect rules"),
             "설계-02 §4",
         ));
     }
@@ -305,8 +305,8 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
                     format!("signed_malware[{i}]"),
                     Text::new(
                         "subject 또는 thumbprint 중 하나는 있어야 한다. 둘 다 없으면 포괄적 무시가 된다",
-                        "Either subject or thumbprint is required. Without both, it ignores \
-                         everything",
+                        "Either subject or thumbprint is required. If neither is given, the \
+                         entry becomes a blanket exception",
                     ),
                     "설계-03 §3 2층",
                 )
@@ -340,8 +340,8 @@ fn check_unconfirmed(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                 "verdict.unconfirmed",
                 Text::new(
                     "점검 룰(kind: check)만 쓸 수 있다 — 치료 룰의 6 은 '다 보지 못했다' 하나다",
-                    "Only check rules (kind: check) can use it — for a treatment rule, 6 means only \
-                     'not everything could be seen'",
+                    "Only check rules (kind: check) can use it — for a treatment rule, exit code 6 \
+                     means only 'not everything could be seen'",
                 ),
                 "docs/plugin-guide/24-check-plugins.md",
             )
@@ -361,7 +361,7 @@ fn check_unconfirmed(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                             format!("'{lang}' 까닭이 없다 — 사유 줄이 6 의 유일한 설명이다"),
                             format!(
                                 "The '{lang}' reason is missing — the reason line is the only \
-                                 explanation of 6"
+                                 explanation of exit code 6"
                             ),
                         ),
                         "docs/plugin-guide/24-check-plugins.md",
@@ -383,8 +383,8 @@ fn check_unconfirmed(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "verdict.unconfirmed exists from core 1.3.0 — with min_core '{}', an older \
-                         core accepts this rule but cannot report review needed",
+                        "verdict.unconfirmed is available from core 1.3.0 — with min_core '{}', an \
+                         older core accepts this rule but cannot report 'needs review'",
                         m.min_core
                     ),
                 ),
@@ -472,8 +472,8 @@ fn check_product(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "product exists from core 1.21.0 — with min_core '{}', an older core stops \
-                         while reading this rule",
+                        "product is available from core 1.21.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
                         m.min_core
                     ),
                 ),
@@ -534,8 +534,8 @@ fn check_added(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "added exists from core 1.25.0 — with min_core '{}', an older core stops \
-                         while reading this rule",
+                        "added is available from core 1.25.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
                         m.min_core
                     ),
                 ),
@@ -613,8 +613,8 @@ fn check_terms(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "terms exists from core 1.32.0 — with min_core '{}', an older core stops \
-                         while reading this rule",
+                        "terms is available from core 1.32.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
                         m.min_core
                     ),
                 ),
@@ -683,8 +683,8 @@ fn check_labels(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "detect[].label exists from core 1.13.0 — with min_core '{}', an older core \
-                         stops while reading this rule",
+                        "detect[].label is available from core 1.13.0 — with min_core '{}', an \
+                         older core stops while reading this rule",
                         m.min_core
                     ),
                 ),
@@ -759,8 +759,8 @@ fn check_network(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "network: {} exists from core {a}.{b}.{c} — with min_core '{}', an older \
-                         core stops while reading this rule",
+                        "network: {} is available from core {a}.{b}.{c} — with min_core '{}', an \
+                         older core stops while reading this rule",
                         n.id(),
                         m.min_core
                     ),
@@ -869,8 +869,8 @@ fn check_data(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "kind: data exists from core 1.12.0 — with min_core '{}', an older core \
-                         stops while reading this rule",
+                        "kind: data is available from core 1.12.0 — with min_core '{}', an older \
+                         core stops while reading this rule",
                         m.min_core
                     ),
                 ),
@@ -948,8 +948,8 @@ fn check_hash_large(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                         m.min_core
                     ),
                     format!(
-                        "hash_large exists from core 1.3.0 — with min_core '{}', an older core stops \
-                         while reading this rule",
+                        "hash_large is available from core 1.3.0 — with min_core '{}', an older \
+                         core stops while reading this rule",
                         m.min_core
                     ),
                 ),
@@ -1083,8 +1083,8 @@ fn check_min_core(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
                      remedy 로 돌린다"
                 ),
                 format!(
-                    "min_core this core satisfies: {core} or earlier — run a rule you received \
-                     with remedy from the same release"
+                    "min_core this core satisfies: {core} or earlier — if you received this \
+                     rule, run it with remedy from the same release"
                 ),
             )),
         );
@@ -1115,7 +1115,7 @@ fn implemented_subjects() -> String {
 
 fn rule_ids(m: &PluginManifest) -> Text {
     if m.detect.is_empty() {
-        return Text::new("(규칙이 없다)", "(no rules)");
+        return Text::new("(규칙이 없다)", "(no detect rules)");
     }
     Text::same(
         m.detect

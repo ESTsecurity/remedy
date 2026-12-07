@@ -155,8 +155,40 @@ pub fn lint(m: &PluginManifest) -> Vec<LintIssue> {
     check_edit_platform(m, &mut out);
     check_name(m, &mut out);
     check_product_missing(m, &mut out);
+    english_screen_guard(m, &out);
     out
 }
+
+/// **시험 빌드에서만** — 모든 문제의 영어 화면(문구 · *쓸 수 있는 것* · 근거)에 제품이 지은 한글이 없는지 본다.
+/// 이 크레이트의 단위 시험이 `lint()` 를 부르는 모든 자리(검사마다의 시험 모듈 · 생성 문서의 사례)가 그 영어
+/// 화면을 함께 밟는다 — 한국어만 칸(카탈로그의 `summary` 등)을 영어 문구에 끼우는 회귀가 그 자리에서 멈춘다.
+/// 감시가 보는 것은 시험이 밟는 갈래뿐이다 — 문제를 새로 더하면 그 문제가 나오는 사례를 함께 더한다(다른 시험이
+/// 밟지 않던 갈래는 `guarded_branch_tests` 에 모았다).
+///
+/// 판정은 `tests/lint.rs` 의 `lint()` 도우미와 같다 — 영어 글의 한글 덩어리마다 그 매니페스트(JSON 으로 직렬화한
+/// 글)에 있는 것이어야 한다(작성자가 적은 규칙 id · capture 이름 · 값을 문구가 그대로 되풀이한다).
+#[cfg(test)]
+fn english_screen_guard(m: &PluginManifest, issues: &[LintIssue]) {
+    let hangul = |c: char| {
+        matches!(c,
+            '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+            | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+    };
+    let input = serde_json::to_string(m).expect("매니페스트 직렬화");
+    for i in issues {
+        let en = i.render(Lang::En);
+        for run in en.split(|c: char| !hangul(c)).filter(|w| !w.is_empty()) {
+            assert!(
+                input.contains(run),
+                "영어 plugin lint 화면에 한글 '{run}' 이 있다 — 매니페스트에 없는 글이다: {en}"
+            );
+        }
+    }
+}
+
+/// 운영 빌드에서는 아무것도 하지 않는다 — 시험 빌드의 짝이 영어 화면을 본다.
+#[cfg(not(test))]
+fn english_screen_guard(_: &PluginManifest, _: &[LintIssue]) {}
 
 /// **점검 룰에 `product` 가 없으면 경고**(코어 1.21.0 · 목표 remedy_기본검사_룰관리 결정 ④). 없으면 화면이 같은 제품의
 /// 다른 점검 룰과 발견을 묶지 못해 '어디까지 올리면 모두 해결되는가' 에서 그 룰이 빠진다. 판정은 그대로라 오류가
@@ -279,7 +311,7 @@ fn check_subject_platform(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                         why.ko()
                     ),
                     format!(
-                        "{}. This plugin is Linux-only, so it collects nothing",
+                        "{}. This rule is Linux-only, so it collects nothing",
                         why.en()
                     ),
                 )
@@ -336,7 +368,7 @@ fn check_edit_platform(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                          이 edit 는 늘 보류된다"
                     ),
                     format!(
-                        "The partial-edit Ops ({ops}) do not exist on Linux. This plugin is \
+                        "The partial-edit Ops ({ops}) do not exist on Linux. This rule is \
                          Linux-only, so this edit is always deferred"
                     ),
                 )
@@ -347,8 +379,8 @@ fn check_edit_platform(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                          **Linux 에서는 보류**된다"
                     ),
                     format!(
-                        "The partial-edit Ops ({ops}) do not exist on Linux. It works on Windows, \
-                         but **is deferred on Linux**"
+                        "The partial-edit Ops ({ops}) do not exist on Linux. They work on Windows, \
+                         but this edit **is deferred on Linux**"
                     ),
                 )
             },
@@ -507,7 +539,7 @@ fn check_collect_extra_refs(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut 
 fn missing_rule(name: &str) -> Text {
     Text::new(
         format!("없는 규칙 '{name}' 를 가리킨다"),
-        format!("Points to a rule that does not exist: '{name}'"),
+        format!("Points to a detect rule that does not exist: '{name}'"),
     )
 }
 
@@ -557,8 +589,8 @@ fn check_restore_named(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     ),
                     format!(
                         "'{n}' is not a restore that can be named. This field takes **the name of \
-                         what to restore**, not a rule id, and an unknown name silently becomes \
-                         the wrong Op, so the restore is dropped entirely"
+                         what to restore**, not a detect rule id, and an unknown name silently \
+                         becomes the wrong Op, so the restore is dropped entirely"
                     ),
                 ),
                 valid: Some(Text::same(known_names.clone())),
@@ -579,8 +611,8 @@ fn check_restore_named(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     subject.id()
                 ),
                 format!(
-                    "'{n}' restores {} evidence, but no rule detects that subject — nothing to \
-                     restore is found, so no Action is created",
+                    "'{n}' restores {} evidence, but there is no detect rule for that subject — \
+                     nothing to restore is found, so no Action is created",
                     subject.id()
                 ),
             ),
@@ -590,7 +622,7 @@ fn check_restore_named(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     subject.id()
                 ),
                 format!(
-                    "Add a rule with subject: {} that points at the entry to restore",
+                    "Add a detect rule with subject: {} that points at the entry to restore",
                     subject.id()
                 ),
             )),
@@ -632,8 +664,8 @@ fn check_from_subject(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     r.subject.id()
                 ),
                 format!(
-                    "subject '{}' has no path field, so from does not work — this rule cannot \
-                     match any record",
+                    "subject '{}' has no path field, so from does not work — this detect rule \
+                     cannot match any record",
                     r.subject.id()
                 ),
             ),
@@ -644,8 +676,8 @@ fn check_from_subject(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     usable.join(" · ")
                 ),
                 format!(
-                    "Subjects that can use from: {} · otherwise link them by putting \
-                     ${{other_rule.capture}} in a where value",
+                    "Subjects that can use from: {}; otherwise, link the two detect rules by \
+                     putting ${{other_rule.capture}} in a where value",
                     usable.join(" · ")
                 ),
             )),
@@ -709,8 +741,8 @@ fn check_collect_extra_globs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     ),
                     format!(
                         "'{dir}' is outside `scan_roots`. A glob picks from the records the main \
-                         collection walked, so there is nothing to pick in that folder and the \
-                         result is a silent zero"
+                         collection walked, so there is nothing to pick in that folder, and the \
+                         glob silently finds 0 records"
                     ),
                 ),
                 valid: Some(Text::new(
@@ -734,7 +766,7 @@ fn check_collect_extra_globs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     "`subjects` 에 `file` 이 없다. 글롭은 `file` 레코드에서 고르므로 \
                           고를 것이 없고, 결과는 조용한 0건이다",
                     "`subjects` has no `file`. A glob picks from `file` records, so there is \
-                     nothing to pick and the result is a silent zero",
+                     nothing to pick, and the glob silently finds 0 records",
                 ),
                 valid: Some(Text::new(
                     "`subjects` 에 `file` 을 넣을 것",
@@ -794,12 +826,12 @@ fn check_yara_without_content(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         message: Text::new(
             "YARA 를 쓰는데 collect_extra 가 본문을 담지 않는다 — \
                   실기기에서 이 규칙은 미평가가 되고 판정이 서지 않는다",
-            "YARA is used, but collect_extra holds no content — on a real machine this rule \
-             stays unevaluated and no verdict is reached",
+            "YARA is used, but collect_extra does not collect file content — on a real machine \
+             this detect rule stays unevaluated and no verdict is reached",
         ),
         valid: Some(Text::new(
             "collect_extra 에 `{ ref: <경로로 매치되는 규칙>, content: true }` 를 둔다",
-            "Add `{ ref: <a rule that matches by path>, content: true }` to collect_extra",
+            "Add `{ ref: <a detect rule that matches by path>, content: true }` to collect_extra",
         )),
         doc: Some("설계-06 §6"),
     });
@@ -834,7 +866,8 @@ fn check_duplicate_rule_ids(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                         r.id
                     ),
                     format!(
-                        "Rule id '{}' is duplicated. A reference cannot tell which one it points to",
+                        "Detect rule id '{}' is duplicated. A reference cannot tell which one it \
+                         points to",
                         r.id
                     ),
                 ),
@@ -870,12 +903,12 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                         at,
                         message: Text::new(
                             format!("'${{{key}}}' 는 이 규칙의 capture 가 아니다"),
-                            format!("'${{{key}}}' is not a capture of this rule"),
+                            format!("'${{{key}}}' is not a capture of this detect rule"),
                         ),
                         valid: Some(if rule.capture.is_empty() {
                             Text::new(
                                 "(이 규칙에는 capture 가 없다)",
-                                "(this rule has no capture)",
+                                "(this detect rule has no capture)",
                             )
                         } else {
                             Text::same(rule.capture.keys().cloned().collect::<Vec<_>>().join(" · "))
@@ -894,7 +927,9 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                     at,
                     message: Text::new(
                         format!("'${{{key}}}' 가 없는 규칙 '{rule_id}' 를 가리킨다"),
-                        format!("'${{{key}}}' points to a rule that does not exist: '{rule_id}'"),
+                        format!(
+                            "'${{{key}}}' points to a detect rule that does not exist: '{rule_id}'"
+                        ),
                     ),
                     valid: Some(Text::same(known())),
                     doc: Some("설계-02 §4"),
@@ -909,12 +944,12 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
                         at,
                         message: Text::new(
                             format!("규칙 '{rule_id}' 에 capture '{capture}' 가 없다"),
-                            format!("Rule '{rule_id}' has no capture '{capture}'"),
+                            format!("Detect rule '{rule_id}' has no capture '{capture}'"),
                         ),
                         valid: Some(if t.capture.is_empty() {
                             Text::new(
                                 format!("(규칙 '{rule_id}' 에는 capture 가 없다)"),
-                                format!("(rule '{rule_id}' has no capture)"),
+                                format!("(detect rule '{rule_id}' has no capture)"),
                             )
                         } else {
                             Text::same(t.capture.keys().cloned().collect::<Vec<_>>().join(" · "))
@@ -958,7 +993,7 @@ fn check_references(m: &PluginManifest, ids: &BTreeSet<&str>, out: &mut Vec<Lint
 fn refers_to_missing_rule(token: &str) -> Text {
     Text::new(
         format!("없는 규칙 '{token}' 를 참조한다"),
-        format!("Refers to a rule that does not exist: '{token}'"),
+        format!("Refers to a detect rule that does not exist: '{token}'"),
     )
 }
 
@@ -1165,7 +1200,7 @@ fn check_unpopulated_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
         } else {
             Text::new(
                 "이 술어는 언제나 거짓이라 규칙이 매치되지 않는다",
-                "this predicate is always false, so the rule does not match",
+                "this predicate is always false, so the detect rule does not match",
             )
         };
         // **어디서 비는지를 말한다.** 한 플랫폼에서만 비는 것을
@@ -1288,8 +1323,8 @@ fn check_archive_fields(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 "`archive_entry` 는 `file` 이 기록한 파일을 연다 — subjects 에 `file` 을 함께 선언한다. 없으면 \
              아카이브를 하나도 열지 않아 그 subject 의 규칙이 전부 미평가다",
                 "`archive_entry` opens the files that `file` recorded — declare `file` in \
-                 subjects as well. Without it no archive is opened, and every rule on that subject \
-                 is unevaluated",
+                 subjects as well. Without it no archive is opened, and every detect rule on that \
+                 subject is unevaluated",
             ),
             "설계-02 §3",
         ));
@@ -1463,8 +1498,8 @@ fn check_subject_roots(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                 message: Text::new(
                     "빈 목록이다. 그것은 '이 subject 는 아무 데도 보지 않는다' 이고, \
                           결과는 조용한 0건이다",
-                    "The list is empty. That means 'this subject looks nowhere', and the result \
-                     is a silent zero",
+                    "The list is empty. That means 'this subject looks nowhere', and collection \
+                     silently finds 0 records",
                 ),
                 valid: Some(Text::new(
                     "좁힐 경로를 하나 이상 적거나 이 줄을 지울 것",
@@ -1586,8 +1621,8 @@ fn check_text_config_dirs(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                          있으면 읽기 권한의 상한이 두 곳이 된다"
                     ),
                     format!(
-                        "'{d}' is outside `scan_roots`. This declaration reads files beyond the \
-                         usual extensions **within the same bound**; it is not a way to widen \
+                        "'{d}' is outside `scan_roots`. This declaration reads files regardless \
+                         of extension **within the same bound**; it is not a way to widen \
                          the bound — if it could widen, the upper bound of read access would be \
                          in two places"
                     ),
@@ -1804,8 +1839,8 @@ fn check_enumerated_values(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                         e.why.ko()
                     ),
                     format!(
-                        "Value '{v}' of '{}' — {}. The predicate is always {}, so the rule \
-                         silently reports 0 records. {}",
+                        "Value '{v}' of '{}' — {}. The predicate is always {}, so the detect \
+                         rule silently reports 0 records. {}",
                         f.field,
                         head.en(),
                         if equals { "false" } else { "true" },
@@ -2187,7 +2222,7 @@ fn version_unquoted(at: &str, field: &str, degraded: &str, op: &str) -> LintIssu
                 "YAML read the {op} value on '{field}' as a **floating-point number** — it has \
                  no quotes. The value that reached the engine is '{degraded}', and **trailing \
                  zeros do not come back**: writing `8.10` compares against `8.1`, so `8.9` is \
-                 seen as fine"
+                 treated as clear"
             ),
         ),
         valid: Some(Text::new(
@@ -2317,7 +2352,7 @@ fn check_reputation_direction(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                  화이트리스트 태그로 **제외**하는 방향만 허용된다",
                     "remediate cannot refer to reputation. A lookup result cannot create removal \
                      targets — if the infected host's network is tampered with, legitimate files \
-                     get deleted. Only the direction of **excluding** by allowlist tag is allowed",
+                     get deleted. Only **excluding** files by an allowlist tag is allowed",
                 ),
                 "설계-03 §3 5층",
             ));
@@ -2743,8 +2778,9 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                              **only one `\\*` that is a whole component** (at the end `…\\*` or \
                              in the middle `…\\*\\…`) — it expands to the key's direct subkeys, \
                              and the components after it are appended to each subkey. With two \
-                             or more, only the first expands and the rest stay literal for a \
-                             silent zero, and a star mixed into a name like `Run*` is not expanded"
+                             or more, only the first expands and the rest stay literal, so \
+                             collection silently finds 0 records. A star mixed into a name like \
+                             `Run*` is not expanded"
                         ),
                     )
                 } else {
@@ -3022,8 +3058,8 @@ fn check_overbroad(m: &PluginManifest, out: &mut Vec<LintIssue>) {
                     tokens[0]
                 ),
                 format!(
-                    "The verdict hangs on rule '{}' alone. Only an AND of two independent \
-                     grounds keeps a single rule's false positive from leading straight to \
+                    "The verdict hangs on detect rule '{}' alone. Only an AND of two independent \
+                     grounds keeps a single detect rule's false positive from leading straight to \
                      deletion",
                     tokens[0]
                 ),
@@ -3204,8 +3240,8 @@ fn predicate_hints(v: &serde_yaml_ng::Value, at: &str, out: &mut Vec<Text>) {
                 "{at}: 술어가 아니다 — `{{ field, op, value }}` · `{{ yara }}` · `all` · `any` 중 하나다"
             ),
             format!(
-                "{at}: not a predicate — it is one of `{{ field, op, value }}` · `{{ yara }}` · \
-                 `all` · `any`"
+                "{at}: not a predicate — a predicate is one of `{{ field, op, value }}` · \
+                 `{{ yara }}` · `all` · `any`"
             ),
         ));
         return;
@@ -3230,7 +3266,7 @@ fn predicate_hints(v: &serde_yaml_ng::Value, at: &str, out: &mut Vec<Text>) {
     if keys.iter().any(|k| k == "all" || k == "any") {
         out.push(Text::new(
             format!("{at}: `all` · `any` 는 그 칸 하나만 가진 묶음이다"),
-            format!("{at}: `all` · `any` is a group with only that one key"),
+            format!("{at}: a group with `all` · `any` must have only that one key"),
         ));
         return;
     }
@@ -3270,7 +3306,7 @@ fn predicate_hints(v: &serde_yaml_ng::Value, at: &str, out: &mut Vec<Text>) {
             }
             None => out.push(Text::new(
                 format!("{at}: `op` 가 글자가 아니다"),
-                format!("{at}: `op` is not text"),
+                format!("{at}: `op` is not a string"),
             )),
         },
     }
