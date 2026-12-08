@@ -81,10 +81,12 @@ param(
     # 화면 언어. 기준선은 한국어·영어 두 벌이고 `Capture-Console.ps1` 이
     # 회차마다 하나를 준다.
     #
-    # **판정 문구는 한국어만 읽는다.** 아래 `shown`·`held_window` 들이 한국어
-    # 정규식이므로 `-Lang en` 회차의 판정은 거짓이 된다 — 영어 회차는 **전사만**
-    # 쓰는 자리(콘솔 기준선 캡처)를 위한 것이고, 판정을 보는 자리는
-    # `Invoke-MenuVerify.ps1` 이며 그것은 기본값 `ko` 로 부른다.
+    # **판정 문구는 한국어만 읽는다.** 아래 `shown`·`held_window` 들과 작업 줄의 `needle` 이
+    # 한국어 정규식 · 낱말이므로 `-Lang en` 회차의 판정은 거짓이 된다. 화면 언어를 따르는 것은
+    # 콘솔 기준선 캡처가 지나는 길뿐이다 — 첫 화면의 더 보기 줄(`$AuthorLine`)과 고르는 화면의
+    # 룰 이름(plugin.yaml 의 name 아래 그 언어 칸). 그래서 영어 회차는 **전사만** 쓰는 자리(콘솔
+    # 기준선 캡처의 A10 · A11)를 위한 것이고, 판정을 보는 자리는 `Invoke-MenuVerify.ps1` 이며
+    # 그것은 기본값 `ko` 로 부른다.
     [ValidateSet("ko", "en")][string] $Lang = "ko",
     # 실행 파일 옆에 서명된 목록 둘(`menu-allowlist.signed` · `menu-revocations.signed`)이
     # 있다 — 호스트가 꾸러미를 지은 일회용 키로 서명해 둔 회차에서만 준다. 주면 목록 넷
@@ -354,7 +356,8 @@ function Get-NetRuleNames {
 
 # 첫 화면의 마지막 줄 — 더 보기를 연다(목표 remedy_사용자메뉴 결정 2). 그 화면에 기록 보기 ·
 # 프로그램 · 룰 작성자 · 운영자 명령 열다섯이 묶음 제목 넷 아래 선다.
-$AuthorLine = "더 보기"
+# 영어 화면의 그 줄은 `More (records, program, operators, rule authors)` 다(`menu.rs` 의 `more_label`).
+$AuthorLine = $(if ($Lang -eq "en") { "More (" } else { "더 보기" })
 $AuthorHead = "더 보기 —"
 
 # 더 보기 화면만 잘라 읽는다 — 머리말부터 그 화면의 `0. 메뉴로 돌아가기` 앞까지. 뒤에 다시
@@ -777,7 +780,8 @@ try {
 if ($withExtra) {
     $xName = ""
     $xYaml = [System.IO.File]::ReadAllText((Join-Path $Extra "plugin.yaml"))
-    if ($xYaml -match '(?m)^\s+ko:\s*"([^"]+)"') { $xName = $Matches[1] }
+    # 고르는 화면은 화면 언어의 이름을 세운다(`guided::choose`) — name 아래 그 언어 칸을 읽는다(`$Lang` 은 ko · en 뿐).
+    if ($xYaml -match ('(?m)^\s+' + $Lang + ':\s*"([^"]+)"')) { $xName = $Matches[1] }
     $xDst = Join-Path (Split-Path -Parent $Bin) ("plugins\" + (Split-Path -Leaf $Extra))
     Copy-Item $Extra -Destination $xDst -Recurse -Force
     $dDst = $null
@@ -833,7 +837,7 @@ if ($withExtra) {
         if ($withFull) {
             $dName = ""
             $dYaml = [System.IO.File]::ReadAllText((Join-Path $Disk "plugin.yaml"))
-            if ($dYaml -match '(?m)^\s+ko:\s*"([^"]+)"') { $dName = $Matches[1] }
+            if ($dYaml -match ('(?m)^\s+' + $Lang + ':\s*"([^"]+)"')) { $dName = $Matches[1] }
             $fOutRoot = Join-Path (Split-Path -Parent $Bin) "out"
             $fOutsBefore = @(Get-ChildItem -LiteralPath $fOutRoot -Directory -ErrorAction SilentlyContinue |
                              Select-Object -ExpandProperty FullName)

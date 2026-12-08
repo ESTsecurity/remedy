@@ -1177,7 +1177,7 @@ x.evil
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
-  crates/remedy-cli/src/tee.rs:257:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
+  crates/remedy-cli/src/tee.rs:257:9: REMEDY_PANIC_TEST: panic test (development builds only)
   Record: /tmp/console-capture/sP/logs/crash-<T>-N.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
