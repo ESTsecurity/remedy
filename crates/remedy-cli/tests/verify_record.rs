@@ -118,11 +118,16 @@ verdict: { require: "REQUIRE" }
 }
 
 fn run(args: &[&str]) -> (i32, String) {
+    // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
+    run_in("ko", args)
+}
+
+/// [`run`] 을 그 화면 언어로.
+fn run_in(lang: &str, args: &[&str]) -> (i32, String) {
     let o = Command::new(EXE)
         .args(args)
         .env("REMEDY_ELEVATION", "yes")
-        // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
-        .env("REMEDY_LANG", "ko")
+        .env("REMEDY_LANG", lang)
         .output()
         .expect("실행");
     let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
@@ -192,6 +197,62 @@ fn a_verify_with_a_run_leaves_a_record() {
     assert!(
         text.contains("재평가 기록 ->"),
         "어디에 적었는지 말하지 않는다\n{text}"
+    );
+
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// `--run` 이 가리킨 승인된 계획이 없으면 모르는 채로 재지 않고 입력 오류(4)로 멈추며, 기록도 남기지 않는다. 그 글도
+/// 화면 언어다 — 한국어는 바뀌기 전 글 그대로다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09). 영어 화면의 한글은
+/// 이 시험의 임시 폴더와 OS 가 지은 오류 글(이 기계의 언어를 따른다)을 빼고 잰다.
+#[test]
+fn a_verify_whose_plan_is_gone_stops_in_the_screen_language() {
+    let d = lab("plan-gone");
+    let state = d.join("state");
+    let pl = plugin(&d);
+    let args = [
+        "verify",
+        "--run",
+        "run-gone",
+        "--plugin",
+        pl.to_str().unwrap(),
+        "--state-dir",
+        state.to_str().unwrap(),
+    ];
+    let (code, ko) = run(&args);
+    assert_eq!(code, 4, "{ko}");
+    assert!(
+        ko.contains(
+            "\n승인된 계획을 찾지 못했습니다. --run 없이 부르면 재발 여부와 관측 완전성만 답합니다."
+        ),
+        "{ko}"
+    );
+    let (code, en) = run_in("en", &args);
+    assert_eq!(code, 4, "{en}");
+    assert!(
+        en.contains(
+            "\nCould not find the approved plan. Without --run, verify only reports whether the \
+             threat recurred and whether everything could be seen."
+        ),
+        "{en}"
+    );
+    // 실행 파일이 읽으려던 그 경로로 잰다 — 없는 폴더와 없는 파일은 OS 의 글이 다르다.
+    let os_error = std::fs::read(state.join("plan").join("run-gone.json"))
+        .expect_err("없는 계획")
+        .to_string();
+    let dir = d.to_string_lossy().to_string();
+    for l in en.lines() {
+        let l = l.replace(&dir, "").replace(&os_error, "");
+        let hangul = l.chars().any(|c| {
+            matches!(c,
+                '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+                | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+        });
+        assert!(!hangul, "영어 화면에 한글이 있다: {l}\n{en}");
+    }
+    assert!(
+        !state.join("verify").join("run-gone.jsonl").exists(),
+        "계획 없이 기록을 남겼다"
     );
 
     let _ = std::fs::remove_dir_all(&d);

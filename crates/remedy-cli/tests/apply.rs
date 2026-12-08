@@ -59,15 +59,44 @@ impl Drop for Lab {
 }
 
 fn run(args: &[&str]) -> (i32, String) {
+    // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
+    run_in("ko", args)
+}
+
+/// [`run`] 을 그 화면 언어로.
+fn run_in(lang: &str, args: &[&str]) -> (i32, String) {
     let o = Command::new(bin())
         .args(args)
         .env("REMEDY_ELEVATION", "yes")
-        // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
-        .env("REMEDY_LANG", "ko")
+        .env("REMEDY_LANG", lang)
         .output()
         .expect("실행");
     let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
     (o.status.code().unwrap_or(-1), text)
+}
+
+/// 영어 화면에 한글이 없다 — 화면이 되풀이한 이 시험의 임시 폴더와 `echoed`(제품이 짓지 않은 글 — 계획에 적힌 입력 ·
+/// OS 가 지은 오류 글처럼 이 기계의 언어를 따르는 것)는 빼고 잰다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+fn assert_english(out: &str, lab: &Path, echoed: &[&str]) {
+    let lab = lab.to_string_lossy();
+    for l in out.lines() {
+        let mut l = l.replace(lab.as_ref(), "");
+        for e in echoed {
+            l = l.replace(e, "");
+        }
+        let hangul = l.chars().any(|c| {
+            matches!(c,
+                '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+                | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+        });
+        assert!(!hangul, "영어 화면에 한글이 있다: {l}\n{out}");
+    }
+}
+
+/// 그 경로를 읽을 때 OS 가 짓는 오류 글 — 실행 파일이 찍는 `{경로}: {오류}` 의 오류 칸과 같은 글이다(없는 폴더 ·
+/// 없는 파일은 글이 다르다).
+fn os_read_error(p: &Path) -> String {
+    std::fs::read(p).expect_err("없는 경로").to_string()
 }
 
 #[test]
@@ -604,6 +633,70 @@ fn a_travelling_plan_that_touches_removable_media_is_refused_unattended() {
         Path::new(&target).exists(),
         "거부했는데 대상이 사라졌다: {out}"
     );
+
+    // 멈춤 글도 화면 언어다 — 한국어는 바뀌기 전 글 그대로다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+    assert!(
+        out.contains("이동식 매체 대상은 무인 모드에서 승인될 수 없습니다"),
+        "{out}"
+    );
+    let (code, en) = run_in(
+        "en",
+        &[
+            "apply",
+            "--plan",
+            &path,
+            "--state-dir",
+            &lab.s("state"),
+            "--yes",
+        ],
+    );
+    assert_eq!(code, 5, "{en}");
+    assert!(
+        en.contains("Targets on removable media cannot be approved in unattended mode"),
+        "{en}"
+    );
+    // 계획에 적힌 부작용 메모(입력)는 화면이 그대로 되풀이한다 — 제품의 글이 아니다.
+    assert_english(&en, &lab.dir, &["이동식 매체 'E:' 위에 있다"]);
+    assert!(
+        Path::new(&target).exists(),
+        "거부했는데 대상이 사라졌다: {en}"
+    );
+}
+
+#[test]
+fn an_organization_public_key_of_the_wrong_length_stops_before_anything_is_touched() {
+    // 조직 공개키는 32바이트다 — 길이가 틀리면 격리 열쇠를 싸기 전에, 아무것도 건드리지 않고 입력 오류(4)로 멈춘다.
+    // 그 글도 화면 언어다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+    let lab = Lab::new("orgpub");
+    let (plan, target) = lab.plan_with_one_target();
+    std::fs::write(lab.dir.join("org.pub"), b"short").unwrap();
+    let key = lab.s("org.pub");
+    let args = [
+        "apply",
+        "--plan",
+        &plan,
+        "--state-dir",
+        &lab.s("state"),
+        "--org-public-file",
+        &key,
+        "--yes",
+    ];
+    let (code, ko) = run(&args);
+    assert_eq!(code, 4, "{ko}");
+    assert!(
+        ko.contains(&format!("{key}: 조직 공개키는 32바이트여야 합니다")),
+        "{ko}"
+    );
+    let (code, en) = run_in("en", &args);
+    assert_eq!(code, 4, "{en}");
+    assert!(
+        en.contains(&format!(
+            "{key}: the organization public key must be 32 bytes"
+        )),
+        "{en}"
+    );
+    assert_english(&en, &lab.dir, &[]);
+    assert!(Path::new(&target).exists(), "멈췄는데 대상이 사라졌다");
 }
 
 #[test]
@@ -694,6 +787,23 @@ fn resume_refuses_a_run_whose_plan_is_gone() {
     let (code, out) = run(&["resume", "--run", "ghost", "--state-dir", &lab.s("state")]);
     assert_eq!(code, 4, "{out}");
     assert!(out.contains("저장된 계획이 없어"), "{out}");
+
+    // 그 글도 화면 언어다 — 한국어는 바뀌기 전 글 그대로다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+    assert!(
+        out.contains("\n저장된 계획이 없어 이어받을 수 없습니다."),
+        "{out}"
+    );
+    let (code, en) = run_in(
+        "en",
+        &["resume", "--run", "ghost", "--state-dir", &lab.s("state")],
+    );
+    assert_eq!(code, 4, "{en}");
+    assert!(
+        en.contains("\nThere is no saved plan, so the run cannot be resumed."),
+        "{en}"
+    );
+    let gone = os_read_error(&lab.dir.join("state").join("plan").join("ghost.json"));
+    assert_english(&en, &lab.dir, &[&gone]);
 }
 
 #[test]

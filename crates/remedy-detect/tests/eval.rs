@@ -2323,6 +2323,49 @@ fn every_version_reason_has_an_english_twin_and_its_korean_is_unchanged() {
     }
 }
 
+/// **관측 값이 기록의 이진 값 표기(상한 초과)면** 버전 사유의 영어와 관측의 '견주지 못한 값' 줄은 꼬리만 영어로
+/// 옮긴다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09). 한국어 줄과 기록(`unreadable_versions`)은 표기 그대로다.
+#[test]
+fn an_over_cap_binary_value_in_a_version_reason_is_shown_in_the_screen_language() {
+    use remedy_sdk::i18n::Lang;
+    let over_cap = remedy_sdk::artifact::binary_placeholder(307_200, true);
+    let body = ext_eval_with(&over_cap, VERSION_MANIFEST);
+    assert_eq!(body.issues.len(), 1, "{:?}", body.issues);
+    let ko = &body.issues[0];
+    assert!(ko.contains("'<binary 307200 bytes, 상한 초과>'"), "{ko}");
+    assert_english_twins(&body);
+    let en = body.line_in(ko, Lang::En);
+    assert!(
+        en.starts_with(
+            "The value '<binary 307200 bytes, over the cap>' of 'version' could not be read"
+        ),
+        "{en}"
+    );
+    assert_eq!(
+        body.observation.unreadable_versions,
+        vec![over_cap.clone()],
+        "기록은 표기 그대로"
+    );
+    let listed = |lang| {
+        body.observation
+            .reasons_in(lang)
+            .into_iter()
+            .find(|l| l.contains("binary"))
+            .unwrap_or_default()
+    };
+    assert!(
+        listed(Lang::Ko).ends_with(": <binary 307200 bytes, 상한 초과>"),
+        "{}",
+        listed(Lang::Ko)
+    );
+    let en_list = listed(Lang::En);
+    assert!(
+        en_list.ends_with(": <binary 307200 bytes, over the cap>"),
+        "{en_list}"
+    );
+    assert!(!has_hangul(&en_list), "영어 화면에 한글이 있다: {en_list}");
+}
+
 #[test]
 fn the_english_twin_follows_the_reason_through_absorb_sort_and_dedup() {
     // 룰이 적은 값을 못 읽은 술어(플러그인의 결함)가 앞에 서고 형제 술어가 거짓으로 정한 `all` — 그 이유는 결과를
@@ -2590,6 +2633,10 @@ fn every_yara_reason_has_an_english_twin_and_its_korean_is_unchanged() {
         .cloned()
         .expect("컴파일 실패");
     let placeholder = remedy_sdk::artifact::binary_placeholder(17, false);
+    // 상한을 넘은 값의 표기 — 기록의 꼬리(`상한 초과`)는 그대로이고 영어 사유만 그것을 영어로 옮긴다(목표
+    // remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+    let over_cap = remedy_sdk::artifact::binary_placeholder(307_200, true);
+    assert_eq!(over_cap, "<binary 307200 bytes, 상한 초과>", "기록의 표기");
     // (본문 참조, 술어, 룰을 싣는가, 바뀌기 전 한국어 줄, 영어 짝)
     let cases: Vec<(Option<&str>, String, bool, String, String)> = vec![
         (
@@ -2678,6 +2725,16 @@ fn every_yara_reason_has_an_english_twin_and_its_korean_is_unchanged() {
                 .into(),
             "'rules/a.yar:marker' could not be evaluated — the bytes of the binary value are not in the \
              snapshot (<binary 17 bytes>)"
+                .into(),
+        ),
+        (
+            Some(over_cap.as_str()),
+            "{ yara: \"rules/a.yar:marker\" }".into(),
+            true,
+            "'rules/a.yar:marker' 를 평가하지 못했습니다 — 이진 값의 바이트가 스냅샷에 없습니다 (<binary 307200 bytes, 상한 초과>)"
+                .into(),
+            "'rules/a.yar:marker' could not be evaluated — the bytes of the binary value are not in the \
+             snapshot (<binary 307200 bytes, over the cap>)"
                 .into(),
         ),
         (

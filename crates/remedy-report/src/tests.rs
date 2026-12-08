@@ -2260,3 +2260,54 @@ fn every_bundle_keeps_warn_markers() {
         );
     }
 }
+
+/// **기록의 이진 값 표기는 영어 화면에서 꼬리만 영어로** 옮긴다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09) —
+/// 수집기는 상한을 넘은 레지스트리 이진 값의 바이트 대신 `<binary N bytes, 상한 초과>` 를 적고, 결과 줄은 판정을
+/// 가른 값을 함께 적는다. 한국어 줄과 기록은 그대로다.
+#[test]
+fn an_over_cap_binary_value_is_shown_in_the_screen_language() {
+    let over_cap = remedy_sdk::artifact::binary_placeholder(307_200, true);
+    let mut e = ev(
+        "e0",
+        Subject::RegistryValue,
+        serde_json::json!({
+            "hive": "HKLM", "key": "SOFTWARE\\App", "name": "Blob", "type": "REG_BINARY", "data": over_cap,
+        }),
+    );
+    e.matched = vec![MatchedPredicate {
+        field: "data".into(),
+        op: "matches".into(),
+        value: Some(serde_json::json!("binary")),
+    }];
+    let g = EvidenceGroup {
+        id: "g0".into(),
+        evidence: vec!["e0".into()],
+        captures: Default::default(),
+        verdict: true,
+        excluded_reason: None,
+    };
+    let ko = check_findings(
+        std::slice::from_ref(&e),
+        std::slice::from_ref(&g),
+        &[],
+        Lang::Ko,
+        10,
+    );
+    let en = check_findings(&[e], &[g], &[], Lang::En, 10);
+    assert_eq!(ko.len(), 1, "{ko:?}");
+    assert!(
+        ko[0].ends_with("(값 <binary 307200 bytes, 상한 초과>)"),
+        "{ko:?}"
+    );
+    assert_eq!(en.len(), 1, "{en:?}");
+    assert!(
+        en[0].ends_with("(value <binary 307200 bytes, over the cap>)"),
+        "{en:?}"
+    );
+    assert!(
+        !en[0]
+            .chars()
+            .any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
+        "영어 화면에 한글이 있다: {en:?}"
+    );
+}

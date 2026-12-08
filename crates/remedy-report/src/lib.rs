@@ -702,7 +702,12 @@ fn finding_body(e: &remedy_sdk::artifact::Evidence, lang: Lang) -> String {
                     return matched_text(&e.target, m).map(|v| format!("{word} {v}"));
                 }
                 let word = field_word(&m.field, lang)?;
-                text_at(&e.target, &m.field).map(|v| format!("{word} {v}"))
+                // 기록이 바이트 대신 적은 이진 값 표기(`<binary N bytes, 상한 초과>`)는 영어 화면에서 꼬리만
+                // 영어로 옮긴다 — 기록은 그대로다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+                text_at(&e.target, &m.field).map(|v| {
+                    let v = lang.pick(v.clone(), remedy_sdk::artifact::binary_placeholder_en(&v));
+                    format!("{word} {v}")
+                })
             })
     };
     match why {
