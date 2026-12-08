@@ -1024,11 +1024,20 @@ fn admin_gate() -> Result<(), Failure> {
         }),
         None => Err(Failure {
             code: Code::GuardStop,
-            message: "권한을 확인하지 못했습니다 — 모르는 것을 '괜찮다' 로 접지 않습니다.\n  \
-                      이 기계에서 무엇이 막고 있는지 확인하십시오."
-                .to_string(),
+            message: privilege_unknown(ui().lang).to_string(),
         }),
     }
+}
+
+/// 권한을 재지 못했을 때 [`admin_gate`] 가 멈추며 하는 말. 시험이 두 언어를 함께 보려고 따로 뺐다 — 그 갈래는
+/// 실행 파일로는 닿지 않는다(되돌림 `REMEDY_ELEVATION` 은 예 · 아니오만 준다).
+fn privilege_unknown(lang: remedy_sdk::i18n::Lang) -> &'static str {
+    lang.t(
+        "권한을 확인하지 못했습니다 — 모르는 것을 '괜찮다' 로 접지 않습니다.\n  \
+                      이 기계에서 무엇이 막고 있는지 확인하십시오.",
+        "Could not check privileges — an unknown result is not treated as 'fine'.\n  \
+         Check what is blocking the check on this machine.",
+    )
 }
 
 fn integrity_gate(i: &remedy_core::integrity::SelfIntegrity) -> Result<(), Failure> {
@@ -1830,7 +1839,12 @@ fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool,
             );
             return Err(Failure {
                 code: Code::GuardStop,
-                message: "이동식 매체 대상은 무인 모드에서 승인될 수 없습니다".into(),
+                message: lang
+                    .t(
+                        "이동식 매체 대상은 무인 모드에서 승인될 수 없습니다",
+                        "Targets on removable media cannot be approved in unattended mode",
+                    )
+                    .into(),
             });
         }
         return Ok(true);
@@ -2922,10 +2936,12 @@ fn load_org_public(a: &Args) -> Result<Option<[u8; 32]>, Failure> {
         return Ok(None);
     };
     let raw = std::fs::read(p).map_err(|e| format!("{p}: {e}"))?;
-    let pk: [u8; 32] = raw
-        .as_slice()
-        .try_into()
-        .map_err(|_| format!("{p}: 조직 공개키는 32바이트여야 합니다"))?;
+    let pk: [u8; 32] = raw.as_slice().try_into().map_err(|_| {
+        ui().lang.pick(
+            format!("{p}: 조직 공개키는 32바이트여야 합니다"),
+            format!("{p}: the organization public key must be 32 bytes"),
+        )
+    })?;
     Ok(Some(pk))
 }
 

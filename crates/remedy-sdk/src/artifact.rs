@@ -676,9 +676,13 @@ impl Observation {
             // 규율이다 (2026-10-27 적대 검증).
             let n = self.unreadable_versions.len();
             let shown = n.min(UNREADABLE_SHOWN);
+            // 견주지 못한 값은 기록의 값 그대로다 — 이진 값 표기(상한 초과)만 영어 화면에서 꼬리를 옮긴다.
             let mut list = self.unreadable_versions[..shown]
                 .iter()
-                .map(|v| clip(v, UNREADABLE_VALUE_CHARS))
+                .map(|v| match lang {
+                    Lang::Ko => clip(v, UNREADABLE_VALUE_CHARS),
+                    Lang::En => clip(&binary_placeholder_en(v), UNREADABLE_VALUE_CHARS),
+                })
                 .collect::<Vec<_>>()
                 .join(" · ");
             if n > shown {
@@ -790,6 +794,17 @@ pub fn is_binary_placeholder(data: &str) -> bool {
     };
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
     digits > 0 && matches!(&rest[digits..], BINARY_TAIL | BINARY_TAIL_OVER_CAP)
+}
+
+/// [`binary_placeholder`] 표기를 영어 화면에 옮긴 글 — 상한을 넘은 표기의 꼬리만 영어로 바꾼다.
+///
+/// **기록의 표기는 그대로다.** `artifacts.json` 에 든 글은 화면 언어를 따르지 않고(지난 스냅샷도
+/// 같은 표기로 읽힌다), 영어 화면이 그 값을 되풀이할 때만 이것을 거친다. 표기가 아니면 받은 글 그대로다.
+pub fn binary_placeholder_en(data: &str) -> String {
+    match data.strip_suffix(BINARY_TAIL_OVER_CAP) {
+        Some(head) if is_binary_placeholder(data) => format!("{head} bytes, over the cap>"),
+        _ => data.to_string(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

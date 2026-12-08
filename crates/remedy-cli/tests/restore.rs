@@ -62,15 +62,35 @@ fn make_container(out: &Path, entries: Vec<(&str, &[u8], serde_json::Value)>, pa
 }
 
 fn run(args: &[&str]) -> (i32, String) {
+    // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
+    run_in("ko", args)
+}
+
+/// [`run`] 을 그 화면 언어로.
+fn run_in(lang: &str, args: &[&str]) -> (i32, String) {
     let o = Command::new(bin())
         .args(args)
         .env("REMEDY_ELEVATION", "yes")
-        // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
-        .env("REMEDY_LANG", "ko")
+        .env("REMEDY_LANG", lang)
         .output()
         .expect("실행");
     let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
     (o.status.code().unwrap_or(-1), text)
+}
+
+/// 영어 화면에 한글이 없다 — 화면이 되풀이한 이 시험의 임시 폴더는 빼고 잰다(목표 remedy_언어통일_콘솔안내 L4 ·
+/// 2026-12-09).
+fn assert_english(out: &str, lab: &Lab) {
+    let dir = lab.dir.to_string_lossy();
+    for l in out.lines() {
+        let l = l.replace(dir.as_ref(), "");
+        let hangul = l.chars().any(|c| {
+            matches!(c,
+                '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+                | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+        });
+        assert!(!hangul, "영어 화면에 한글이 있다: {l}\n{out}");
+    }
 }
 
 #[test]
@@ -429,6 +449,78 @@ fn a_wrong_passphrase_does_not_open_it() {
     ]);
     assert_eq!(code, 4, "{out}");
     assert!(out.contains("개봉 실패"), "{out}");
+
+    // 열쇠 안내도 화면 언어다 — 한국어는 바뀌기 전 글 그대로다(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+    assert!(
+        out.contains(
+            "\n  이 머신의 키로 열리지 않는다면, 다른 머신에서 만든 컨테이너입니다. \
+             --org-key-file 로 열고 --extract-to 로 꺼내십시오"
+        ),
+        "{out}"
+    );
+    let (code, en) = run_in(
+        "en",
+        &[
+            "restore",
+            "--container",
+            &lab.s("c.rq"),
+            "--passphrase-file",
+            &lab.s("pass.txt"),
+            "--state-dir",
+            &lab.s("state"),
+            "--yes",
+        ],
+    );
+    assert_eq!(code, 4, "{en}");
+    assert!(
+        en.contains(
+            "\n  If this machine's key does not open it, the container was made on another \
+             machine. Open it with --org-key-file and take the files out with --extract-to"
+        ),
+        "{en}"
+    );
+    assert_english(&en, &lab);
+}
+
+#[test]
+fn an_organization_private_key_of_the_wrong_length_is_refused_in_the_screen_language() {
+    // 조직 개인키는 32바이트다 — 길이가 틀리면 열어 보기 전에 입력 오류(4)로 멈추고, 그 글도 화면 언어다(목표
+    // remedy_언어통일_콘솔안내 L4 · 2026-12-09).
+    let lab = Lab::new("orgkey-len");
+    make_container(
+        &lab.path("c.rq"),
+        vec![(lab.s("x").as_str(), b"x", serde_json::json!({}))],
+        "맞는 말",
+    );
+    std::fs::write(lab.path("org.key"), b"short").unwrap();
+    let key = lab.s("org.key");
+    let container = lab.s("c.rq");
+    let state = lab.s("state");
+    let args = [
+        "restore",
+        "--container",
+        &container,
+        "--org-key-file",
+        &key,
+        "--state-dir",
+        &state,
+        "--yes",
+    ];
+    let (code, ko) = run(&args);
+    assert_eq!(code, 4, "{ko}");
+    assert!(
+        ko.contains(&format!("{key}: 조직 개인키는 32바이트여야 합니다")),
+        "{ko}"
+    );
+    let (code, en) = run_in("en", &args);
+    assert_eq!(code, 4, "{en}");
+    assert!(
+        en.contains(&format!(
+            "{key}: the organization private key must be 32 bytes"
+        )),
+        "{en}"
+    );
+    assert_english(&en, &lab);
 }
 
 #[test]

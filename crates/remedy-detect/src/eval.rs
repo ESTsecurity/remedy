@@ -589,7 +589,8 @@ fn eval_yara(
                 ),
                 format!(
                     "'{rule}' could not be evaluated — the bytes of the binary value are not in the \
-                     snapshot ({value})"
+                     snapshot ({})",
+                    remedy_sdk::artifact::binary_placeholder_en(&value)
                 ),
             ),
         );
@@ -1143,6 +1144,8 @@ fn unreadable_en(
     sides: (bool, bool),
     how: &str,
 ) -> String {
+    // 관측 값이 기록의 이진 값 표기(상한 초과)면 꼬리만 영어로 — 기록은 그대로다(목표 remedy_언어통일_콘솔안내 L4).
+    let actual = remedy_sdk::artifact::binary_placeholder_en(actual);
     match sides {
         (false, true) => {
             format!("The value '{actual}' of '{field}' could not be read as a version — {how}")

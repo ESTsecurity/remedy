@@ -94,8 +94,8 @@ impl Unusable {
         }
     }
 
-    /// 무엇이 어긋났는가(없는 서명 파일 · 다른 파일 목록) — 한국어만인 줄이 있어 화면에는 `--verbose` 일 때만,
-    /// 회차 로그에는 늘 적는다([`refuse`]).
+    /// 무엇이 어긋났는가(없는 서명 파일 · 다른 파일 목록) — 서명 사슬의 기술적 세부라 화면에는 `--verbose` 일
+    /// 때만, 회차 로그에는 늘 적는다([`refuse`]). 화면 언어를 따른다.
     fn detail(&self) -> Option<&str> {
         match self {
             Unusable::NoAnchor => None,
@@ -225,8 +225,14 @@ fn open_dir(dir: &Path, anchor_b64: Option<&str>) -> Result<remedy_trust::Signed
     let Some(b64) = anchor_b64 else {
         return Err(Unusable::NoAnchor);
     };
-    let anchor = remedy_trust::Anchor::from_base64(b64)
-        .map_err(|e| Unusable::Tampered(format!("신뢰 앵커를 읽지 못했습니다: {e}")))?;
+    // 영어는 오류 글만 싣는다 — 그 글이 이미 'the trust anchor (public key) could not be read: …' 라 머리를 또
+    // 붙이면 같은 말이 두 번이다(remedy-net 의 같은 갈래와 같은 꼴). 한국어는 바뀌기 전 글 그대로다.
+    let anchor = remedy_trust::Anchor::from_base64(b64).map_err(|e| {
+        Unusable::Tampered(
+            ui().lang
+                .pick(format!("신뢰 앵커를 읽지 못했습니다: {e}"), e.to_string()),
+        )
+    })?;
 
     // **없는 것과 틀린 것을 나눈다.** 미서명 꾸러미는 "서명이 없다" 로 보고돼야
     // 하고, 그것을 "검증 실패" 와 뭉뚱그리면 받는 사람이 원인을 찾는 데 시간을
@@ -439,7 +445,10 @@ fn open_signed(path: &str, b64: &str) -> Result<(remedy_trust::SignedDir, String
         .and_then(|n| signed.file(n))
     else {
         return Err(Shut::Refused {
-            why: Unusable::Tampered(format!("{path}: 서명 목록에 없는 파일입니다")),
+            why: Unusable::Tampered(ui().lang.pick(
+                format!("{path}: 서명 목록에 없는 파일입니다"),
+                format!("{path}: the file is not in the signed file list"),
+            )),
             folder: shown,
         });
     };
@@ -988,6 +997,54 @@ mod tests {
         match open_local(&s(&net), None) {
             Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
             Ok(_) => panic!("네트워크 점검 룰을 이 기계의 룰로 열었다"),
+        }
+    }
+
+    /// **받지 않은 까닭의 상세(`--verbose` · 회차 로그)도 화면 언어다**(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09)
+    /// — 읽지 못한 앵커 · 서명 목록에 없는 파일(서명한 폴더에 있지만 목록 밖인 매니페스트 자신). 시험 빌드의 화면은
+    /// 영어다(`ui()` 의 기본 — 언어를 정하는 `main` 을 지나지 않는다). 한국어 글은 바뀌기 전 그대로다(같은 `format!`).
+    #[test]
+    fn refusal_details_follow_the_screen_language() {
+        assert_eq!(ui().lang, Lang::En, "시험 빌드의 화면 언어");
+        let plugin = put_rule("detail-lang", LOCAL);
+        let kp = keypair();
+        sign(&plugin, &kp);
+        let dir = plugin.parent().expect("룰 폴더");
+        let anchor_detail = match open_dir(dir, Some("not an anchor")) {
+            Err(Unusable::Tampered(d)) => d,
+            Err(other) => panic!("읽지 못한 앵커를 '서명과 다름' 으로 보고하지 않았다: {other:?}"),
+            Ok(_) => panic!("읽지 못한 앵커로 폴더를 열었다"),
+        };
+        let manifest = dir.join(remedy_trust::MANIFEST_NAME);
+        let listed_detail = match open_signed(&s(&manifest), &anchor(&kp)) {
+            Err(Shut::Refused {
+                why: Unusable::Tampered(d),
+                ..
+            }) => d,
+            Err(Shut::Refused { why, .. }) => panic!("다른 까닭: {why:?}"),
+            Err(Shut::Usage(m)) => panic!("입력 오류로 갈렸다: {m}"),
+            Ok(_) => panic!("서명 목록에 없는 파일을 열었다"),
+        };
+        assert!(
+            anchor_detail.starts_with("the trust anchor (public key) could not be read: "),
+            "{anchor_detail}"
+        );
+        assert!(
+            listed_detail.ends_with(": the file is not in the signed file list"),
+            "{listed_detail}"
+        );
+        let has_hangul = |t: &str| {
+            t.chars().any(|c| {
+                matches!(c,
+                    '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
+                    | '\u{AC00}'..='\u{D7A3}' | '\u{D7B0}'..='\u{D7FF}')
+            })
+        };
+        for d in [&anchor_detail, &listed_detail] {
+            assert!(
+                !has_hangul(&d.replace(&s(dir), "")),
+                "영어 화면에 한글이 있다: {d}"
+            );
         }
     }
 

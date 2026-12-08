@@ -1951,3 +1951,25 @@ fn plugin_lint_frame_holds_the_korean_text() {
         valid.lines().count()
     );
 }
+
+/// **권한을 재지 못한 멈춤 글도 화면 언어다**(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09) — 한국어는 바뀌기 전 글
+/// 그대로(두 줄 · 둘째 줄 들여쓰기 두 칸)이고 영어에는 한글이 없으며 같은 꼴(두 줄 · 들여쓰기)이다.
+#[test]
+fn the_privilege_check_failure_speaks_the_screen_language() {
+    use remedy_sdk::i18n::Lang;
+    let ko = privilege_unknown(Lang::Ko);
+    let en = privilege_unknown(Lang::En);
+    assert_eq!(
+        ko,
+        "권한을 확인하지 못했습니다 — 모르는 것을 '괜찮다' 로 접지 않습니다.\n  이 기계에서 무엇이 막고 있는지 \
+         확인하십시오."
+    );
+    assert!(!has_hangul(en), "영어 화면에 한글이 있다: {en}");
+    assert_eq!(en.lines().count(), ko.lines().count(), "{en}");
+    assert!(
+        en.lines()
+            .nth(1)
+            .is_some_and(|l| l.starts_with("  ") && !l.starts_with("   ")),
+        "{en}"
+    );
+}

@@ -17,10 +17,12 @@ pub(super) fn key_source(
     }
     if let Some(p) = a.get("org-key-file") {
         let raw = std::fs::read(p).map_err(|e| format!("{p}: {e}"))?;
-        let sk: [u8; 32] = raw
-            .as_slice()
-            .try_into()
-            .map_err(|_| format!("{p}: 조직 개인키는 32바이트여야 합니다"))?;
+        let sk: [u8; 32] = raw.as_slice().try_into().map_err(|_| {
+            ui().lang.pick(
+                format!("{p}: 조직 개인키는 32바이트여야 합니다"),
+                format!("{p}: the organization private key must be 32 bytes"),
+            )
+        })?;
         src.org_secret = Some(sk);
     }
     Ok(src)
@@ -250,9 +252,15 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
 
     let src = key_source(&a, &state_dir)?;
     let key = remedy_core::restore::unlock(&sealed.header, &src).map_err(|e| {
-        Failure::from(format!(
-            "{e}\n  이 머신의 키로 열리지 않는다면, 다른 머신에서 만든 컨테이너입니다. \
-             --org-key-file 로 열고 --extract-to 로 꺼내십시오"
+        Failure::from(ui().lang.pick(
+            format!(
+                "{e}\n  이 머신의 키로 열리지 않는다면, 다른 머신에서 만든 컨테이너입니다. \
+                 --org-key-file 로 열고 --extract-to 로 꺼내십시오"
+            ),
+            format!(
+                "{e}\n  If this machine's key does not open it, the container was made on another \
+                 machine. Open it with --org-key-file and take the files out with --extract-to"
+            ),
         ))
     })?;
     let opened = sealed.unlock(&key).map_err(|e| e.to_string())?;

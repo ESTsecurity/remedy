@@ -56,9 +56,16 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             let state = state_dir(&a);
             let p = remedy_core::apply::plan_path(&state, run);
             let text = std::fs::read_to_string(&p).map_err(|e| {
-                format!(
-                    "{}: {e}\n승인된 계획을 찾지 못했습니다. --run 없이 부르면 재발 여부와 관측 완전성만 답합니다.",
-                    p.display()
+                ui().lang.pick(
+                    format!(
+                        "{}: {e}\n승인된 계획을 찾지 못했습니다. --run 없이 부르면 재발 여부와 관측 완전성만 답합니다.",
+                        p.display()
+                    ),
+                    format!(
+                        "{}: {e}\nCould not find the approved plan. Without --run, verify only reports \
+                         whether the threat recurred and whether everything could be seen.",
+                        p.display()
+                    ),
                 )
             })?;
             let plan: remedy_sdk::artifact::PlanEnvelope =
@@ -305,9 +312,15 @@ pub(super) fn cmd_resume(
     for run in &runs {
         let p = remedy_core::apply::plan_path(&state, run);
         let text = std::fs::read_to_string(&p).map_err(|e| {
-            format!(
-                "{}: {e}\n저장된 계획이 없어 이어받을 수 없습니다.",
-                p.display()
+            ui().lang.pick(
+                format!(
+                    "{}: {e}\n저장된 계획이 없어 이어받을 수 없습니다.",
+                    p.display()
+                ),
+                format!(
+                    "{}: {e}\nThere is no saved plan, so the run cannot be resumed.",
+                    p.display()
+                ),
             )
         })?;
         let plan: remedy_sdk::artifact::PlanEnvelope =
