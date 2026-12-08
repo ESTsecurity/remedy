@@ -280,8 +280,9 @@ detect:
 verdict:
   require: 'junk'
 YAML
+# 거르는 말은 두 언어 다(K 절과 같다) — 한국어 낱말만 걸러 영어 캡처에서는 늘 비었다.
 LANG=C.UTF-8 REMEDY_LANG=$L REMEDY_HEARTBEAT_SECS=1 "$REL" scan --plugin "$W/beat.yaml" \
-    --out-dir "$W/obeat" --state-dir "$W/sbeat" 2>&1 | grep '검사 중' | head -6 > "$W/beat.ko"
+    --out-dir "$W/obeat" --state-dir "$W/sbeat" 2>&1 | grep '검사 중\|Scanning' | head -6 > "$W/beat.ko"
 if [ -s "$W/beat.ko" ]; then cat "$W/beat.ko"; else
     # **비어 있으면 그 사실을 적는다.** 빈 절은 "형태가 사라졌다" 와 구별되지 않는다.
     echo "[이 기계에서는 검사가 1초 안에 끝나 심장박동이 나오지 않았다 — 형태를 재지 못했다]"
@@ -358,7 +359,10 @@ ec
 # 닿아 질문 앞에서 끝나 버린다.
 sep "D4. 승인 질문 — 터미널일 때 (pty · 아니오)"
 if command -v script >/dev/null 2>&1 && [ -f "$W/o5/plan.json" ]; then
-    { printf '아니오\n'; sleep 5; } | timeout 40 script -qec \
+    # 답은 캡처 언어를 따른다 — pty 가 답을 화면에 되돌려 영어 캡처에 한글 한 줄이 남았다.
+    # 제품이 승인하는 답은 `예` · `yes` · `y` · `Y` 뿐이라 둘 다 거절이다(main.rs).
+    NO_REPLY='아니오'; [ "$L" = en ] && NO_REPLY=no
+    { printf '%s\n' "$NO_REPLY"; sleep 5; } | timeout 40 script -qec \
         "LANG=C.UTF-8 REMEDY_LANG=$L $REL apply --plan $W/o5/plan.json --state-dir $W/s-ask" \
         /dev/null >"$W/ask.out" 2>&1
     ec
@@ -459,7 +463,9 @@ ec
 LANG=C.UTF-8 "$REL" apply 2>&1
 ec
 sep "H2. 오류 — 모르는 하위 명령"
-LANG=C.UTF-8 REMEDY_LANG=$L "$REL" plugin 없는것 2>&1
+# 모르는 낱말은 화면에 되돌아오므로 캡처 언어를 따른다.
+BAD_SUB='없는것'; [ "$L" = en ] && BAD_SUB=nosuch
+LANG=C.UTF-8 REMEDY_LANG=$L "$REL" plugin "$BAD_SUB" 2>&1
 ec
 sep "H3. 오류 — 모르는 언어 값"
 LANG=C.UTF-8 "$REL" --lang kr --version 2>&1
@@ -698,7 +704,8 @@ fi
 sep "N. 가드 중단 (5) — 상한 초과"
 mkdir -p "$W/many"
 for i in 1 2 3 4 5 6; do echo "junk-$i" > "$W/many/f$i.evil"; done
-sed 's#/opt/rokit#'"$W"'/many#; s#force-partial#force-guard#; s#읽기 전용 자리#상한 초과 시험#' "$W/ro.yaml" > "$W/many.yaml"
+# 이름은 두 언어 다 바꾼다 — 한국어만 바꾸면 영어 캡처의 N · O · R 머리에 M 의 이름이 남는다.
+sed 's#/opt/rokit#'"$W"'/many#; s#force-partial#force-guard#; s#읽기 전용 자리#상한 초과 시험#; s#read-only place#limit exceeded test#' "$W/ro.yaml" > "$W/many.yaml"
 cat > "$W/limits.yaml" <<'YAML'
 limits:
   total_files: 2
@@ -742,7 +749,7 @@ if cargo run -q -p xtask --offline -- fixture --out "$W/orgkeys/throwaway.rq" \
 else
     echo "[org 키쌍을 만들지 못했다 — 아래 두 회차는 뜻이 없다]"
 fi
-sed 's#'"$W"'/many#'"$W"'/orgsrc#; s#force-guard#force-org#; s#상한 초과 시험#조직 복구 키 시험#' "$W/many.yaml" > "$W/org.yaml"
+sed 's#'"$W"'/many#'"$W"'/orgsrc#; s#force-guard#force-org#; s#상한 초과 시험#조직 복구 키 시험#; s#limit exceeded test#org recovery key test#' "$W/many.yaml" > "$W/org.yaml"
 LANG=C.UTF-8 REMEDY_LANG=$L "$REL" run --plugin "$W/org.yaml" --out-dir "$W/oR" --yes \
     --state-dir "$W/sR" --org-public-file "$W/orgkeys/org.pk" 2>&1
 ec

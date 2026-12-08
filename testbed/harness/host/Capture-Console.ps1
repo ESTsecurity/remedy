@@ -32,11 +32,12 @@
 
     # 끄고 부르면 **한 캡처 안에서 바이너리가 둘이 된다** (2026-10-28 에 밟았다)
 
-    대부분의 절은 위 경로의 산출물을 그대로 배포하는데, **B2(서명된 꾸러미)만
-    그 자리에서 `Invoke-CargoBuild` 로 다시 짓는다** — 앵커를 박아야 하기
-    때문이다. 그래서 화면 문구를 고치고 `-Build` 없이 캡처하면 **B2 한 절만 새
-    문구, 나머지는 옛 문구**인 기준선이 나온다. 그 기준선은 어느 바이너리와도
-    맞지 않는데 `console-diff` 는 "바뀐 줄 1건" 으로 보여 **의도한 변경처럼
+    대부분의 절은 위 경로의 산출물을 그대로 배포하는데, **A8 만 그 자리에서
+    `Invoke-CargoBuild` 로 앵커를 박은 빌드를 짓고 꾸러미를 만든다** — 앵커를
+    박아야 하기 때문이다. 그 꾸러미의 실행 파일을 A8 · A10 · A11 · B2 가 쓴다.
+    그래서 화면 문구를 고치고 `-Build` 없이 캡처하면 **그 네 절만 새 문구,
+    나머지는 옛 문구**인 기준선이 나온다. 그 기준선은 어느 바이너리와도 맞지
+    않는데 `console-diff` 는 그 절들의 바뀐 줄만 보여 **의도한 변경처럼
     읽힌다.** 실제로 그렇게 한 번 올릴 뻔했다.
 
     리눅스 쪽(`capture-console.sh`)은 컨테이너 안에서 매번 짓기 때문에 이
@@ -52,9 +53,11 @@ param(
     # `-Lang en` 으로 부르면 영어 화면을 한 벌 받는다. 영어로 돌렸는데 한글이
     # 남는 줄이 곧 이중 언어가 빠진 자리다 (2026-09-16, 리눅스와 같은 방법).
     #
-    # **언어가 일부러 박힌 절 셋은 따라오지 않는다** — A2(사용법 한국어) ·
-    # A7 의 한국어 갈래 · C1(scan 한국어). 셋 다 짝이 되는 영어 절이 있고,
-    # 둘을 나란히 보이는 것이 그 절의 목적이다.
+    # **언어가 일부러 박힌 절은 따라오지 않는다** — A1(사용법 기본 언어 — 환경변수
+    # 없이 부르므로 2026-09-09 부터 PC 로케일을 따르고, 한국어 랩 VM 에서는 한국어다) ·
+    # A2(사용법 한국어) · A7 의 한국어 갈래 · C1(scan 한국어). A7 · C1 은 짝이 되는
+    # 영어 갈래 · 절(A7 의 영어 갈래 · C2 — 이쪽도 박혀 있다)이 있어 둘을 나란히 보이는
+    # 것이 그 절의 목적이다. A1 · A2 에는 영어 짝이 없다.
     #
     # C3 의 `--lang` 줄도 언어가 박혀 있지만 뜻이 다르다 — 거기서 재는 것은
     # 화면의 언어가 아니라 **플래그가 환경변수를 이기는가** 이고, 그것은 둘이
@@ -784,13 +787,15 @@ verdict:
     # **`--verbose` 만은 리눅스 쪽에 이미 있었다** — `Q1`(§20)이 2026-09-09
     # 부터 `scan --verbose` 로 잰다. 없던 것은 Windows 쪽이다 (09-21 정정).
     #
-    # **언어가 일부러 박힌 절이다** — `-Lang en` 으로 받아도 따라오지 않는다.
-    # 여기서 재는 것은 화면의 언어가 아니라 **플래그가 환경변수를 이기는가** 다.
+    # **`--lang` 줄만 언어가 박혀 있다** — `-Lang en` 으로 받아도 그 줄은 따라오지 않는다.
+    # 거기서 재는 것은 화면의 언어가 아니라 **우선순위**(플래그가 환경변수를 이기는가)이고,
+    # 그것은 둘이 어긋날 때만 보인다. `--ascii` · `--verbose` 는 캡처 언어를 따른다(리눅스 `C4` 와 같다).
     Sep "C3. scan — 플래그로 준 --ascii · --verbose · --lang"
-    Emit "--ascii — 장식이 ASCII 로 (C1 과 견준다)"
-    Emit (G @("--ascii", "scan", "--plugin", $Plugin, "--out-dir", "$LabRoot\out-console-ascii", "--state-dir", $State) "ko")
+    # 영어 회차의 짝은 C2(영어 scan)다 — 한국어 회차의 글은 그대로
+    Emit $(if ($L -eq "en") { "--ascii — 장식이 ASCII 로 (C2 와 견준다)" } else { "--ascii — 장식이 ASCII 로 (C1 과 견준다)" })
+    Emit (G @("--ascii", "scan", "--plugin", $Plugin, "--out-dir", "$LabRoot\out-console-ascii", "--state-dir", $State) $L)
     Emit "--verbose — 검사 결과에 evidence·groups·verdicts 가 붙는다"
-    Emit (G @("--verbose", "scan", "--plugin", $Plugin, "--out-dir", "$LabRoot\out-console-verbose", "--state-dir", $State) "ko")
+    Emit (G @("--verbose", "scan", "--plugin", $Plugin, "--out-dir", "$LabRoot\out-console-verbose", "--state-dir", $State) $L)
     Emit "--lang — 플래그가 REMEDY_LANG 을 이긴다 (REMEDY_LANG=ko 인데 영어여야 한다)"
     Emit (G @("--lang", "en", "--version") "ko")
 
@@ -860,7 +865,7 @@ verdict:
     # 심장박동 줄 자체는 `console-diff` 가 빼고 보므로, 이 절이 무엇을 재려고
     # 있는지는 빠지지 않는 줄로 말해야 한다. 개수는 적지 않는다 — 몇 줄이
     # 찍히는지는 치료가 몇 초 걸리느냐에 달렸고 그것은 화면이 아니라 기계다.
-    if (@($beat -split "`n" | Where-Object { $_ -match '^치료 중.*도구 ' }).Count -gt 0) {
+    if (@($beat -split "`n" | Where-Object { $_ -match '^(치료 중|Treating).*(도구|tool) ' }).Count -gt 0) {
         Emit "[도구 칸이 붙은 심장박동을 받았다]"
     } else {
         Emit "[도구 칸이 붙은 심장박동을 받지 못했다 — 외부 도구가 박동 간격보다 빨리 끝났다]"
@@ -872,7 +877,8 @@ verdict:
     Sep "I1. 오류 — 인자 빠짐"
     Emit (G @("apply") $L 60)
     Sep "I2. 오류 — 모르는 하위 명령"
-    Emit (G @("plugin", "없는것") $L 60)
+    # 오류 줄이 입력 낱말을 되울린다 — 영어 회차는 ASCII 낱말로 준다(한국어 회차는 지금 그대로).
+    Emit (G @("plugin", $(if ($L -eq "en") { "nosuch" } else { "없는것" })) $L 60)
 
     Sep "J. selftest"
     Emit (G @("selftest") $L 60)
@@ -968,7 +974,7 @@ verdict:
 
         Emit (G @("run", "--plugin", "$LabRoot\org.yaml", "--out-dir", "$LabRoot\out-org",
                   "--yes", "--state-dir", "$LabRoot\state-org",
-                  "--org-public-file", "$LabRoot\org.pk") "ko")
+                  "--org-public-file", "$LabRoot\org.pk") $L)
         Emit "--- 조직 키로 연다 (제자리가 아니라 꺼내기) ---"
         $rq = Invoke-Command -Session $session -ArgumentList $LabRoot -ScriptBlock {
             param($lab)
@@ -978,7 +984,7 @@ verdict:
         if ($rq) {
             Emit (G @("restore", "--container", $rq, "--org-key-file", "$LabRoot\org.sk",
                       "--extract-to", "$LabRoot\orgout", "--yes",
-                      "--state-dir", "$LabRoot\state-org") "ko")
+                      "--state-dir", "$LabRoot\state-org") $L)
             Emit (Invoke-Command -Session $session -ArgumentList $LabRoot -ScriptBlock {
                 param($lab)
                 "--- 꺼낸 것 ---`n" + ((Get-ChildItem "$lab\orgout" |

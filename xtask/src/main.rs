@@ -9,6 +9,7 @@
 mod arch;
 mod codesign;
 mod console;
+mod console_en;
 mod corpus;
 mod docs;
 mod exam;
@@ -153,6 +154,9 @@ fn main() -> ExitCode {
             // 문서가 인용한 화면이 기준선에 실제로 있는가. 커밋된 파일 둘을
             // 읽을 뿐이라 아무 데서나 돈다 — **캡처**만 실기기가 필요하다.
             .and_then(|()| console::doc(&root, &[]))
+            // 영어 기준선 둘에 제품이 낸 한글이 남았는가(L5 a). 하네스가 스스로 찍는 줄 · 일부러 한국어인 절은 표로 가르고
+            // 그 셈을 묶는다. 커밋된 파일 둘만 읽어 아무 데서나 돈다.
+            .and_then(|()| console_en::run(&root, &[]))
             // **다른 것을 잡는다.** `console-doc` 과 `console-diff` 는 *"전과
             // 달라졌는가"* 를 보고, 이것은 *"처음부터 틀린 말이 들어왔는가"* 를
             // 본다 — 2026-10-28 에 사람이 읽고 짚은 `--help-all` 의 한 줄이
@@ -248,6 +252,12 @@ fn main() -> ExitCode {
             let args: Vec<String> = std::env::args().skip(2).collect();
             console::doc(&root, &args)
         }
+        // `all` 에도 들어 있다. 여기 따로 두는 것은 올리기 전의 영어 재캡처를 대 보고(`<캡처>…`) 줄마다 갈래와
+        // 항목의 셈을 보려고(`--list` — 재캡처 뒤 표의 기대 셈을 고칠 때).
+        Some("console-en") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            console_en::run(&root, &args)
+        }
         Some(other) => Err(format!("알 수 없는 작업: {other}")),
         // 하위 명령을 모두 적는다 — 1.21.1 까지는 `threats` 와 `sign` 의 `companion` · `allowlist` 가 빠졌고,
         // 줄 잇기(`\`)가 빠진 줄은 소스의 들여쓰기가 그대로 찍혔다.
@@ -273,6 +283,7 @@ fn main() -> ExitCode {
              cargo xtask console-diff <이번 캡처>...\n  \
              cargo xtask console-normalize <캡처>...\n  \
              cargo xtask console-doc [<문서>]\n  \
+             cargo xtask console-en [--list] [<영어 캡처>...]\n  \
              cargo xtask screens\n  \
              cargo xtask shots --from <받은 폴더> [--out <폴더>]\n  \
              cargo xtask leaks [--preview] [--list]\n  \
