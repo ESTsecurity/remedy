@@ -1400,7 +1400,13 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
         None => {
             let roots = a.list("root");
             if roots.is_empty() {
-                return Err("--plugin 또는 --root 중 하나는 있어야 합니다".into());
+                return Err(ui()
+                    .lang
+                    .t(
+                        "--plugin 또는 --root 중 하나는 있어야 합니다",
+                        "either --plugin or --root is required",
+                    )
+                    .into());
             }
             // 진단 모드 — 플러그인도 룰도 없다.
             remedy_core::collect_only(roots, &meta)?
@@ -1408,26 +1414,34 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
     };
 
     write_json(out, &env)?;
+    let count = |subject: &str| {
+        env.body
+            .observations
+            .get(subject)
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0)
+    };
+    let (files, persistence) = (count("file"), count("persistence"));
+    let products = env.body.security_products.len();
+    let lang = ui().lang;
+    let cut = if env.body.scope.truncated {
+        lang.t("  ** 상한 도달 - 잘림", "  ** limit reached - truncated")
+    } else {
+        ""
+    };
     outln!(
-        "수집 완료 -> {out}  파일 {} · 지속성 {} · 보안 제품 {}{}",
-        env.body
-            .observations
-            .get("file")
-            .and_then(|v| v.as_array())
-            .map(|a| a.len())
-            .unwrap_or(0),
-        env.body
-            .observations
-            .get("persistence")
-            .and_then(|v| v.as_array())
-            .map(|a| a.len())
-            .unwrap_or(0),
-        env.body.security_products.len(),
-        if env.body.scope.truncated {
-            "  ** 상한 도달 - 잘림"
-        } else {
-            ""
-        }
+        "{}",
+        lang.pick(
+            format!(
+                "수집 완료 -> {out}  파일 {} · 지속성 {} · 보안 제품 {}{}",
+                files, persistence, products, cut
+            ),
+            format!(
+                "Collected -> {out}  files {} · persistence {} · security products {}{}",
+                files, persistence, products, cut
+            ),
+        )
     );
     // 못 본 것을 없는 것으로 읽으면 안 된다. 수집만 한 실행도 "완전한 스냅샷을
     // 떴다" 와 "절반만 봤다" 를 종료 코드로 구분해야 한다.
@@ -1477,7 +1491,13 @@ fn cmd_plan(raw: &[String]) -> Result<Code, Failure> {
     let m = match a.get("plugin") {
         Some(p) => Some(discover::open_local(p, EMBEDDED_ANCHOR)?.manifest),
         None => {
-            errln!("  주의 --plugin 이 없습니다. remediate 를 읽을 수 없어 Action 을 도출하지 않습니다");
+            errln!(
+                "{}",
+                ui().lang.t(
+                    "  주의 --plugin 이 없습니다. remediate 를 읽을 수 없어 Action 을 도출하지 않습니다",
+                    "  Note no --plugin: remediate cannot be read, so no Action is derived",
+                )
+            );
             None
         }
     };
@@ -1494,10 +1514,19 @@ fn cmd_plan(raw: &[String]) -> Result<Code, Failure> {
     )?;
     let p = remedy_core::plan_with(&scan, m.as_ref(), &allow, &limits, run_mode(&a))?;
     write_json(out, &p)?;
+    let (groups, actions) = (p.body.verdicts.len(), p.body.actions.len());
     outln!(
-        "계획 완료 -> {out}  판정 그룹 {} · Action {}",
-        p.body.verdicts.len(),
-        p.body.actions.len()
+        "{}",
+        lang(&a).pick(
+            format!(
+                "계획 완료 -> {out}  판정 그룹 {} · Action {}",
+                groups, actions
+            ),
+            format!(
+                "Planned -> {out}  verdict groups {} · Action {}",
+                groups, actions
+            ),
+        )
     );
     report_plan(&p, lang(&a), &a, true);
     // 종료 코드가 건너뛴 폴더(K2)로 6 에서 0 이 되는 자리라 그 폴더를 적는다 — 이 명령은 사유 줄(`warn_incomplete`)을

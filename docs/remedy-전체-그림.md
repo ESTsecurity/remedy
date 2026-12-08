@@ -831,9 +831,9 @@ flowchart TB
 개발자·플러그인 작성자용 여덟(`collect`·`evaluate`·`plan`·`plugin lint|verify`·
 `revocation`·`allowlist`·`selftest`)은 고객이 보는 자리가 아니어서 화면 문구를 한국어로
 남겼다가(2026-09-06 결정), 2026-12-06 결정으로 개발자 글까지 영어 짝을 달아 가는 중이다 —
-영어 모드에서 아직 한국어로 남는 것은 `collect` · `plan` 의 완료 줄(`collect` 의 잘림 꼬리
-포함)과 `plan` 의 `--plugin` 없음 주의, `revocation` · `allowlist` 화면, 일부 오류 갈래
-(`plugin verify` 의 실패 갈래 등)다.
+`collect` · `plan` 의 완료 줄과 `plan` 의 `--plugin` 없음 주의, `plugin verify` 의 실패 갈래,
+`revocation` · `allowlist` 화면과 그 오류(서명 확인 크레이트의 사유)도 2026-12-08 에 짝을 달았다.
+영어 모드에 남은 한국어는 영어 콘솔 기준선을 다시 받을 때 센다.
 
 ### 무인 배포에서 쓰는 것
 

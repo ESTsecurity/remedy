@@ -7,7 +7,8 @@
 //!
 //! 같은 꼴로 다른 화면 둘도 잰다(2026-12-07) — 하위 명령이 빠진 줄과 `evaluate` 의 주의 줄(평가기가 두 말로 지은
 //! 사유 · `scan.json` 은 그대로). 평가기의 나머지 줄(YARA 를 평가하지 못함 · capture 의 까닭 · 그룹의 제외 사유 ·
-//! 평가를 멈추는 오류)과 `plugin verify` 의 성공 화면도 같은 꼴이다.
+//! 평가를 멈추는 오류)과 `plugin verify` 의 성공 화면도 같은 꼴이다. `plugin verify` 의 실패 갈래 · 허용 목록 ·
+//! 폐기 목록 화면과 `collect` · `plan` 의 완료 줄도 같은 꼴로 잰다(2026-12-08 — 쓴 파일은 두 언어에서 같다).
 
 use remedy_sdk::i18n::Lang;
 use std::path::{Path, PathBuf};
@@ -993,4 +994,879 @@ fn plugin_verify_success_screen_follows_the_screen_language() {
         }
         let _ = std::fs::remove_dir_all(&d);
     }
+}
+
+// ─────────────────────────────── 룰 서명 확인의 실패 · 허용 목록 · 폐기 목록 · collect · plan (2026-12-08 · L4)
+//
+// 한국어 줄은 바뀌기 전 글(바탕 원문 `trust_cmd.rs` · `main.rs` · `remedy-trust` 의 글을 옮겨 적은 기대)이다. 영어
+// 화면(표준 출력 · 표준 오류)에는 제품이 지은 한글이 없다 — 작업 폴더 경로와 OS 오류 문구는 빼고 본다(입력과
+// 로케일의 것이다). 두 언어의 종료 코드가 같고, 명령이 쓴 파일(상태 폴더 · 결과 파일)은 두 언어에서 같다.
+
+/// OS 가 이 로케일로 내는 '파일 없음' 문구 — 실행 파일이 같은 기계에서 같은 문구를 되풀이한다(한국어 Windows 에서는
+/// 한글이다).
+fn os_not_found() -> String {
+    std::fs::read("remedy-no-such-file-for-this-test")
+        .unwrap_err()
+        .to_string()
+}
+
+/// 한 언어의 (표준 출력, 표준 오류).
+type Screen = (String, String);
+
+/// 두 언어로 같은 명령 — (종료 코드, 한국어 화면, 영어 화면). 종료 코드는 두 언어에서 같다.
+fn both(args: &[&str]) -> (i32, Screen, Screen) {
+    let (ko_code, ko_out, ko_err) = remedy("ko", args);
+    let (en_code, en_out, en_err) = remedy("en", args);
+    assert_eq!(ko_code, en_code, "{args:?}: 종료 코드\n{ko_err}\n{en_err}");
+    (ko_code, (ko_out, ko_err), (en_out, en_err))
+}
+
+/// 한 언어의 화면에 이 줄들이 이 차례로 이어 있다.
+fn assert_lines_in(what: &str, text: &str, want: &[&str]) {
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(
+        lines.windows(want.len()).any(|w| w == want),
+        "{what}: 줄이 없다 — {want:#?}\n{text}"
+    );
+}
+
+/// 실패한 명령의 두 언어 — 한국어 오류에 `ko` 줄들이, 영어 오류에 `en` 줄들이 있고 영어 화면에 한글이 없다(작업
+/// 폴더 경로 · OS 문구 밖).
+fn assert_failure(what: &str, d: &Path, args: &[&str], code: i32, ko: &[&str], en: &[&str]) {
+    let (got, (_, ko_err), (en_out, en_err)) = both(args);
+    assert_eq!(got, code, "{what}\n{ko_err}\n{en_err}");
+    assert_lines_in(what, &ko_err, ko);
+    assert_lines_in(what, &en_err, en);
+    let os = os_not_found();
+    assert_no_hangul(what, &en_out, &en_err.replace(&os, "<OS>"), d);
+}
+
+/// 시험의 키쌍과 그 공개키 파일.
+fn keypair_in(d: &Path) -> (minisign::KeyPair, PathBuf) {
+    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("키쌍");
+    let pk = d.join("pub.key");
+    std::fs::write(&pk, kp.pk.to_box().expect("공개키 상자").to_string()).expect("공개키");
+    (kp, pk)
+}
+
+/// 목록 파일 — 서명 4줄 + 빈 줄 + 본문(`cargo xtask sign revocations` · `allowlist` 와 같은 꼴).
+fn write_signed_list(kp: &minisign::KeyPair, body: &str, comment: &str, to: &Path) {
+    let sig = minisign::sign(
+        Some(&kp.pk),
+        &kp.sk,
+        body.as_bytes(),
+        Some(comment),
+        Some("remedy list"),
+    )
+    .expect("서명");
+    let mut text = sig.to_string();
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push('\n');
+    text.push_str(body);
+    std::fs::write(to, text).expect("목록 파일");
+}
+
+/// 서명한 룰 폴더(`plugin.yaml` 하나)를 이 키로 — [`signed_plugin`] 과 같은 꼴.
+fn sign_rule_folder(kp: &minisign::KeyPair, dir: &Path) {
+    std::fs::create_dir_all(dir).expect("룰 폴더");
+    std::fs::write(dir.join("plugin.yaml"), "id: verify-demo\n").expect("plugin.yaml");
+    let manifest = remedy_trust::Manifest::render(&remedy_trust::collect(dir).expect("트리"));
+    let comment =
+        remedy_trust::TrustedComment::render("verify-demo", "1.0.0", "2026-12-08T00:00:00Z");
+    let sig = minisign::sign(
+        Some(&kp.pk),
+        &kp.sk,
+        manifest.as_bytes(),
+        Some(&comment),
+        Some("remedy plugin signature"),
+    )
+    .expect("서명");
+    std::fs::write(dir.join(remedy_trust::MANIFEST_NAME), manifest).expect("매니페스트");
+    std::fs::write(dir.join(remedy_trust::SIGNATURE_NAME), sig.to_string()).expect("서명 파일");
+}
+
+fn s(p: &Path) -> &str {
+    p.to_str().expect("경로")
+}
+
+/// **룰 서명 확인의 실패 갈래**가 화면 언어를 따른다 — 키 파일을 읽지 못함 · 서명 파일이 없음 · 서명 뒤 바뀐 파일 ·
+/// 서명 목록 밖의 파일 · 빠진 파일, 그리고 신뢰 앵커가 박히지 않은 빌드(개발 빌드).
+#[test]
+fn plugin_verify_failures_follow_the_screen_language() {
+    let d = work("verify-failures");
+    let (kp, pk) = keypair_in(&d);
+    let os = os_not_found();
+
+    let no_key = d.join("no.key");
+    let dir = d.join("rule");
+    sign_rule_folder(&kp, &dir);
+    assert_failure(
+        "키 파일",
+        &d,
+        &[
+            "plugin",
+            "verify",
+            "--dir",
+            s(&dir),
+            "--public-key",
+            s(&no_key),
+        ],
+        4,
+        &[&format!(
+            "실패: {} 를 읽지 못했습니다: {os}",
+            no_key.display()
+        )],
+        &[&format!("Error: could not read {}: {os}", no_key.display())],
+    );
+
+    let unsigned = d.join("unsigned");
+    std::fs::create_dir_all(&unsigned).expect("폴더");
+    std::fs::write(unsigned.join("plugin.yaml"), "id: verify-demo\n").expect("plugin.yaml");
+    let manifest = unsigned.join(remedy_trust::MANIFEST_NAME);
+    assert_failure(
+        "서명 없음",
+        &d,
+        &[
+            "plugin",
+            "verify",
+            "--dir",
+            s(&unsigned),
+            "--public-key",
+            s(&pk),
+        ],
+        5,
+        &[&format!(
+            "실패: {} 를 읽지 못했습니다 — 서명되지 않은 플러그인일 수 있습니다 ({os})",
+            manifest.display()
+        )],
+        &[&format!(
+            "Error: could not read {} — the rule folder may not be signed ({os})",
+            manifest.display()
+        )],
+    );
+
+    // 바뀐 파일과 목록 밖의 파일 — 한 화면에 함께(목록의 차례 뒤에 목록 밖).
+    let changed = d.join("changed");
+    sign_rule_folder(&kp, &changed);
+    std::fs::write(changed.join("plugin.yaml"), "id: verify-demo\n# changed\n").expect("고침");
+    std::fs::write(changed.join("extra.yar"), "rule x { condition: true }\n").expect("더함");
+    assert_failure(
+        "바뀐 파일",
+        &d,
+        &[
+            "plugin",
+            "verify",
+            "--dir",
+            s(&changed),
+            "--public-key",
+            s(&pk),
+        ],
+        5,
+        &[
+            "실패: 서명과 실제 파일이 다릅니다 (2건)",
+            "  - plugin.yaml: 서명 이후 내용이 바뀌었습니다",
+            "  - extra.yar: 서명되지 않은 파일이 들어 있습니다",
+        ],
+        &[
+            "Error: the signature and the actual files differ (2)",
+            "  - plugin.yaml: the content changed after signing",
+            "  - extra.yar: an unsigned file is present",
+        ],
+    );
+
+    let missing = d.join("missing");
+    sign_rule_folder(&kp, &missing);
+    std::fs::remove_file(missing.join("plugin.yaml")).expect("지움");
+    assert_failure(
+        "빠진 파일",
+        &d,
+        &[
+            "plugin",
+            "verify",
+            "--dir",
+            s(&missing),
+            "--public-key",
+            s(&pk),
+        ],
+        5,
+        &[
+            "실패: 서명과 실제 파일이 다릅니다 (1건)",
+            "  - plugin.yaml: 서명된 파일이 없습니다",
+        ],
+        &[
+            "Error: the signature and the actual files differ (1)",
+            "  - plugin.yaml: the signed file is missing",
+        ],
+    );
+
+    // 신뢰 앵커가 박힌 빌드(`REMEDY_TRUST_ANCHOR` 를 주고 지은 것)는 이 갈래가 없다.
+    if option_env!("REMEDY_TRUST_ANCHOR").is_none() {
+        assert_failure(
+            "앵커 없음",
+            &d,
+            &["plugin", "verify", "--dir", s(&dir)],
+            4,
+            &["실패: 이 빌드에는 신뢰 앵커가 박혀 있지 않습니다. --public-key 로 공개키를 지정하거나, \
+               REMEDY_TRUST_ANCHOR 를 주고 다시 빌드하십시오"],
+            &[
+                "Error: This build has no built-in trust anchor.",
+                "  Give the public key with --public-key, or rebuild with REMEDY_TRUST_ANCHOR set",
+            ],
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+const H1: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const H2: &str = "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef";
+const ISSUED: &str = "2026-12-08T00:00:00Z";
+
+/// 허용 목록(serial 3 · 두 항목)과 빈 허용 목록(serial 4)의 파일.
+fn allowlists(kp: &minisign::KeyPair, d: &Path) -> (PathBuf, PathBuf) {
+    let entry = |h: &str, why: &str| remedy_trust::allowlist::Entry {
+        sha256: h.into(),
+        reason: why.into(),
+    };
+    let full = d.join("allow.sig");
+    let body = remedy_trust::allowlist::render_body(&[entry(H1, "lab a"), entry(H2, "lab b")])
+        .expect("본문");
+    write_signed_list(
+        kp,
+        &body,
+        &remedy_trust::allowlist::render_comment(3, ISSUED),
+        &full,
+    );
+    let empty = d.join("allow-empty.sig");
+    let body = remedy_trust::allowlist::render_body(&[]).expect("본문");
+    write_signed_list(
+        kp,
+        &body,
+        &remedy_trust::allowlist::render_comment(4, ISSUED),
+        &empty,
+    );
+    (full, empty)
+}
+
+/// 같은 목록을 언어마다 새 상태 폴더로 반입한다 — (한국어 (종료 코드, 출력, 오류), 영어 같은 것). 두 상태 폴더의 파일
+/// (반입한 목록 · 역행 금지 상태)은 바이트로 같다.
+fn import_both(
+    d: &Path,
+    kind: &str,
+    file: &Path,
+    pk: &Path,
+) -> ((i32, String, String), (i32, String, String)) {
+    let mut out = Vec::new();
+    let mut written = Vec::new();
+    for lang in ["ko", "en"] {
+        let state = d.join(format!("state-{kind}-{lang}"));
+        let _ = std::fs::remove_dir_all(&state);
+        out.push(remedy(
+            lang,
+            &[
+                kind,
+                "import",
+                "--file",
+                s(file),
+                "--state-dir",
+                s(&state),
+                "--public-key",
+                s(pk),
+            ],
+        ));
+        let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(&state)
+            .expect("상태 폴더")
+            .map(|e| {
+                let p = e.expect("항목").path();
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                (name, std::fs::read(&p).expect("상태 파일"))
+            })
+            .collect();
+        files.sort();
+        written.push(files);
+    }
+    let names: Vec<&str> = written[0].iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names.len(), 2, "{kind} import 가 쓴 파일: {names:?}");
+    assert!(
+        written[0] == written[1],
+        "{kind} import: 화면 언어에 따라 상태 파일이 달라졌다"
+    );
+    let en = out.pop().expect("영어");
+    let ko = out.pop().expect("한국어");
+    assert_eq!(ko.0, en.0, "{kind} import 종료 코드\n{}\n{}", ko.2, en.2);
+    (ko, en)
+}
+
+/// **조직 허용 목록의 확인 · 반입 화면**이 화면 언어를 따른다 — 꼬리표 뒤의 값은 언어마다 한 열에 서고, 항목 줄
+/// (해시 · 사유)은 목록의 글 그대로다. 반입이 쓰는 상태 파일은 두 언어에서 같다.
+#[test]
+fn allowlist_screens_follow_the_screen_language() {
+    let d = work("allowlist-screens");
+    let (kp, pk) = keypair_in(&d);
+    let (full, empty) = allowlists(&kp, &d);
+    let items = [
+        format!("    {}… — lab a", &H1[..16]),
+        format!("    {}… — lab b", &H2[..16]),
+    ];
+
+    let (code, (ko, _), (en, en_err)) = both(&[
+        "allowlist",
+        "verify",
+        "--file",
+        s(&full),
+        "--public-key",
+        s(&pk),
+    ]);
+    assert_eq!(code, 0, "{en_err}");
+    let head = full.display().to_string();
+    assert_eq!(
+        trimmed(ko.lines()),
+        [
+            head.as_str(),
+            "  serial  3",
+            "  발행    2026-12-08T00:00:00Z",
+            "  항목    2 건",
+            items[0].as_str(),
+            items[1].as_str(),
+        ]
+    );
+    assert_eq!(
+        trimmed(en.lines()),
+        [
+            head.as_str(),
+            "  Serial   3",
+            "  Issued   2026-12-08T00:00:00Z",
+            "  Entries  2",
+            items[0].as_str(),
+            items[1].as_str(),
+        ]
+    );
+    assert_no_hangul("allowlist verify", &en, &en_err, &d);
+
+    let (code, (ko, _), (en, en_err)) = both(&[
+        "allowlist",
+        "verify",
+        "--file",
+        s(&empty),
+        "--public-key",
+        s(&pk),
+    ]);
+    assert_eq!(code, 0, "{en_err}");
+    assert_lines_in(
+        "빈 허용 목록",
+        &ko,
+        &["  항목    없음 — 면제한 것이 없다고 서명해 말하는 목록입니다"],
+    );
+    assert_lines_in(
+        "빈 허용 목록",
+        &en,
+        &["  Entries  none — the list is signed to say nothing is exempted"],
+    );
+    assert_no_hangul("빈 허용 목록", &en, &en_err, &d);
+
+    let ((code, ko, _), (_, en, en_err)) = import_both(&d, "allowlist", &full, &pk);
+    assert_eq!(code, 0, "{en_err}");
+    let dest = |lang: &str| {
+        d.join(format!("state-allowlist-{lang}"))
+            .join(remedy_trust::allowlist::LIST_FILE)
+            .display()
+            .to_string()
+    };
+    assert_eq!(
+        trimmed(ko.lines()),
+        [
+            format!("반입했습니다: {}", dest("ko")).as_str(),
+            "  serial  3 (발행 2026-12-08T00:00:00Z)",
+            "  항목    2 건",
+            "",
+            "  주의: 여기 있는 해시는 판정이 서도 삭제하지 않습니다 (조직 허용 목록).",
+            "     판정과 사유는 그대로 보고됩니다 — 조용히 사라지지 않습니다.",
+        ]
+    );
+    let en_lines = trimmed(en.lines());
+    assert_eq!(
+        en_lines,
+        [
+            format!("Imported: {}", dest("en")).as_str(),
+            "  Serial   3 (issued 2026-12-08T00:00:00Z)",
+            "  Entries  2",
+            "",
+            "  Note: hashes listed here are not deleted even when detected (org allowlist).",
+            "        The verdict and reason are still reported — nothing disappears silently.",
+        ]
+    );
+    assert!(
+        en_lines[4..].iter().all(|l| l.chars().count() <= 80),
+        "80칸"
+    );
+    assert_no_hangul("allowlist import", &en, &en_err, &d);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **폐기 목록의 확인 · 반입 화면**이 화면 언어를 따른다 — 범위(`below` 는 '미만' · below)까지. 반입이 쓰는 상태
+/// 파일은 두 언어에서 같다.
+#[test]
+fn revocation_screens_follow_the_screen_language() {
+    let d = work("revocation-screens");
+    let (kp, pk) = keypair_in(&d);
+    let entry = |plugin: &str, below: Option<&str>, exact: Option<&str>, why: &str| {
+        remedy_trust::revocation::Entry {
+            plugin: plugin.into(),
+            below: below.map(String::from),
+            exact: exact.map(String::from),
+            reason: why.into(),
+        }
+    };
+    let full = d.join("rev.sig");
+    let body = remedy_trust::revocation::render_body(&[
+        entry("rule-a", Some("1.2.0"), None, "lab a"),
+        entry("rule-b", None, Some("2.0.0"), "lab b"),
+    ])
+    .expect("본문");
+    write_signed_list(
+        &kp,
+        &body,
+        &remedy_trust::revocation::render_comment(7, ISSUED),
+        &full,
+    );
+
+    let (code, (ko, _), (en, en_err)) = both(&[
+        "revocation",
+        "verify",
+        "--file",
+        s(&full),
+        "--public-key",
+        s(&pk),
+    ]);
+    assert_eq!(code, 0, "{en_err}");
+    let head = full.display().to_string();
+    assert_eq!(
+        trimmed(ko.lines()),
+        [
+            head.as_str(),
+            "  serial  7",
+            "  발행    2026-12-08T00:00:00Z",
+            "  항목    2 건",
+            "    rule-a 1.2.0 미만 — lab a",
+            "    rule-b 2.0.0 — lab b",
+        ]
+    );
+    assert_eq!(
+        trimmed(en.lines()),
+        [
+            head.as_str(),
+            "  Serial   7",
+            "  Issued   2026-12-08T00:00:00Z",
+            "  Entries  2",
+            "    rule-a below 1.2.0 — lab a",
+            "    rule-b 2.0.0 — lab b",
+        ]
+    );
+    assert_no_hangul("revocation verify", &en, &en_err, &d);
+
+    let empty = d.join("rev-empty.sig");
+    let body = remedy_trust::revocation::render_body(&[]).expect("본문");
+    write_signed_list(
+        &kp,
+        &body,
+        &remedy_trust::revocation::render_comment(8, ISSUED),
+        &empty,
+    );
+    let (code, (ko, _), (en, en_err)) = both(&[
+        "revocation",
+        "verify",
+        "--file",
+        s(&empty),
+        "--public-key",
+        s(&pk),
+    ]);
+    assert_eq!(code, 0, "{en_err}");
+    assert_lines_in(
+        "빈 폐기 목록",
+        &ko,
+        &["  항목    없음 — 폐기된 것이 없다고 서명해 말하는 목록입니다"],
+    );
+    assert_lines_in(
+        "빈 폐기 목록",
+        &en,
+        &["  Entries  none — the list is signed to say nothing is revoked"],
+    );
+    assert_no_hangul("빈 폐기 목록", &en, &en_err, &d);
+
+    let ((code, ko, _), (_, en, en_err)) = import_both(&d, "revocation", &full, &pk);
+    assert_eq!(code, 0, "{en_err}");
+    let dest = |lang: &str| {
+        d.join(format!("state-revocation-{lang}"))
+            .join(remedy_trust::revocation::LIST_FILE)
+            .display()
+            .to_string()
+    };
+    assert_eq!(
+        trimmed(ko.lines()),
+        [
+            format!("반입했습니다: {}", dest("ko")).as_str(),
+            "  serial  7 (발행 2026-12-08T00:00:00Z)",
+            "  항목    2 건",
+        ]
+    );
+    assert_eq!(
+        trimmed(en.lines()),
+        [
+            format!("Imported: {}", dest("en")).as_str(),
+            "  Serial   7 (issued 2026-12-08T00:00:00Z)",
+            "  Entries  2",
+        ]
+    );
+    assert_no_hangul("revocation import", &en, &en_err, &d);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **목록 명령의 실패 갈래**가 화면 언어를 따른다 — `--file` 이 없음(verify · import) · 공개키 파일을 읽지 못함 ·
+/// 목록 파일을 읽지 못함 · 목록의 서명 주석이 형식 밖(`remedy-trust` 의 사유) · 상태 파일이 깨짐(역행 금지를 판정할 수
+/// 없음), 그리고 앵커 없는 빌드. 같은 파일(`trust_cmd.rs`)의 `support-bundle` 이 `--run` 없이 불린 갈래도 본다.
+#[test]
+fn list_command_failures_follow_the_screen_language() {
+    let d = work("list-failures");
+    let (kp, pk) = keypair_in(&d);
+    let os = os_not_found();
+
+    for kind in ["allowlist", "revocation"] {
+        for verb in ["verify", "import"] {
+            assert_failure(
+                &format!("{kind} {verb}: --file 없음"),
+                &d,
+                &[kind, verb, "--public-key", s(&pk)],
+                4,
+                &["실패: --file <목록> 옵션이 필요합니다"],
+                &["Error: --file <list> is required"],
+            );
+        }
+        let none = d.join("none.sig");
+        // 공개키 파일을 읽지 못함 — 목록 파일보다 먼저 읽는다.
+        let no_pk = d.join("none.pub");
+        assert_failure(
+            &format!("{kind} verify: 공개키 파일 없음"),
+            &d,
+            &[
+                kind,
+                "verify",
+                "--file",
+                s(&none),
+                "--public-key",
+                s(&no_pk),
+            ],
+            4,
+            &[&format!(
+                "실패: {} 를 읽지 못했습니다: {os}",
+                no_pk.display()
+            )],
+            &[&format!("Error: could not read {}: {os}", no_pk.display())],
+        );
+        let state = d.join("state-none");
+        assert_failure(
+            &format!("{kind} import: 목록 파일 없음"),
+            &d,
+            &[
+                kind,
+                "import",
+                "--file",
+                s(&none),
+                "--state-dir",
+                s(&state),
+                "--public-key",
+                s(&pk),
+            ],
+            4,
+            &[&format!(
+                "실패: {} 를 읽지 못했습니다: {os}",
+                none.display()
+            )],
+            &[&format!("Error: could not read {}: {os}", none.display())],
+        );
+        if option_env!("REMEDY_TRUST_ANCHOR").is_none() {
+            assert_failure(
+                &format!("{kind} verify: 앵커 없음"),
+                &d,
+                &[kind, "verify", "--file", s(&none)],
+                4,
+                &["실패: 이 빌드에는 신뢰 앵커가 박혀 있지 않습니다. --public-key 로 공개키를 지정하거나, \
+                   REMEDY_TRUST_ANCHOR 를 주고 다시 빌드하십시오"],
+                &[
+                    "Error: This build has no built-in trust anchor.",
+                    "  Give the public key with --public-key, or rebuild with REMEDY_TRUST_ANCHOR set",
+                ],
+            );
+        }
+    }
+
+    // 서명은 맞지만 주석에 issued 가 없다 — `remedy-trust` 가 지은 사유가 머리 뒤에 실린다.
+    let no_issued = d.join("no-issued.sig");
+    let body = remedy_trust::revocation::render_body(&[]).expect("본문");
+    write_signed_list(&kp, &body, "remedy-revocations serial=1", &no_issued);
+    assert_failure(
+        "주석 형식",
+        &d,
+        &["revocation", "verify", "--file", s(&no_issued), "--public-key", s(&pk)],
+        5,
+        &["실패: 폐기 목록을 읽지 못했습니다: serial 과 issued 가 둘 다 있어야 한다: \"serial=1\""],
+        &["Error: the revocation list could not be read: both serial and issued are required: \
+           \"serial=1\""],
+    );
+
+    // 상태 파일이 깨졌다 — 역행 금지를 판정할 수 없어 멈춘다(5).
+    let (full, _) = allowlists(&kp, &d);
+    let state = d.join("broken-state");
+    std::fs::create_dir_all(&state).expect("상태 폴더");
+    let trust_state = state.join(remedy_trust::revocation::STATE_FILE);
+    std::fs::write(&trust_state, "{").expect("깨진 상태");
+    let why = serde_json::from_str::<remedy_trust::TrustState>("{").unwrap_err();
+    assert_failure(
+        "깨진 상태",
+        &d,
+        &[
+            "allowlist",
+            "import",
+            "--file",
+            s(&full),
+            "--state-dir",
+            s(&state),
+            "--public-key",
+            s(&pk),
+        ],
+        5,
+        &[&format!(
+            "실패: {} 를 읽지 못했습니다: {why} — 역행 금지를 판정할 수 없으므로 멈춥니다. \
+             상태가 손상됐다면 파일을 지우고 목록을 다시 반입하십시오",
+            trust_state.display()
+        )],
+        &[&format!(
+            "Error: could not read {}: {why} — rollback protection cannot be checked, so this \
+             stops. If the state is damaged, delete the file and import the list again",
+            trust_state.display()
+        )],
+    );
+    assert_eq!(
+        std::fs::read_to_string(&trust_state).expect("상태"),
+        "{",
+        "멈춘 반입이 상태를 고쳤다"
+    );
+
+    // 같은 파일의 support-bundle — `--run` 이 없다.
+    assert_failure(
+        "support-bundle --run 없음",
+        &d,
+        &["support-bundle"],
+        4,
+        &["실패: --run <run_id> 옵션이 필요합니다. 실행 id 는 apply 출력과 저널 이름에 있습니다"],
+        &["Error: --run <run_id> is required (see the apply output or the journal name)"],
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// 결과 파일의 JSON 에서 실행마다 다른 칸(실행 id · 만든 시각 · artifacts.json 의 수집 시각)을 지운 것 — 두 언어의
+/// 실행을 견줄 때 쓴다.
+fn without_run_fields(bytes: &[u8]) -> serde_json::Value {
+    let mut v: serde_json::Value = serde_json::from_slice(bytes).expect("결과 JSON");
+    let o = v.as_object_mut().expect("봉투");
+    let created = o.remove("created").expect("봉투의 created");
+    assert!(o.remove("run_id").is_some(), "봉투의 run_id");
+    // artifacts.json 은 본문에 수집 시각(초 단위)을 한 번 더 담는다 — 만든 시각과 같은 값이다. 두 언어의 실행이 초
+    // 경계를 넘으면 갈리므로 함께 뺀다.
+    if let Some(at) = o.remove("collected_at") {
+        assert_eq!(at, created, "collected_at 은 created 와 같다");
+    }
+    v
+}
+
+/// **collect · plan 의 완료 줄과 plan 의 `--plugin` 없음 주의**가 화면 언어를 따르고, 결과 파일은 두 언어에서 같다
+/// (실행마다 다른 실행 id · 시각만 빼고). `--plugin` 도 `--root` 도 없는 collect 의 거절도 본다. 룰의 remediate 가 Action
+/// 하나를 지어(계획만 짓고 치료하지 않는다) 완료 줄의 Action 수가 룰이 있을 때와 없을 때 갈린다.
+#[test]
+fn collect_and_plan_lines_follow_the_screen_language() {
+    let d = work("collect-plan");
+    let tree = d.join("tree");
+    std::fs::create_dir_all(&tree).expect("트리");
+    std::fs::write(tree.join("a.js"), "var x = 1;\n").expect("a.js");
+    let rule = d.join("plugin.yaml");
+    std::fs::write(
+        &rule,
+        format!(
+            "schema_version: 1
+id: collect-plan
+version: 1.0.0
+min_core: '1.0.0'
+platforms: [windows, linux]
+name: {{ ko: '완료 줄 시험', en: 'done line probe' }}
+scan_roots: ['{root}']
+subjects: [file]
+detect:
+  - id: hit
+    subject: file
+    where:
+      - {{ field: path, op: ends_with, value: 'a.js' }}
+verdict:
+  require: 'hit'
+remediate:
+  remove:
+    - {{ ref: hit }}
+",
+            root = tree.display().to_string().replace('\\', "/")
+        ),
+    )
+    .expect("plugin.yaml");
+
+    let mut artifacts = Vec::new();
+    let mut lines = Vec::new();
+    let mut codes = Vec::new();
+    for lang in ["ko", "en"] {
+        let out = d.join(format!("artifacts-{lang}.json"));
+        let (code, stdout, stderr) =
+            remedy(lang, &["collect", "--plugin", s(&rule), "--out", s(&out)]);
+        assert!(
+            out.is_file(),
+            "collect {lang}: 결과가 없다 — 종료 {code}\n{stderr}"
+        );
+        codes.push(code);
+        let line = stdout
+            .lines()
+            .find(|l| l.contains(" -> "))
+            .unwrap_or_else(|| panic!("완료 줄이 없다\n{stdout}"))
+            .to_string();
+        if lang == "en" {
+            assert_no_hangul("collect", &stdout, &stderr, &d);
+        }
+        lines.push((out, line));
+        artifacts.push(without_run_fields(
+            &std::fs::read(&lines.last().unwrap().0).expect("결과"),
+        ));
+    }
+    assert_eq!(codes[0], codes[1], "collect 종료 코드");
+    assert!(
+        artifacts[0] == artifacts[1],
+        "화면 언어에 따라 artifacts.json 이 달라졌다"
+    );
+    // 보안 제품의 수는 기계의 것이다 — artifacts.json 에서 읽어 두 줄과 견준다. 잘림 꼬리(`  ** 상한 도달 - 잘림`)는
+    // 걷기 상한(500,000 파일)을 넘는 트리가 있어야 나와 이 시험이 닿지 않는다.
+    let products = artifacts[0]["security_products"]
+        .as_array()
+        .expect("artifacts.json 의 security_products 배열")
+        .len();
+    assert_eq!(
+        lines[0].1,
+        format!(
+            "수집 완료 -> {}  파일 1 · 지속성 0 · 보안 제품 {products}",
+            lines[0].0.display()
+        )
+    );
+    assert_eq!(
+        lines[1].1,
+        format!(
+            "Collected -> {}  files 1 · persistence 0 · security products {products}",
+            lines[1].0.display()
+        )
+    );
+
+    assert_failure(
+        "collect 입력 없음",
+        &d,
+        &["collect", "--out", s(&d.join("none.json"))],
+        4,
+        &["실패: --plugin 또는 --root 중 하나는 있어야 합니다"],
+        &["Error: either --plugin or --root is required"],
+    );
+
+    // 같은 스냅샷을 평가한 scan.json 으로 두 언어의 plan — 룰을 줄 때와 주지 않을 때.
+    let scan = d.join("scan.json");
+    let (code, _, stderr) = remedy(
+        "ko",
+        &[
+            "evaluate",
+            "--artifacts",
+            s(&lines[0].0),
+            "--plugin",
+            s(&rule),
+            "--out",
+            s(&scan),
+        ],
+    );
+    assert!(
+        scan.is_file(),
+        "evaluate: scan.json 이 없다 — 종료 {code}\n{stderr}"
+    );
+    for (with_rule, groups, want_actions) in [(true, 1, 1), (false, 1, 0)] {
+        let mut plans = Vec::new();
+        let mut screens = Vec::new();
+        for lang in ["ko", "en"] {
+            let out = d.join(format!("plan-{with_rule}-{lang}.json"));
+            let state = d.join(format!("plan-state-{lang}"));
+            let mut args = vec![
+                "plan",
+                "--scan",
+                s(&scan),
+                "--out",
+                s(&out),
+                "--state-dir",
+                s(&state),
+            ];
+            if with_rule {
+                args.extend(["--plugin", s(&rule)]);
+            }
+            let (code, stdout, stderr) = remedy(lang, &args);
+            screens.push((code, stdout, stderr, out.display().to_string()));
+            plans.push(std::fs::read(&out).expect("plan.json"));
+        }
+        let (en_code, en_out, en_err, en_path) = screens.pop().expect("영어");
+        let (ko_code, ko_out, ko_err, ko_path) = screens.pop().expect("한국어");
+        assert_eq!(ko_code, en_code, "plan 종료 코드\n{ko_err}\n{en_err}");
+        assert!(
+            without_run_fields(&plans[0]) == without_run_fields(&plans[1]),
+            "화면 언어에 따라 plan.json 이 달라졌다"
+        );
+        let what = if with_rule {
+            "plan"
+        } else {
+            "plan --plugin 없음"
+        };
+        // 봉투는 본문을 펼쳐 담는다(`#[serde(flatten)]`) — actions · verdicts 는 맨 위 칸이다.
+        let plan = without_run_fields(&plans[0]);
+        let count = |k: &str| {
+            plan[k]
+                .as_array()
+                .unwrap_or_else(|| panic!("plan.json 의 {k} 배열"))
+                .len()
+        };
+        let actions = count("actions");
+        assert_eq!(count("verdicts"), groups, "{what}: 판정 그룹 수");
+        assert_eq!(actions, want_actions, "{what}: Action 수");
+        assert_lines_in(
+            what,
+            &ko_out,
+            &[&format!(
+                "계획 완료 -> {ko_path}  판정 그룹 {groups} · Action {actions}"
+            )],
+        );
+        assert_lines_in(
+            what,
+            &en_out,
+            &[&format!(
+                "Planned -> {en_path}  verdict groups {groups} · Action {actions}"
+            )],
+        );
+        let note_ko =
+            "  주의 --plugin 이 없습니다. remediate 를 읽을 수 없어 Action 을 도출하지 않습니다";
+        let note_en = "  Note no --plugin: remediate cannot be read, so no Action is derived";
+        assert_eq!(
+            ko_err.lines().any(|l| l == note_ko),
+            !with_rule,
+            "{what}\n{ko_err}"
+        );
+        assert_eq!(
+            en_err.lines().any(|l| l == note_en),
+            !with_rule,
+            "{what}\n{en_err}"
+        );
+        assert_no_hangul(what, &en_out, &en_err, &d);
+    }
+    let _ = std::fs::remove_dir_all(&d);
 }

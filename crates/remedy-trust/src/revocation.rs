@@ -42,6 +42,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use remedy_sdk::i18n::Text;
 use serde::{Deserialize, Serialize};
 
 use crate::version::{Range, Version};
@@ -81,28 +82,40 @@ pub struct Entry {
 
 impl Entry {
     fn range(&self) -> Result<Range, TrustError> {
-        let bad = |m: String| TrustError::Revocation(m);
+        let bad = |ko: String, en: String| TrustError::Revocation(Text::new(ko, en));
         match (&self.below, &self.exact) {
             (Some(b), None) => Version::parse(b).map(Range::Below).ok_or_else(|| {
-                bad(format!(
-                    "'{}' 의 below 가 x.y.z 가 아니다: {b:?}",
-                    self.plugin
-                ))
+                bad(
+                    format!("'{}' 의 below 가 x.y.z 가 아니다: {b:?}", self.plugin),
+                    format!("'{}' has a below that is not x.y.z: {b:?}", self.plugin),
+                )
             }),
             (None, Some(e)) => Version::parse(e).map(Range::Exact).ok_or_else(|| {
-                bad(format!(
-                    "'{}' 의 exact 가 x.y.z 가 아니다: {e:?}",
-                    self.plugin
-                ))
+                bad(
+                    format!("'{}' 의 exact 가 x.y.z 가 아니다: {e:?}", self.plugin),
+                    format!("'{}' has an exact that is not x.y.z: {e:?}", self.plugin),
+                )
             }),
-            (Some(_), Some(_)) => Err(bad(format!(
-                "'{}' 에 below 와 exact 가 둘 다 있습니다 — 어느 쪽을 겨누는지 알 수 없습니다",
-                self.plugin
-            ))),
-            (None, None) => Err(bad(format!(
-                "'{}' 에 below 도 exact 도 없습니다 — 무엇을 폐기하는지 말하지 않습니다",
-                self.plugin
-            ))),
+            (Some(_), Some(_)) => Err(bad(
+                format!(
+                    "'{}' 에 below 와 exact 가 둘 다 있습니다 — 어느 쪽을 겨누는지 알 수 없습니다",
+                    self.plugin
+                ),
+                format!(
+                    "'{}' has both below and exact — it is unclear which one it targets",
+                    self.plugin
+                ),
+            )),
+            (None, None) => Err(bad(
+                format!(
+                    "'{}' 에 below 도 exact 도 없습니다 — 무엇을 폐기하는지 말하지 않습니다",
+                    self.plugin
+                ),
+                format!(
+                    "'{}' has neither below nor exact — it does not say what is revoked",
+                    self.plugin
+                ),
+            )),
         }
     }
 }
@@ -160,9 +173,9 @@ pub fn render_body(entries: &[Entry]) -> Result<String, TrustError> {
     for e in entries {
         e.range()?; // 만들 때 걸러 낸다 — 서명한 뒤에 형식 오류를 알면 늦다
         if e.reason.trim().is_empty() {
-            return Err(TrustError::Revocation(format!(
-                "'{}' 에 사유가 없습니다",
-                e.plugin
+            return Err(TrustError::Revocation(Text::new(
+                format!("'{}' 에 사유가 없습니다", e.plugin),
+                format!("'{}' has no reason", e.plugin),
             )));
         }
     }
@@ -170,8 +183,12 @@ pub fn render_body(entries: &[Entry]) -> Result<String, TrustError> {
         schema_version: SCHEMA_VERSION,
         entries: entries.to_vec(),
     };
-    serde_json::to_string_pretty(&body)
-        .map_err(|e| TrustError::Revocation(format!("본문을 만들지 못했습니다: {e}")))
+    serde_json::to_string_pretty(&body).map_err(|e| {
+        TrustError::Revocation(Text::new(
+            format!("본문을 만들지 못했습니다: {e}"),
+            format!("the body could not be built: {e}"),
+        ))
+    })
 }
 
 /// 서명 주석을 만든다.
@@ -189,12 +206,22 @@ pub fn parse_signed(anchor: &Anchor, text: &str) -> Result<RevocationList, Trust
 
     let (serial, issued_at) = parse_comment(&comment)?;
 
-    let body: Body = serde_json::from_str(body_text)
-        .map_err(|e| TrustError::Revocation(format!("본문을 읽지 못했습니다: {e}")))?;
+    let body: Body = serde_json::from_str(body_text).map_err(|e| {
+        TrustError::Revocation(Text::new(
+            format!("본문을 읽지 못했습니다: {e}"),
+            format!("the body could not be read: {e}"),
+        ))
+    })?;
     if body.schema_version != SCHEMA_VERSION {
-        return Err(TrustError::Revocation(format!(
-            "모르는 schema_version {} (이 코어는 {SCHEMA_VERSION})",
-            body.schema_version
+        return Err(TrustError::Revocation(Text::new(
+            format!(
+                "모르는 schema_version {} (이 코어는 {SCHEMA_VERSION})",
+                body.schema_version
+            ),
+            format!(
+                "unknown schema_version {} (this core is {SCHEMA_VERSION})",
+                body.schema_version
+            ),
         )));
     }
 
@@ -202,9 +229,9 @@ pub fn parse_signed(anchor: &Anchor, text: &str) -> Result<RevocationList, Trust
     for e in body.entries {
         let r = e.range()?;
         if e.reason.trim().is_empty() {
-            return Err(TrustError::Revocation(format!(
-                "'{}' 에 사유가 없습니다",
-                e.plugin
+            return Err(TrustError::Revocation(Text::new(
+                format!("'{}' 에 사유가 없습니다", e.plugin),
+                format!("'{}' has no reason", e.plugin),
             )));
         }
         entries.push((e, r));
@@ -234,9 +261,10 @@ pub(crate) fn split(text: &str) -> Result<(String, &str), TrustError> {
         }
     }
     if lines < 4 {
-        return Err(TrustError::Revocation(
-            "서명 4줄이 없습니다 — 서명된 목록 파일이 아닙니다".into(),
-        ));
+        return Err(TrustError::Revocation(Text::new(
+            "서명 4줄이 없습니다 — 서명된 목록 파일이 아닙니다",
+            "the 4 signature lines are missing — this is not a signed list file",
+        )));
     }
     let sig = text[..idx].to_string();
     // 빈 줄 하나를 건너뛴다. 없으면 형식이 아니다.
@@ -245,18 +273,30 @@ pub(crate) fn split(text: &str) -> Result<(String, &str), TrustError> {
         .strip_prefix("\r\n")
         .or_else(|| rest.strip_prefix('\n'))
         .ok_or_else(|| {
-            TrustError::Revocation("서명 뒤에 빈 줄이 없습니다 — 본문이 시작되지 않습니다".into())
+            TrustError::Revocation(Text::new(
+                "서명 뒤에 빈 줄이 없습니다 — 본문이 시작되지 않습니다",
+                "no blank line after the signature — the body does not start",
+            ))
         })?;
     if body.trim().is_empty() {
-        return Err(TrustError::Revocation("본문이 비어 있습니다".into()));
+        return Err(TrustError::Revocation(Text::new(
+            "본문이 비어 있습니다",
+            "the body is empty",
+        )));
     }
     Ok((sig, body))
 }
 
 fn parse_comment(raw: &str) -> Result<(u64, String), TrustError> {
     let body = raw.strip_prefix(COMMENT_PREFIX).ok_or_else(|| {
-        TrustError::Revocation(format!(
-            "폐기 목록 서명이 아니다 — 주석이 {COMMENT_PREFIX:?} 로 시작하지 않는다: {raw:?}"
+        TrustError::Revocation(Text::new(
+            format!(
+                "폐기 목록 서명이 아니다 — 주석이 {COMMENT_PREFIX:?} 로 시작하지 않는다: {raw:?}"
+            ),
+            format!(
+                "not a revocation list signature — the comment does not start with \
+                 {COMMENT_PREFIX:?}: {raw:?}"
+            ),
         ))
     })?;
     parse_serial_issued(body)
@@ -272,25 +312,34 @@ pub(crate) fn parse_serial_issued(raw: &str) -> Result<(u64, String), TrustError
     let mut issued = None;
     for tok in body.split_whitespace() {
         let Some((k, v)) = tok.split_once('=') else {
-            return Err(TrustError::Revocation(format!(
-                "키=값 이 아닌 토큰: {tok:?}"
+            return Err(TrustError::Revocation(Text::new(
+                format!("키=값 이 아닌 토큰: {tok:?}"),
+                format!("a token that is not key=value: {tok:?}"),
             )));
         };
         match k {
             "serial" => {
-                serial =
-                    Some(v.parse::<u64>().map_err(|_| {
-                        TrustError::Revocation(format!("serial 이 수가 아니다: {v:?}"))
-                    })?)
+                serial = Some(v.parse::<u64>().map_err(|_| {
+                    TrustError::Revocation(Text::new(
+                        format!("serial 이 수가 아니다: {v:?}"),
+                        format!("serial is not a number: {v:?}"),
+                    ))
+                })?)
             }
             "issued" => issued = Some(v.to_string()),
-            other => return Err(TrustError::Revocation(format!("모르는 키: {other:?}"))),
+            other => {
+                return Err(TrustError::Revocation(Text::new(
+                    format!("모르는 키: {other:?}"),
+                    format!("unknown key: {other:?}"),
+                )))
+            }
         }
     }
     match (serial, issued) {
         (Some(s), Some(i)) => Ok((s, i)),
-        _ => Err(TrustError::Revocation(format!(
-            "serial 과 issued 가 둘 다 있어야 한다: {raw:?}"
+        _ => Err(TrustError::Revocation(Text::new(
+            format!("serial 과 issued 가 둘 다 있어야 한다: {raw:?}"),
+            format!("both serial and issued are required: {raw:?}"),
         ))),
     }
 }
@@ -369,7 +418,10 @@ impl MinVersions {
         let mut table = BTreeMap::new();
         for (id, v) in pairs {
             let parsed = Version::parse(v).ok_or_else(|| {
-                TrustError::Revocation(format!("내장 최소 버전 '{id}' = {v:?} 가 x.y.z 가 아니다"))
+                TrustError::Revocation(Text::new(
+                    format!("내장 최소 버전 '{id}' = {v:?} 가 x.y.z 가 아니다"),
+                    format!("the built-in minimum version '{id}' = {v:?} is not x.y.z"),
+                ))
             })?;
             table.insert((*id).to_string(), parsed);
         }
@@ -544,15 +596,15 @@ pub enum Freshness {
     Known { issued_at: String },
 }
 
-/// 신선도에 따라 무엇을 할 것인가.
+/// 신선도에 따라 무엇을 할 것인가. 말은 두 말을 든다 — 내는 쪽이 화면 언어로 고른다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Policy {
     /// 그대로 진행한다.
     Proceed,
     /// 진행하되 사람에게 말한다.
-    WarnAndProceed(String),
+    WarnAndProceed(Text),
     /// 멈춘다.
-    Stop(String),
+    Stop(Text),
 }
 
 /// 신선도 정책 (설계-03 §6).
@@ -571,16 +623,20 @@ pub enum Policy {
 pub fn freshness_policy(f: &Freshness, unattended: bool) -> Policy {
     match (f, unattended) {
         (Freshness::Known { .. }, _) => Policy::Proceed,
-        (Freshness::Absent, false) => Policy::WarnAndProceed(
+        (Freshness::Absent, false) => Policy::WarnAndProceed(Text::new(
             "폐기 목록이 없습니다 — 폐기된 플러그인을 걸러 내지 못한 채로 진행합니다. \
-             `revocation import` 로 목록을 반입하면 이 경고가 사라집니다"
-                .into(),
-        ),
-        (Freshness::Absent, true) => Policy::Stop(
+             `revocation import` 로 목록을 반입하면 이 경고가 사라집니다",
+            "There is no revocation list — this continues without filtering out revoked \
+             rules. Import a list with `revocation import` to clear this warning",
+        )),
+        (Freshness::Absent, true) => Policy::Stop(Text::new(
             "폐기 목록이 없어 무인 실행을 멈춥니다. 폐쇄망이라면 인터넷에 연결된 \
              기계에서 목록을 받아 `--revocations <파일>` 로 반입하십시오 (설계-03 §6). \
-             사람이 보고 있지 않은 곳에서 폐기된 플러그인이 도는 것은 조용한 오작동입니다"
-                .into(),
-        ),
+             사람이 보고 있지 않은 곳에서 폐기된 플러그인이 도는 것은 조용한 오작동입니다",
+            "There is no revocation list, so the unattended run stops. On a closed network, \
+             get the list on a machine with internet access and import it with \
+             `--revocations <file>` (design-03 §6). A revoked rule running where no one \
+             is watching is a silent malfunction",
+        )),
     }
 }

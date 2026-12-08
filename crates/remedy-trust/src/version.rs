@@ -12,6 +12,8 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use remedy_sdk::i18n::Text;
+
 /// `major.minor.patch`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version {
@@ -79,14 +81,19 @@ impl Range {
             Range::Below(x) => v.cmp(x) == Ordering::Less,
         }
     }
+
+    /// 두 말 — 화면에는 [`fmt::Display`] 가 지금 언어로 고른다.
+    pub(crate) fn text(&self) -> Text {
+        match self {
+            Range::Exact(v) => Text::new(v.to_string(), v.to_string()),
+            Range::Below(v) => Text::new(format!("{v} 미만"), format!("below {v}")),
+        }
+    }
 }
 
 impl fmt::Display for Range {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Range::Exact(v) => write!(f, "{v}"),
-            Range::Below(v) => write!(f, "{v} 미만"),
-        }
+        f.write_str(self.text().get(remedy_sdk::i18n::current()))
     }
 }
 

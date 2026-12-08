@@ -21,6 +21,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use remedy_sdk::i18n::Text;
+
 use crate::{Anchor, TrustError, TrustedComment};
 
 /// 서명 대상 목록 파일의 이름.
@@ -44,19 +46,35 @@ pub enum TreeError {
     NonUtf8(PathBuf),
 }
 
+impl TreeError {
+    /// 두 말 — 화면에는 [`fmt::Display`] 가 지금 언어로 고른다.
+    pub(crate) fn text(&self) -> Text {
+        match self {
+            TreeError::Io { path, source } => Text::new(
+                format!("{} 를 읽지 못했습니다: {source}", path.display()),
+                format!("could not read {}: {source}", path.display()),
+            ),
+            TreeError::Symlink(p) => Text::new(
+                format!(
+                    "{} 는 심볼릭 링크입니다 — 플러그인 트리에 담을 수 없습니다",
+                    p.display()
+                ),
+                format!(
+                    "{} is a symbolic link — a rule folder cannot contain one",
+                    p.display()
+                ),
+            ),
+            TreeError::NonUtf8(p) => Text::new(
+                format!("{} 의 이름이 UTF-8 이 아닙니다", p.display()),
+                format!("the name of {} is not UTF-8", p.display()),
+            ),
+        }
+    }
+}
+
 impl fmt::Display for TreeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TreeError::Io { path, source } => {
-                write!(f, "{} 를 읽지 못했습니다: {source}", path.display())
-            }
-            TreeError::Symlink(p) => write!(
-                f,
-                "{} 는 심볼릭 링크입니다 — 플러그인 트리에 담을 수 없습니다",
-                p.display()
-            ),
-            TreeError::NonUtf8(p) => write!(f, "{} 의 이름이 UTF-8 이 아닙니다", p.display()),
-        }
+        f.write_str(self.text().get(remedy_sdk::i18n::current()))
     }
 }
 
