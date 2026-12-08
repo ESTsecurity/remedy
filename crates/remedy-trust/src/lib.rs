@@ -39,6 +39,8 @@ pub const CRATE_NAME: &str = "remedy-trust";
 use std::collections::BTreeMap;
 use std::fmt;
 
+use remedy_sdk::i18n::Text;
+
 pub mod allowlist;
 mod manifest;
 pub mod revocation;
@@ -169,17 +171,21 @@ impl TrustedComment {
     }
 
     fn parse(raw: &str) -> Result<Self, TrustError> {
-        let body = raw
-            .strip_prefix("remedy-plugin ")
-            .ok_or_else(|| TrustError::Comment(format!("remedy 서명이 아니다: {raw:?}")))?;
+        let body = raw.strip_prefix("remedy-plugin ").ok_or_else(|| {
+            TrustError::Comment(Text::new(
+                format!("remedy 서명이 아니다: {raw:?}"),
+                format!("not a remedy signature: {raw:?}"),
+            ))
+        })?;
 
         let mut id = None;
         let mut version = None;
         let mut signed_at = None;
         for tok in body.split_whitespace() {
             let Some((k, v)) = tok.split_once('=') else {
-                return Err(TrustError::Comment(format!(
-                    "키=값 이 아닌 토큰이 있다: {tok:?}"
+                return Err(TrustError::Comment(Text::new(
+                    format!("키=값 이 아닌 토큰이 있다: {tok:?}"),
+                    format!("a token is not key=value: {tok:?}"),
                 )));
             };
             match k {
@@ -187,12 +193,20 @@ impl TrustedComment {
                 "version" => version = Some(v.to_string()),
                 "signed" => signed_at = Some(v.to_string()),
                 other => {
-                    return Err(TrustError::Comment(format!("모르는 키: {other:?}")));
+                    return Err(TrustError::Comment(Text::new(
+                        format!("모르는 키: {other:?}"),
+                        format!("unknown key: {other:?}"),
+                    )));
                 }
             }
         }
 
-        let missing = |what: &str| TrustError::Comment(format!("{what} 이(가) 없다: {raw:?}"));
+        let missing = |what: &str| {
+            TrustError::Comment(Text::new(
+                format!("{what} 이(가) 없다: {raw:?}"),
+                format!("{what} is missing: {raw:?}"),
+            ))
+        };
         Ok(Self {
             id: id.ok_or_else(|| missing("id"))?,
             version: version.ok_or_else(|| missing("version"))?,
@@ -218,16 +232,34 @@ pub enum TreeDiff {
     Extra { path: String },
 }
 
-impl fmt::Display for TreeDiff {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl TreeDiff {
+    /// 두 말 — 화면에는 [`fmt::Display`] 가 지금 언어로 고른다.
+    pub(crate) fn text(&self) -> Text {
         match self {
-            TreeDiff::Missing { path } => write!(f, "{path}: 서명된 파일이 없습니다"),
-            TreeDiff::Modified { path, .. } => write!(f, "{path}: 서명 이후 내용이 바뀌었습니다"),
-            TreeDiff::Extra { path } => write!(f, "{path}: 서명되지 않은 파일이 들어 있습니다"),
+            TreeDiff::Missing { path } => Text::new(
+                format!("{path}: 서명된 파일이 없습니다"),
+                format!("{path}: the signed file is missing"),
+            ),
+            TreeDiff::Modified { path, .. } => Text::new(
+                format!("{path}: 서명 이후 내용이 바뀌었습니다"),
+                format!("{path}: the content changed after signing"),
+            ),
+            TreeDiff::Extra { path } => Text::new(
+                format!("{path}: 서명되지 않은 파일이 들어 있습니다"),
+                format!("{path}: an unsigned file is present"),
+            ),
         }
     }
 }
 
+impl fmt::Display for TreeDiff {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.text().get(remedy_sdk::i18n::current()))
+    }
+}
+
+/// 서명 확인이 서지 않은 까닭. **사유는 두 말을 든다** — `Display` 가 지금 화면 언어로 고른다(룰 서명 확인 ·
+/// 폐기 목록 · 허용 목록의 화면과 그 오류 줄).
 #[derive(Debug)]
 pub enum TrustError {
     /// 공개키를 읽지 못했다.
@@ -235,11 +267,11 @@ pub enum TrustError {
     /// 서명 파일을 읽지 못했거나 검증에 실패했다.
     Signature(minisign_verify::Error),
     /// 서명 주석이 우리 형식이 아니다.
-    Comment(String),
+    Comment(Text),
     /// 매니페스트 본문을 읽지 못했다.
-    Manifest(String),
-    /// 폐기 목록을 읽지 못했다.
-    Revocation(String),
+    Manifest(Text),
+    /// 폐기 목록(허용 목록도 이 갈래다)을 읽지 못했다.
+    Revocation(Text),
     /// 서명은 맞지만 트리가 다르다.
     TreeMismatch(Vec<TreeDiff>),
 }
@@ -250,6 +282,7 @@ impl fmt::Display for TrustError {
         // `scan`·`run` 에서 앵커를 읽고 목록 서명을 검증하므로, 틀이 한국어면
         // 사유만 영어인 반쪽이 된다.
         use remedy_sdk::i18n::t;
+        let lang = remedy_sdk::i18n::current();
         match self {
             TrustError::Key(e) => write!(
                 f,
@@ -266,34 +299,37 @@ impl fmt::Display for TrustError {
             ),
             TrustError::Comment(m) => write!(
                 f,
-                "{}: {m}",
+                "{}: {}",
                 t(
                     "서명 주석이 형식에 맞지 않습니다",
                     "the signature comment does not match the format"
-                )
+                ),
+                m.get(lang)
             ),
             TrustError::Manifest(m) => write!(
                 f,
-                "{}: {m}",
+                "{}: {}",
                 t(
                     "매니페스트를 읽지 못했습니다",
                     "the manifest could not be read"
-                )
+                ),
+                m.get(lang)
             ),
             TrustError::Revocation(m) => write!(
                 f,
-                "{}: {m}",
+                "{}: {}",
                 t(
                     "폐기 목록을 읽지 못했습니다",
                     "the revocation list could not be read"
-                )
+                ),
+                m.get(lang)
             ),
             TrustError::TreeMismatch(diffs) => {
                 let n = diffs.len();
                 write!(
                     f,
                     "{}",
-                    remedy_sdk::i18n::current().pick(
+                    lang.pick(
                         format!("서명과 실제 파일이 다릅니다 ({n}건)"),
                         format!("the signature and the actual files differ ({n})"),
                     )
@@ -357,3 +393,9 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     h.update(bytes);
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
+
+/// 이 크레이트의 사유와 `plugin verify` · `revocation` · `allowlist` 화면(`remedy-cli` 의 `trust_cmd.rs`)의 두 말 —
+/// 갈래마다 한국어 = 바뀌기 전 글 · 영어에 한글 없음, 그리고 원문에 짝 없는 한글 리터럴이 없음(2026-12-08). 기대
+/// 글은 따로 둔 파일에 있다(이 파일의 한국어 리터럴이 늘지 않게).
+#[cfg(test)]
+mod two_language_tests;

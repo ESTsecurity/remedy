@@ -1,6 +1,7 @@
-//! Rust 원문의 낱말 읽기 — 두 크레이트의 정적 시험이 함께 쓴다(2026-12-07). `remedy-sdk` 의 lint 시험
-//! (`lint/tests.rs` 의 `two_language_tests`)은 `#[cfg(test)]` 모듈로, `remedy-detect` 의 `tests/eval.rs`
-//! (`korean_only_texts`)는 `#[path]` 모듈로 같은 파일을 읽는다. 그래서 `std` 만 쓴다.
+//! Rust 원문의 낱말 읽기 — 세 크레이트의 정적 시험이 함께 쓴다(2026-12-07 · 2026-12-08). `remedy-sdk` 의 lint
+//! 시험(`lint/tests.rs` 의 `two_language_tests`)은 `#[cfg(test)]` 모듈로, `remedy-detect` 의 `tests/eval.rs`
+//! (`korean_only_texts`)와 `remedy-trust` 의 `src/two_language_tests.rs`(`korean_only_texts`)는 `#[path]` 모듈로
+//! 같은 파일을 읽는다. 그래서 `std` 만 쓴다.
 //!
 //! 원문을 글자로 찾지 않고 **낱말(토큰)로 읽는다** — 주석은 버리고, 문자열 리터럴은 이스케이프를 푼 글로 보고,
 //! `#[cfg(test)]` 항목은 그 자리만 뺀다. 읽는 규칙 밖의 꼴을 만나면 지나치지 않고 멈춘다(닫힌 쪽). 크레이트마다

@@ -156,9 +156,10 @@ pub(super) const MIN_PLUGIN_VERSIONS: &[(&str, &str)] = &[
 /// [`revocation_gate`] 가 검사 · 치료 · 유지 확인 · 계획 앞에서 같은 판정으로 막는다.
 pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
+    let lang = ui().lang;
 
     let dir = arg("--dir").ok_or_else(|| {
-        Failure::from(ui().lang.t(
+        Failure::from(lang.t(
             "--dir <플러그인 디렉터리> 옵션이 필요합니다",
             "--dir <plugin directory> is required",
         ))
@@ -167,8 +168,12 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
 
     let anchor = match arg("--public-key") {
         Some(path) => {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| Failure::from(format!("{path} 를 읽지 못했습니다: {e}")))?;
+            let text = std::fs::read_to_string(&path).map_err(|e| {
+                Failure::from(lang.pick(
+                    format!("{path} 를 읽지 못했습니다: {e}"),
+                    format!("could not read {path}: {e}"),
+                ))
+            })?;
             remedy_trust::Anchor::from_public_key_file(&text)
                 .map_err(|e| Failure::from(e.to_string()))?
         }
@@ -179,9 +184,14 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
             None => {
                 return Err(Failure {
                     code: Code::UsageError,
-                    message: "이 빌드에는 신뢰 앵커가 박혀 있지 않습니다. \
+                    message: lang
+                        .t(
+                            "이 빌드에는 신뢰 앵커가 박혀 있지 않습니다. \
                               --public-key 로 공개키를 지정하거나, \
-                              REMEDY_TRUST_ANCHOR 를 주고 다시 빌드하십시오"
+                              REMEDY_TRUST_ANCHOR 를 주고 다시 빌드하십시오",
+                            "This build has no built-in trust anchor.\n  Give the public key \
+                             with --public-key, or rebuild with REMEDY_TRUST_ANCHOR set",
+                        )
                         .to_string(),
                 })
             }
@@ -194,9 +204,15 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
     let signed = remedy_trust::SignedDir::open(&anchor, dir).map_err(|e| Failure {
         code: Code::GuardStop,
         message: match e {
-            remedy_trust::OpenError::Unsigned { path, source } => format!(
-                "{} 를 읽지 못했습니다 — 서명되지 않은 플러그인일 수 있습니다 ({source})",
-                path.display()
+            remedy_trust::OpenError::Unsigned { path, source } => lang.pick(
+                format!(
+                    "{} 를 읽지 못했습니다 — 서명되지 않은 플러그인일 수 있습니다 ({source})",
+                    path.display()
+                ),
+                format!(
+                    "could not read {} — the rule folder may not be signed ({source})",
+                    path.display()
+                ),
             ),
             other => other.to_string(),
         },
@@ -205,7 +221,6 @@ pub(super) fn cmd_plugin_verify(raw: &[String]) -> Result<Code, Failure> {
     // 꼬리표 뒤의 값은 한 열에 선다 — 한국어는 두 글자(네 칸) + 두 칸, 영어는 가장 긴 꼬리표(`Revocation`) + 두 칸에
     // 맞춰 채운다. 메뉴의 '룰 서명 확인' 이 이 화면을 보이고, 끝줄 풀이(`after_task::NO_REVOCATION_YET`)가 폐기 줄의
     // 낱말을 부른다.
-    let lang = ui().lang;
     let c = signed.comment();
     outln!("{}", dir.display());
     outln!(
@@ -285,9 +300,9 @@ pub(super) fn load_revocations(
     let text = match std::fs::read_to_string(&p) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
-            return Err(Failure::from(format!(
-                "{} 를 읽지 못했습니다: {e}",
-                p.display()
+            return Err(Failure::from(ui().lang.pick(
+                format!("{} 를 읽지 못했습니다: {e}", p.display()),
+                format!("could not read {}: {e}", p.display()),
             )))
         }
         Ok(t) => t,
@@ -303,19 +318,48 @@ pub(super) fn load_revocations(
 /// 서명된 허용 목록 하나를 확인한다. **상태를 바꾸지 않는다.**
 pub(super) fn cmd_allowlist_verify(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
-    let path = arg("--file").ok_or_else(|| Failure::from("--file <목록> 옵션이 필요합니다"))?;
+    let lang = ui().lang;
+    let path = arg("--file").ok_or_else(|| {
+        Failure::from(lang.t(
+            "--file <목록> 옵션이 필요합니다",
+            "--file <list> is required",
+        ))
+    })?;
     let anchor = anchor_from(&arg)?;
     let list = read_allowlist(&anchor, &path)?;
 
+    // 꼬리표 뒤의 값은 한 열에 선다 — 한국어는 `serial` + 두 칸, 영어는 가장 긴 꼬리표(`Entries`) + 두 칸.
     outln!("{path}");
-    outln!("  serial  {}", list.serial());
-    outln!("  발행    {}", list.issued_at());
+    outln!(
+        "{}",
+        lang.pick(
+            format!("  serial  {}", list.serial()),
+            format!("  Serial   {}", list.serial()),
+        )
+    );
+    outln!(
+        "{}",
+        lang.pick(
+            format!("  발행    {}", list.issued_at()),
+            format!("  Issued   {}", list.issued_at()),
+        )
+    );
     if list.is_empty() {
         // **빈 목록도 유효한 목록이다.** "면제한 것이 없다" 를 서명해 말하는
         // 것과, 목록이 없는 것은 다르다.
-        outln!("  항목    없음 — 면제한 것이 없다고 서명해 말하는 목록입니다");
+        outln!(
+            "{}",
+            lang.t(
+                "  항목    없음 — 면제한 것이 없다고 서명해 말하는 목록입니다",
+                "  Entries  none — the list is signed to say nothing is exempted",
+            )
+        );
     } else {
-        outln!("  항목    {} 건", list.entries().count());
+        let n = list.entries().count();
+        outln!(
+            "{}",
+            lang.pick(format!("  항목    {} 건", n), format!("  Entries  {}", n))
+        );
         for e in list.entries() {
             outln!("    {}… — {}", &e.sha256[..16], e.reason);
         }
@@ -329,7 +373,13 @@ pub(super) fn cmd_allowlist_verify(raw: &[String]) -> Result<Code, Failure> {
 /// 목록을 어떻게 받든 파일로 받아 여기서 확인한다.
 pub(super) fn cmd_allowlist_import(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
-    let path = arg("--file").ok_or_else(|| Failure::from("--file <목록> 옵션이 필요합니다"))?;
+    let lang = ui().lang;
+    let path = arg("--file").ok_or_else(|| {
+        Failure::from(lang.t(
+            "--file <목록> 옵션이 필요합니다",
+            "--file <list> is required",
+        ))
+    })?;
     let anchor = anchor_from(&arg)?;
     let dir = arg("--state-dir")
         .map(std::path::PathBuf::from)
@@ -344,26 +394,62 @@ pub(super) fn cmd_allowlist_import(raw: &[String]) -> Result<Code, Failure> {
         message: d.to_string(),
     })?;
 
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| Failure::from(format!("{} 를 만들지 못했습니다: {e}", dir.display())))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        Failure::from(lang.pick(
+            format!("{} 를 만들지 못했습니다: {e}", dir.display()),
+            format!("could not create {}: {e}", dir.display()),
+        ))
+    })?;
 
     let dest = dir.join(remedy_trust::allowlist::LIST_FILE);
-    std::fs::copy(&path, &dest)
-        .map_err(|e| Failure::from(format!("{} 로 옮기지 못했습니다: {e}", dest.display())))?;
+    std::fs::copy(&path, &dest).map_err(|e| {
+        Failure::from(lang.pick(
+            format!("{} 로 옮기지 못했습니다: {e}", dest.display()),
+            format!("could not copy the list to {}: {e}", dest.display()),
+        ))
+    })?;
 
     state.observe_allowlist(list.serial());
     write_state(&dir, &state)?;
 
-    outln!("반입했습니다: {}", dest.display());
-    outln!("  serial  {} (발행 {})", list.serial(), list.issued_at());
-    outln!("  항목    {} 건", list.entries().count());
+    outln!(
+        "{}",
+        lang.pick(
+            format!("반입했습니다: {}", dest.display()),
+            format!("Imported: {}", dest.display()),
+        )
+    );
+    outln!(
+        "{}",
+        lang.pick(
+            format!("  serial  {} (발행 {})", list.serial(), list.issued_at()),
+            format!("  Serial   {} (issued {})", list.serial(), list.issued_at()),
+        )
+    );
+    let n = list.entries().count();
+    outln!(
+        "{}",
+        lang.pick(format!("  항목    {} 건", n), format!("  Entries  {}", n))
+    );
     // **이 줄의 낱말은 아무도 읽지 않는다** (2026-10-28 전수 조사). 전에는
     // 주석이 *"5층 은 P10 검증 스크립트가 읽는 낱말"* 이라고 적었는데 잘못
     // 가리킨 것이었다 — `Invoke-P10Verify.ps1` 이 `5층` 을 읽는 자리는 **계획의
     // 미룸 사유**(`remedy-plan/src/derive.rs`)이고 이 안내가 아니다. 그래서
     // 화면에서 내부 층 번호를 빼도 그 판정은 흔들리지 않는다.
-    outln!("\n  주의: 여기 있는 해시는 판정이 서도 삭제하지 않습니다 (조직 허용 목록).");
-    outln!("     판정과 사유는 그대로 보고됩니다 — 조용히 사라지지 않습니다.");
+    outln!(
+        "{}",
+        lang.t(
+            "\n  주의: 여기 있는 해시는 판정이 서도 삭제하지 않습니다 (조직 허용 목록).",
+            "\n  Note: hashes listed here are not deleted even when detected (org allowlist).",
+        )
+    );
+    outln!(
+        "{}",
+        lang.t(
+            "     판정과 사유는 그대로 보고됩니다 — 조용히 사라지지 않습니다.",
+            "        The verdict and reason are still reported — nothing disappears silently.",
+        )
+    );
     Ok(Code::NoThreat)
 }
 
@@ -371,8 +457,12 @@ pub(super) fn read_allowlist(
     anchor: &remedy_trust::Anchor,
     path: &str,
 ) -> Result<remedy_trust::allowlist::Allowlist, Failure> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| Failure::from(format!("{path} 를 읽지 못했습니다: {e}")))?;
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        Failure::from(ui().lang.pick(
+            format!("{path} 를 읽지 못했습니다: {e}"),
+            format!("could not read {path}: {e}"),
+        ))
+    })?;
     remedy_trust::allowlist::parse_signed(anchor, &text).map_err(|e| Failure {
         code: Code::GuardStop,
         message: e.to_string(),
@@ -412,9 +502,9 @@ pub(super) fn load_allowed(
             return Ok(remedy_core::Allowed::new())
         }
         Err(e) => {
-            return Err(Failure::from(format!(
-                "{} 를 읽지 못했습니다: {e}",
-                p.display()
+            return Err(Failure::from(ui().lang.pick(
+                format!("{} 를 읽지 못했습니다: {e}", p.display()),
+                format!("could not read {}: {e}", p.display()),
             )))
         }
         Ok(t) => t,
@@ -479,9 +569,9 @@ pub(super) fn revocation_gate_at(
         match std::fs::metadata(&p) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => {
-                return Err(Failure::from(format!(
-                    "{} 를 읽지 못했습니다: {e}",
-                    p.display()
+                return Err(Failure::from(ui().lang.pick(
+                    format!("{} 를 읽지 못했습니다: {e}", p.display()),
+                    format!("could not read {}: {e}", p.display()),
                 )))
             }
             Ok(_) => {}
@@ -521,10 +611,15 @@ pub(super) fn trust_dirs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 pub(super) fn anchor_from(
     arg: impl Fn(&str) -> Option<String>,
 ) -> Result<remedy_trust::Anchor, Failure> {
+    let lang = ui().lang;
     match arg("--public-key") {
         Some(path) => {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| Failure::from(format!("{path} 를 읽지 못했습니다: {e}")))?;
+            let text = std::fs::read_to_string(&path).map_err(|e| {
+                Failure::from(lang.pick(
+                    format!("{path} 를 읽지 못했습니다: {e}"),
+                    format!("could not read {path}: {e}"),
+                ))
+            })?;
             remedy_trust::Anchor::from_public_key_file(&text)
                 .map_err(|e| Failure::from(e.to_string()))
         }
@@ -534,9 +629,14 @@ pub(super) fn anchor_from(
             }
             None => Err(Failure {
                 code: Code::UsageError,
-                message: "이 빌드에는 신뢰 앵커가 박혀 있지 않습니다. \
+                message: lang
+                    .t(
+                        "이 빌드에는 신뢰 앵커가 박혀 있지 않습니다. \
                           --public-key 로 공개키를 지정하거나, \
-                          REMEDY_TRUST_ANCHOR 를 주고 다시 빌드하십시오"
+                          REMEDY_TRUST_ANCHOR 를 주고 다시 빌드하십시오",
+                        "This build has no built-in trust anchor.\n  Give the public key \
+                         with --public-key, or rebuild with REMEDY_TRUST_ANCHOR set",
+                    )
                     .to_string(),
             }),
         },
@@ -554,25 +654,54 @@ pub(super) fn simple_arg(raw: &[String]) -> Result<impl Fn(&str) -> Option<Strin
 /// 있는지 사람이 확인하는 자리다.
 pub(super) fn cmd_revocation_verify(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
-    let path = arg("--file").ok_or_else(|| Failure::from("--file <목록> 옵션이 필요합니다"))?;
+    let lang = ui().lang;
+    let path = arg("--file").ok_or_else(|| {
+        Failure::from(lang.t(
+            "--file <목록> 옵션이 필요합니다",
+            "--file <list> is required",
+        ))
+    })?;
     let anchor = anchor_from(&arg)?;
 
     let list = read_list(&anchor, &path)?;
 
+    // 꼬리표의 열은 `allowlist verify` 와 같다.
     outln!("{path}");
-    outln!("  serial  {}", list.serial());
-    outln!("  발행    {}", list.issued_at());
+    outln!(
+        "{}",
+        lang.pick(
+            format!("  serial  {}", list.serial()),
+            format!("  Serial   {}", list.serial()),
+        )
+    );
+    outln!(
+        "{}",
+        lang.pick(
+            format!("  발행    {}", list.issued_at()),
+            format!("  Issued   {}", list.issued_at()),
+        )
+    );
     if list.is_empty() {
         // **빈 목록도 유효한 목록이다.** "아직 아무것도 폐기하지 않았다" 를
         // 서명해 말하는 것과, 목록이 없는 것은 다르다.
-        outln!("  항목    없음 — 폐기된 것이 없다고 서명해 말하는 목록입니다");
+        outln!(
+            "{}",
+            lang.t(
+                "  항목    없음 — 폐기된 것이 없다고 서명해 말하는 목록입니다",
+                "  Entries  none — the list is signed to say nothing is revoked",
+            )
+        );
     } else {
-        outln!("  항목    {} 건", list.entries().count());
+        let n = list.entries().count();
+        outln!(
+            "{}",
+            lang.pick(format!("  항목    {} 건", n), format!("  Entries  {}", n))
+        );
         for e in list.entries() {
             let range = match (&e.below, &e.exact) {
-                (Some(b), _) => format!("{b} 미만"),
+                (Some(b), _) => lang.pick(format!("{b} 미만"), format!("below {b}")),
                 (_, Some(x)) => x.clone(),
-                _ => "(형식 오류)".into(),
+                _ => lang.t("(형식 오류)", "(malformed)").into(),
             };
             outln!("    {} {} — {}", e.plugin, range, e.reason);
         }
@@ -586,7 +715,13 @@ pub(super) fn cmd_revocation_verify(raw: &[String]) -> Result<Code, Failure> {
 /// 온 목록도 서명 검증과 역행 금지를 똑같이 거친다.
 pub(super) fn cmd_revocation_import(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
-    let path = arg("--file").ok_or_else(|| Failure::from("--file <목록> 옵션이 필요합니다"))?;
+    let lang = ui().lang;
+    let path = arg("--file").ok_or_else(|| {
+        Failure::from(lang.t(
+            "--file <목록> 옵션이 필요합니다",
+            "--file <list> is required",
+        ))
+    })?;
     let anchor = anchor_from(&arg)?;
     let dir = arg("--state-dir")
         .map(std::path::PathBuf::from)
@@ -601,19 +736,43 @@ pub(super) fn cmd_revocation_import(raw: &[String]) -> Result<Code, Failure> {
         message: d.to_string(),
     })?;
 
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| Failure::from(format!("{} 를 만들지 못했습니다: {e}", dir.display())))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        Failure::from(lang.pick(
+            format!("{} 를 만들지 못했습니다: {e}", dir.display()),
+            format!("could not create {}: {e}", dir.display()),
+        ))
+    })?;
 
     let dest = dir.join(remedy_trust::revocation::LIST_FILE);
-    std::fs::copy(&path, &dest)
-        .map_err(|e| Failure::from(format!("{} 로 옮기지 못했습니다: {e}", dest.display())))?;
+    std::fs::copy(&path, &dest).map_err(|e| {
+        Failure::from(lang.pick(
+            format!("{} 로 옮기지 못했습니다: {e}", dest.display()),
+            format!("could not copy the list to {}: {e}", dest.display()),
+        ))
+    })?;
 
     state.observe_revocation(list.serial());
     write_state(&dir, &state)?;
 
-    outln!("반입했습니다: {}", dest.display());
-    outln!("  serial  {} (발행 {})", list.serial(), list.issued_at());
-    outln!("  항목    {} 건", list.entries().count());
+    outln!(
+        "{}",
+        lang.pick(
+            format!("반입했습니다: {}", dest.display()),
+            format!("Imported: {}", dest.display()),
+        )
+    );
+    outln!(
+        "{}",
+        lang.pick(
+            format!("  serial  {} (발행 {})", list.serial(), list.issued_at()),
+            format!("  Serial   {} (issued {})", list.serial(), list.issued_at()),
+        )
+    );
+    let n = list.entries().count();
+    outln!(
+        "{}",
+        lang.pick(format!("  항목    {} 건", n), format!("  Entries  {}", n))
+    );
     Ok(Code::NoThreat)
 }
 
@@ -623,8 +782,12 @@ pub(super) fn read_list(
 ) -> Result<remedy_trust::RevocationList, Failure> {
     // **없는 것과 틀린 것을 나눈다.** 목록이 없는 것은 사용법 문제일 수 있지만,
     // 서명이 맞지 않는 것은 가드가 막은 것이다.
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| Failure::from(format!("{path} 를 읽지 못했습니다: {e}")))?;
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        Failure::from(ui().lang.pick(
+            format!("{path} 를 읽지 못했습니다: {e}"),
+            format!("could not read {path}: {e}"),
+        ))
+    })?;
     remedy_trust::revocation::parse_signed(anchor, &text).map_err(|e| Failure {
         code: Code::GuardStop,
         message: e.to_string(),
@@ -632,23 +795,31 @@ pub(super) fn read_list(
 }
 
 pub(super) fn read_state(dir: &std::path::Path) -> Result<remedy_trust::TrustState, Failure> {
+    let lang = ui().lang;
     let p = dir.join(remedy_trust::revocation::STATE_FILE);
     match std::fs::read_to_string(&p) {
         // 없으면 처음 보는 기계다. 빈 상태는 "아무것도 관측하지 않았다" 이고,
         // 그 위에서도 코어 내장 하한은 그대로 작동한다.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
-        Err(e) => Err(Failure::from(format!(
-            "{} 를 읽지 못했습니다: {e}",
-            p.display()
+        Err(e) => Err(Failure::from(lang.pick(
+            format!("{} 를 읽지 못했습니다: {e}", p.display()),
+            format!("could not read {}: {e}", p.display()),
         ))),
         Ok(text) => serde_json::from_str(&text).map_err(|e| Failure {
             // 상태를 읽지 못하면 역행 금지를 판정할 수 없다. 빈 상태로 넘어가면
             // 그것이 곧 되돌리기 통로가 된다.
             code: Code::GuardStop,
-            message: format!(
-                "{} 를 읽지 못했습니다: {e} — 역행 금지를 판정할 수 없으므로 멈춥니다. \
-                 상태가 손상됐다면 파일을 지우고 목록을 다시 반입하십시오",
-                p.display()
+            message: lang.pick(
+                format!(
+                    "{} 를 읽지 못했습니다: {e} — 역행 금지를 판정할 수 없으므로 멈춥니다. \
+                     상태가 손상됐다면 파일을 지우고 목록을 다시 반입하십시오",
+                    p.display()
+                ),
+                format!(
+                    "could not read {}: {e} — rollback protection cannot be checked, so this \
+                     stops. If the state is damaged, delete the file and import the list again",
+                    p.display()
+                ),
             ),
         }),
     }
@@ -660,10 +831,12 @@ pub(super) fn read_state(dir: &std::path::Path) -> Result<remedy_trust::TrustSta
 /// 여기서 "무엇을 보낼지" 가 막히면 뒤가 전부 늦어진다.
 pub(super) fn cmd_support_bundle(raw: &[String]) -> Result<Code, Failure> {
     let arg = simple_arg(raw)?;
+    let lang = ui().lang;
     let run_id = arg("--run").ok_or_else(|| {
-        Failure::from(
+        Failure::from(lang.t(
             "--run <run_id> 옵션이 필요합니다. 실행 id 는 apply 출력과 저널 이름에 있습니다",
-        )
+            "--run <run_id> is required (see the apply output or the journal name)",
+        ))
     })?;
     let state_dir = arg("--state-dir")
         .map(std::path::PathBuf::from)
@@ -673,7 +846,6 @@ pub(super) fn cmd_support_bundle(raw: &[String]) -> Result<Code, Failure> {
         .unwrap_or_else(|| std::path::PathBuf::from("."));
 
     let b = remedy_core::support::build(&state_dir, &run_id, &out).map_err(Failure::from)?;
-    let lang = ui().lang;
     let d = remedy_sdk::i18n::deco();
     outln!(
         "{} : {}",
@@ -753,9 +925,18 @@ pub(super) fn write_state(
     dir: &std::path::Path,
     state: &remedy_trust::TrustState,
 ) -> Result<(), Failure> {
+    let lang = ui().lang;
     let p = dir.join(remedy_trust::revocation::STATE_FILE);
-    let text = serde_json::to_string_pretty(state)
-        .map_err(|e| Failure::from(format!("상태를 만들지 못했습니다: {e}")))?;
-    std::fs::write(&p, text)
-        .map_err(|e| Failure::from(format!("{} 를 쓰지 못했습니다: {e}", p.display())))
+    let text = serde_json::to_string_pretty(state).map_err(|e| {
+        Failure::from(lang.pick(
+            format!("상태를 만들지 못했습니다: {e}"),
+            format!("could not build the state: {e}"),
+        ))
+    })?;
+    std::fs::write(&p, text).map_err(|e| {
+        Failure::from(lang.pick(
+            format!("{} 를 쓰지 못했습니다: {e}", p.display()),
+            format!("could not write {}: {e}", p.display()),
+        ))
+    })
 }

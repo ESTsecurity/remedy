@@ -22,6 +22,8 @@
 
 use std::collections::BTreeMap;
 
+use remedy_sdk::i18n::Text;
+
 use crate::TrustError;
 
 /// 매니페스트 첫 줄. 형식이 바뀌면 이 줄이 바뀌고, 옛 검증기는 거부한다.
@@ -73,18 +75,28 @@ impl Manifest {
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self, TrustError> {
-        let text = std::str::from_utf8(bytes)
-            .map_err(|e| TrustError::Manifest(format!("UTF-8 이 아닙니다: {e}")))?;
+        let text = std::str::from_utf8(bytes).map_err(|e| {
+            TrustError::Manifest(Text::new(
+                format!("UTF-8 이 아닙니다: {e}"),
+                format!("not UTF-8: {e}"),
+            ))
+        })?;
 
         let mut lines = text.lines();
         match lines.next() {
             Some(h) if h.trim_end() == HEADER => {}
             Some(other) => {
-                return Err(TrustError::Manifest(format!(
-                    "첫 줄이 {HEADER:?} 가 아니다: {other:?}"
+                return Err(TrustError::Manifest(Text::new(
+                    format!("첫 줄이 {HEADER:?} 가 아니다: {other:?}"),
+                    format!("the first line is not {HEADER:?}: {other:?}"),
                 )))
             }
-            None => return Err(TrustError::Manifest("비어 있습니다".into())),
+            None => {
+                return Err(TrustError::Manifest(Text::new(
+                    "비어 있습니다",
+                    "it is empty",
+                )))
+            }
         }
 
         let mut entries = Vec::new();
@@ -95,21 +107,29 @@ impl Manifest {
                 continue;
             }
             let Some((sha, path)) = line.split_once("  ") else {
-                return Err(TrustError::Manifest(format!(
-                    "{lineno}줄: '<sha256>  <경로>' 형식이 아닙니다"
+                return Err(TrustError::Manifest(Text::new(
+                    format!("{lineno}줄: '<sha256>  <경로>' 형식이 아닙니다"),
+                    format!("line {lineno}: not of the form '<sha256>  <path>'"),
                 )));
             };
             let sha = sha.trim();
             if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(TrustError::Manifest(format!(
-                    "{lineno}줄: sha256 이 64자리 hex 가 아닙니다"
+                return Err(TrustError::Manifest(Text::new(
+                    format!("{lineno}줄: sha256 이 64자리 hex 가 아닙니다"),
+                    format!("line {lineno}: the sha256 is not 64 hex characters"),
                 )));
             }
-            check_path(path).map_err(|m| TrustError::Manifest(format!("{lineno}줄: {m}")))?;
+            check_path(path).map_err(|m| {
+                TrustError::Manifest(Text::new(
+                    format!("{lineno}줄: {m}", m = m.ko()),
+                    format!("line {lineno}: {m}", m = m.en()),
+                ))
+            })?;
 
             if index.insert(path.to_string(), entries.len()).is_some() {
-                return Err(TrustError::Manifest(format!(
-                    "{lineno}줄: 같은 경로가 두 번 나온다 — {path:?}"
+                return Err(TrustError::Manifest(Text::new(
+                    format!("{lineno}줄: 같은 경로가 두 번 나온다 — {path:?}"),
+                    format!("line {lineno}: the same path appears twice — {path:?}"),
                 )));
             }
             entries.push(ManifestEntry {
@@ -122,7 +142,10 @@ impl Manifest {
             // 빈 목록에 서명하면 "어떤 트리든 통과" 가 된다. 트리 대조에서
             // 모든 실제 파일이 Extra 로 걸리므로 결과는 같지만, 여기서
             // 막아야 사유가 분명해진다.
-            return Err(TrustError::Manifest("파일이 한 개도 없습니다".into()));
+            return Err(TrustError::Manifest(Text::new(
+                "파일이 한 개도 없습니다",
+                "no files are listed",
+            )));
         }
         Ok(Self { entries, index })
     }
@@ -132,26 +155,38 @@ impl Manifest {
 ///
 /// **이 검사가 없으면 서명된 목록이 트리 밖을 가리킬 수 있다.** 우리는 파일을
 /// 읽지 않지만 호출자가 이 경로로 읽으므로, 여기서 막는 것이 맞는 자리다.
-fn check_path(path: &str) -> Result<(), String> {
+fn check_path(path: &str) -> Result<(), Text> {
     if path.is_empty() {
-        return Err("경로가 비어 있습니다".into());
+        return Err(Text::new("경로가 비어 있습니다", "the path is empty"));
     }
     if path.contains('\\') {
-        return Err(format!("경로 구분자는 '/' 다 — {path:?}"));
+        return Err(Text::new(
+            format!("경로 구분자는 '/' 다 — {path:?}"),
+            format!("the path separator must be '/' — {path:?}"),
+        ));
     }
     if path.starts_with('/') {
-        return Err(format!("절대경로는 담을 수 없다 — {path:?}"));
+        return Err(Text::new(
+            format!("절대경로는 담을 수 없다 — {path:?}"),
+            format!("an absolute path is not allowed — {path:?}"),
+        ));
     }
     // `C:` 같은 드라이브 지정. Windows 에서만 뜻이 있지만 서명은 두 OS 가
     // 나눠 쓰므로 어느 쪽에서 만들었든 거부한다.
     if path.len() >= 2 && path.as_bytes()[1] == b':' {
-        return Err(format!("드라이브 지정은 담을 수 없다 — {path:?}"));
+        return Err(Text::new(
+            format!("드라이브 지정은 담을 수 없다 — {path:?}"),
+            format!("a drive letter is not allowed — {path:?}"),
+        ));
     }
     if path
         .split('/')
         .any(|seg| seg == ".." || seg == "." || seg.is_empty())
     {
-        return Err(format!("'.' · '..' · 빈 조각을 담을 수 없다 — {path:?}"));
+        return Err(Text::new(
+            format!("'.' · '..' · 빈 조각을 담을 수 없다 — {path:?}"),
+            format!("'.', '..' and empty segments are not allowed — {path:?}"),
+        ));
     }
     Ok(())
 }

@@ -38,6 +38,7 @@
 //! 없는 대상은 이 목록으로 면제되지 않는다** — 레지스트리 값·예약 작업이
 //! 그렇고, 그것은 다른 종류의 결정이다.
 
+use remedy_sdk::i18n::Text;
 use serde::{Deserialize, Serialize};
 
 use crate::{Anchor, TrustError};
@@ -54,11 +55,10 @@ const COMMENT_PREFIX: &str = "remedy-allowlist ";
 
 /// 허용 목록이 틀렸다. **두 언어를 다 받는다.**
 ///
-/// 이 크레이트의 다른 사유와 달리 여기 것은 **고객 화면에 나간다** —
-/// `main.rs` 의 `load_allowed` 가 `scan`·`run` 에서 불러 종료 코드 5 로 낸다.
-/// 인자를 하나만 받던 동안 그 사실이 보이지 않았다.
+/// 여기 것은 **고객 화면에 나간다** — `main.rs` 의 `load_allowed` 가 `scan`·`run` 에서 불러 종료 코드 5 로
+/// 낸다. 인자를 하나만 받던 동안 그 사실이 보이지 않았다. 이 크레이트의 다른 사유도 두 말이다(2026-12-08).
 fn bad(ko: impl Into<String>, en: impl Into<String>) -> TrustError {
-    TrustError::Revocation(remedy_sdk::i18n::current().pick(ko.into(), en.into()))
+    TrustError::Revocation(Text::new(ko, en))
 }
 
 // ───────────────────────────────────────────────────────── 목록
@@ -287,7 +287,7 @@ mod tests {
     /// **이 크레이트에서 고객 화면에 닿는 것은 허용 목록과 폐기 판정(`revocation::Denial`)이다.**
     /// 본체의 `load_allowed` · `revocation_gate` 가 `scan`·`run` 에서 불러 종료 코드 5 로 낸다
     /// (`Denial` 의 두 언어는 `tests/revocation.rs` 가 본다). 나머지(목록 · 매니페스트를 해석하다 난
-    /// 오류)는 09-06 결정대로 한국어로 남는다.
+    /// 오류)도 2026-12-08 부터 두 말이다(`two_language_tests`).
     ///
     /// **이름을 그대로 둔 것**은 아래 시험들을 고치지 않기 위해서다.
     fn render_body(entries: &[Entry]) -> Result<String, TrustError> {

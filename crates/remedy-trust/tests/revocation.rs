@@ -320,7 +320,7 @@ fn 무인_중단_메시지가_빠져나갈_길을_알려_준다() {
         panic!("무인에서 멈추지 않았다");
     };
     assert!(
-        msg.contains("--revocations"),
-        "반입 경로를 말하지 않는다: {msg}"
+        msg.ko().contains("--revocations") && msg.en().contains("--revocations"),
+        "반입 경로를 말하지 않는다: {msg:?}"
     );
 }
