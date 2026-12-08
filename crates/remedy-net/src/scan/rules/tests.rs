@@ -1261,3 +1261,231 @@ fn every_build_evidence_detail_has_an_english_form() {
         assert_ne!(detail_en(detail), detail_en(""), "{detail}");
     }
 }
+
+/// `testdata/baseline.json` 고정 사본에 거는 편집 — 실행 파일의 두 언어 화면은 `tests/cli.rs` 가 따로 본다.
+enum Edit {
+    /// JSON 포인터의 자리에 값(JSON 글)을 둔다 — 없는 칸이면 더한다.
+    Set(&'static str, &'static str),
+    /// JSON 포인터의 자리를 부모 객체 · 배열에서 뺀다.
+    Remove(&'static str),
+    /// 글 전체를 바꾼다(값 편집으로 못 만드는 구문 오류).
+    Raw(&'static str),
+}
+
+/// `testdata/baseline.json` 에 편집을 차례로 건 글.
+fn edited_baseline(edits: &[Edit]) -> String {
+    let mut text = crate::criteria::testkit::BASELINE.to_string();
+    for edit in edits {
+        let (pointer, value) = match edit {
+            Edit::Raw(raw) => {
+                text = raw.to_string();
+                continue;
+            }
+            Edit::Set(pointer, json) => {
+                let value: Value = serde_json::from_str(json).expect(json);
+                (*pointer, Some(value))
+            }
+            Edit::Remove(pointer) => (*pointer, None),
+        };
+        let mut v: Value = serde_json::from_str(&text).expect("baseline.json");
+        let (parent, key) = pointer.rsplit_once('/').expect(pointer);
+        let key = key.replace("~1", "/").replace("~0", "~");
+        match (v.pointer_mut(parent).expect(pointer), value) {
+            (Value::Object(o), Some(x)) => {
+                o.insert(key, x);
+            }
+            (Value::Object(o), None) => {
+                o.remove(&key).expect(pointer);
+            }
+            (Value::Array(a), Some(x)) => a[key.parse::<usize>().expect(pointer)] = x,
+            (Value::Array(a), None) => {
+                a.remove(key.parse::<usize>().expect(pointer));
+            }
+            _ => panic!("{pointer}"),
+        }
+        text = v.to_string();
+    }
+    text
+}
+
+/// 기준 파일(`baseline.json`)을 읽지 못한 사유 스물아홉 자리 — 영어 화면(시험의 기본 언어)이면 영어로 나오고
+/// 한글이 없다. 조각은 그 자리에만 있는 영어라 편집마다 그 자리에 닿았음을 보인다(조각은 다른 줄의 글에 들지
+/// 않는다). 오류 글은 그대로 거절 화면의 괄호에 실리는 까닭이다(`RuleSet::load` 의 `e.to_string()`).
+#[test]
+fn every_reason_the_baseline_criteria_are_refused_reads_in_english() {
+    use Edit::{Raw, Remove, Set};
+    // 대조 — 편집 없이 다시 쓴 사본은 읽힌다.
+    assert!(RuleSet::from_json(&edited_baseline(&[])).is_ok());
+    let rows: [(&str, &[Edit], &str); 29] = [
+        (
+            "data.rs try_from",
+            &[Set("/products/php/advisories/40/version_pattern", r#""7.4""#)],
+            "version_pattern must start with `^`",
+        ),
+        (
+            "data.rs try_from",
+            &[Set("/products/php/advisories/40/version_pattern", r#""^($""#)],
+            "could not read version_pattern",
+        ),
+        (
+            "data.rs parse",
+            &[Raw("{")],
+            "could not read the criteria data: EOF",
+        ),
+        (
+            "data.rs parse",
+            &[Set("/schema_version", "3")],
+            "unsupported criteria format: 3",
+        ),
+        (
+            "data.rs parse",
+            &[Set("/revision", "0")],
+            "revision, version or issue time is missing",
+        ),
+        (
+            "data.rs parse",
+            &[
+                Remove("/products/brotli"),
+                Remove("/products/node"),
+                Remove("/products/php"),
+            ],
+            "there are no per-product criteria",
+        ),
+        (
+            "data.rs parse",
+            &[Set(
+                "/products/java",
+                r#"{"cves":["CVE-2026-109618"],"source":"https://example.com/"}"#,
+            )],
+            "criteria for an unsupported product: java",
+        ),
+        (
+            "data.rs check_product",
+            &[Set("/products/php/cves", "[]")],
+            "the vulnerability (CVE) list or the source is missing",
+        ),
+        (
+            "data.rs check_product",
+            &[Set("/products/php/cves/1", r#""CVE-2026-1""#)],
+            "a CVE number is malformed or repeated: CVE-2026-1",
+        ),
+        (
+            "data.rs check_legacy",
+            &[Set("/products/php/legacy_php/source", r#""http://example.com/""#)],
+            "source of the legacy PHP criteria is invalid",
+        ),
+        (
+            "data.rs check_legacy",
+            &[Set("/products/php/legacy_php/branches/0", r#""5""#)],
+            "a legacy PHP branch is malformed: 5",
+        ),
+        (
+            "data.rs check_legacy",
+            &[Set("/products/php/legacy_php/branches/0", r#""8.2""#)],
+            "a legacy PHP branch is repeated or conflicts",
+        ),
+        (
+            "data.rs check_upstream",
+            &[Set("/products/php/upstream/8.2", r#""8.3.1""#)],
+            "an upstream fixed version is malformed: 8.2",
+        ),
+        (
+            "data.rs check_advisory",
+            &[Set("/products/php/advisories/0/package", r#""""#)],
+            "distribution version or package is empty",
+        ),
+        (
+            "data.rs check_advisory",
+            &[Set("/products/php/advisories/0/source", r#""http://example.com/""#)],
+            "the source is not an https address",
+        ),
+        (
+            "data.rs check_advisory",
+            &[Set("/products/node/advisories/0/fixed", r#""1.0""#)],
+            "the advisory for an unfixed version is malformed",
+        ),
+        (
+            "data.rs check_advisory",
+            &[Set("/products/php/advisories/0/status", r#""vulnerable""#)],
+            "the advisory for a fixed version is malformed",
+        ),
+        (
+            "data.rs check_advisory",
+            &[Set("/products/php/advisories/0/comparator", r#""upstream""#)],
+            "the fixed version is not in a comparable form: 8.1.2-1ubuntu2.28",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/0/cves", r#"["CVE-2026-9999"]"#)],
+            "a CVE the advisory covers is invalid: CVE-2026-9999",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/0/vendor", r#""Debian""#)],
+            "has a scope field used only by RPM advisories",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/40/vendor", r#""""#)],
+            "the RPM advisory has no architecture or vendor",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/40/cves", "[]")],
+            "an RPM advisory must list the CVEs it covers",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/40/architectures/0", r#""x 86""#)],
+            "an architecture of the RPM advisory is invalid: x 86",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/40/module", r#""php""#)],
+            "must be `name:stream`: php",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/40/fixed", r#""0:7.4.33""#)],
+            "the RPM fixed version has no release or is malformed: 0:7.4.33",
+        ),
+        (
+            "data.rs check_scope",
+            &[Set("/products/php/advisories/40/fixed", r#""0:7.4.33-8.el8""#)],
+            "is not within the advisory's version range",
+        ),
+        (
+            "data.rs check_builds",
+            &[Set("/products/node/build_assessments/0/evidence", "[]")],
+            "evidence for judging an official build vulnerable is insufficient or malformed: 18.20.8",
+        ),
+        (
+            "data.rs check_hashes",
+            &[Set("/products/php/hashes/0/sha256", r#""zz""#)],
+            "a file hash entry is malformed: zz",
+        ),
+        (
+            "data.rs check_hashes",
+            &[Set(
+                "/products/php/hashes/1/sha256",
+                r#""16f362ece2eb58b7ac21fca1797eecbf4640f471a25d7d384cc00f95260a2121""#,
+            )],
+            "the same file hash is listed with different versions",
+        ),
+    ];
+    let why: Vec<String> = rows
+        .iter()
+        .map(|(site, edits, _)| {
+            let refused = RuleSet::from_json(&edited_baseline(edits)).err();
+            refused
+                .unwrap_or_else(|| panic!("{site}: accepted"))
+                .to_string()
+        })
+        .collect();
+    for ((site, _, piece), w) in rows.iter().zip(&why) {
+        assert!(w.contains(piece), "{site}: {w}");
+        assert!(!w.chars().any(hangul), "{site}: {w}");
+        let hits = why.iter().filter(|x| x.contains(piece)).count();
+        assert_eq!(hits, 1, "{site}: {piece}");
+    }
+}

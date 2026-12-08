@@ -140,10 +140,15 @@ impl Verified {
 
     /// 서명한 파일 하나의 글. 확인한 뒤 바뀌지 않았는지 **다시 해시해** 본다.
     pub fn read(&self, name: &str) -> Result<String, Refusal> {
+        let lang = remedy_sdk::i18n::current();
         let Some(want) = self.tree.get(name) else {
             return Err(Refusal::Unreadable(
                 name.to_string(),
-                "서명한 파일 목록에 없다 / not in the signed file list".to_string(),
+                lang.t(
+                    "서명한 파일 목록에 없다 / not in the signed file list",
+                    "not in the signed file list",
+                )
+                .to_string(),
             ));
         };
         let bytes = std::fs::read(self.dir.join(name)).map_err(|_| self.tampered())?;
@@ -153,7 +158,8 @@ impl Verified {
         String::from_utf8(bytes).map_err(|_| {
             Refusal::Unreadable(
                 name.to_string(),
-                "UTF-8 글이 아니다 / not UTF-8 text".to_string(),
+                lang.t("UTF-8 글이 아니다 / not UTF-8 text", "not UTF-8 text")
+                    .to_string(),
             )
         })
     }
@@ -296,6 +302,10 @@ mod tests {
         KeyPair::generate_unencrypted_keypair().expect("키쌍")
     }
 
+    fn hangul(c: char) -> bool {
+        matches!(c, '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{AC00}'..='\u{D7A3}')
+    }
+
     fn temp(name: &str) -> PathBuf {
         let d =
             std::env::temp_dir().join(format!("remedy-net-criteria-{name}-{}", std::process::id()));
@@ -382,6 +392,41 @@ mod tests {
             Some(Refusal::Tampered(d.clone()))
         );
         assert!(matches!(v.read("nope.json"), Err(Refusal::Unreadable(..))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// 서명한 폴더에서 읽지 못한 까닭 두 자리 — 영어 화면(시험의 기본 언어)이면 영어 절반만 나오고 한글이 없다.
+    /// 조각은 그 자리에만 있는 영어라 줄마다 그 자리에 닿았음을 보인다(조각은 다른 줄의 글에 들지 않는다).
+    #[test]
+    fn a_signed_file_missing_from_the_list_or_not_utf8_reads_in_english() {
+        let kp = keypair();
+        let d = temp("english");
+        folder(&d, &kp);
+        // 서명에 든 UTF-8 이 아닌 파일(Latin-1 의 é).
+        std::fs::write(d.join("latin1.json"), b"{\"name\": \"caf\xe9\"}").expect("latin1.json");
+        sign(&d, &kp, ID, "1.0.0");
+        let v = verify(&d, Some(&anchor(&kp))).expect("verify");
+        let rows: [(&str, &str, &str); 2] = [
+            (
+                "criteria.rs read",
+                "nope.json",
+                "not in the signed file list",
+            ),
+            ("criteria.rs read", "latin1.json", "not UTF-8 text"),
+        ];
+        let why: Vec<String> = rows
+            .iter()
+            .map(|(site, name, _)| match v.read(name) {
+                Err(Refusal::Unreadable(file, why)) if file == *name => why,
+                other => panic!("{site}: {other:?}"),
+            })
+            .collect();
+        for ((site, _, piece), w) in rows.iter().zip(&why) {
+            assert!(w.contains(piece), "{site}: {w}");
+            assert!(!w.chars().any(hangul), "{site}: {w}");
+            let hits = why.iter().filter(|x| x.contains(piece)).count();
+            assert_eq!(hits, 1, "{site}: {piece}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

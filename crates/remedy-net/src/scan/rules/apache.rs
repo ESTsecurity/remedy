@@ -131,8 +131,13 @@ pub struct ApacheCriteria {
 impl ApacheCriteria {
     /// `apache.json` 의 글에서 읽는다. 모르는 칸 · 견줄 수 없는 꼴의 줄이 있으면 실패한다.
     pub fn from_json(text: &str) -> Result<ApacheCriteria, String> {
-        let data: Data =
-            serde_json::from_str(text).map_err(|e| format!("기준 데이터를 읽지 못했다: {e}"))?;
+        let lang = remedy_sdk::i18n::current();
+        let data: Data = serde_json::from_str(text).map_err(|e| {
+            lang.pick(
+                format!("기준 데이터를 읽지 못했다: {e}"),
+                format!("could not read the criteria data: {e}"),
+            )
+        })?;
         check(&data)?;
         let sha256 = Sha256::digest(text.as_bytes())
             .iter()
@@ -554,18 +559,35 @@ fn range_detail(a: &ApacheCriteria, lang: Lang) -> String {
 // ── 검사 ─────────────────────────────────────────────────────────────────
 
 fn check(d: &Data) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     if d.schema_version != SCHEMA_VERSION {
-        return Err(format!("지원하지 않는 기준 형식이다: {}", d.schema_version));
+        return Err(lang.pick(
+            format!("지원하지 않는 기준 형식이다: {}", d.schema_version),
+            format!("unsupported criteria format: {}", d.schema_version),
+        ));
     }
     if !date(&d.checked) || d.same_as.trim().is_empty() || !super::data::https(&d.source) {
-        return Err("확인한 날 · 같은 룰 · 출처가 없거나 꼴이 잘못됐다".to_string());
+        return Err(lang
+            .t(
+                "확인한 날 · 같은 룰 · 출처가 없거나 꼴이 잘못됐다",
+                "the checked date, same_as or source is missing or malformed",
+            )
+            .to_string());
     }
     if d.cves.is_empty() {
-        return Err("취약점 목록이 없다".to_string());
+        return Err(lang
+            .t(
+                "취약점 목록이 없다",
+                "the vulnerability (CVE) list is empty",
+            )
+            .to_string());
     }
     for (i, cve) in d.cves.iter().enumerate() {
         if !super::data::cve_id(cve) || d.cves[..i].contains(cve) {
-            return Err(format!("CVE 번호의 꼴이 잘못됐거나 겹친다: {cve}"));
+            return Err(lang.pick(
+                format!("CVE 번호의 꼴이 잘못됐거나 겹친다: {cve}"),
+                format!("a CVE number is malformed or repeated: {cve}"),
+            ));
         }
     }
     let [low, high] = &d.upstream.affected;
@@ -577,59 +599,106 @@ fn check(d: &Data) -> Result<(), String> {
         || compare_core(high, fixed).is_ge()
         || compare_core(mlow, mhigh).is_gt()
     {
-        return Err(
-            "영향 범위나 상류의 고친 판이 X.Y.Z 가 아니거나 순서가 맞지 않는다".to_string(),
-        );
+        return Err(lang
+            .t(
+                "영향 범위나 상류의 고친 판이 X.Y.Z 가 아니거나 순서가 맞지 않는다",
+                "the affected range or the upstream fixed version is not X.Y.Z or is out of order",
+            )
+            .to_string());
     }
     if d.lines.is_empty() || d.lines.len() > MAX_LINES {
-        return Err(format!("공급사 줄이 없거나 {MAX_LINES}개를 넘는다"));
+        return Err(lang.pick(
+            format!("공급사 줄이 없거나 {MAX_LINES}개를 넘는다"),
+            format!("there are no vendor lines or more than {MAX_LINES}"),
+        ));
     }
     for (i, l) in d.lines.iter().enumerate() {
-        check_line(l).map_err(|e| format!("줄 {}: {e}", i + 1))?;
+        check_line(l).map_err(|e| {
+            lang.pick(
+                format!("줄 {}: {e}", i + 1),
+                format!("vendor line {}: {e}", i + 1),
+            )
+        })?;
     }
     Ok(())
 }
 
 fn check_line(l: &Line) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     let token = |s: &str| {
         !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
     };
     if !token(&l.package) || !super::data::https(&l.source) {
-        return Err("패키지 이름이나 출처가 없거나 꼴이 잘못됐다".to_string());
+        return Err(lang
+            .t(
+                "패키지 이름이나 출처가 없거나 꼴이 잘못됐다",
+                "the package name or source is missing or malformed",
+            )
+            .to_string());
     }
     match (l.manager, l.vendor.is_empty()) {
-        (Manager::Rpm, true) => return Err("RPM 줄에는 공급사가 있어야 한다".to_string()),
+        (Manager::Rpm, true) => {
+            return Err(lang
+                .t(
+                    "RPM 줄에는 공급사가 있어야 한다",
+                    "an RPM line must have a vendor",
+                )
+                .to_string())
+        }
         (Manager::Dpkg | Manager::Apk, false) => {
-            return Err("공급사는 RPM 줄에만 적는다".to_string())
+            return Err(lang
+                .t(
+                    "공급사는 RPM 줄에만 적는다",
+                    "a vendor goes only on RPM lines",
+                )
+                .to_string())
         }
         _ => {}
     }
     if l.manager == Manager::Rpm && !token(&l.vendor) {
-        return Err("공급사의 꼴이 잘못됐다".to_string());
+        return Err(lang
+            .t("공급사의 꼴이 잘못됐다", "the vendor is malformed")
+            .to_string());
     }
     if !l.supported_from.is_empty()
         && (l.manager != Manager::Apk || !release_like(&l.supported_from))
     {
-        return Err("supported_from 은 apk 줄에만 · 배포판 버전 꼴로 적는다".to_string());
+        return Err(lang
+            .t(
+                "supported_from 은 apk 줄에만 · 배포판 버전 꼴로 적는다",
+                "supported_from goes only on apk lines, as a distribution version",
+            )
+            .to_string());
     }
     for (name, v) in [
         ("upstream", &l.upstream),
         ("from_upstream", &l.from_upstream),
     ] {
         if !v.is_empty() && !is_core(v) {
-            return Err(format!("{name} 이 X.Y.Z 가 아니다: {v}"));
+            return Err(lang.pick(
+                format!("{name} 이 X.Y.Z 가 아니다: {v}"),
+                format!("{name} is not X.Y.Z: {v}"),
+            ));
         }
     }
     if l.no_fix {
         if !l.fixed.is_empty() || !l.supported_from.is_empty() {
-            return Err("고침이 없는 줄에는 고친 판 · 지원 하한을 적지 않는다".to_string());
+            return Err(lang
+                .t(
+                    "고침이 없는 줄에는 고친 판 · 지원 하한을 적지 않는다",
+                    "a line with no fix must not have a fixed version or supported_from",
+                )
+                .to_string());
         }
         return Ok(());
     }
     if !fixed_shape(l.manager, &l.fixed) {
-        return Err(format!(
-            "고친 판의 꼴이 그 관리자의 것이 아니다: {}",
-            l.fixed
+        return Err(lang.pick(
+            format!("고친 판의 꼴이 그 관리자의 것이 아니다: {}", l.fixed),
+            format!(
+                "the fixed version is not in its package manager's format: {}",
+                l.fixed
+            ),
         ));
     }
     if l.version_pattern
@@ -639,13 +708,22 @@ fn check_line(l: &Line) -> Result<(), String> {
             .as_ref()
             .is_some_and(|p| p.is_match(&l.fixed))
     {
-        return Err(format!("고친 판이 그 줄의 꼴에 들지 않는다: {}", l.fixed));
+        return Err(lang.pick(
+            format!("고친 판이 그 줄의 꼴에 들지 않는다: {}", l.fixed),
+            format!(
+                "the fixed version does not fit the line's pattern: {}",
+                l.fixed
+            ),
+        ));
     }
     let up = upstream_of(l.manager, &l.fixed);
     if !l.upstream.is_empty() && up.as_deref() != Some(l.upstream.as_str()) {
-        return Err(format!(
-            "고친 판의 상류 번호가 upstream 과 다르다: {}",
-            l.fixed
+        return Err(lang.pick(
+            format!("고친 판의 상류 번호가 upstream 과 다르다: {}", l.fixed),
+            format!(
+                "the fixed version's upstream number differs from upstream: {}",
+                l.fixed
+            ),
         ));
     }
     if !l.from_upstream.is_empty()
@@ -653,7 +731,10 @@ fn check_line(l: &Line) -> Result<(), String> {
             .as_deref()
             .is_some_and(|u| compare_core(u, &l.from_upstream).is_ge())
     {
-        return Err(format!("고친 판이 from_upstream 아래다: {}", l.fixed));
+        return Err(lang.pick(
+            format!("고친 판이 from_upstream 아래다: {}", l.fixed),
+            format!("the fixed version is below from_upstream: {}", l.fixed),
+        ));
     }
     Ok(())
 }
@@ -1056,6 +1137,164 @@ mod tests {
         ];
         for (name, edit) in cases {
             assert!(!bad(edit.as_ref()).is_empty(), "{name} 을 받았다");
+        }
+    }
+
+    /// `testdata/apache.json` 고정 사본에 거는 손질 — 실행 파일의 두 언어 화면은 `tests/cli.rs` 가 따로 본다.
+    enum Op {
+        /// JSON 포인터의 자리에 값(JSON 글)을 둔다 — 없는 칸이면 더한다.
+        Set(&'static str, &'static str),
+        /// JSON 포인터의 자리를 부모 객체 · 배열에서 뺀다.
+        Remove(&'static str),
+        /// 글 전체를 바꾼다(값 손질로 못 만드는 구문 오류).
+        Raw(&'static str),
+    }
+
+    fn edited(ops: &[Op]) -> String {
+        use serde_json::Value;
+        let mut v: Value = serde_json::from_str(crate::criteria::testkit::APACHE).expect("fixture");
+        for op in ops {
+            let (pointer, value) = match op {
+                Op::Raw(text) => return text.to_string(),
+                Op::Set(p, json) => (*p, Some(serde_json::from_str::<Value>(json).expect(json))),
+                Op::Remove(p) => (*p, None),
+            };
+            let (parent, key) = pointer.rsplit_once('/').expect(pointer);
+            match (v.pointer_mut(parent).expect(pointer), value) {
+                (Value::Object(o), Some(x)) => {
+                    o.insert(key.to_string(), x);
+                }
+                (Value::Object(o), None) => {
+                    o.remove(key).expect(pointer);
+                }
+                (Value::Array(a), Some(x)) => a[key.parse::<usize>().expect(pointer)] = x,
+                (Value::Array(a), None) => {
+                    a.remove(key.parse::<usize>().expect(pointer));
+                }
+                _ => panic!("{pointer}"),
+            }
+        }
+        v.to_string()
+    }
+
+    fn hangul(c: char) -> bool {
+        matches!(c as u32, 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7A3)
+    }
+
+    /// 기준 파일을 읽지 못한 사유 열아홉 자리 — 영어 화면(시험의 기본 언어)이면 영어로 나오고 한글이 없다.
+    /// 조각은 그 자리에만 있는 영어라 손질마다 그 자리에 닿았음을 보인다(조각은 다른 줄의 글에 들지 않는다).
+    #[test]
+    fn every_reason_a_criteria_file_is_refused_reads_in_english() {
+        let rows: [(&str, &[Op], &str); 19] = [
+            (
+                "from_json",
+                &[Op::Raw("{")],
+                "could not read the criteria data: ",
+            ),
+            (
+                "check",
+                &[Op::Set("/schema_version", "2")],
+                "unsupported criteria format: 2",
+            ),
+            (
+                "check",
+                &[Op::Set("/checked", r#""2026-11""#)],
+                "the checked date, same_as or source",
+            ),
+            (
+                "check",
+                &[Op::Set("/cves", "[]")],
+                "the vulnerability (CVE) list is empty",
+            ),
+            (
+                "check",
+                &[Op::Set("/cves", r#"["CVE-26-1"]"#)],
+                "a CVE number is malformed or repeated: CVE-26-1",
+            ),
+            (
+                "check",
+                &[Op::Set("/upstream/fixed", r#""2.4.60""#)],
+                "is not X.Y.Z or is out of order",
+            ),
+            (
+                "check",
+                &[Op::Set("/lines", "[]")],
+                "there are no vendor lines or more than 512",
+            ),
+            (
+                "check",
+                &[Op::Set("/lines/17/upstream", r#""1""#)],
+                "vendor line 18: ",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/0/source", r#""http://example.com/""#)],
+                "the package name or source",
+            ),
+            (
+                "check_line",
+                &[Op::Remove("/lines/8/vendor")],
+                "an RPM line must have a vendor",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/0/vendor", r#""Debian""#)],
+                "a vendor goes only on RPM lines",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/8/vendor", r#""Red Hat®""#)],
+                "the vendor is malformed",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/0/supported_from", r#""12""#)],
+                "supported_from goes only on apk lines",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/2/from_upstream", r#""2.4""#)],
+                "from_upstream is not X.Y.Z: 2.4",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/19/fixed", r#""2.4.51-150400.1.1""#)],
+                "a line with no fix must not have",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/20/fixed", r#""2.4.71""#)],
+                "not in its package manager's format: 2.4.71",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/0/fixed", r#""2.4.71-1~deb13u1""#)],
+                "does not fit the line's pattern",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/3/upstream", r#""2.4.66""#)],
+                "upstream number differs from upstream",
+            ),
+            (
+                "check_line",
+                &[Op::Set("/lines/2/from_upstream", r#""2.4.72""#)],
+                "the fixed version is below from_upstream: 2.4.71-1",
+            ),
+        ];
+        let why: Vec<String> = rows
+            .iter()
+            .map(|(site, ops, _)| {
+                ApacheCriteria::from_json(&edited(ops))
+                    .err()
+                    .unwrap_or_else(|| panic!("{site}: accepted"))
+            })
+            .collect();
+        for ((site, _, piece), e) in rows.iter().zip(&why) {
+            assert!(e.contains(piece), "{site}: {e}");
+            assert!(!e.chars().any(hangul), "{site}: {e}");
+            let hits = why.iter().filter(|w| w.contains(piece)).count();
+            assert_eq!(hits, 1, "{site}: the piece is in another row too: {piece}");
         }
     }
 }
