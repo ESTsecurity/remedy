@@ -626,14 +626,16 @@ impl<'a> Executor<'a> {
             let label = format!("remedy-{}", plan.run_id);
             if let Err(e) = self.backend.create_restore_point(&label) {
                 let reason = format!("복원 지점을 만들지 못했습니다 (치료는 진행합니다): {e}");
+                let shown = for_events(
+                    &reason,
+                    format!("could not create a restore point (the treatment continues): {e}"),
+                );
                 // **Action 이 아니다.** 복원 지점은 계획에 없고, 만들지
                 // 못했으므로 시스템도 바뀌지 않았다 — 불변식 P 를 세는 쪽이
                 // 이것을 계획 밖 Action 으로 읽으면 안 된다.
-                self.progress.emit(&Event::Note { text: &reason });
+                self.progress.emit(&Event::Note { text: &shown });
                 journal
-                    .append(&Record::Note {
-                        text: reason.clone(),
-                    })
+                    .append(&Record::Note { text: reason })
                     .map_err(ApplyError::Journal)?;
             }
         }
@@ -906,8 +908,15 @@ impl<'a> Executor<'a> {
         let text = format!(
             "seq {seq}: 같은 대상의 사용 안 함이 끝나지 않아, 정지를 받지 않은 드라이버를 실패로 되돌립니다"
         );
+        let shown = for_events(
+            &text,
+            format!(
+                "seq {seq}: the disable on the same target did not finish, so the driver that did \
+                 not accept the stop is turned back into a failure"
+            ),
+        );
         journal
-            .append(&Record::Note { text: text.clone() })
+            .append(&Record::Note { text })
             .map_err(ApplyError::Journal)?;
         journal
             .append(&Record::Outcome {
@@ -917,7 +926,7 @@ impl<'a> Executor<'a> {
                 },
             })
             .map_err(ApplyError::Journal)?;
-        self.progress.emit(&Event::Note { text: &text });
+        self.progress.emit(&Event::Note { text: &shown });
         if let Some(r) = results.iter_mut().find(|r| r.seq == seq) {
             r.outcome = ActionOutcome::Failed;
             r.error = Some(why.to_string());
@@ -1125,12 +1134,19 @@ impl<'a> Executor<'a> {
                     "seq {}: PID {} '{}' 은 보호 대상이라 종료하지 않았습니다",
                     a.seq, t.pid, t.image_path
                 );
+                let shown = for_events(
+                    &why,
+                    format!(
+                        "seq {}: PID {} '{}' is protected, so it was not terminated",
+                        a.seq, t.pid, t.image_path
+                    ),
+                );
                 self.progress.emit(&Event::Action {
                     seq: a.seq,
                     op: a.op.info().id,
                     target: &t.image_path,
                     outcome: "skipped",
-                    error: Some(&why),
+                    error: Some(&shown),
                 });
                 // 같은 술어를 여러 번 돌 수 있다(`max_retries`). 같은 줄을
                 // 두 번 적지 않는다 — 저널을 읽는 사람이 두 번 걸렀다고 읽는다.
@@ -2262,6 +2278,14 @@ fn default_as_value(
 /// 줄을 한 번도 밟지 않는다.
 fn refused(ko: String, en: String) -> ApplyError {
     ApplyError::ActionRefused(remedy_sdk::i18n::current().pick(ko, en))
+}
+
+/// `--events` 흐름에 낼 글 — 화면 언어로 고른다. **저널(`Record::Note`)에는 `ko` 를 그대로 적는다**(2026-12-09 결정).
+///
+/// 같은 흐름의 다른 `error` · `reason` 칸(거절 사유 · 백업 전 중단)이 이미 화면 언어를 따른다. 흐름과 저널에 같은
+/// 사실을 함께 적는 자리(복원 지점 실패 · 되돌린 정지 · 보호 대상 건너뜀)가 이것을 지난다.
+fn for_events(ko: &str, en: String) -> String {
+    remedy_sdk::i18n::current().pick(ko.to_string(), en)
 }
 
 fn needle_of(a: &Action) -> Result<&str, ApplyError> {

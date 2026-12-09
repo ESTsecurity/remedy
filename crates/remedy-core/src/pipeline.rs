@@ -164,14 +164,22 @@ pub fn scope_from_manifest(
     // **전부 펼쳐지지 못했으면 볼 수 있는 곳이 없다.** 그 상태로 도는 실행은
     // 파일 0건을 "위협 없음" 으로 보고한다 (관측 01 D2).
     if roots.is_empty() {
-        return Err(PipelineError::Invalid(format!(
-            "scan_roots {}개가 하나도 펼쳐지지 않았습니다: {}",
-            m.scan_roots.len(),
-            notes
-                .iter()
-                .map(|u| u.reason.as_str())
-                .collect::<Vec<_>>()
-                .join(" · ")
+        let why = notes
+            .iter()
+            .map(|u| u.reason.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        return Err(PipelineError::Invalid(remedy_sdk::i18n::current().pick(
+            format!(
+                "scan_roots {}개가 하나도 펼쳐지지 않았습니다: {}",
+                m.scan_roots.len(),
+                why
+            ),
+            format!(
+                "not one of the {} scan_roots could be expanded: {}",
+                m.scan_roots.len(),
+                why
+            ),
         )));
     }
 
@@ -195,12 +203,20 @@ pub fn scope_from_manifest(
         if collectable {
             subjects.push(*s);
         } else {
+            // 화면에만 간다(`Unresolved` 는 직렬화되지 않는다) — 지금 화면 언어로 고른다.
             notes.push(remedy_collect::extra::Unresolved {
                 at: format!("subjects.{}", i.id),
-                reason: format!(
-                    "{} 에서는 '{}' 를 수집하지 못합니다 — 이 subject 에 걸린 규칙은 전부 미평가입니다",
-                    platform.id(),
-                    i.id
+                reason: remedy_sdk::i18n::current().pick(
+                    format!(
+                        "{} 에서는 '{}' 를 수집하지 못합니다 — 이 subject 에 걸린 규칙은 전부 미평가입니다",
+                        platform.id(),
+                        i.id
+                    ),
+                    format!(
+                        "'{}' cannot be collected on {} — every rule on this subject is unevaluated",
+                        i.id,
+                        platform.id()
+                    ),
                 ),
             });
         }
@@ -209,15 +225,24 @@ pub fn scope_from_manifest(
     // 하나도 남지 않으면 그 실행은 아무것도 볼 수 없다. `roots` 가 전부 어긋난
     // 것과 같은 사고이고, 같은 자리에서 막는다.
     if subjects.is_empty() {
-        return Err(PipelineError::Invalid(format!(
-            "선언한 subject {}개가 {} 에서 하나도 수집되지 않습니다: {}",
-            m.subjects.len(),
-            platform.id(),
-            notes
-                .iter()
-                .map(|u| u.reason.as_str())
-                .collect::<Vec<_>>()
-                .join(" · ")
+        let why = notes
+            .iter()
+            .map(|u| u.reason.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        return Err(PipelineError::Invalid(remedy_sdk::i18n::current().pick(
+            format!(
+                "선언한 subject {}개가 {} 에서 하나도 수집되지 않습니다: {}",
+                m.subjects.len(),
+                platform.id(),
+                why
+            ),
+            format!(
+                "not one of the {} declared subjects can be collected on {}: {}",
+                m.subjects.len(),
+                platform.id(),
+                why
+            ),
         )));
     }
 
@@ -247,11 +272,19 @@ pub fn scope_from_manifest(
         out.sort();
         out.dedup();
         if out.is_empty() {
-            return Err(PipelineError::Invalid(format!(
-                "subject_roots.{} 의 경로 {}개가 하나도 펼쳐지지 않았습니다. \
-                 좁히려던 것이 조용히 넓어지거나 조용히 0건이 됩니다",
-                s.id(),
-                raw.len()
+            return Err(PipelineError::Invalid(remedy_sdk::i18n::current().pick(
+                format!(
+                    "subject_roots.{} 의 경로 {}개가 하나도 펼쳐지지 않았습니다. \
+                     좁히려던 것이 조용히 넓어지거나 조용히 0건이 됩니다",
+                    s.id(),
+                    raw.len()
+                ),
+                format!(
+                    "not one of the {} paths in subject_roots.{} could be expanded. \
+                     What was meant to narrow would silently widen or silently find nothing",
+                    raw.len(),
+                    s.id()
+                ),
             )));
         }
         expanded_subject_roots.insert(*s, out);
@@ -967,8 +1000,9 @@ mod tests {
             .iter()
             .find(|u| u.at == "subjects.firewall_rule")
             .unwrap_or_else(|| panic!("firewall_rule 이 빠진 사실이 보고되지 않았다: {notes:?}"));
+        // 사유는 두 언어다 — 라이브러리 시험은 영어로 돈다.
         assert!(
-            note.reason.contains("미평가"),
+            note.reason.contains("미평가") || note.reason.contains("unevaluated"),
             "그 subject 에 걸린 규칙이 어떻게 되는지 말해야 한다: {}",
             note.reason
         );
@@ -1030,6 +1064,107 @@ mod tests {
         })
         .expect_err("멈춰야 한다");
         assert!(e.to_string().contains("allow_removable"), "{e}");
+    }
+
+    /// 한글이 섞였는가 — 자모 · 호환 자모 · 음절.
+    fn has_hangul(s: &str) -> bool {
+        s.chars().any(|c| {
+            matches!(
+                c,
+                '\u{1100}'..='\u{11FF}'
+                    | '\u{3130}'..='\u{318F}'
+                    | '\u{A960}'..='\u{A97F}'
+                    | '\u{AC00}'..='\u{D7A3}'
+                    | '\u{D7B0}'..='\u{D7FF}'
+            )
+        })
+    }
+
+    /// **영어 화면에서는 범위를 정하다 멈춘 까닭과 빠진 subject 의 사유가 영어다.** 라이브러리 시험은 영어로
+    /// 돈다(아무도 언어를 정하지 않았다). 멈춘 까닭(`scan_roots` · `subjects` · `subject_roots`)은 `scan` · `run` ·
+    /// `collect` 의 'Error:' 줄로, 빠진 subject 의 사유는 'Note:' 목록으로 그대로 간다. 한국어 글은 바탕 그대로다.
+    #[test]
+    fn scope_reasons_are_english_on_an_english_screen() {
+        assert_eq!(remedy_sdk::i18n::current(), remedy_sdk::i18n::Lang::En);
+        // 펴기의 사유는 플랫폼이 이미 두 말로 짓는다 — 여기서는 그 영어 글을 흉내 낸다.
+        let unexpanded = |s: &str| remedy_platform::read::RootExpansion {
+            roots: Vec::new(),
+            notes: vec![format!(
+                "{s}: not expanded because allow_removable was not declared"
+            )],
+        };
+
+        let scan_roots = scope_from_manifest(
+            &manifest_with_roots(&["%REMOVABLE%"]),
+            Platform::Windows,
+            unexpanded,
+        )
+        .expect_err("must stop")
+        .to_string();
+
+        let no_subject = scope_from_manifest(
+            &manifest_for(&["linux"], &["registry_value"]),
+            Platform::Linux,
+            one_to_one,
+        )
+        .expect_err("must stop")
+        .to_string();
+
+        let (_, notes) = scope_from_manifest(
+            &manifest_for(&["windows", "linux"], &["file", "firewall_rule"]),
+            Platform::Linux,
+            one_to_one,
+        )
+        .expect("file stays");
+        let dropped = notes
+            .iter()
+            .find(|u| u.at == "subjects.firewall_rule")
+            .map(|u| u.reason.clone())
+            .unwrap_or_default();
+
+        let mut narrowed = manifest_with_roots(&["C:\\x"]);
+        narrowed.subject_roots.insert(
+            Subject::File,
+            vec!["%REMOVABLE%\\a".into(), "%REMOVABLE%\\b".into()],
+        );
+        let subject_roots = scope_from_manifest(&narrowed, Platform::Windows, |s: &str| {
+            if s.contains("%REMOVABLE%") {
+                unexpanded(s)
+            } else {
+                one_to_one(s)
+            }
+        })
+        .expect_err("must stop")
+        .to_string();
+
+        for (site, got, want) in [
+            (
+                "scan_roots",
+                scan_roots,
+                "not one of the 1 scan_roots could be expanded: \
+                 %REMOVABLE%: not expanded because allow_removable was not declared",
+            ),
+            (
+                "subjects",
+                no_subject,
+                "not one of the 1 declared subjects can be collected on linux: \
+                 'registry_value' cannot be collected on linux — every rule on this subject is unevaluated",
+            ),
+            (
+                "subjects.firewall_rule",
+                dropped,
+                "'firewall_rule' cannot be collected on linux — every rule on this subject is unevaluated",
+            ),
+            (
+                "subject_roots",
+                subject_roots,
+                "not one of the 2 paths in subject_roots.file could be expanded. \
+                 What was meant to narrow would silently widen or silently find nothing",
+            ),
+        ] {
+            assert_eq!(got, want, "{site}");
+            assert!(!has_hangul(&got), "{site}: {got}");
+        }
     }
 
     #[test]

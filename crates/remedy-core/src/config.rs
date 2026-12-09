@@ -161,7 +161,7 @@ mod tests {
         let text = e.to_string();
         assert!(text.contains("250") && text.contains("500"), "{text}");
         // 무엇을 함께 낮춰야 하는지 알 수 있어야 한다.
-        assert!(text.contains("재귀 삭제"), "{text}");
+        assert!(text.contains("recursive delete"), "{text}");
     }
 
     #[test]
@@ -175,7 +175,7 @@ mod tests {
         let e = Config::load(&p).expect_err("거부해야 한다");
         let text = e.to_string();
         assert!(
-            text.contains("재현되지 않습니다"),
+            text.contains("cannot be reproduced"),
             "이유를 말해야 한다: {text}"
         );
         assert!(

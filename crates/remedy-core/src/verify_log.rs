@@ -90,10 +90,15 @@ pub struct VerifyRecord {
 /// 상태 디렉터리에 이 하위 폴더가 아직 없다.
 pub fn append(state_dir: &Path, rec: &VerifyRecord) -> Result<PathBuf, String> {
     use std::io::Write;
+    let lang = remedy_sdk::i18n::current();
     let p = path(state_dir, &rec.run_id);
     if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)
-            .map_err(|e| format!("{} 를 만들지 못했습니다: {e}", d.display()))?;
+        std::fs::create_dir_all(d).map_err(|e| {
+            lang.pick(
+                format!("{} 를 만들지 못했습니다: {e}", d.display()),
+                format!("could not create {}: {e}", d.display()),
+            )
+        })?;
     }
     let mut line = serde_json::to_string(rec).map_err(|e| e.to_string())?;
     line.push('\n');
@@ -101,9 +106,18 @@ pub fn append(state_dir: &Path, rec: &VerifyRecord) -> Result<PathBuf, String> {
         .create(true)
         .append(true)
         .open(&p)
-        .map_err(|e| format!("{} 를 열지 못했습니다: {e}", p.display()))?;
-    f.write_all(line.as_bytes())
-        .map_err(|e| format!("{} 에 쓰지 못했습니다: {e}", p.display()))?;
+        .map_err(|e| {
+            lang.pick(
+                format!("{} 를 열지 못했습니다: {e}", p.display()),
+                format!("could not open {}: {e}", p.display()),
+            )
+        })?;
+    f.write_all(line.as_bytes()).map_err(|e| {
+        lang.pick(
+            format!("{} 에 쓰지 못했습니다: {e}", p.display()),
+            format!("could not write to {}: {e}", p.display()),
+        )
+    })?;
     Ok(p)
 }
 
@@ -225,6 +239,99 @@ mod tests {
         let e = read(&d, "r1").expect_err("멈춰야 한다");
         assert!(e.contains("2 줄이 깨졌습니다"), "{e}");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// 한글이 섞였는가 — 자모 · 호환 자모 · 음절.
+    fn has_hangul(s: &str) -> bool {
+        s.chars().any(|c| {
+            matches!(
+                c,
+                '\u{1100}'..='\u{11FF}'
+                    | '\u{3130}'..='\u{318F}'
+                    | '\u{A960}'..='\u{A97F}'
+                    | '\u{AC00}'..='\u{D7A3}'
+                    | '\u{D7B0}'..='\u{D7FF}'
+            )
+        })
+    }
+
+    /// **영어 화면에서는 기록하지 못한 까닭이 영어다** — 라이브러리 시험은 영어로 돈다. 그 글은 `verify` 의
+    /// 'Note: could not record the re-evaluation result (…)' 괄호 안으로 간다. OS 가 준 글(`{e}`)과 경로는 같은
+    /// 연산으로 얻어 빼고 본다 — 한국어 Windows 에서는 OS 의 글이 한국어다.
+    #[test]
+    fn the_reason_a_record_was_not_written_is_english_on_an_english_screen() {
+        assert_eq!(remedy_sdk::i18n::current(), remedy_sdk::i18n::Lang::En);
+        let base = lab("english");
+        let mut cases = Vec::new();
+
+        // 폴더 — 상태 디렉터리가 파일이다.
+        let state = base.join("file-state");
+        std::fs::write(&state, b"file").unwrap();
+        let d = state.join("verify");
+        let got = append(&state, &rec("clean", 0)).expect_err("must stop");
+        let os = std::fs::create_dir_all(&d).unwrap_err().to_string();
+        let shown = d.display().to_string();
+        cases.push((
+            "create",
+            got,
+            format!("could not create {shown}: {os}"),
+            [os, shown],
+        ));
+
+        // 열기 — 기록 파일 이름의 폴더가 있다.
+        let state = base.join("dir-record");
+        let p = path(&state, "r1");
+        std::fs::create_dir_all(&p).unwrap();
+        let got = append(&state, &rec("clean", 0)).expect_err("must stop");
+        let os = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&p)
+            .unwrap_err()
+            .to_string();
+        let shown = p.display().to_string();
+        cases.push((
+            "open",
+            got,
+            format!("could not open {shown}: {os}"),
+            [os, shown],
+        ));
+
+        // 쓰기 — 기록 파일이 쓰면 '공간 없음' 인 장치(/dev/full)를 가리킨다. 열리고 쓰기만 막히는 자리를
+        // 다른 OS 에서는 만들 길이 없다.
+        #[cfg(target_os = "linux")]
+        {
+            // 없으면 아래 열기가 `/dev` 에 보통 파일을 만든다 — 그 대신 멈춘다.
+            assert!(std::path::Path::new("/dev/full").exists(), "/dev/full");
+            let state = base.join("full");
+            let p = path(&state, "r1");
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink("/dev/full", &p).unwrap();
+            let got = append(&state, &rec("clean", 0)).expect_err("must stop");
+            let os = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&p)
+                .unwrap()
+                .write_all(b"x\n")
+                .unwrap_err()
+                .to_string();
+            let shown = p.display().to_string();
+            cases.push((
+                "write",
+                got,
+                format!("could not write to {shown}: {os}"),
+                [os, shown],
+            ));
+        }
+
+        for (site, got, want, dynamic) in &cases {
+            assert_eq!(got, want, "{site}");
+            let rest = dynamic
+                .iter()
+                .fold(got.clone(), |s, d| s.replace(d.as_str(), ""));
+            assert!(!has_hangul(&rest), "{site}: {got}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
