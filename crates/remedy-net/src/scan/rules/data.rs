@@ -141,14 +141,23 @@ impl TryFrom<String> for VersionPattern {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, Self::Error> {
+        let lang = remedy_sdk::i18n::current();
         if text.len() > MAX_PATTERN_BYTES || !text.starts_with('^') || !text.ends_with('$') {
-            return Err(format!(
-                "version_pattern 은 `^` 로 시작해 `$` 로 끝나고 {MAX_PATTERN_BYTES}바이트를 넘지 않아야 한다"
+            return Err(lang.pick(
+                format!(
+                    "version_pattern 은 `^` 로 시작해 `$` 로 끝나고 {MAX_PATTERN_BYTES}바이트를 넘지 않아야 한다"
+                ),
+                format!(
+                    "version_pattern must start with `^`, end with `$` and be at most {MAX_PATTERN_BYTES} bytes"
+                ),
             ));
         }
-        Regex::new(&text)
-            .map(VersionPattern)
-            .map_err(|e| format!("version_pattern 을 읽지 못했다: {e}"))
+        Regex::new(&text).map(VersionPattern).map_err(|e| {
+            lang.pick(
+                format!("version_pattern 을 읽지 못했다: {e}"),
+                format!("could not read version_pattern: {e}"),
+            )
+        })
     }
 }
 
@@ -207,26 +216,47 @@ pub(super) struct Checked {
 }
 
 pub(super) fn parse(text: &str) -> Result<Checked, String> {
-    let data: Data =
-        serde_json::from_str(text).map_err(|e| format!("기준 데이터를 읽지 못했다: {e}"))?;
+    // 이 글은 거절 화면의 괄호에 그대로 실린다(`Refusal::Unreadable`) — 화면 언어로 짓는다.
+    let lang = remedy_sdk::i18n::current();
+    let data: Data = serde_json::from_str(text).map_err(|e| {
+        lang.pick(
+            format!("기준 데이터를 읽지 못했다: {e}"),
+            format!("could not read the criteria data: {e}"),
+        )
+    })?;
     if data.schema_version != SCHEMA_VERSION {
-        return Err(format!(
-            "지원하지 않는 기준 형식이다: {}",
-            data.schema_version
+        return Err(lang.pick(
+            format!("지원하지 않는 기준 형식이다: {}", data.schema_version),
+            format!("unsupported criteria format: {}", data.schema_version),
         ));
     }
     if data.revision == 0 || data.version.is_empty() || !rfc3339_utc(&data.issued_at) {
-        return Err("기준의 번호 · 버전 · 발행 시각이 없거나 꼴이 잘못됐다".to_string());
+        return Err(lang
+            .t(
+                "기준의 번호 · 버전 · 발행 시각이 없거나 꼴이 잘못됐다",
+                "the criteria revision, version or issue time is missing or malformed",
+            )
+            .to_string());
     }
     if data.products.is_empty() {
-        return Err("제품별 기준이 하나도 없다".to_string());
+        return Err(lang
+            .t(
+                "제품별 기준이 하나도 없다",
+                "there are no per-product criteria",
+            )
+            .to_string());
     }
     let mut products = BTreeMap::new();
     for (name, p) in data.products {
         let product = [Product::Php, Product::Node, Product::Brotli]
             .into_iter()
             .find(|p| p.id() == name)
-            .ok_or_else(|| format!("지원하지 않는 제품의 기준이다: {name}"))?;
+            .ok_or_else(|| {
+                lang.pick(
+                    format!("지원하지 않는 제품의 기준이다: {name}"),
+                    format!("criteria for an unsupported product: {name}"),
+                )
+            })?;
         check_product(product, &p).map_err(|e| format!("{name}: {e}"))?;
         products.insert(product, p);
     }
@@ -238,12 +268,21 @@ pub(super) fn parse(text: &str) -> Result<Checked, String> {
 }
 
 fn check_product(product: Product, p: &ProductData) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     if p.cves.is_empty() || !https(&p.source) {
-        return Err("취약점 목록이나 출처가 없다".to_string());
+        return Err(lang
+            .t(
+                "취약점 목록이나 출처가 없다",
+                "the vulnerability (CVE) list or the source is missing",
+            )
+            .to_string());
     }
     for (i, cve) in p.cves.iter().enumerate() {
         if !cve_id(cve) || p.cves[..i].contains(cve) {
-            return Err(format!("CVE 번호의 꼴이 잘못됐거나 겹친다: {cve}"));
+            return Err(lang.pick(
+                format!("CVE 번호의 꼴이 잘못됐거나 겹친다: {cve}"),
+                format!("a CVE number is malformed or repeated: {cve}"),
+            ));
         }
     }
     check_legacy(product, p)?;
@@ -278,16 +317,30 @@ fn check_legacy(product: Product, p: &ProductData) -> Result<(), String> {
     let Some(legacy) = &p.legacy_php else {
         return Ok(());
     };
+    let lang = remedy_sdk::i18n::current();
     if product != Product::Php || legacy.branches.is_empty() || !https(&legacy.source) {
-        return Err("PHP 구버전 영향 기준의 제품이나 출처가 잘못됐다".to_string());
+        return Err(lang
+            .t(
+                "PHP 구버전 영향 기준의 제품이나 출처가 잘못됐다",
+                "the product or source of the legacy PHP criteria is invalid",
+            )
+            .to_string());
     }
     for (i, branch) in legacy.branches.iter().enumerate() {
         if !php_branch_name(branch) {
-            return Err(format!("PHP 구버전 계열의 꼴이 잘못됐다: {branch}"));
+            return Err(lang.pick(
+                format!("PHP 구버전 계열의 꼴이 잘못됐다: {branch}"),
+                format!("a legacy PHP branch is malformed: {branch}"),
+            ));
         }
         if legacy.branches[..i].contains(branch) || p.upstream.contains_key(branch) {
-            return Err(format!(
-                "PHP 구버전 계열이 겹치거나 수정 버전 기준과 부딪친다: {branch}"
+            return Err(lang.pick(
+                format!(
+                    "PHP 구버전 계열이 겹치거나 수정 버전 기준과 부딪친다: {branch}"
+                ),
+                format!(
+                    "a legacy PHP branch is repeated or conflicts with the fixed-version criteria: {branch}"
+                ),
             ));
         }
     }
@@ -297,23 +350,38 @@ fn check_legacy(product: Product, p: &ProductData) -> Result<(), String> {
 fn check_upstream(product: Product, upstream: &BTreeMap<String, String>) -> Result<(), String> {
     // 계열 이름의 꼴 — Node.js 는 `24`, 그 밖은 `8.3`.
     let dots = usize::from(product != Product::Node);
+    let lang = remedy_sdk::i18n::current();
     for (branch, fixed) in upstream {
         let in_branch = fixed
             .strip_prefix(branch.as_str())
             .is_some_and(|rest| rest.starts_with('.'));
         if !is_core(fixed) || !in_branch || branch.matches('.').count() != dots {
-            return Err(format!("수정 버전의 꼴이 잘못됐다: {branch} → {fixed}"));
+            return Err(lang.pick(
+                format!("수정 버전의 꼴이 잘못됐다: {branch} → {fixed}"),
+                format!("an upstream fixed version is malformed: {branch} → {fixed}"),
+            ));
         }
     }
     Ok(())
 }
 
 fn check_advisory(product: Product, a: &Advisory, cves: &[String]) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     if a.distribution.is_empty() || a.release.is_empty() || a.package.is_empty() {
-        return Err("배포판 · 배포판 버전 · 패키지 가운데 빈 칸이 있다".to_string());
+        return Err(lang
+            .t(
+                "배포판 · 배포판 버전 · 패키지 가운데 빈 칸이 있다",
+                "the distribution, distribution version or package is empty",
+            )
+            .to_string());
     }
     if !https(&a.source) {
-        return Err("출처가 https 주소가 아니다".to_string());
+        return Err(lang
+            .t(
+                "출처가 https 주소가 아니다",
+                "the source is not an https address",
+            )
+            .to_string());
     }
     check_scope(a, cves)?;
     if a.comparator == Comparator::Exact {
@@ -322,21 +390,33 @@ fn check_advisory(product: Product, a: &Advisory, cves: &[String]) -> Result<(),
             && valid_debian(&a.version)
             && a.fixed.is_empty()
             && product != Product::Php;
-        return sound
-            .then_some(())
-            .ok_or_else(|| "미수정 버전 줄의 꼴이 잘못됐다".to_string());
+        return sound.then_some(()).ok_or_else(|| {
+            lang.t(
+                "미수정 버전 줄의 꼴이 잘못됐다",
+                "the advisory for an unfixed version is malformed",
+            )
+            .to_string()
+        });
     }
     if a.status == Some(AdvisoryStatus::Vulnerable) || !a.version.is_empty() || a.fixed.is_empty() {
-        return Err("수정 버전 줄의 꼴이 잘못됐다".to_string());
+        return Err(lang
+            .t(
+                "수정 버전 줄의 꼴이 잘못됐다",
+                "the advisory for a fixed version is malformed",
+            )
+            .to_string());
     }
     let comparable = match a.comparator {
         Comparator::Upstream => is_core(&a.fixed),
         Comparator::Debian => valid_debian(&a.fixed),
         Comparator::Rpm | Comparator::Exact => true,
     };
-    comparable
-        .then_some(())
-        .ok_or_else(|| format!("수정 버전을 견줄 수 없는 꼴이다: {}", a.fixed))
+    comparable.then_some(()).ok_or_else(|| {
+        lang.pick(
+            format!("수정 버전을 견줄 수 없는 꼴이다: {}", a.fixed),
+            format!("the fixed version is not in a comparable form: {}", a.fixed),
+        )
+    })
 }
 
 /// 줄의 범위 — 덮는 CVE 와, RPM 줄이면 아키텍처 · 공급사 · 모듈 · 버전 범위.
@@ -344,9 +424,13 @@ fn check_advisory(product: Product, a: &Advisory, cves: &[String]) -> Result<(),
 /// RPM 은 같은 버전 문자열을 여러 공급사가 낸다(Rocky · Alma 는 RHEL 의 것을 그대로 적는다). 그래서 RPM 줄은
 /// 범위를 **다 적어야** 하고 덮는 CVE 도 스스로 밝혀야 한다 — 다른 방식의 줄에는 그 칸들이 있으면 안 된다.
 fn check_scope(a: &Advisory, cves: &[String]) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     for (i, cve) in a.cves.iter().enumerate() {
         if !cves.contains(cve) || a.cves[..i].contains(cve) {
-            return Err(format!("줄이 덮는 취약점이 잘못됐다: {cve}"));
+            return Err(lang.pick(
+                format!("줄이 덮는 취약점이 잘못됐다: {cve}"),
+                format!("a CVE the advisory covers is invalid: {cve}"),
+            ));
         }
     }
     if a.comparator != Comparator::Rpm {
@@ -354,19 +438,36 @@ fn check_scope(a: &Advisory, cves: &[String]) -> Result<(), String> {
             && a.vendor.is_empty()
             && a.module.is_empty()
             && a.version_pattern.is_none();
-        return plain
-            .then_some(())
-            .ok_or_else(|| "RPM 줄에만 쓰는 범위 칸이 다른 방식의 줄에 있다".to_string());
+        return plain.then_some(()).ok_or_else(|| {
+            lang.t(
+                "RPM 줄에만 쓰는 범위 칸이 다른 방식의 줄에 있다",
+                "an advisory of another comparator has a scope field used only by RPM advisories",
+            )
+            .to_string()
+        });
     }
     if a.architectures.is_empty() || a.vendor.is_empty() || a.vendor.trim() != a.vendor {
-        return Err("RPM 줄에 아키텍처나 공급사가 없다".to_string());
+        return Err(lang
+            .t(
+                "RPM 줄에 아키텍처나 공급사가 없다",
+                "the RPM advisory has no architecture or vendor",
+            )
+            .to_string());
     }
     if a.cves.is_empty() {
-        return Err("RPM 줄은 덮는 취약점을 적어야 한다".to_string());
+        return Err(lang
+            .t(
+                "RPM 줄은 덮는 취약점을 적어야 한다",
+                "an RPM advisory must list the CVEs it covers",
+            )
+            .to_string());
     }
     for (i, arch) in a.architectures.iter().enumerate() {
         if !rpm_scope_token(arch) || a.architectures[..i].contains(arch) {
-            return Err(format!("RPM 줄의 아키텍처가 잘못됐다: {arch}"));
+            return Err(lang.pick(
+                format!("RPM 줄의 아키텍처가 잘못됐다: {arch}"),
+                format!("an architecture of the RPM advisory is invalid: {arch}"),
+            ));
         }
     }
     if !a.module.is_empty() {
@@ -375,21 +476,32 @@ fn check_scope(a: &Advisory, cves: &[String]) -> Result<(), String> {
             .split_once(':')
             .is_some_and(|(name, stream)| rpm_scope_token(name) && rpm_scope_token(stream));
         if !named {
-            return Err(format!(
-                "RPM 줄의 모듈은 `이름:스트림` 이어야 한다: {}",
-                a.module
+            return Err(lang.pick(
+                format!("RPM 줄의 모듈은 `이름:스트림` 이어야 한다: {}", a.module),
+                format!(
+                    "the module of an RPM advisory must be `name:stream`: {}",
+                    a.module
+                ),
             ));
         }
     }
     if !is_rpm_version(&a.fixed) || !rpm_has_release(&a.fixed) {
-        return Err(format!(
-            "RPM 수정 버전에 개정이 없거나 꼴이 잘못됐다: {}",
-            a.fixed
+        return Err(lang.pick(
+            format!("RPM 수정 버전에 개정이 없거나 꼴이 잘못됐다: {}", a.fixed),
+            format!(
+                "the RPM fixed version has no release or is malformed: {}",
+                a.fixed
+            ),
         ));
     }
     match &a.version_pattern {
         Some(pattern) if pattern.is_match(&a.fixed) => Ok(()),
-        _ => Err("RPM 수정 버전이 그 줄의 버전 범위에 들지 않는다".to_string()),
+        _ => Err(lang
+            .t(
+                "RPM 수정 버전이 그 줄의 버전 범위에 들지 않는다",
+                "the RPM fixed version is not within the advisory's version range",
+            )
+            .to_string()),
     }
 }
 
@@ -402,6 +514,7 @@ pub(super) fn rpm_scope_token(s: &str) -> bool {
 }
 
 fn check_builds(product: Product, builds: &[BuildAssessment]) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     for b in builds {
         let sound = product == Product::Node
             && is_core(&b.version)
@@ -413,9 +526,15 @@ fn check_builds(product: Product, builds: &[BuildAssessment]) -> Result<(), Stri
                 .iter()
                 .all(|e| sha256_hex(&e.sha256) && https(&e.source) && !e.detail.is_empty());
         if !sound {
-            return Err(format!(
-                "공식 빌드를 취약으로 본 근거가 모자라거나 꼴이 잘못됐다: {}",
-                b.version
+            return Err(lang.pick(
+                format!(
+                    "공식 빌드를 취약으로 본 근거가 모자라거나 꼴이 잘못됐다: {}",
+                    b.version
+                ),
+                format!(
+                    "the evidence for judging an official build vulnerable is insufficient or malformed: {}",
+                    b.version
+                ),
             ));
         }
     }
@@ -423,6 +542,7 @@ fn check_builds(product: Product, builds: &[BuildAssessment]) -> Result<(), Stri
 }
 
 fn check_hashes(product: Product, hashes: &[HashRecord]) -> Result<(), String> {
+    let lang = remedy_sdk::i18n::current();
     let mode = (product == Product::Node).then_some(DependencyMode::Bundled);
     let mut seen: BTreeMap<String, &str> = BTreeMap::new();
     for h in hashes {
@@ -431,13 +551,19 @@ fn check_hashes(product: Product, hashes: &[HashRecord]) -> Result<(), String> {
             && https(&h.source)
             && h.dependency_mode == mode;
         if !sound {
-            return Err(format!("파일 해시 줄의 꼴이 잘못됐다: {}", h.sha256));
+            return Err(lang.pick(
+                format!("파일 해시 줄의 꼴이 잘못됐다: {}", h.sha256),
+                format!("a file hash entry is malformed: {}", h.sha256),
+            ));
         }
         let old = seen.insert(h.sha256.to_ascii_lowercase(), &h.version);
         if old.is_some_and(|version| version != h.version) {
-            return Err(format!(
-                "같은 파일 해시에 서로 다른 버전이 적혀 있다: {}",
-                h.sha256
+            return Err(lang.pick(
+                format!("같은 파일 해시에 서로 다른 버전이 적혀 있다: {}", h.sha256),
+                format!(
+                    "the same file hash is listed with different versions: {}",
+                    h.sha256
+                ),
             ));
         }
     }

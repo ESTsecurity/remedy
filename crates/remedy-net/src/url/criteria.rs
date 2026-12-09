@@ -54,12 +54,18 @@ struct Line {
 impl UrlCriteria {
     /// `url.json` 의 글에서 읽고, 견줄 수 있는 꼴인지 본다. 모르는 칸 · 꼴이 틀린 줄이 있으면 실패한다.
     pub(crate) fn from_json(text: &str) -> Result<UrlCriteria, String> {
-        let c: UrlCriteria =
-            serde_json::from_str(text).map_err(|e| format!("url 표를 읽지 못했다: {e}"))?;
+        // 이 글은 거절 화면의 괄호에 그대로 실린다(`Refusal::Unreadable`) — 화면 언어로 짓는다.
+        let lang = remedy_sdk::i18n::current();
+        let c: UrlCriteria = serde_json::from_str(text).map_err(|e| {
+            lang.pick(
+                format!("url 표를 읽지 못했다: {e}"),
+                format!("could not read the url table: {e}"),
+            )
+        })?;
         if c.schema_version != SCHEMA_VERSION {
-            return Err(format!(
-                "지원하지 않는 url 표 형식이다: {}",
-                c.schema_version
+            return Err(lang.pick(
+                format!("지원하지 않는 url 표 형식이다: {}", c.schema_version),
+                format!("unsupported url table format: {}", c.schema_version),
             ));
         }
         c.check()?;
@@ -67,28 +73,53 @@ impl UrlCriteria {
     }
 
     fn check(&self) -> Result<(), String> {
+        let lang = remedy_sdk::i18n::current();
         if !date(&self.checked) {
-            return Err(format!("확인 날짜의 꼴이 잘못됐다: {}", self.checked));
+            return Err(lang.pick(
+                format!("확인 날짜의 꼴이 잘못됐다: {}", self.checked),
+                format!("the checked date is malformed: {}", self.checked),
+            ));
         }
         if self.cves.is_empty() || !self.cves.iter().all(|c| cve(c)) {
-            return Err("취약점 목록이 비었거나 CVE 번호의 꼴이 잘못됐다".to_string());
+            return Err(lang
+                .t(
+                    "취약점 목록이 비었거나 CVE 번호의 꼴이 잘못됐다",
+                    "the vulnerability (CVE) list is empty or has a malformed CVE number",
+                )
+                .to_string());
         }
         if self.same_as.trim().is_empty() {
-            return Err("같은 값을 쓰는 룰(same_as)이 비었다".to_string());
+            return Err(lang
+                .t(
+                    "같은 값을 쓰는 룰(same_as)이 비었다",
+                    "the rule using the same values (same_as) is empty",
+                )
+                .to_string());
         }
         if self.sources.is_empty() || !self.sources.iter().all(|s| s.starts_with("https://")) {
-            return Err("출처가 없거나 https 주소가 아니다".to_string());
+            return Err(lang
+                .t(
+                    "출처가 없거나 https 주소가 아니다",
+                    "no source is given or a source is not an https address",
+                )
+                .to_string());
         }
         if self.upstream.is_empty() {
-            return Err("상류 수정 버전이 하나도 없다".to_string());
+            return Err(lang
+                .t(
+                    "상류 수정 버전이 하나도 없다",
+                    "there is no upstream fixed version",
+                )
+                .to_string());
         }
         for (branch, fixed) in &self.upstream {
             let in_branch = fixed
                 .strip_prefix(branch.as_str())
                 .is_some_and(|rest| rest.starts_with('.'));
             if php_branch_name(branch).is_none() || core(fixed).is_none() || !in_branch {
-                return Err(format!(
-                    "상류 수정 버전의 꼴이 잘못됐다: {branch} → {fixed}"
+                return Err(lang.pick(
+                    format!("상류 수정 버전의 꼴이 잘못됐다: {branch} → {fixed}"),
+                    format!("an upstream fixed version is malformed: {branch} → {fixed}"),
                 ));
             }
         }
@@ -97,8 +128,9 @@ impl UrlCriteria {
                 || self.legacy[..i].contains(branch)
                 || self.upstream.contains_key(branch)
             {
-                return Err(format!(
-                    "지원이 끝난 계열의 꼴이 잘못됐거나 겹친다: {branch}"
+                return Err(lang.pick(
+                    format!("지원이 끝난 계열의 꼴이 잘못됐거나 겹친다: {branch}"),
+                    format!("an end-of-life branch is malformed or repeated: {branch}"),
                 ));
             }
         }
@@ -109,9 +141,15 @@ impl UrlCriteria {
                 .and_then(|p| p.strip_suffix('-'));
             let branch_ok = package.is_some_and(|p| p == "5" || php_branch_name(p).is_some());
             if !branch_ok || l.release.is_empty() || !valid_debian(&l.fixed) {
-                return Err(format!(
-                    "배포판 공지 줄의 꼴이 잘못됐다: {} {} {}",
-                    l.release, l.package, l.fixed
+                return Err(lang.pick(
+                    format!(
+                        "배포판 공지 줄의 꼴이 잘못됐다: {} {} {}",
+                        l.release, l.package, l.fixed
+                    ),
+                    format!(
+                        "a distribution advisory line is malformed: {} {} {}",
+                        l.release, l.package, l.fixed
+                    ),
                 ));
             }
         }
@@ -409,5 +447,108 @@ mod tests {
             assert!(UrlCriteria::from_json(&broken).is_err(), "{from} → {to}");
         }
         assert!(UrlCriteria::from_json(base).is_ok());
+    }
+
+    fn hangul(c: char) -> bool {
+        matches!(c, '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{AC00}'..='\u{D7A3}')
+    }
+
+    /// `("set", 포인터, JSON 값)` · `("remove", 포인터, "")` · `("raw", "", 글 전체)`.
+    type Edit = (&'static str, &'static str, &'static str);
+
+    /// 고정 사본에 편집을 차례로 건다.
+    fn edited(edits: &[Edit]) -> String {
+        let mut text = crate::criteria::testkit::URL.to_string();
+        for &(op, pointer, value) in edits {
+            if op == "raw" {
+                text = value.to_string();
+                continue;
+            }
+            let mut v: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+            match op {
+                "set" => {
+                    *v.pointer_mut(pointer).expect(pointer) =
+                        serde_json::from_str(value).expect(value);
+                }
+                "remove" => {
+                    let (parent, key) = pointer.rsplit_once('/').expect(pointer);
+                    let key = key.replace("~1", "/").replace("~0", "~");
+                    match v.pointer_mut(parent).expect(parent) {
+                        serde_json::Value::Object(m) => {
+                            m.remove(&key).expect(pointer);
+                        }
+                        serde_json::Value::Array(a) => {
+                            a.remove(key.parse::<usize>().expect(pointer));
+                        }
+                        _ => panic!("{pointer}"),
+                    }
+                }
+                _ => panic!("{op}"),
+            }
+            text = v.to_string();
+        }
+        text
+    }
+
+    /// 표를 읽지 못한 까닭은 거절 화면의 괄호에 그대로 실린다 — 자리마다 영어 짝이 있어 영어 화면에 한글이
+    /// 없다(시험은 언어를 정하지 않아 영어로 돈다). 조각은 그 줄의 글에만 있어 편집이 그 자리에 닿았음을 보인다.
+    #[test]
+    fn every_reason_the_url_table_is_refused_reads_in_english() {
+        let rows: &[(&[Edit], &str)] = &[
+            (
+                &[("remove", "/checked", "")],
+                "could not read the url table: ",
+            ),
+            (
+                &[("set", "/schema_version", "2")],
+                "unsupported url table format: 2",
+            ),
+            (
+                &[("set", "/checked", "\"11/09/2026\"")],
+                "checked date is malformed: 11/09/2026",
+            ),
+            (
+                &[("set", "/cves/0", "\"CVE-26\"")],
+                "list is empty or has a malformed CVE number",
+            ),
+            (
+                &[("set", "/same_as", "\"\"")],
+                "same values (same_as) is empty",
+            ),
+            (
+                &[("set", "/sources/0", "\"http://www.php.net/\"")],
+                "not an https address",
+            ),
+            (
+                &[("set", "/upstream", "{}")],
+                "there is no upstream fixed version",
+            ),
+            (
+                &[("set", "/upstream/8.3", "\"8.4.36\"")],
+                "upstream fixed version is malformed: 8.3 → 8.4.36",
+            ),
+            (
+                &[("set", "/legacy/0", "\"8.3\"")],
+                "end-of-life branch is malformed or repeated: 8.3",
+            ),
+            (
+                &[("set", "/lines/4/package", "\"python3-\"")],
+                "distribution advisory line is malformed: 12 python3- 8.2.35-1~deb12u1",
+            ),
+        ];
+        let reasons: Vec<String> = rows
+            .iter()
+            .map(|(edits, _)| UrlCriteria::from_json(&edited(edits)).expect_err("refused"))
+            .collect();
+        for (i, ((edits, fragment), why)) in rows.iter().zip(&reasons).enumerate() {
+            assert!(why.contains(fragment), "{edits:?}: {why}");
+            assert!(!why.chars().any(hangul), "{edits:?}: {why}");
+            for (j, other) in reasons.iter().enumerate() {
+                assert!(
+                    i == j || !other.contains(fragment),
+                    "{fragment:?} also in {other:?}"
+                );
+            }
+        }
     }
 }

@@ -315,6 +315,116 @@ fn without_good_criteria_nothing_is_checked() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+/// 서명은 맞지만 이 프로그램이 기준 파일을 읽지 못한 사유는 **화면 언어로** 나온다 — 영어 화면에 한글이 없고,
+/// 한국어 화면은 전과 같은 사유 글을 싣는다. 종료 4 · 약관 없음 · 결과 폴더 없음은 두 언어가 같다.
+#[test]
+fn an_unreadable_criteria_file_is_refused_in_the_screen_language() {
+    use serde_json::{json, Value};
+    use std::path::PathBuf;
+    let good = criteria::signed();
+    let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "remedy-net-unreadable-criteria-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("키쌍");
+    // 고정 사본 셋에서 한 파일의 한 칸을 바꿔(값이 없으면 그 파일을 빼고) 서명한 기준 폴더.
+    let edited = |name: &str, file: &str, change: Option<(&str, Value)>| -> PathBuf {
+        let dir = tmp.join(name);
+        std::fs::create_dir_all(&dir).expect("폴더");
+        for f in ["url.json", "baseline.json", "apache.json"] {
+            let text = std::fs::read_to_string(good.dir.join(f)).expect(f);
+            let text = match (&change, f == file) {
+                (_, false) => text,
+                (None, true) => continue,
+                (Some((pointer, value)), true) => {
+                    let mut v: Value = serde_json::from_str(&text).expect(f);
+                    *v.pointer_mut(pointer).expect(pointer) = value.clone();
+                    v.to_string()
+                }
+            };
+            std::fs::write(dir.join(f), text).expect(f);
+        }
+        criteria::sign(&dir, &kp, "remedy-net-criteria");
+        dir
+    };
+    let baseline = edited("baseline", "baseline.json", Some(("/revision", json!(0))));
+    let apache = edited(
+        "apache",
+        "apache.json",
+        Some(("/schema_version", json!(99))),
+    );
+    let url = edited("url", "url.json", Some(("/checked", json!("x"))));
+    let unlisted = edited("unlisted", "apache.json", None);
+    let out = tmp.join("out");
+    let image = good.dir.join("url.json").display().to_string();
+    let image_args = vec!["image".to_string(), image];
+    let url_args = vec!["url".into(), "--url".into(), "http://127.0.0.1:9/".into()];
+    let cases = [
+        (
+            &baseline,
+            &image_args,
+            "기준의 번호 · 버전 · 발행 시각이 없거나 꼴이 잘못됐다",
+            "the criteria revision, version or issue time is missing or malformed",
+        ),
+        (
+            &apache,
+            &image_args,
+            "지원하지 않는 기준 형식이다: 99",
+            "unsupported criteria format: 99",
+        ),
+        (
+            &apache,
+            &url_args,
+            "지원하지 않는 기준 형식이다: 99",
+            "unsupported criteria format: 99",
+        ),
+        (
+            &url,
+            &url_args,
+            "확인 날짜의 꼴이 잘못됐다: x",
+            "the checked date is malformed: x",
+        ),
+        (
+            &unlisted,
+            &image_args,
+            "서명한 파일 목록에 없다 / not in the signed file list",
+            "not in the signed file list",
+        ),
+    ];
+    let anchor = criteria::anchor(&kp);
+    for (dir, args, ko, en) in &cases {
+        for (lang, head, why) in [
+            ("ko", "읽지 못해 점검하지 않았습니다", ko),
+            ("en", "cannot read the criteria file", en),
+        ] {
+            let o = Command::new(env!("CARGO_BIN_EXE_remedy-net"))
+                .args(args.iter())
+                .args(["--consent", "y", "--out-dir"])
+                .arg(&out)
+                .env("REMEDY_LANG", lang)
+                .env("REMEDY_ASCII", "0")
+                .env("REMEDY_NET_CRITERIA", dir)
+                .env("REMEDY_NET_ANCHOR", &anchor)
+                .output()
+                .expect("remedy-net 을 띄우지 못했다");
+            let (err, what) = (
+                stderr(&o),
+                format!("{} · {} · {lang}", dir.display(), args[0]),
+            );
+            assert_eq!(o.status.code(), Some(4), "{what}: {err}");
+            assert!(err.contains(head) && err.contains(*why), "{what}: {err}");
+            assert!(stdout(&o).is_empty(), "{what}: {}", stdout(&o));
+            assert!(!out.exists(), "{what}: 결과 폴더가 생겼다");
+            if lang == "en" {
+                let hangul = |c: char| ('\u{AC00}'..='\u{D7A3}').contains(&c);
+                assert!(!err.chars().any(hangul), "{what}: {err}");
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
 /// 서명한 기준 폴더가 있으면 도움말이 그 기준을 적는다 — url 은 PHP 와 Apache(코어 1.19.0) 의 같은 값을 쓰는 룰과
 /// 확인 날짜, 이미지 · 컨테이너는 기준의 버전과 Apache 기준의 확인 날짜(코어 1.18.0).
 #[test]
