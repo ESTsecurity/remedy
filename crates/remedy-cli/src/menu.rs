@@ -672,18 +672,35 @@ pub enum Line {
 /// 일이 있을 때만 줄을 세우므로 번호가 상태마다 다르다 — 부르는 쪽이 작업 **뒤**의 상태로 `offer` 를
 /// 만든다(`guided::next_offer`). 그 화면에 서지 않거나 고를 수 없는 줄이면 `None` — 없는 줄을
 /// 가리키지 않는다.
-pub fn line(which: Line, offer: &Offer) -> Option<(usize, String)> {
-    let want = match which {
-        Line::Treat => Main::Treat,
-        Line::Verify => Main::Verify,
-        Line::Undo => Main::Restore,
-        Line::Report => Main::Support,
-    };
-    let main = screens(offer, ui().lang).main;
+pub fn line(which: Line, offer: &Offer, lang: remedy_sdk::i18n::Lang) -> Option<(usize, String)> {
+    let want = main_of(which);
+    let main = screens(offer, lang).main;
     let pos = main
         .iter()
         .position(|it| it.main == Some(want) && it.off.is_none())?;
     Some((pos + 1, main[pos].label.to_string()))
+}
+
+fn main_of(which: Line) -> Main {
+    match which {
+        Line::Treat => Main::Treat,
+        Line::Verify => Main::Verify,
+        Line::Undo => Main::Restore,
+        Line::Report => Main::Support,
+    }
+}
+
+/// 작업 뒤 화면에서 고른 메뉴 줄 — 다음 [`run`] 이 화면을 그리지 않고 그 줄을 고른 것으로 친다(`guided::Next`).
+static QUEUED: std::sync::Mutex<Option<Line>> = std::sync::Mutex::new(None);
+
+pub(crate) fn queue(which: Line) {
+    if let Ok(mut g) = QUEUED.lock() {
+        *g = Some(which);
+    }
+}
+
+fn take_queued() -> Option<Line> {
+    QUEUED.lock().ok().and_then(|mut g| g.take())
 }
 
 /// 기본 화면의 마지막 줄 — 더 보기를 연다.
@@ -739,6 +756,17 @@ pub fn run(offer: &Offer) -> Pick {
     let lang = ui().lang;
     let Screens { main, more } = screens(offer, lang);
 
+    // **작업 뒤 화면에서 고른 줄이 있으면 화면을 그리지 않고 그 줄로 간다**(`guided::Next`) — 사람이 이 화면에서 그 줄을
+    // 고른 것과 같다(아래 `tag` 처리 · 회차 고르기 그대로). 그 줄이 지금 이 화면에 없거나 꺼져 있으면 화면을 그린다.
+    let queued = take_queued().and_then(|which| {
+        let want = main_of(which);
+        main.iter()
+            .find(|it| it.main == Some(want) && it.off.is_none())
+    });
+    if let Some(it) = queued {
+        return pick_of(it, offer);
+    }
+
     // **머리말 한 덩어리** — 제품 이름 · 판 · 권한(목표 remedy_제품화 기준 3(a) ·
     // 벤치마크 축 2 · 3). 권한은 고른 뒤에 거절당하지 않게 먼저 보인다.
     //
@@ -776,20 +804,6 @@ pub fn run(offer: &Offer) -> Pick {
     rows.push(Row::Item(more_label(lang).to_string()));
     let zero = quit_label(lang, offer.back);
 
-    // 이 세션에서 작업을 한 뒤 그만두면 "아무것도 하지 않았습니다" 가 거짓이다.
-    let quit = || -> Pick {
-        outln!();
-        if crate::term::tasks_ran() {
-            outln!("{}", lang.t("끝냅니다.", "Exiting."));
-        } else {
-            outln!(
-                "{}",
-                lang.t("아무것도 하지 않았습니다.", "Nothing was done.")
-            );
-        }
-        Pick::Stopped
-    };
-
     // 더 보기의 `0` 은 **이 메뉴로** 돌아온다 — 룰을 고르는 화면까지 물러나지 않는다.
     let it = loop {
         let n = match crate::term::choose(&rows, Some(zero)) {
@@ -808,7 +822,26 @@ pub fn run(offer: &Offer) -> Pick {
             Sub::End => return Pick::End,
         }
     };
+    pick_of(it, offer)
+}
 
+/// 그만두기 — 이 세션에서 작업을 한 뒤 그만두면 "아무것도 하지 않았습니다" 가 거짓이다.
+fn quit() -> Pick {
+    let lang = ui().lang;
+    outln!();
+    if crate::term::tasks_ran() {
+        outln!("{}", lang.t("끝냅니다.", "Exiting."));
+    } else {
+        outln!(
+            "{}",
+            lang.t("아무것도 하지 않았습니다.", "Nothing was done.")
+        );
+    }
+    Pick::Stopped
+}
+
+/// 고른 줄을 답으로 — 회차 · 파일이 드는 줄은 여기서 한 번 더 묻는다.
+fn pick_of(it: &Item, offer: &Offer) -> Pick {
     match &it.tag {
         Tag::NeedsPlugin(mk) => offer
             .plugin
@@ -1129,7 +1162,7 @@ mod tests {
         assert!(why.contains("권한으로 실행해야 기록이 보입니다"), "{why}");
         assert_eq!(s.more[0].items[0].off, Some(why));
         // 고를 수 없는 줄은 다음 할 일이 가리키지 않는다.
-        assert_eq!(line(Line::Undo, &locked), None);
+        assert_eq!(line(Line::Undo, &locked, Lang::Ko), None);
     }
 
     /// 기준 3 — **명령 전수(`main.rs` 분기)와 메뉴를 맞댄다.** 분기에 명령을 더하고
@@ -1263,7 +1296,7 @@ mod tests {
     /// 않는다.
     #[test]
     fn next_step_lines_point_at_lines_that_are_shown() {
-        let n = |l: Line, o: &Offer| line(l, o).map(|(n, _)| n);
+        let n = |l: Line, o: &Offer| line(l, o, Lang::Ko).map(|(n, _)| n);
         // 치료한 뒤 — 유지 확인 3 · 복원 4 · 신고 5. README 가 적은 *3. 치료가 유지됐는지 다시 보기* 가
         // 그 줄이다.
         let after = offer(true, true);

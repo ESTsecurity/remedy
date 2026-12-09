@@ -80,7 +80,7 @@ fn the_menu_output_is_one_folder_per_run_under_out() {
 #[test]
 fn next_steps_follow_the_result() {
     let lines = |f, c| {
-        next_steps(f, c, true)
+        next_steps(remedy_sdk::i18n::Lang::Ko, f, c, true)
             .into_iter()
             .map(|(_, l)| l)
             .collect::<Vec<_>>()
@@ -91,7 +91,8 @@ fn next_steps_follow_the_result() {
         [L::Verify, L::Undo, L::Report]
     );
     assert_eq!(lines(Flow::Scan, Code::FoundNotRemediated), [L::Treat]);
-    assert_eq!(lines(Flow::ScanAll, Code::FoundNotRemediated), [L::Treat]);
+    // 모두 검사 뒤의 줄은 메뉴 줄이 아니라 그 자리에서 고르는 화면의 줄이다(`scan_all_block`).
+    assert!(lines(Flow::ScanAll, Code::FoundNotRemediated).is_empty());
     // 되돌린 사람은 오탐이라고 본 사람이다 — 신고가 먼저다.
     assert_eq!(lines(Flow::Restore, Code::NoThreat), [L::Report, L::Treat]);
     assert!(lines(Flow::Scan, Code::NoThreat).is_empty());
@@ -106,24 +107,91 @@ fn next_steps_follow_the_result() {
     assert!(lines(Flow::TreatAll, Code::Remediated).is_empty());
 }
 
-/// 기준 5 — *모두 검사만* 이 **치료하는 룰에서** 찾았을 때만 다음 할 일 첫 줄이 *찾은 것 모두
-/// 치료하기* 다. 그 번호는 고르는 화면의 것이다(메뉴 줄이 아니다 — `step_line` 에 고를 룰이 없다).
+/// 기준 5 · L6 (c) — 모두 검사 뒤 한 화면. **치료하는 룰이 찾았을 때만** *찾은 것 모두 치료하기* 가 해야 할 일이고, 그런 룰이
+/// 둘 이상이면 룰마다 하나씩 치료하는 줄이 필요하면의 일로 선다(하나면 두 줄이 같은 일이다). 빠른 검사가 디스크 전체 룰을
+/// 뺐으면 정밀 검사가 끝줄이다. 고르면 그 길로 곧바로 간다(`guided::Next`).
 #[test]
-fn scan_all_leads_with_treat_everything_only_when_a_treating_rule_found_something() {
-    let line = || Some((9, "찾은 것 모두 치료하기 (항목 1개)".to_string()));
-    let got = scan_all_lead(Code::FoundNotRemediated, true, line());
-    assert_eq!(got.len(), 1, "{got:?}");
-    assert!(
-        got[0].ends_with("9. 찾은 것 모두 치료하기 (항목 1개)"),
-        "{got:?}"
+fn scan_all_offers_treat_everything_only_when_a_treating_rule_found_something() {
+    use remedy_sdk::i18n::Lang;
+    let one = vec![(
+        "CWPdoor 제거".to_string(),
+        std::path::PathBuf::from("plugins/cwpdoor-2-clean/plugin.yaml"),
+    )];
+    let b = scan_all_block(Lang::Ko, &one, false);
+    assert_eq!(b.steps.len(), 1);
+    assert!(b.steps[0].must);
+    assert_eq!(b.steps[0].label, "찾은 것 모두 치료하기 (항목 1개)");
+    assert_eq!(b.steps[0].go, guided::Next::TreatAll);
+    let mut two = one.clone();
+    two.push((
+        "EvilAI(Locust) 제거".to_string(),
+        std::path::PathBuf::from("plugins/evilai-locust/plugin.yaml"),
+    ));
+    let b = scan_all_block(Lang::Ko, &two, true);
+    let got: Vec<(bool, &str)> = b.steps.iter().map(|s| (s.must, s.label.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            (true, "찾은 것 모두 치료하기 (항목 2개)"),
+            (false, "CWPdoor 제거 하나만 치료하기"),
+            (false, "EvilAI(Locust) 제거 하나만 치료하기"),
+            (false, "정밀 검사 (디스크 전체까지 · 오래 걸릴 수 있습니다)"),
+        ]
     );
-    // 찾기만 하는 룰 · 점검 룰만 찾았다 — 치료할 것이 없다.
-    assert!(scan_all_lead(Code::FoundNotRemediated, false, line()).is_empty());
-    // 찾은 것이 없다.
-    assert!(scan_all_lead(Code::NoThreat, true, line()).is_empty());
-    assert!(scan_all_lead(Code::IncompleteObservation, true, line()).is_empty());
-    // 그 줄이 서지 않는다(룰이 하나인 꾸러미 — 고르는 화면이 없다).
-    assert!(scan_all_lead(Code::FoundNotRemediated, true, None).is_empty());
+    assert_eq!(
+        b.steps[1].go,
+        guided::Next::Line(Some(two[0].1.clone()), menu::Line::Treat)
+    );
+    assert_eq!(b.steps[3].go, guided::Next::FullScan);
+    // 치료하는 룰이 찾은 것이 없다 — 고를 것이 없다(빠른 검사가 뺀 것이 있으면 정밀 검사 하나 · 필요하면의 일).
+    assert!(scan_all_block(Lang::Ko, &[], false).steps.is_empty());
+    let only = scan_all_block(Lang::Ko, &[], true);
+    assert_eq!(only.steps.len(), 1);
+    assert!(!only.steps[0].must);
+    let en: Vec<(String, std::path::PathBuf)> = two
+        .iter()
+        .map(|(_, p)| ("Removal".to_string(), p.clone()))
+        .collect();
+    for s in scan_all_block(Lang::En, &en, true).steps {
+        assert!(!has_hangul(&s.label), "{}", s.label);
+    }
+}
+
+/// L6 (a) — 모두 검사 요약의 제목에 **결과별 수**가 서고 80칸 안이다(룰 1,000개 · 찾음 100 · 확인 필요 100 에서도). 끝의 수
+/// 줄은 위에 줄로 선 룰이 없으면 *나머지* 가 아니라 *항목* 이다.
+#[test]
+fn the_scan_all_title_counts_each_result_within_80_columns() {
+    use remedy_sdk::i18n::Lang;
+    assert_eq!(
+        summary_title(guided::ScanKind::Quick, 31, 1, 2, Lang::Ko),
+        "빠른 검사 결과 — 항목 31개 · 찾음 1 · 확인 필요 2 · 바꾼 것 없음"
+    );
+    assert_eq!(
+        summary_title(guided::ScanKind::All, 31, 0, 0, Lang::En),
+        "Results for all 31 items · found 0 · needs review 0 · no changes"
+    );
+    for kind in [
+        guided::ScanKind::All,
+        guided::ScanKind::Quick,
+        guided::ScanKind::Full,
+    ] {
+        for lang in [Lang::Ko, Lang::En] {
+            let t = summary_title(kind, 1000, 100, 100, lang);
+            assert!(term::width(&t) <= 80, "{}칸: {t}", term::width(&t));
+            assert_eq!(has_hangul(&t), matches!(lang, Lang::Ko), "{t}");
+        }
+    }
+    assert_eq!(
+        rest_line(false, 27, 1, Lang::Ko),
+        "나머지 28개 — 찾은 것 없음 27 · 해당 없음 1"
+    );
+    assert_eq!(
+        rest_line(true, 30, 1, Lang::Ko),
+        "항목 31개 — 찾은 것 없음 30 · 해당 없음 1"
+    );
+    for alone in [true, false] {
+        assert!(!has_hangul(&rest_line(alone, 30, 1, Lang::En)));
+    }
 }
 
 /// 기준 5 — *찾은 것 모두 치료하기* 의 끝 코드는 **새 코드를 만들지 않는다**(불변식 I3). 마치지
@@ -187,100 +255,54 @@ fn state_hint_names_only_a_non_default_dir_and_quotes_what_a_shell_would_split()
     }
 }
 
-/// 기준 4 — **찾기만 하는 룰이 찾았으면 치료를 권하지 않는다.** 메뉴도 그 줄을 꺼 둔다.
+/// 기준 4 — **찾기만 하는 룰이 찾았으면 치료를 권하지 않는다.** 메뉴도 그 줄을 꺼 둔다. 화면은 바꾸지 않았다는 것만
+/// 말하고 다른 곳으로 읽으러 보내지 않는다(L6 — 위협마다 할 일은 룰의 꼭 할 일이 말한다).
 #[test]
-fn a_detect_only_find_suggests_no_treatment_and_points_at_the_steps() {
+fn a_detect_only_find_suggests_no_treatment_and_says_nothing_changed() {
     use remedy_sdk::i18n::Lang;
     for f in [Flow::Scan, Flow::ScanAll] {
-        assert!(next_steps(f, Code::FoundNotRemediated, false).is_empty());
-        // 대신 조치 차례가 있는 곳을 가리킨다 — 다음 할 일이 비지 않는다. 받은 폴더의 기록이 없으면 그
-        // 기록을 가리키는 줄(인터넷이 막힌 곳의 몫)은 서지 않는다 — 두 언어 모두.
         for lang in [Lang::Ko, Lang::En] {
-            let g = guidance_in(lang, f, Code::FoundNotRemediated, false, &[])
-                .expect("조치 차례가 있는 곳");
-            assert!(g.contains(guide_url(lang)), "{g}");
-            assert!(
-                !g.contains(lang.t(CHECKER_OFFLINE.0, CHECKER_OFFLINE.1)),
-                "{g}"
+            assert!(next_steps(lang, f, Code::FoundNotRemediated, false).is_empty());
+            assert_eq!(
+                guidance_in(lang, f, Code::FoundNotRemediated, false).as_deref(),
+                Some(lang.t(CHECKER_FOUND.0, CHECKER_FOUND.1))
             );
+            assert!(guidance_in(lang, f, Code::FoundNotRemediated, true).is_none());
         }
-        assert!(guidance(f, Code::FoundNotRemediated, true, &[]).is_none());
     }
-    // 받은 폴더의 기록이 있으면 그 경로를 그대로 적는다 — 인터넷이 막힌 서버의 몫이다.
-    let note = std::path::PathBuf::from("plugins")
-        .join("ebury-check")
-        .join("RELEASE.md");
-    for lang in [Lang::Ko, Lang::En] {
-        let g = guidance_in(
-            lang,
-            Flow::ScanAll,
-            Code::FoundNotRemediated,
-            false,
-            std::slice::from_ref(&note),
-        )
-        .unwrap();
-        assert!(g.contains(guide_url(lang)), "{g}");
-        assert!(
-            g.contains(lang.t(CHECKER_OFFLINE.0, CHECKER_OFFLINE.1)),
-            "{g}"
-        );
-        assert!(
-            g.lines().any(|l| l.trim() == note.display().to_string()),
-            "{g}"
-        );
-    }
-    // 리눅스 콘솔은 흔히 80칸이다 — 두 언어 모두 들여쓰기(2칸)까지 넘지 않는다. 한글은 두 칸.
-    let cols = |s: &str| {
-        s.chars()
-            .map(|c| if ('가'..='힣').contains(&c) { 2 } else { 1 })
-            .sum::<usize>()
-    };
+    // 리눅스 콘솔은 흔히 80칸이다 — 결과의 뜻은 2칸 들여 선다. 폭은 화면의 셈(`term::width` — ASCII 밖 2칸)이다.
     for l in [
         CHECKER_FOUND.0,
         CHECKER_FOUND.1,
-        CHECKER_OFFLINE.0,
-        CHECKER_OFFLINE.1,
-        TREATED_NEXT.0,
-        TREATED_NEXT.1,
         SIGNED_OK.0,
         SIGNED_OK.1,
         NO_REVOCATION_YET.0,
         NO_REVOCATION_YET.1,
         CLEAN_SCOPE.0,
         CLEAN_SCOPE.1,
-        CLEAN_OFFLINE.0,
-        CLEAN_OFFLINE.1,
     ] {
-        assert!(2 + cols(l) <= 80, "{} 칸: {l}", 2 + cols(l));
+        assert!(2 + term::width(l) <= 80, "{} 칸: {l}", 2 + term::width(l));
     }
 }
 
-/// 깨끗하게 끝난 결과도 **범위를 밝힌다** — 룰은 공개 보도가 밝힌 꼴을 찾고, 같은 위협의 다른 설치
-/// 방법은 이름 그대로 찾지 못한다(2026-11-08 실측). 종료 코드와 결과 줄은 그대로고, 읽을 곳 한 줄을
-/// 더한다. 관측 불완전(6)에는 내지 않는다 — 그쪽은 *주의* 줄이 까닭을 말한다.
+/// 깨끗하게 끝난 결과도 **범위를 밝힌다** — 룰은 공개 보도가 밝힌 꼴을 찾고, 같은 위협의 다른 설치 방법은 이름 그대로
+/// 찾지 못한다(2026-11-08 실측). 종료 코드와 결과 줄은 그대로고 뜻 한 줄을 더한다. 관측 불완전(6) · 복원 뒤에는 내지
+/// 않는다 — 그쪽은 *주의* 줄 · 다음 할 일이 말한다.
 #[test]
 fn a_clean_result_still_says_what_it_covered() {
     use remedy_sdk::i18n::Lang;
-    let note = std::path::PathBuf::from("plugins")
-        .join("ebury-check")
-        .join("RELEASE.md");
-    for f in [Flow::Scan, Flow::ScanAll, Flow::Treat] {
+    for f in [Flow::Scan, Flow::ScanAll, Flow::Treat, Flow::TreatAll] {
         for treats in [true, false] {
             for lang in [Lang::Ko, Lang::En] {
-                let g = guidance_in(lang, f, Code::NoThreat, treats, std::slice::from_ref(&note))
-                    .expect("깨끗한 결과에도 범위 한 줄");
-                assert!(g.contains(lang.t(CLEAN_SCOPE.0, CLEAN_SCOPE.1)), "{g}");
-                assert!(g.contains(guide_url(lang)), "{g}");
-                assert!(g.contains(lang.t(CLEAN_OFFLINE.0, CLEAN_OFFLINE.1)), "{g}");
-                assert!(
-                    g.lines().any(|l| l.trim() == note.display().to_string()),
-                    "{g}"
+                assert_eq!(
+                    guidance_in(lang, f, Code::NoThreat, treats).as_deref(),
+                    Some(lang.t(CLEAN_SCOPE.0, CLEAN_SCOPE.1))
                 );
             }
         }
     }
-    assert!(guidance(Flow::Scan, Code::IncompleteObservation, true, &[]).is_none());
-    assert!(guidance(Flow::Restore, Code::NoThreat, true, &[]).is_none());
+    assert!(guidance(Flow::Scan, Code::IncompleteObservation, true).is_none());
+    assert!(guidance(Flow::Restore, Code::NoThreat, true).is_none());
 }
 
 /// 신고 묶음을 만든 뒤 **보낼 곳**을 적는다 — 묶음에는 경로 · 호스트명 · 사용자명이 그대로 있어 공개 이슈에
@@ -288,7 +310,7 @@ fn a_clean_result_still_says_what_it_covered() {
 /// 만들지 못했으면 실패 줄이 할 말을 한다. 줄마다 80칸 안이고 두 언어의 줄 수가 같다.
 #[test]
 fn a_support_bundle_says_where_to_send_it() {
-    let g = guidance(Flow::Report, Code::NoThreat, true, &[]).unwrap();
+    let g = guidance(Flow::Report, Code::NoThreat, true).unwrap();
     // 주소는 `SEND_TO` 한 자리에만 둔다(누출 검사의 예외가 그 파일 하나다) — 두 언어 모두 GitHub 갈래를 적는다.
     assert!(g == SEND_TO.0 || g == SEND_TO.1, "{g}");
     assert!(SEND_TO.0.contains("GitHub") && SEND_TO.1.contains("GitHub"));
@@ -300,7 +322,7 @@ fn a_support_bundle_says_where_to_send_it() {
         assert!(w <= 80, "{w}칸: {l}");
     }
     assert_eq!(SEND_TO.0.lines().count(), SEND_TO.1.lines().count());
-    assert!(guidance(Flow::Report, Code::UsageError, true, &[]).is_none());
+    assert!(guidance(Flow::Report, Code::UsageError, true).is_none());
 }
 
 /// 이어서 한 치료는 치료다 — 끝나면 유지 확인 · 복원 · 신고를 가리킨다(1.21.1 까지는 다음 할 일이 비었다).
@@ -325,9 +347,9 @@ fn a_resumed_treatment_gets_the_treatment_next_steps() {
 #[test]
 fn a_good_signature_check_explains_the_revocation_line() {
     use remedy_sdk::i18n::Lang;
-    let ko = guidance_in(Lang::Ko, Flow::Signature, Code::NoThreat, true, &[]).unwrap();
+    let ko = guidance_in(Lang::Ko, Flow::Signature, Code::NoThreat, true).unwrap();
     assert!(ko.contains("'폐기 목록 없음'"), "{ko}");
-    let en = guidance_in(Lang::En, Flow::Signature, Code::NoThreat, true, &[]).unwrap();
+    let en = guidance_in(Lang::En, Flow::Signature, Code::NoThreat, true).unwrap();
     assert!(
         en.contains("'no list' on the Revocation line"),
         "영어 풀이가 영어 폐기 줄의 낱말을 부르지 않는다: {en}"
@@ -337,146 +359,63 @@ fn a_good_signature_check_explains_the_revocation_line() {
         "영어 풀이에 한글: {en}"
     );
     for lang in [Lang::Ko, Lang::En] {
-        assert!(guidance_in(lang, Flow::Signature, Code::GuardStop, true, &[]).is_none());
+        assert!(guidance_in(lang, Flow::Signature, Code::GuardStop, true).is_none());
     }
 }
 
-/// 치료가 끝나면 위협별 안내를 가리킨다 — 패널 다시 설치 · 자격 증명 · 다시 시작 같은 일은
-/// 위협마다 다르고 화면은 그것을 말하지 않았다(2026-11-08 적대적 검토 4바퀴). 일부 실패 ·
-/// 복원 뒤에는 지금 그대로다.
+/// **화면은 웹 문서 · 받은 폴더의 기록으로 읽으러 보내지 않는다**(목표 remedy_언어통일_콘솔안내 L6). 전에는 치료 뒤 · 찾기만
+/// 하는 룰이 찾았을 때 · 깨끗할 때 README 의 위협별 안내 주소와 `RELEASE.md` 경로를 적었다. 위협마다 할 일은 룰의 꼭 할
+/// 일(`must_do`)이 말한다. 모든 흐름 · 결과 · 두 언어에서 주소 · 기록 경로가 없고, 영어 화면에 한글이 없다.
 #[test]
-fn a_finished_treatment_points_at_the_per_threat_steps() {
+fn the_screen_sends_no_one_to_a_web_page_or_release_notes() {
     use remedy_sdk::i18n::Lang;
-    let note = std::path::PathBuf::from("plugins")
-        .join("cwpdoor-2-clean")
-        .join("RELEASE.md");
-    for lang in [Lang::Ko, Lang::En] {
-        let g = guidance_in(
-            lang,
-            Flow::Treat,
-            Code::Remediated,
-            true,
-            std::slice::from_ref(&note),
-        )
-        .unwrap();
-        assert!(g.starts_with(lang.t(TREATED_NEXT.0, TREATED_NEXT.1)), "{g}");
-        assert!(g.contains(guide_url(lang)), "{g}");
-        assert!(
-            g.lines().any(|l| l.trim() == note.display().to_string()),
-            "{g}"
-        );
-    }
-    assert!(guidance(Flow::Treat, Code::PartialFailure, true, &[]).is_none());
-    assert!(guidance(Flow::Restore, Code::NoThreat, true, &[]).is_none());
-    assert!(guidance(Flow::Verify, Code::NoThreat, true, &[]).is_none());
-}
-
-/// 위협별 안내의 주소 — 화면 언어의 README 머리.
-fn guide_url(lang: remedy_sdk::i18n::Lang) -> &'static str {
-    lang.t(
-        "https://github.com/ESTsecurity/remedy#위협별-안내",
-        "https://github.com/ESTsecurity/remedy#per-threat-guidance",
-    )
-}
-
-/// **위협별 안내의 주소가 화면 언어를 따른다** — 두 언어 공통 주소라 영어 화면에 한글 앵커(`#위협별-안내`)가 남았다
-/// (영어 기준선 Windows A11 · 리눅스 A13). 영어는 README.md 의 *Per-threat guidance* 머리(`#per-threat-guidance`)로,
-/// 한국어는 바뀌기 전의 글 그대로다(아래 기대 글은 바뀌기 전 `guidance` 의 형식 문자열로 지었다). 두 앵커가 README 에
-/// 있어 링크가 산다.
-#[test]
-fn the_per_threat_link_follows_the_screen_language() {
-    use remedy_sdk::i18n::Lang;
-    let note = std::path::PathBuf::from("plugins")
-        .join("ebury-check")
-        .join("RELEASE.md");
-    // (흐름, 결과, 치료하는가, 머리, 받은 폴더 줄)
-    let cases = [
-        (
-            Flow::Scan,
-            Code::FoundNotRemediated,
-            false,
-            CHECKER_FOUND,
-            CHECKER_OFFLINE,
-        ),
-        (
-            Flow::ScanAll,
-            Code::FoundNotRemediated,
-            false,
-            CHECKER_FOUND,
-            CHECKER_OFFLINE,
-        ),
-        (Flow::Scan, Code::NoThreat, true, CLEAN_SCOPE, CLEAN_OFFLINE),
-        (
-            Flow::ScanAll,
-            Code::NoThreat,
-            false,
-            CLEAN_SCOPE,
-            CLEAN_OFFLINE,
-        ),
-        (
-            Flow::TreatAll,
-            Code::NoThreat,
-            true,
-            CLEAN_SCOPE,
-            CLEAN_OFFLINE,
-        ),
-        (
-            Flow::Treat,
-            Code::Remediated,
-            true,
-            TREATED_NEXT,
-            CHECKER_OFFLINE,
-        ),
-        (
-            Flow::TreatAll,
-            Code::Remediated,
-            true,
-            TREATED_NEXT,
-            CHECKER_OFFLINE,
-        ),
+    let flows = [
+        Flow::Scan,
+        Flow::ScanAll,
+        Flow::Treat,
+        Flow::TreatAll,
+        Flow::Restore,
+        Flow::Verify,
+        Flow::Signature,
+        Flow::Report,
+        Flow::Other,
     ];
-    for (flow, code, treats, head, off) in cases {
-        for notes in [Vec::new(), vec![note.clone()]] {
-            let mut want = format!(
-                "{}\n    https://github.com/ESTsecurity/remedy#위협별-안내",
-                head.0
-            );
-            for n in &notes {
-                want.push_str(&format!("\n  {}\n    {}", off.0, n.display()));
+    let codes = [
+        Code::NoThreat,
+        Code::Remediated,
+        Code::FoundNotRemediated,
+        Code::PartialFailure,
+        Code::UsageError,
+        Code::GuardStop,
+        Code::IncompleteObservation,
+        Code::InternalError,
+    ];
+    for f in flows {
+        for c in codes {
+            for treats in [true, false] {
+                for lang in [Lang::Ko, Lang::En] {
+                    let Some(g) = guidance_in(lang, f, c, treats) else {
+                        continue;
+                    };
+                    for gone in ["RELEASE.md", "://", "README"] {
+                        assert!(!g.contains(gone), "{gone}: {g}");
+                    }
+                    if matches!(lang, Lang::En) {
+                        assert!(!has_hangul(&g), "영어 화면에 한글: {g}");
+                    }
+                }
             }
-            assert_eq!(
-                guidance_in(Lang::Ko, flow, code, treats, &notes),
-                Some(want)
-            );
-            let en = guidance_in(Lang::En, flow, code, treats, &notes).expect("영어도 선다");
-            assert!(!has_hangul(&en), "영어 화면에 한글: {en}");
-            assert!(
-                en.starts_with(&format!(
-                    "{}\n    https://github.com/ESTsecurity/remedy#per-threat-guidance",
-                    head.1
-                )),
-                "{en}"
-            );
-            assert_eq!(en.contains(off.1), !notes.is_empty(), "{en}");
         }
     }
-    let readme = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md"),
-    )
-    .expect("README.md");
-    assert!(
-        readme.lines().any(|l| l == "## Per-threat guidance"),
-        "영어 앵커 #per-threat-guidance 의 머리가 README 에 없다"
-    );
-    // 절을 이름으로 부르는 머리는 링크가 가는 README 머리와 같은 이름을 쓴다 — 한국어 짝이 '위협별 안내' 를 부르듯.
-    for head in [CHECKER_FOUND, TREATED_NEXT] {
-        assert!(head.0.contains("'위협별 안내'"), "{}", head.0);
-        assert!(head.1.contains("'Per-threat guidance'"), "{}", head.1);
+    // 치료가 끝나면 결과의 뜻은 따로 적지 않는다 — 할 일은 고를 줄과 룰의 꼭 할 일이다. 일부 실패 · 유지 확인도 같다.
+    for (f, c) in [
+        (Flow::Treat, Code::Remediated),
+        (Flow::TreatAll, Code::Remediated),
+        (Flow::Treat, Code::PartialFailure),
+        (Flow::Verify, Code::NoThreat),
+    ] {
+        assert!(guidance_in(Lang::Ko, f, c, true).is_none());
     }
-    assert!(
-        readme.lines().any(|l| l == "<a id=\"위협별-안내\"></a>"),
-        "한국어 앵커 #위협별-안내 가 README 에 없다"
-    );
 }
 
 /// 모두 검사가 빼 둔 룰의 요약 줄 — 영어 낱말은 메뉴 묶음(*Remote checks*) · README 와 같은 remote check 다.
@@ -520,77 +459,242 @@ fn a_rule_that_is_not_a_remote_check_is_refused_in_the_screen_language() {
     assert_eq!(e.code, Code::UsageError);
 }
 
-/// 룰이 여럿인 세션의 다음 할 일 — **먼저 고를 룰**을 앞에 적는다. 작업 뒤 Enter 는 룰을
-/// 고르는 화면으로 돌아가는데, 메뉴 줄의 번호는 룰을 고른 뒤에야 맞는다(리눅스 실측: 치료 뒤
-/// `6` 이 고르는 화면에서 범위 밖으로 읽혀 끝났다). 룰이 하나면 지금 그대로다.
-#[test]
-fn next_steps_name_the_rule_to_pick_first_when_there_are_several() {
-    let fancy = remedy_sdk::i18n::Deco { ascii: false };
-    let ascii = remedy_sdk::i18n::Deco { ascii: true };
-    assert_eq!(
-        step_line("오탐이라면", None, 4, "치료 전으로 복원하기", fancy),
-        "  오탐이라면 — 4. 치료 전으로 복원하기"
-    );
-    let pick = (3, "CWPdoor 제거".to_string());
-    assert_eq!(
-        step_line("오탐이라면", Some(&pick), 4, "치료 전으로 복원하기", fancy),
-        "  오탐이라면 — 3. CWPdoor 제거 → 4. 치료 전으로 복원하기"
-    );
-    assert_eq!(
-        step_line("오탐이라면", Some(&pick), 4, "치료 전으로 복원하기", ascii),
-        "  오탐이라면 - 3. CWPdoor 제거 -> 4. 치료 전으로 복원하기"
-    );
-    // 실제로 서는 가장 긴 줄도 80칸 안이다 — 리눅스 콘솔은 흔히 80칸이다. 한글은 두 칸.
-    // 이 줄이 서는 것은 치료하는 룰뿐이다(찾기만 하는 룰은 `next_steps` 가 비운다) — 리눅스
-    // 배포 파일에서는 *CWPdoor 제거* 하나다.
-    let cols = |s: &str| {
-        s.chars()
-            .map(|c| if ('가'..='힣').contains(&c) { 2 } else { 1 })
-            .sum::<usize>()
-    };
-    for (why, label) in [
-        ("까닭을 해결한 뒤 다시 검사하려면", "검사하고 치료하기"),
-        ("치료가 유지되는지 보려면", "치료가 유지됐는지 다시 보기"),
-        ("오탐을 신고하려면", "신고에 붙일 것 모으기"),
-    ] {
-        let l = step_line(why, Some(&pick), 3, label, fancy);
-        assert!(cols(&l) <= 80, "{} 칸: {l}", cols(&l));
+/// 치료하고 돌아온 메뉴 — 룰 있음 · 되돌릴 회차 있음(유지 확인 3 · 복원 4 · 신고 5 가 선다).
+fn after_offer() -> menu::Offer {
+    menu::Offer {
+        plugin: Some(std::path::PathBuf::from("p.yaml")),
+        detect_only: false,
+        network: false,
+        companion_missing: false,
+        name: None,
+        runs: vec![menu::Run {
+            id: "run-1".into(),
+            state: std::path::PathBuf::from("state"),
+        }],
+        unfinished: Vec::new(),
+        runs_locked: false,
+        files: std::collections::BTreeMap::new(),
+        back: false,
     }
 }
 
-/// 다음 할 일 덩어리 — 먼저 고를 룰은 **한 번만** 적고 메뉴 줄을 그 아래에 들인다(목표 remedy_시연전_안정화 D5).
-/// 룰이 하나면 줄 꼴이 지금 그대로다.
+/// 줄 입력 화면이 그리는 그대로(`term::choose_line`) — 번호 줄은 `  N. 이름`, 끝에 `  0. 돌아가기`.
+fn rendered(rows: &[term::Row], zero: &str) -> Vec<String> {
+    let mut i = 0;
+    let mut out: Vec<String> = rows
+        .iter()
+        .filter_map(|r| match r {
+            term::Row::Blank => Some(String::new()),
+            term::Row::Text(t) | term::Row::Group(t) => Some(t.clone()),
+            term::Row::Item(l) => {
+                i += 1;
+                Some(format!("  {i}. {l}"))
+            }
+            term::Row::Off(..) => None,
+        })
+        .collect();
+    out.push(format!("  0. {zero}"));
+    out
+}
+
+/// 꼭 할 일을 적은 시험 룰 — 매니페스트는 읽히기만 하면 된다(`discover::peek`).
+const MUST_DO_RULE: &str = r#"schema_version: 1
+id: must-do-test
+version: '1.0.0'
+min_core: '1.35.0'
+platforms: [windows, linux]
+name: { ko: '시험 제거', en: 'Test removal' }
+scan_roots: ['/nowhere']
+subjects: [file]
+detect:
+  - id: r
+    subject: file
+    where:
+      - { field: path, op: ends_with, value: '.x' }
+verdict: { require: 'r' }
+must_do:
+  - { ko: '관리자 비밀번호를 바꾸십시오.', en: 'Change the administrator password.' }
+"#;
+
+/// L6 (b) — 작업 뒤 다음 할 일은 **그 자리에서 고르는 번호**다. 첫 줄이 *해야 할 일*(메뉴 이름 그대로)이고 나머지는
+/// *필요하면*(까닭을 괄호로)이다 — 되돌리기가 첫 줄이면 할 일 목록으로 읽혀 악성코드를 되살릴 수 있다(v1.1.0 적대적 검토).
+/// 고르면 그 룰의 그 메뉴 줄로 곧바로 간다. 일부 실패 뒤에는 해야 할 일이 없다 — 다시 검사에 조건이 붙는다.
 #[test]
-fn next_steps_name_the_rule_once_and_indent_its_lines() {
-    let fancy = remedy_sdk::i18n::Deco { ascii: false };
-    let steps = [
-        (
-            "치료가 유지되는지 보려면",
-            3,
-            "치료가 유지됐는지 다시 보기".to_string(),
+fn next_steps_are_picked_in_place_must_first_then_if_needed() {
+    use remedy_sdk::i18n::Lang;
+    let rule = std::path::Path::new("plugins/cwpdoor-2-clean/plugin.yaml");
+    let after = after_offer();
+    let b = rule_block_in(
+        Lang::Ko,
+        &after,
+        Flow::Treat,
+        Code::Remediated,
+        true,
+        Some(rule),
+    );
+    let got: Vec<(bool, &str)> = b.steps.iter().map(|s| (s.must, s.label.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            (true, "치료가 유지됐는지 다시 보기"),
+            (false, "치료 전으로 복원하기 (오탐이라면)"),
+            (false, "신고에 붙일 것 모으기 (오탐을 신고하려면)"),
+        ]
+    );
+    assert_eq!(
+        b.steps[0].go,
+        guided::Next::Line(Some(rule.to_path_buf()), menu::Line::Verify)
+    );
+    let b = rule_block_in(
+        Lang::Ko,
+        &after,
+        Flow::Treat,
+        Code::PartialFailure,
+        true,
+        Some(rule),
+    );
+    assert!(b.steps.iter().all(|s| !s.must));
+    assert_eq!(
+        b.steps[0].label,
+        "검사하고 치료하기 (까닭을 해결한 뒤 다시 검사하려면)"
+    );
+    // 룰 없는 메뉴(회차만 있는 기계)에서는 메뉴 줄만 넘긴다.
+    let b = rule_block_in(Lang::Ko, &after, Flow::Restore, Code::NoThreat, true, None);
+    assert_eq!(b.steps[0].go, guided::Next::Line(None, menu::Line::Report));
+    assert!(b.title.is_none());
+}
+
+/// 룰의 **꼭 할 일**은 그 룰이 무언가를 찾았거나 바꾼 뒤에만 선다 — 깨끗한 결과 · 복원 뒤에는 없다. 화면 언어의 줄이고,
+/// 다음 할 일 머리에 그 룰의 이름이 선다. 둘째 줄부터는 첫 줄의 글 머리에 맞춰 든다. 룰을 읽지 못하면 그 줄이 없다.
+#[test]
+fn a_rule_says_what_must_be_done_only_after_it_found_or_changed_something() {
+    use remedy_sdk::i18n::Lang;
+    let dir = std::env::temp_dir().join(format!("remedy-must-do-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let rule = dir.join("plugin.yaml");
+    std::fs::write(&rule, MUST_DO_RULE).unwrap();
+    let after = after_offer();
+    for (flow, code, shown) in [
+        (Flow::Scan, Code::FoundNotRemediated, true),
+        (Flow::Treat, Code::Remediated, true),
+        (Flow::Treat, Code::PartialFailure, true),
+        (Flow::Scan, Code::NoThreat, false),
+        (Flow::Treat, Code::NoThreat, false),
+        (Flow::Restore, Code::NoThreat, false),
+    ] {
+        let b = rule_block_in(Lang::Ko, &after, flow, code, true, Some(&rule));
+        assert_eq!(b.must_do.is_empty(), !shown);
+    }
+    let ko = rule_block_in(
+        Lang::Ko,
+        &after,
+        Flow::Treat,
+        Code::Remediated,
+        true,
+        Some(&rule),
+    );
+    assert_eq!(ko.must_do, ["관리자 비밀번호를 바꾸십시오."]);
+    let dash = remedy_sdk::i18n::deco().dash();
+    assert_eq!(
+        rendered(
+            &screen_rows(None, &[&ko], Lang::Ko),
+            "메뉴로 돌아가기 (Enter)"
         ),
-        ("오탐이라면", 4, "치료 전으로 복원하기".to_string()),
-    ];
-    let pick = (3, "CWPdoor 제거".to_string());
-    // 머리 줄의 말은 화면 언어를 따른다(시험 환경은 영어일 수 있다) — 고를 룰이 한 번 서는지만 본다.
-    let block = step_block(&steps, Some(&pick), fancy);
-    assert_eq!(block.len(), 3, "{block:?}");
-    assert!(block[0].contains("3. CWPdoor 제거"), "{block:?}");
-    assert_eq!(
-        block[1..],
         [
-            "    치료가 유지되는지 보려면 — 3. 치료가 유지됐는지 다시 보기",
-            "    오탐이라면 — 4. 치료 전으로 복원하기",
+            format!("다음 할 일{dash}시험 제거"),
+            "  꼭 할 일: 관리자 비밀번호를 바꾸십시오.".to_string(),
+            "해야 할 일".to_string(),
+            "  1. 치료가 유지됐는지 다시 보기".to_string(),
+            "필요하면".to_string(),
+            "  2. 치료 전으로 복원하기 (오탐이라면)".to_string(),
+            "  3. 신고에 붙일 것 모으기 (오탐을 신고하려면)".to_string(),
+            "  0. 메뉴로 돌아가기 (Enter)".to_string(),
         ]
     );
-    assert_eq!(
-        step_block(&steps, None, fancy),
-        [
-            "  치료가 유지되는지 보려면 — 3. 치료가 유지됐는지 다시 보기",
-            "  오탐이라면 — 4. 치료 전으로 복원하기",
-        ]
+    let en = rule_block_in(
+        Lang::En,
+        &after,
+        Flow::Treat,
+        Code::Remediated,
+        true,
+        Some(&rule),
     );
-    assert!(step_block(&[], Some(&pick), fancy).is_empty());
+    assert_eq!(en.title.as_deref(), Some("Test removal"));
+    assert_eq!(
+        must_do_lines(&en.must_do, 2, Lang::En),
+        ["  Must do: Change the administrator password."]
+    );
+    let two = ["가".to_string(), "나".to_string()];
+    assert_eq!(
+        must_do_lines(&two, 4, Lang::Ko),
+        ["    꼭 할 일: 가", "              나"]
+    );
+    assert!(must_do_in(Lang::Ko, &dir.join("none.yaml")).is_empty());
+    // 회차를 고른 작업 뒤에는 메뉴를 연 룰의 이름 · 꼭 할 일을 싣지 않는다 — 그 회차는 다른 룰의 것일 수 있다. 고를 줄은 그대로다.
+    let steps_before: Vec<String> = ko.steps.iter().map(|s| s.label.clone()).collect();
+    let run = for_a_run(ko);
+    assert!(run.title.is_none() && run.must_do.is_empty());
+    assert_eq!(
+        run.steps
+            .iter()
+            .map(|s| s.label.clone())
+            .collect::<Vec<_>>(),
+        steps_before
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 작업 뒤 화면의 **조립된 줄이 80칸 안이다** — 리눅스 콘솔은 흔히 80칸이다. 줄 입력 화면이 그리는 그대로 화면의
+/// 셈(`term::width` — ASCII 밖 2칸)으로 잰다. 꼭 할 일은 매니페스트 검증의 상한 폭 그대로 세 줄을 싣고(다음 할 일 2칸 ·
+/// 모두 검사 요약 4칸 들임), 룰 이름은 치료하는 룰에서 가장 긴 것이다.
+#[test]
+fn the_after_task_screen_fits_80_columns_in_both_languages() {
+    use remedy_sdk::i18n::Lang;
+    let max = remedy_sdk::validate::MUST_DO_MAX_WIDTH;
+    for lang in [Lang::Ko, Lang::En] {
+        let widest = lang.pick("가".repeat(max / 2), "a".repeat(max));
+        let name = lang
+            .t(
+                "WinWyvern 제거 (CVE-2025-45737)",
+                "WinWyvern Removal (CVE-2025-45737)",
+            )
+            .to_string();
+        let after = after_offer();
+        let mut blocks: Vec<Block> = [
+            (Flow::Scan, Code::FoundNotRemediated),
+            (Flow::Treat, Code::Remediated),
+            (Flow::Treat, Code::FoundNotRemediated),
+            (Flow::Verify, Code::FoundNotRemediated),
+            (Flow::Restore, Code::NoThreat),
+            (Flow::Treat, Code::PartialFailure),
+            (Flow::Restore, Code::PartialFailure),
+        ]
+        .into_iter()
+        .map(|(flow, code)| {
+            let mut b = rule_block_in(lang, &after, flow, code, true, None);
+            b.title = Some(name.clone());
+            b.must_do = vec![widest.clone(); 3];
+            b
+        })
+        .collect();
+        let treat = vec![
+            (name.clone(), std::path::PathBuf::from("a/plugin.yaml")),
+            (name.clone(), std::path::PathBuf::from("b/plugin.yaml")),
+        ];
+        blocks.push(scan_all_block(lang, &treat, true));
+        let zero = lang.t("메뉴로 돌아가기 (Enter)", "Back to the menu (Enter)");
+        let read = Some(lang.t(CLEAN_SCOPE.0, CLEAN_SCOPE.1));
+        let mut screens: Vec<Vec<&Block>> = blocks.iter().map(|b| vec![b]).collect();
+        screens.push(blocks.iter().collect());
+        for shown in screens {
+            for l in rendered(&screen_rows(read, &shown, lang), zero) {
+                assert!(term::width(&l) <= 80, "{}칸: {l}", term::width(&l));
+            }
+        }
+        for l in must_do_lines(std::slice::from_ref(&widest), 4, lang) {
+            assert!(term::width(&l) <= 80, "{}칸: {l}", term::width(&l));
+        }
+    }
 }
 
 /// 기준 3 — 모두 검사만의 종료 코드. 찾은 것이 가장 앞서고, 검사를 마치지 못한 것이

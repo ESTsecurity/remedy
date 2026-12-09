@@ -2,12 +2,6 @@
 
 use super::*;
 
-/// 룰 폴더에 든 기록(`RELEASE.md`) — 있을 때만. 배포 파일의 룰 폴더마다 하나씩 든다.
-pub(super) fn notes_beside(plugin: &std::path::Path) -> Option<std::path::PathBuf> {
-    let p = plugin.parent()?.join("RELEASE.md");
-    p.is_file().then_some(p)
-}
-
 /// **모두 검사만** — 룰을 고르는 화면의 첫 줄(목표 remedy_출시_20261111 기준 3).
 ///
 /// 찾은 룰마다 메뉴의 *검사만 하기* 와 **같은 인자로** `scan` 을 차례대로 부르고, 끝에 룰마다의
@@ -57,7 +51,6 @@ pub(super) fn scan_all(
         );
     }
     let mut done: Vec<ScanAllRow> = Vec::new();
-    let mut found_notes: Vec<std::path::PathBuf> = Vec::new();
     let mut treat_found: Vec<(String, std::path::PathBuf)> = Vec::new();
     let mut other_found: Vec<String> = Vec::new();
     for (i, (label, path)) in list.iter().enumerate() {
@@ -105,12 +98,8 @@ pub(super) fn scan_all(
             let result = scan_all_result(code, voice, absent, review);
             tee::progress(format!("{head}{}{result}", d.dash()));
         }
-        let treats = guided::treats(path);
-        if !treats && code == Code::FoundNotRemediated {
-            found_notes.extend(notes_beside(path));
-        }
         if code == Code::FoundNotRemediated {
-            if treats {
+            if guided::treats(path) {
                 treat_found.push((label.clone(), path.clone()));
             } else {
                 other_found.push(label.clone());
@@ -118,6 +107,7 @@ pub(super) fn scan_all(
         }
         done.push(ScanAllRow {
             label,
+            path,
             code,
             voice,
             absent,
@@ -129,61 +119,61 @@ pub(super) fn scan_all(
     }
     outln!();
     outln!("{}", d.rule());
-    let title = match kind {
-        guided::ScanKind::All => lang.pick(
-            format!("모두 검사한 결과 — 항목 {n}개 · 아무것도 바꾸지 않았습니다"),
-            format!("Results for all {n} items — nothing was changed"),
-        ),
-        guided::ScanKind::Quick => lang.pick(
-            format!("빠른 검사 결과 — 항목 {n}개 · 아무것도 바꾸지 않았습니다"),
-            format!("Quick scan results — {n} items · nothing was changed"),
-        ),
-        guided::ScanKind::Full => lang.pick(
-            format!("정밀 검사 결과 — 항목 {n}개 · 아무것도 바꾸지 않았습니다"),
-            format!("Full scan results — {n} items · nothing was changed"),
-        ),
-    };
-    outln!("{title}");
-    let (mut clean, mut not_here) = (0usize, 0usize);
-    for row in &done {
-        // 줄인 요약 — 깨끗한 룰 · 해당 없는 룰은 수로만 센다. 룰마다의 화면이 접혀 있으므로 남긴 결과 폴더를
-        // 그 줄 밑에 적는다(찾은 것의 근거가 거기 있다).
-        if many && (row.absent || row.code == Code::NoThreat) {
-            if row.absent {
-                not_here += 1;
-            } else {
-                clean += 1;
-            }
-            continue;
-        }
+    // **결과별로 모은다**(목표 remedy_언어통일_콘솔안내 L6 (a)) — 찾은 룰이 맨 위, 그다음 확인 필요 · 다 보지 못함 · 마치지
+    // 못한 룰이 한 줄씩 서고, 깨끗한 룰 · 해당 없는 룰은 수로 한 줄이다(전에는 룰이 20개 넘을 때만 그렇게 접었다). 룰
+    // 차례대로 다 적으면 찾은 한 줄이 깨끗한 줄 사이에 묻혔다. 줄의 색은 줄 끝 결과 문장이 가른다(`term::style_of`).
+    let quiet = |r: &&ScanAllRow| r.absent || r.code == Code::NoThreat;
+    let is_found = |r: &&ScanAllRow| r.code == Code::FoundNotRemediated;
+    let listed: Vec<&ScanAllRow> = done
+        .iter()
+        .filter(is_found)
+        .chain(done.iter().filter(|r| !is_found(r) && !quiet(r)))
+        .collect();
+    let found_n = listed.iter().filter(|r| is_found(r)).count();
+    outln!(
+        "{}",
+        summary_title(kind, n, found_n, listed.len() - found_n, lang)
+    );
+    for row in &listed {
         let result = scan_all_result(row.code, row.voice, row.absent, row.review);
         outln!("  {}{}{result}", row.label, d.dash());
+        // 찾은 룰의 **꼭 할 일** — 룰이 적었을 때만(`must_do` · 코어 1.35.0). 전에는 README 의 위협별 안내와 받은 폴더의
+        // `RELEASE.md` 를 가리켜 읽으러 보냈다.
+        if is_found(row) {
+            for l in must_do_lines(&must_do_of(row.path), 4, lang) {
+                outln!("{l}");
+            }
+        }
+        // 룰이 많으면 룰마다의 화면이 접혀 있으므로 남긴 결과 폴더를 그 줄 밑에 적는다(찾은 것의 근거가 거기 있다).
         if many {
             if let Some(o) = &row.out {
                 outln!("    {} : {}", lang.t("결과 폴더", "Output   "), o.display());
             }
         }
     }
-    if many {
-        outln!(
-            "  {}",
-            lang.pick(
-                format!(
-                    "나머지 {}개 — 찾은 것 없음 {clean} · 해당 없음 {not_here}",
-                    clean + not_here
-                ),
-                format!(
-                    "The other {} — nothing found {clean} · not applicable {not_here}",
-                    clean + not_here
-                )
-            )
-        );
+    let not_here = done.iter().filter(|r| r.absent).count();
+    let clean = done.iter().filter(quiet).count() - not_here;
+    if clean + not_here > 0 {
+        outln!("  {}", rest_line(listed.is_empty(), clean, not_here, lang));
     }
-    // **빼 둔 네트워크 점검도 한 줄씩 적는다** — 적지 않으면 *모두* 가 그것까지 본 것으로 읽힌다.
-    // 검사 앞이 아니라 여기 적는 까닭은 이 요약이 있는 까닭과 같다: 앞에 적은 줄은 룰마다의 화면에
-    // 밀려 창 밖으로 나간다. 종료 코드에는 들지 않는다 — 돌리지 않은 것은 결과가 아니다.
-    for (label, why) in skipped {
-        outln!("  {label}{}{}", d.dash(), skip_note(*why, lang));
+    // **빼 둔 항목도 적는다** — 적지 않으면 *모두* 가 그것까지 본 것으로 읽힌다. 까닭마다 수로 한 줄이다(그 까닭이 가는
+    // 길을 말한다 — 정밀 검사 · 그 항목을 골라 주소 적기). 검사 앞이 아니라 여기 적는 까닭은 이 요약이 있는 까닭과
+    // 같다: 앞에 적은 줄은 룰마다의 화면에 밀려 창 밖으로 나간다. 종료 코드에는 들지 않는다 — 돌리지 않은 것은 결과가
+    // 아니다.
+    let mut whys: Vec<guided::Skip> = Vec::new();
+    for (_, w) in skipped {
+        if !whys.contains(w) {
+            whys.push(*w);
+        }
+    }
+    for why in whys {
+        let k = skipped.iter().filter(|(_, w)| *w == why).count();
+        outln!(
+            "  {}{}{}",
+            lang.pick(format!("빼 둔 항목 {k}개"), format!("{k} item(s) left out")),
+            d.dash(),
+            skip_note(why, lang)
+        );
     }
     // **같은 제품의 발견을 묶는다**(목표 remedy_기본검사_룰관리 결정 ③④) — 요약 밑에 빈 줄을 두고 따로 선다. 판정은
     // 룰마다 위 줄 그대로이고, 이 묶음은 '어디까지 올리면 모두 해결되는가' 를 한 번 적을 뿐이다. 룰이 선언한 확인
@@ -218,7 +208,58 @@ pub(super) fn scan_all(
         code: all_scans_code(&codes),
         treat: treat_found,
         other: other_found,
-        notes: found_notes,
+    }
+}
+
+/// 모두 검사 요약의 제목 — 검사의 꼴 · 항목 수 · **결과별 수**(찾음 · 확인 필요 — 확인 필요는 찾음 밖에서 줄로 선 룰:
+/// 확인 필요 · 다 보지 못함 · 마치지 못함). 끝의 말은 *바꾼 것 없음* 이다 — 수가 붙어 길어져 전의 *아무것도 바꾸지
+/// 않았습니다* 로는 80칸을 넘는다(항목 31개 · 찾음 1 · 확인 필요 2 에서 82 ~ 84칸 — `term::width`). 영어도 같은 까닭으로 *no changes* 다.
+pub(super) fn summary_title(
+    kind: guided::ScanKind,
+    n: usize,
+    found: usize,
+    review: usize,
+    lang: remedy_sdk::i18n::Lang,
+) -> String {
+    let head = match kind {
+        guided::ScanKind::All => lang.pick(
+            format!("모두 검사한 결과 — 항목 {n}개"),
+            format!("Results for all {n} items"),
+        ),
+        guided::ScanKind::Quick => lang.pick(
+            format!("빠른 검사 결과 — 항목 {n}개"),
+            format!("Quick scan results — {n} items"),
+        ),
+        guided::ScanKind::Full => lang.pick(
+            format!("정밀 검사 결과 — 항목 {n}개"),
+            format!("Full scan results — {n} items"),
+        ),
+    };
+    let counts = lang.pick(
+        format!("찾음 {found} · 확인 필요 {review} · 바꾼 것 없음"),
+        format!("found {found} · needs review {review} · no changes"),
+    );
+    format!("{head} · {counts}")
+}
+
+/// 모두 검사 요약의 끝 수 줄 — 깨끗한 룰 · 해당 없는 룰. 위에 줄로 선 룰이 없으면(`alone`) *나머지* 가 아니라 *항목* 이다.
+pub(super) fn rest_line(
+    alone: bool,
+    clean: usize,
+    not_here: usize,
+    lang: remedy_sdk::i18n::Lang,
+) -> String {
+    let k = clean + not_here;
+    if alone {
+        lang.pick(
+            format!("항목 {k}개 — 찾은 것 없음 {clean} · 해당 없음 {not_here}"),
+            format!("All {k} — nothing found {clean} · not applicable {not_here}"),
+        )
+    } else {
+        lang.pick(
+            format!("나머지 {k}개 — 찾은 것 없음 {clean} · 해당 없음 {not_here}"),
+            format!("The other {k} — nothing found {clean} · not applicable {not_here}"),
+        )
     }
 }
 
@@ -260,28 +301,6 @@ pub(super) struct ScanAllDone {
     pub(super) treat: Vec<(String, std::path::PathBuf)>,
     /// 찾기만 하는 룰 · 점검 룰 가운데 찾은 것의 이름 — 바꾸지 않고 할 일만 적는다.
     pub(super) other: Vec<String>,
-    /// 그 룰 폴더의 기록(`RELEASE.md`) — 찾기만 하는 룰이 찾았을 때 `guidance` 가 가리킨다.
-    pub(super) notes: Vec<std::path::PathBuf>,
-}
-
-/// *모두 검사만* 뒤 *다음 할 일* 의 앞줄 — 치료하는 룰이 찾았으면 고르는 화면의 *찾은 것 모두
-/// 치료하기*(그 화면의 번호 · 이름 — `line`). 그 줄이 서지 않으면 비어 있다.
-pub(super) fn scan_all_lead(
-    code: Code,
-    treats: bool,
-    line: Option<(usize, String)>,
-) -> Vec<String> {
-    let lang = ui().lang;
-    match line {
-        Some((n, label)) if treats && code == Code::FoundNotRemediated => vec![step_line(
-            lang.t("찾은 것을 모두 치료하려면", "To treat everything found"),
-            None,
-            n,
-            &label,
-            remedy_sdk::i18n::deco(),
-        )],
-        _ => Vec::new(),
-    }
 }
 
 /// 메뉴가 룰 하나를 부를 때의 인자 — 결과 폴더는 부를 때마다 새로(`menu_out`), 상태 폴더는 메뉴의 것.
@@ -315,11 +334,9 @@ pub(super) struct TreatAllRow<'a> {
 /// [`treat_all`] 의 결과 — 메뉴 고리가 끝 코드와 *다음 할 일* 에 쓴다.
 pub(super) struct TreatAllDone {
     pub(super) code: Code,
-    /// *다음 할 일* 의 앞줄 — 수행한 룰마다 먼저 고를 룰을 붙인 메뉴 줄, 승인을 거절했으면 고르는 화면의
-    /// *찾은 것 모두 치료하기* 줄.
-    pub(super) lead: Vec<String>,
-    /// 수행한 룰 폴더의 기록(`RELEASE.md`) — 치료 뒤 할 일(`guidance`).
-    pub(super) notes: Vec<std::path::PathBuf>,
+    /// *다음 할 일* 의 덩어리 — 수행한 룰마다 하나(꼭 할 일 · 고를 줄). 승인을 거절했으면 모두 검사 뒤와 같은
+    /// 덩어리(*찾은 것 모두 치료하기* 로 다시 고를 수 있다).
+    pub(super) blocks: Vec<Block>,
 }
 
 /// **찾은 것 모두 치료하기** (목표 remedy_전체검사_운영기반 기준 5 · 결정 2).
@@ -516,8 +533,8 @@ pub(super) fn treat_all(
         outln!(
             "  {}",
             lang.t(
-                "아래 항목은 찾기만 합니다 — 바꾸지 않았습니다. 할 일은 README 의 '위협별 안내'에 있습니다:",
-                "These items only detect — nothing was changed. What to do is in 'Per-threat guidance' in the README:"
+                "아래 항목은 찾기만 합니다 — 바꾸지 않았습니다:",
+                "These items only detect — nothing was changed:"
             )
         );
         for l in other {
@@ -532,23 +549,16 @@ pub(super) fn treat_all(
     if !declined {
         guided::set_found(Vec::new(), Vec::new());
     }
-    let lead = if declined {
-        scan_all_lead(Code::FoundNotRemediated, true, guided::treat_all_line())
+    // 다음 할 일 — 수행한 룰마다 그 룰의 꼭 할 일과 고를 줄(고르면 그 룰의 그 메뉴 줄로 곧바로 간다). 승인을 거절했으면
+    // 모두 검사 뒤와 같은 덩어리다.
+    let blocks = if declined {
+        vec![scan_all_block(lang, treat, false)]
     } else {
-        let after = guided::next_offer();
         ran.iter()
-            .flat_map(|r| {
-                let pick = guided::chooser_entry(r.path);
-                let steps: Vec<(&str, usize, String)> = next_steps(Flow::Treat, r.code, true)
-                    .into_iter()
-                    .filter_map(|(why, l)| menu::line(l, &after).map(|(n, label)| (why, n, label)))
-                    .collect();
-                step_block(&steps, pick.as_ref(), d)
-            })
+            .map(|r| rule_block(Flow::Treat, r.code, true, Some(r.path)))
             .collect()
     };
-    let notes = ran.iter().filter_map(|r| notes_beside(r.path)).collect();
-    TreatAllDone { code, lead, notes }
+    TreatAllDone { code, blocks }
 }
 
 /// *찾은 것 모두 치료하기* 의 끝 코드 — **새 코드를 만들지 않는다**(불변식 I3). 마치지 못한 룰(4 · 5 · 7
@@ -577,6 +587,8 @@ pub(super) fn treat_all_code(codes: &[Code]) -> Code {
 /// *모두 검사만* 의 룰 하나 — 요약 줄을 짓는 재료.
 pub(super) struct ScanAllRow<'a> {
     label: &'a str,
+    /// 룰 파일 — 찾았을 때 그 룰의 꼭 할 일(`must_do`)을 읽는다.
+    path: &'a std::path::Path,
     code: Code,
     /// 결과 줄의 낱말 묶음([`ScanOne`] 그대로 · 검사를 마치지 못했으면 매니페스트를 다시 읽어서).
     voice: Voice,

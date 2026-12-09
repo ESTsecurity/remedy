@@ -11,9 +11,12 @@
     차례 — 언어(`-Langs`)마다 꾸러미를 새 폴더에 복사해 인자 없이 띄우고(그 폴더의 `state` 가 그 회차의 것이다):
 
       menu     첫 화면(검사할 항목 고르기)이 서고 멈춘 자리
-      scan     1(빠른 검사) → 결과와 다음 할 일 · '메뉴로 돌아갑니다' 가 서고 멈춘 자리
-      treat    Enter → 첫 화면의 '찾은 것 모두 치료하기' 번호 → 바꿀 것 목록과 승인 물음이 서고 멈춘 자리
-      restore  y → Enter → EvilAI 룰 → '치료 전으로 복원하기' → 회차 1 → y → '복원 완료' 가 서고 멈춘 자리
+      scan     1(빠른 검사) → 결과별 요약과 검사 뒤 한 화면(해야 할 일 '찾은 것 모두 치료하기' · 끝줄 '메뉴로 돌아가기
+               (Enter)' 를 그 자리에서 고르는 방향키 화면)이 서고 멈춘 자리
+      treat    Enter(처음 강조가 0 줄이라 돌아가기) → 첫 화면의 '찾은 것 모두 치료하기' 번호 → 바꿀 것 목록과 승인 물음이
+               서고 멈춘 자리
+      restore  y → Enter(작업 뒤 화면에서 돌아가기) → EvilAI 룰 → '치료 전으로 복원하기' → 회차 1 → y → '복원 완료' 가 서고
+               멈춘 자리
 
     번호는 화면에서 읽는다(룰 수가 바뀌어도 맞는다). 화면을 기다리는 표지는 두 언어의 문구다 — 엔진이 그 문구를 바꾸면
     여기서 '화면이 서지 않았다' 로 멈추고 어느 화면인지 적는다.
@@ -219,7 +222,12 @@ $inner = {
     $stepLog = New-Object System.Collections.ArrayList
     $markLog = New-Object System.Collections.ArrayList
     $reMenu = '로 고르고 Enter|to move, Enter to choose|번호를 고르십시오|Choose a number'
-    $reBack = '메뉴로 돌아갑니다|go back to the menu'
+    # 작업 뒤 화면의 표지 — 고를 줄이 있으면 그 자리에서 고르는 화면의 끝줄 '0. 메뉴로 돌아가기 (Enter)', 없으면 전처럼
+    # 'Enter 를 누르면 메뉴로 돌아갑니다.' 다(목표 remedy_언어통일_콘솔안내 L6 — 전에는 늘 뒤의 것이었다). 고르는 화면이라
+    # 바닥에 첫 화면과 같은 안내 줄('로 고르고 Enter')도 서지만 그것으로 기다리지 않는다 — 그 줄로는 어느 고르는 화면이
+    # 섰는지 가리지 못한다. '(Enter)' 가 붙은 줄은 작업 뒤 화면에만 있다(하위 화면의 0 줄에는 붙지 않는다). 그 화면의
+    # 처음 강조가 0 줄이라 다음 Enter 한 번이 전과 같은 돌아가기다.
+    $reBack = '메뉴로 돌아가기 \(Enter\)|Back to the menu \(Enter\)|메뉴로 돌아갑니다|go back to the menu'
     $reAsk = '진행하려면 y|to proceed'
     $script:from = 0L
     $pty = [ReadmePty]::Start($Exe, $Work, [int16] $ConCols, [int16] $ConRows)
@@ -248,7 +256,9 @@ $inner = {
         Set-Mark 'scan'
         Send-Keys "`r"
         Wait-Screen 'menu-after-scan' $reMenu 1500 120000
-        $treatNo = Get-Number '(\d+)\. (찾은 것 모두 치료하기|Treat everything found)' 'treat everything found'
+        # 첫 화면의 그 줄만 — 꼬리 ' · 바꿀 것을 먼저 보여 드립니다' 앞까지 본다. Enter 를 받은 작업 뒤 화면이 고른 줄을 표시해
+        # 다시 그려(안내 줄 없이) 그 '1. 찾은 것 모두 치료하기 (항목 N개)' 가 이 글자 안에서 먼저 나온다.
+        $treatNo = Get-Number '(\d+)\. (찾은 것 모두 치료하기 \(항목 \d+개 [·|] |Treat everything found \(\d+ item\(s\) [·|] )' 'treat everything found'
         Send-Keys "$treatNo`r"
         Wait-Screen 'treat' $reAsk 2000 1800000
         Set-Mark 'treat'

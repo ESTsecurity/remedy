@@ -102,7 +102,7 @@ const SHAPES: &[Shape] = &[
     Shape {
         name: "절 머리",
         hit: is_head,
-        expect: [34, 46],
+        expect: [35, 46],
         why: "절 이름 — Windows 는 끝에 경과 `[N초]` 가 붙어 절마다 한글이다",
     },
     Shape {
@@ -114,8 +114,8 @@ const SHAPES: &[Shape] = &[
     Shape {
         name: "=== … ===",
         hit: is_equals_rule,
-        expect: [4, 0],
-        why: "메뉴 하네스(guest/Verify-Menu.ps1)의 전사 머리 — A10 의 첫 화면 · 더 보기, A11 의 모두 검사 · 탐지만 메뉴",
+        expect: [5, 0],
+        why: "메뉴 하네스(guest/Verify-Menu.ps1)의 전사 머리 — A10 의 첫 화면 · 더 보기, A11 의 모두 검사 · 탐지만 메뉴, B1 의 감염 뒤 모두 검사",
     },
     Shape {
         name: "[…]",

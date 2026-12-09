@@ -304,6 +304,14 @@ pub struct PluginManifest {
 
     #[serde(default)]
     pub submit_hint: Option<SubmitHint>,
+
+    /// **꼭 할 일**(코어 1.35.0) — 이 룰이 무언가를 찾았거나 치료한 뒤 사람이 할 일을 짧은 줄로(두 언어).
+    ///
+    /// 메뉴 세션의 화면(모두 검사 뒤 한 화면 · 치료 뒤 다음 할 일)이 찾은 항목 아래에 줄마다 적는다 — 전에는 화면이
+    /// README 의 위협별 안내 · 룰 폴더의 `RELEASE.md` 를 읽으라고 보냈다(목표 remedy_언어통일_콘솔안내 L6). 비어 있으면
+    /// 그 줄을 내지 않는다. 줄 수 · 폭 · 두 언어는 `validate` 가 본다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub must_do: Vec<LocalizedText>,
 }
 
 /// 디스크 전체를 뜻하는 뿌리 낱말(코어 1.11.0) — 플랫폼이 고정 디스크 전부로 편다.

@@ -133,12 +133,16 @@ inside() {
         echo "$p-start_chooser_lines=$(grep -c -E '^ +[0-9]+\. ' "/out/$p-start.txt")"
         # 1 = 모두 검사만 · 빈 줄 = 작업 뒤의 멈춤 · 0 = 그만두기.
         run_menu "$p-scan-all" "$p" '1\n\n0\n'
-        # 요약이 덮는 룰 수 — 줄로 적힌 룰 + '나머지 N개'(룰이 한 화면을 넘으면 깨끗한 룰 · 해당 없는 룰은 수로만
-        # 선다 — D10). 요약 구간은 머리 다음 줄부터 다음 구분선까지다(뒤따르는 다음 할 일 · 안내 줄을 세지 않게).
+        # 요약이 덮는 룰 수 — 줄로 적힌 룰 + 수 줄의 N. 깨끗한 룰 · 해당 없는 룰은 룰 수와 무관하게 늘 수 줄 하나다 —
+        # 위에 줄로 선 룰이 있으면 '나머지 N개', 없으면 '항목 N개'(목표 remedy_언어통일_콘솔안내 L6 · 전에는 룰이 한 화면을
+        # 넘을 때만 '나머지 N개' 로 접었다 — D10). 빼 둔 룰의 '빼 둔 항목 N개' 줄은 룰 줄로 세지 않는다(이 꾸러미에는 빼
+        # 둘 룰이 없다). 두 칸 들인 줄만 센다 — 그 밑의 네 칸 줄(결과 폴더 · 꼭 할 일)은 룰 줄이 아니다. 요약 구간은 머리
+        # 다음 줄부터 다음 구분선까지다(뒤따르는 작업 뒤 화면의 줄을 세지 않게).
         local sum listed rest
         sum=$(awk '/모두 검사한 결과/ { f = 1; next } f && /^(──|----)/ { exit } f' "/out/$p-scan-all.txt")
-        listed=$(printf '%s\n' "$sum" | grep -E '^  .+ (—|-) ' | grep -c -v -E '^  나머지 [0-9]+개 ')
-        rest=$(printf '%s\n' "$sum" | sed -n -E 's/^  나머지 ([0-9]+)개 .*/\1/p' | head -1)
+        listed=$(printf '%s\n' "$sum" | grep -E '^  [^ ].* (—|-) ' \
+            | grep -c -v -E '^  ((나머지|항목) [0-9]+개|빼 둔 항목 [0-9]+개) (—|-) ')
+        rest=$(printf '%s\n' "$sum" | sed -n -E 's/^  (나머지|항목) ([0-9]+)개 (—|-) .*/\2/p' | head -1)
         echo "$p-scan-all_summary=$((listed + ${rest:-0}))"
         echo "$p-scan-all_listed=$listed"
         cd "$w/$p/pkg" || return 7

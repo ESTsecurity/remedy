@@ -292,6 +292,153 @@ fn a_label_needs_core_1_13_0() {
     );
 }
 
+// ───────────────────────────── 꼭 할 일 (`must_do` · 2026-12-09 · 코어 1.35.0)
+
+/// 꼭 할 일 줄을 단 모양 — 줄마다 `{ ko, en }` 한 쌍. 각 시험이 줄만 바꾼다.
+fn with_must_do(lines: &[&str]) -> String {
+    let mut y = BASE.replace("min_core: '1.0.0'", "min_core: '1.35.0'");
+    y.push_str("must_do:\n");
+    for l in lines {
+        y.push_str(&format!("  - {l}\n"));
+    }
+    y
+}
+
+/// 꼭 할 일에 걸린 오류만 — 칸 자리(`must_do` · `must_do[i]`)와 그 칸이 요구하는 `min_core`.
+///
+/// 코어가 1.35.0 보다 낮은 동안은 `min_core: '1.35.0'` 이 *"이 코어보다 높다"* 오류를 함께 낸다 — 그것은 이 칸의
+/// 검사가 아니라 판을 올리면 사라지는 것이라 뺀다.
+fn must_do_errors(yaml: &str) -> Vec<String> {
+    errors(yaml)
+        .into_iter()
+        .filter(|x| {
+            x.starts_with("must_do") || (x.starts_with("min_core ::") && x.contains("must_do"))
+        })
+        .collect()
+}
+
+const MUST_DO_LINE: &str =
+    "{ ko: '관리자 비밀번호를 바꾸십시오.', en: 'Change the administrator password.' }";
+
+#[test]
+fn must_do_with_three_lines_in_both_languages_is_clean() {
+    let y = with_must_do(&[
+        MUST_DO_LINE,
+        "{ ko: '서버를 다시 시작하십시오.', en: 'Restart the server.' }",
+        "{ ko: '같은 망의 다른 기계도 검사하십시오.', en: 'Scan the other machines on the same network.' }",
+    ]);
+    let m: PluginManifest = parse(&y);
+    assert_eq!(m.must_do.len(), 3, "{y}");
+    let e = must_do_errors(&y);
+    assert!(e.is_empty(), "{e:?}");
+}
+
+#[test]
+fn an_empty_must_do_list_is_the_same_as_no_field() {
+    // 빈 목록은 칸을 쓰지 않은 것과 같다 — 화면이 그 줄을 내지 않으니 요구 판도 오르지 않는다.
+    let y = format!("{BASE}must_do: []\n");
+    assert!(parse(&y).must_do.is_empty());
+    let e = must_do_errors(&y);
+    assert!(e.is_empty(), "{e:?}");
+    assert!(errors(&y).is_empty(), "{:?}", errors(&y));
+}
+
+#[test]
+fn must_do_needs_core_1_35_0() {
+    // 낮은 코어는 이 칸을 모른다 — 요구 판을 적어야 로드 단계가 그 차이를 말한다.
+    let y = with_must_do(&[MUST_DO_LINE]).replace("min_core: '1.35.0'", "min_core: '1.34.0'");
+    let e = must_do_errors(&y);
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("min_core ::") && x.contains("1.35.0")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn a_must_do_line_without_korean_is_refused() {
+    // 한쪽이 비면 그 언어의 화면에서 할 일이 빠진다 — 키가 없어도 · 값이 비어도 같다.
+    for line in [
+        "{ en: 'Change the administrator password.' }",
+        "{ ko: '  ', en: 'Change the administrator password.' }",
+    ] {
+        let e = must_do_errors(&with_must_do(&[MUST_DO_LINE, line]));
+        assert!(
+            e.iter()
+                .any(|x| x.starts_with("must_do[1] ::") && x.contains("'ko'")),
+            "{line}: {e:?}"
+        );
+        assert!(!e.iter().any(|x| x.starts_with("must_do[0]")), "{e:?}");
+    }
+}
+
+#[test]
+fn a_must_do_line_without_english_is_refused() {
+    let e = must_do_errors(&with_must_do(&["{ ko: '관리자 비밀번호를 바꾸십시오.' }"]));
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("must_do[0] ::") && x.contains("'en'")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn a_must_do_line_is_one_line() {
+    // 찾은 항목 아래 한 줄로 적힌다 — 줄바꿈이 있으면 다음 항목과 섞인다. YAML 블록(`|`)이 끝에 붙이는 줄바꿈도 같다.
+    for line in [
+        r#"{ ko: "관리자 비밀번호를\n바꾸십시오.", en: 'Change the administrator password.' }"#,
+        r#"{ ko: '관리자 비밀번호를 바꾸십시오.', en: "Change the administrator password.\n" }"#,
+    ] {
+        let e = must_do_errors(&with_must_do(&[line]));
+        assert!(
+            e.iter()
+                .any(|x| x.starts_with("must_do[0] ::") && x.contains("줄바꿈")),
+            "{line}: {e:?}"
+        );
+    }
+}
+
+#[test]
+fn must_do_has_at_most_three_lines() {
+    // 찾은 항목마다 붙는다 — 넷이면 칸 자리에서 막는다(줄마다의 문제는 없다).
+    let y = with_must_do(&[MUST_DO_LINE; 4]);
+    let e = must_do_errors(&y);
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("must_do ::") && x.contains("4줄")),
+        "{e:?}"
+    );
+    assert!(!e.iter().any(|x| x.starts_with("must_do[")), "{e:?}");
+}
+
+#[test]
+fn a_must_do_line_fits_66_columns_with_hangul_counted_as_two() {
+    // 한글 33자 = 66칸은 맞고, 한 칸이라도 넘으면 막는다 — 항목 아래 4칸 들임과 머리 뒤에 적혀 80칸 화면에서 꺾인다.
+    let ko = |s: &str| format!("{{ ko: '{s}', en: 'Change the administrator password.' }}");
+    let fits = ko(&"가".repeat(33));
+    let e = must_do_errors(&with_must_do(&[fits.as_str()]));
+    assert!(e.is_empty(), "66칸은 맞는다: {e:?}");
+    let over = ko(&format!("{}.", "가".repeat(33)));
+    let e = must_do_errors(&with_must_do(&[over.as_str()]));
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("must_do[0] ::") && x.contains("'ko'") && x.contains("67칸")),
+        "{e:?}"
+    );
+    // 영어는 글자마다 1칸이다 — 66자는 맞고 67자는 넘는다.
+    let en = |n: usize| format!("{{ ko: '바꾸십시오.', en: '{}' }}", "a".repeat(n));
+    let fits = en(66);
+    let e = must_do_errors(&with_must_do(&[fits.as_str()]));
+    assert!(e.is_empty(), "66자는 맞는다: {e:?}");
+    let over = en(67);
+    let e = must_do_errors(&with_must_do(&[over.as_str()]));
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("must_do[0] ::") && x.contains("'en'") && x.contains("67칸")),
+        "{e:?}"
+    );
+}
+
 // ───────────────────────────── 같은 제품의 묶음 (`product` · 2026-11-16 · 코어 1.21.0)
 
 /// 점검 룰에 제품 이름을 단 모양 — 각 시험이 한 곳만 비튼다.

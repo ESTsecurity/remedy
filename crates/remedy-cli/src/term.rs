@@ -393,7 +393,8 @@ fn style_of(line: &str, brand: &str) -> Option<&'static str> {
     if starts(&["실패:", "Error:"]) {
         return Some(BAD);
     }
-    if starts(&["알림:", "Notice:", "주의", "Warning"])
+    // 영어 `Note:` 는 한국어 `주의:` 의 짝이다 — 전에는 한국어만 주의색이었다(목표 remedy_언어통일_콘솔안내 L6).
+    if starts(&["알림:", "Notice:", "주의", "Warning", "Note:"])
         || has(&[
             "권한이 없습니다",
             "No administrator rights",
@@ -417,9 +418,11 @@ fn style_of(line: &str, brand: &str) -> Option<&'static str> {
     if starts(&["위협이 발견되지 않았습니다", "No threat was found"]) {
         return Some(GOOD);
     }
+    // **0건이면 칠하지 않는다** — 그 줄은 셈일 뿐이고 판정은 아래 결과 줄이 말한다. 전에는 0건이면 녹색 ✓ 라, 다 보지
+    // 못한 결과(6)에서도 ✓ 가 선 뒤에 '위협 없음을 말할 수 없습니다' 가 왔다(목표 remedy_언어통일_콘솔안내 L6).
     if starts(&["검사 완료", "Scan done"]) {
         let clean = has(&["위협 0건", " 0 threat"]) || clean_check_tally(t);
-        return Some(if clean { GOOD } else { BAD });
+        return (!clean).then_some(BAD);
     }
     if starts(&["결과", "Result"]) {
         if has(&[
@@ -454,10 +457,74 @@ fn style_of(line: &str, brand: &str) -> Option<&'static str> {
             return Some(WARN);
         }
     }
+    if let Some(s) = result_tail(t) {
+        return Some(s);
+    }
     if t.starts_with(brand) {
         return Some(BRAND);
     }
     None
+}
+
+/// 줄 끝의 **결과 문장**으로 가른 역할 — 모두 검사의 요약 줄(`이름 — 결과`) · 다시 검사 줄(`다시 검사: 결과`) · 결과 문장
+/// 한 줄. 문장은 결과 문장 표([`remedy_core::report::result_line_for`])를 묶음(위협 · 취약 · 적용)과 두 언어로 다 지은
+/// 것이라 닫힌 집합이다. **문장이 한 칸으로 설 때만** 맞힌다 — 줄 전체이거나 줄표(` — ` · ASCII ` - `) · `: ` 바로 뒤.
+/// 짧은 문장(`입력 오류`)이 다른 글의 끝과 우연히 겹치지 않게. 수가 붙는 문장(치료 완료 · 일부 실패)은 `(` 앞까지로 본다.
+fn result_tail(t: &str) -> Option<&'static str> {
+    let t = t.trim_end();
+    result_sentences().iter().find_map(|(s, style, prefix)| {
+        let hit = if *prefix {
+            [" — ", " - ", ": "]
+                .iter()
+                .any(|sep| t.contains(&format!("{sep}{s} (")))
+                || t.starts_with(&format!("{s} ("))
+        } else {
+            t == s
+                || [" — ", " - ", ": "]
+                    .iter()
+                    .any(|sep| t.ends_with(&format!("{sep}{s}")))
+        };
+        hit.then_some(*style)
+    })
+}
+
+/// [`result_tail`] 의 표 — (문장, 역할, 수가 붙는 문장의 앞부분인가). 한 번만 짓는다. ASCII 화면은 칠하기 전에 접히므로
+/// 접은 꼴도 함께 둔다.
+fn result_sentences() -> &'static [(String, &'static str, bool)] {
+    static TABLE: std::sync::OnceLock<Vec<(String, &'static str, bool)>> =
+        std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        use remedy_core::report::{result_line_for, Lang, Voice};
+        let mut out: Vec<(String, &'static str, bool)> = Vec::new();
+        let mut push = |s: String, style: &'static str, prefix: bool| {
+            let folded = remedy_sdk::i18n::ascii_fold(&s).into_owned();
+            if folded != s {
+                out.push((folded, style, prefix));
+            }
+            out.push((s, style, prefix));
+        };
+        for lang in [Lang::Ko, Lang::En] {
+            for voice in [Voice::Threat, Voice::Vulnerability, Voice::Adoption] {
+                let line = |code, review| result_line_for(code, 0, lang, voice, review);
+                push(line(Code::NoThreat, false), GOOD, false);
+                push(line(Code::FoundNotRemediated, false), BAD, false);
+                push(line(Code::IncompleteObservation, false), WARN, false);
+                push(line(Code::IncompleteObservation, true), WARN, false);
+                push(line(Code::UsageError, false), WARN, false);
+                push(line(Code::GuardStop, false), WARN, false);
+                push(line(Code::InternalError, false), BAD, false);
+                // 수가 붙는 문장 — 하나도 못 한 일부 실패(`치료하지 못했습니다 (바꾼 것 없음)`)는 통째로 고정이다.
+                push(line(Code::PartialFailure, false), BAD, false);
+                for (code, style) in [(Code::Remediated, GOOD), (Code::PartialFailure, WARN)] {
+                    let s = result_line_for(code, 1, lang, voice, false);
+                    if let Some((head, _)) = s.split_once(" (") {
+                        push(head.to_string(), style, true);
+                    }
+                }
+            }
+        }
+        out
+    })
 }
 
 /// 요약 줄의 점검 판정 칸이 0 인가 — 토큰(`취약 0건` · ` 0 vulnerable` …)을 점검 묶음마다([`CHECK_WORDS`]) 요약 줄과
@@ -515,11 +582,24 @@ pub enum Answer {
 pub fn choose(rows: &[Row], zero: Option<&str>) -> Answer {
     let n = numbered(rows).count();
     if fancy() && fits(rows, zero) {
-        if let Some(a) = choose_keys(rows, zero, n) {
+        if let Some(a) = choose_keys(rows, zero, n, false) {
             return a;
         }
     }
     choose_line(rows, zero, n)
+}
+
+/// [`choose`] 와 같되 **처음 강조가 `0.` 줄**이다 — 작업 뒤의 *다음 할 일* 처럼 Enter 한 번이 '돌아가기' 인 화면. 줄
+/// 입력에서는 빈 Enter 가 [`Answer::Invalid`] 로 오고 부르는 쪽이 그것을 돌아가기로 읽는다 — 두 꼴 모두 Enter 가 지금의
+/// *"Enter 를 누르면 메뉴로 돌아갑니다"* 와 같은 일을 한다(메뉴 하네스가 넣는 빈 줄 그대로 · 목표 remedy_언어통일_콘솔안내 L6).
+pub fn choose_back(rows: &[Row], zero: &str) -> Answer {
+    let n = numbered(rows).count();
+    if fancy() && fits(rows, Some(zero)) {
+        if let Some(a) = choose_keys(rows, Some(zero), n, true) {
+            return a;
+        }
+    }
+    choose_line(rows, Some(zero), n)
 }
 
 /// 번호가 붙는 줄들 — 화면 차례대로. `v` 번은 `(v - 1)` 째다.
@@ -601,7 +681,7 @@ fn choose_line(rows: &[Row], zero: Option<&str>, n: usize) -> Answer {
 }
 
 /// 방향키 + 숫자. 원시 모드를 켤 수 없으면 `None` — 부르는 쪽이 줄 입력으로 간다.
-fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize) -> Option<Answer> {
+fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize, at_zero: bool) -> Option<Answer> {
     use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
 
     // 강조가 서는 자리를 화면 차례대로 — 1..=n 다음에 0. **고를 수 없는 줄에도 선다** —
@@ -615,11 +695,15 @@ fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize) -> Option<Answer> {
     let mut out = std::io::stdout();
     // 고르는 동안 커서를 숨긴다 — 목록 아래에서 깜빡이면 입력 칸처럼 읽힌다.
     let _ = write!(out, "{ESC}[?25l");
-    // 처음 강조는 고를 수 있는 첫 줄이다.
-    let mut at = order
-        .iter()
-        .position(|v| off_note(rows, *v).is_none())
-        .unwrap_or(0);
+    // 처음 강조는 고를 수 있는 첫 줄이다 — `at_zero` 면 `0.` 줄(Enter 가 돌아가기인 화면).
+    let mut at = if at_zero && zero.is_some() {
+        order.len() - 1
+    } else {
+        order
+            .iter()
+            .position(|v| off_note(rows, *v).is_none())
+            .unwrap_or(0)
+    };
     // 창이 목록보다 낮을 때 넘긴 자리 — 첫 번호 줄에서 몇 줄 아래부터 보이는가.
     let mut top = 0usize;
     let mut typed = String::new();
@@ -1031,7 +1115,8 @@ mod tests {
     fn roles_follow_the_words_of_the_line() {
         use super::{style_of, BAD, BRAND, DIM, GOOD, WARN};
         let b = "ESTsecurity 전용백신";
-        assert_eq!(style_of("검사 완료 : 흔적 0건 · 위협 0건", b), Some(GOOD));
+        // 0건은 칠하지 않는다 — 판정은 아래 결과 줄이 말한다(다 보지 못한 6 에서 ✓ 가 서던 어긋남 · L6).
+        assert_eq!(style_of("검사 완료 : 흔적 0건 · 위협 0건", b), None);
         assert_eq!(style_of("검사 완료 : 흔적 5건 · 위협 1건", b), Some(BAD));
         assert_eq!(
             style_of(" 결과      : 위협 발견, 치료 완료 (6건 수행 완료)", b),
@@ -1066,33 +1151,68 @@ mod tests {
         assert_eq!(style_of("", b), None);
     }
 
-    /// 요약 줄의 판정 칸은 점검 묶음마다 0건이 좋음, 그 밖은 나쁨이다 — 토큰을 묶음에서 짓는다(코어 1.32.0). 빠뜨리면
-    /// 깨끗한 adoption 요약 줄이 나쁨으로 칠해진다. 다 보지 못한 6 의 결과 줄은 묶음마다 주의다.
+    /// 요약 줄의 판정 칸은 점검 묶음마다 0건이면 칠하지 않고(판정은 결과 줄이 말한다 · L6), 그 밖은 나쁨이다 — 토큰을
+    /// 묶음에서 짓는다(코어 1.32.0). 빠뜨리면 깨끗한 adoption 요약 줄이 나쁨으로 칠해진다. 다 보지 못한 6 의 결과 줄은
+    /// 묶음마다 주의다.
     #[test]
     fn every_check_bundle_colours_its_tally_and_its_incomplete_line() {
-        use super::{style_of, BAD, GOOD, WARN};
+        use super::{style_of, BAD, WARN};
         use remedy_core::report::{Lang, CHECK_WORDS};
         let b = "ESTsecurity 전용백신";
-        // 1.31.0 의 토큰 넷은 그대로 좋음이다.
+        // 1.31.0 의 토큰 넷 — 0건이라 칠하지 않는다.
         for line in [
             "검사 완료 : 흔적 0건 · 위협 0건",
             "검사 완료 : 흔적 3건 · 취약 0건",
             "Scan done : 3 trace(s) · 0 threat(s)",
             "Scan done : 3 trace(s) · 0 vulnerable",
         ] {
-            assert_eq!(style_of(line, b), Some(GOOD), "{line}");
+            assert_eq!(style_of(line, b), None, "{line}");
         }
         for w in CHECK_WORDS {
-            for (n, want) in [(0, GOOD), (1, BAD), (10, BAD)] {
+            for (n, want) in [(0, None), (1, Some(BAD)), (10, Some(BAD))] {
                 let ko = format!("검사 완료 : 흔적 3건 · {}", w.count(n, Lang::Ko));
-                assert_eq!(style_of(&ko, b), Some(want), "{ko}");
+                assert_eq!(style_of(&ko, b), want, "{ko}");
                 let en = format!("Scan done : 10 trace(s) · {}", w.count(n, Lang::En));
-                assert_eq!(style_of(&en, b), Some(want), "{en}");
+                assert_eq!(style_of(&en, b), want, "{en}");
             }
             for (head, line) in [("결과", w.incomplete.0), ("Result", w.incomplete.1)] {
                 let l = format!("{head} — {line}");
                 assert_eq!(style_of(&l, b), Some(WARN), "{l}");
             }
+        }
+    }
+
+    /// L6 (a) — 줄 끝 **결과 문장**으로 모두 검사 요약 줄 · 다시 검사 줄을 칠한다. 문장이 한 칸으로 설 때만 맞힌다 — 줄
+    /// 전체이거나 줄표 · `: ` 바로 뒤. 영어 `Note:` 는 한국어 `주의:` 처럼 주의다. 요약 제목 · 수 줄은 결과 문장이 아니다.
+    #[test]
+    fn a_line_ending_in_a_result_sentence_takes_its_colour() {
+        use super::{style_of, BAD, GOOD, WARN};
+        let b = "ESTsecurity 전용백신";
+        for (line, want) in [
+            ("  CWPdoor 제거 — 위협 발견, 치료하지 않았습니다.", Some(BAD)),
+            ("  EvilAI(Locust) 제거 — 위협이 발견되지 않았습니다.", Some(GOOD)),
+            (
+                "  Apache 점검 — 확인이 필요합니다. 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.",
+                Some(WARN),
+            ),
+            ("  X — Observation incomplete: cannot declare 'no threat'.", Some(WARN)),
+            ("  X — 입력 오류", Some(WARN)),
+            ("    다시 검사: 위협이 발견되지 않았습니다.", Some(GOOD)),
+            ("  CWPdoor 제거 — 위협 발견, 치료 완료 (6건 수행 완료)", Some(GOOD)),
+            ("  CWPdoor 제거 — 일부 실패 (3건 수행 완료)", Some(WARN)),
+            ("  CWPdoor 제거 — 치료하지 못했습니다 (바꾼 것 없음)", Some(BAD)),
+            // ASCII 화면 — 줄표가 ` - ` 로 접힌 줄.
+            ("  CWPdoor Removal - Threat found, not treated.", Some(BAD)),
+            ("Note: run as administrator to see the records.", Some(WARN)),
+            // 다른 글의 끝과 겹친 짧은 문장은 칠하지 않는다.
+            ("  이 항목은 입력 오류", None),
+            (
+                "모두 검사한 결과 — 항목 31개 · 찾음 1 · 확인 필요 2 · 바꾼 것 없음",
+                None,
+            ),
+            ("  나머지 28개 — 찾은 것 없음 27 · 해당 없음 1", None),
+        ] {
+            assert_eq!(style_of(line, b), want, "{line}");
         }
     }
 
