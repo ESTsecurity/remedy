@@ -1,32 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy rules-2026.12.06 — Quick scan results and next steps</title>
+<title>remedy v1.35.0 — Quick scan results and next steps</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
+<rect x="16" y="536" width="261" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="126">Starting scan.</text>
-<text x="16" y="51" textLength="351" fill="#13A10E">✓ Scan done : 0 trace(s) · 0 vulnerable</text>
-<text x="16" y="91" textLength="243">No vulnerability was found.</text>
-<text x="16" y="131" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="151" textLength="459">Quick scan results — 10 items · nothing was changed</text>
-<text x="34" y="171" textLength="468">EvilAI (Locust) Removal — Threat found, not treated.</text>
-<text x="34" y="191" textLength="612">WinWyvern check (detect only, CVE-2025-45737) — No threat was found.</text>
-<text x="34" y="211" textLength="513">WinWyvern Removal (CVE-2025-45737) — No threat was found.</text>
-<text x="34" y="231" textLength="603">Apache HTTP/2 check (CVE-2026-119618) — No vulnerability was found.</text>
-<text x="34" y="251" textLength="711">Java4Shell check (CVE-2026-114938) — Vulnerable. Review the items listed above.</text>
-<text x="34" y="271" textLength="1089">nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425) — No vulnerability</text>
-<text x="16" y="291" textLength="90">was found.</text>
-<text x="34" y="311" textLength="1044">Node2Shell check (CVE-2026-111497) — Review needed: there is no basis to call the items listed above not vulnerable.</text>
-<text x="34" y="331" textLength="846">PHP November security update check (CVE-2026-129474 and 17 more) — No vulnerability was found.</text>
-<text x="34" y="351" textLength="801">PHP session upload progress setting check (CVE-2026-115560) — No vulnerability was found.</text>
-<text x="34" y="371" textLength="639">PHP2Shell check (CVE-2026-109618, 109619) — No vulnerability was found.</text>
-<text x="34" y="391" textLength="720">Log4j check (CVE-2021-44228 and related) — full scan only (it reads whole disks)</text>
-<text x="34" y="411" textLength="1008">Post-quantum (PQC) key exchange remote check — not run (a network check: pick that item and enter the addresses)</text>
-<text x="34" y="431" textLength="1098">PHP2Shell · Apache HTTP/2 remote check (web server headers) — not run (a network check: pick that item and enter the addre</text>
-<text x="16" y="451" textLength="45">sses)</text>
-<text x="16" y="491" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="511" textLength="36">Next</text>
-<text x="34" y="531" textLength="828">To treat everything found — 16. Treat everything found (1 item(s) · shows the changes first)</text>
-<text x="34" y="551" textLength="576">To treat one at a time, pick that rule, then — 1. Scan and treat</text>
-<text x="34" y="571" textLength="837">To look at whole disks too — 2. Full scan (11 items · whole disks too · can take a long time)</text>
-<text x="16" y="611" textLength="315">Press Enter to go back to the menu.</text>
+<text x="16" y="31" textLength="333">Scan done : 0 trace(s) · 0 vulnerable</text>
+<text x="16" y="71" textLength="261" fill="#13A10E">✓ No vulnerability was found.</text>
+<text x="16" y="111" textLength="441">[10/10] PHP2Shell check (CVE-2026-109618, 109619)</text>
+<text x="16" y="151" textLength="126">Starting scan.</text>
+<text x="16" y="171" textLength="333">Scan done : 0 trace(s) · 0 vulnerable</text>
+<text x="16" y="211" textLength="261" fill="#13A10E">✓ No vulnerability was found.</text>
+<text x="16" y="251" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="271" textLength="621">Quick scan results — 10 items · found 2 · needs review 1 · no changes</text>
+<text x="34" y="291" textLength="486" fill="#C50F1F" font-weight="bold">✗ EvilAI (Locust) Removal — Threat found, not treated.</text>
+<text x="34" y="311" textLength="729" fill="#C50F1F" font-weight="bold">✗ Java4Shell check (CVE-2026-114938) — Vulnerable. Review the items listed above.</text>
+<text x="34" y="331" textLength="1062" fill="#C19C00">! Node2Shell check (CVE-2026-111497) — Review needed: there is no basis to call the items listed above not vulnerable.</text>
+<text x="34" y="351" textLength="432">The other 7 — nothing found 7 · not applicable 0</text>
+<text x="34" y="371" textLength="522">1 item(s) left out — full scan only (it reads whole disks)</text>
+<text x="34" y="391" textLength="927">2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)</text>
+<text x="16" y="431" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="451" textLength="36">Next</text>
+<text x="16" y="471" textLength="45">To do</text>
+<text x="34" y="491" textLength="333">1. Treat everything found (1 item(s))</text>
+<text x="16" y="511" textLength="81">If needed</text>
+<text x="34" y="531" textLength="477">2. Full scan (whole disks too · can take a long time)</text>
+<text x="16" y="551" textLength="261" fill="#0C0C0C">&gt; 0. Back to the menu (Enter)</text>
+<text x="16" y="591" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
 </g>
 </svg>
