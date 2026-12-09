@@ -1210,6 +1210,86 @@ fn an_unattended_run_does_not_remove_certificates() {
     assert!(d.deferred.is_empty());
 }
 
+/// 사람이 있는 실행의 부작용 메모(`user_impact.note`)와 guard 미룸 사유가 **영어 화면에서 영어다.**
+///
+/// 메모는 화면이 부작용 줄의 괄호에 그대로 붙인다(`remedy_report::impact_line`). 위 `derive` 감싸개는 미룸 사유만
+/// 보고 메모는 보지 않는다 — 그리고 guard 미룸은 다른 시험이 밟지 않는다(capture 가 풀리지 않아 그 앞에서 미뤄진다).
+/// 라이브러리 시험은 언어를 정하지 않아 영어로 돈다(`i18n::current` 의 기본값).
+#[test]
+fn impact_notes_and_the_guard_deferral_are_english_on_an_english_screen() {
+    // 대화형 인증서 제거 — 게이트를 직접 잰다(`an_unattended_run_does_not_remove_certificates` 와 같은 까닭).
+    let mut cert = Derived {
+        actions: vec![action(
+            Op::CertStoreRemove,
+            Some(r"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\DEADBEEF".into()),
+            vec!["e#0".into()],
+        )],
+        deferred: Vec::new(),
+    };
+    gate_needs_a_human(&mut cert, &scan(Vec::new(), Vec::new()), Mode::Interactive);
+
+    // 대화형 이동식 매체.
+    let removable = derive(
+        &scan_on_removable(&[r"E:\evil.exe"], &[r"E:\"]),
+        &manifest(serde_json::json!({ "remove": [{ "ref": "payload" }] })),
+        Mode::Interactive,
+        &Allowed::new(),
+    );
+
+    // guard 가 가리킨 규칙이 이 그룹에서 아무것도 잡지 않았다 — capture 는 풀려 대상이 정해졌다.
+    let mut g = group("g0", &["runkey#0"], true);
+    g.captures.insert("runkey.dir".into(), r"C:\a\x".into());
+    let s = scan(
+        vec![ev(
+            "runkey#0",
+            "runkey",
+            Subject::RegistryValue,
+            r"HKCU\Software\X",
+        )],
+        vec![g],
+    );
+    let guarded = derive(
+        &s,
+        &manifest(serde_json::json!({
+            "remove": [{ "path": "${runkey.dir}", "recursive": true, "guard": "payload" }]
+        })),
+        Mode::default(),
+        &Allowed::new(),
+    );
+    assert!(guarded.actions.is_empty(), "{:?}", guarded.actions);
+    assert_eq!(guarded.deferred.len(), 1, "{:?}", guarded.deferred);
+    assert_eq!(guarded.deferred[0].op, Op::DirDeleteRecursive);
+
+    let note = |d: &Derived| {
+        d.actions
+            .first()
+            .and_then(|a| a.user_impact.as_ref())
+            .and_then(|u| u.note.clone())
+            .unwrap_or_default()
+    };
+    for (name, text, words) in [
+        ("cert", note(&cert), &["trust store", "internal CA"][..]),
+        (
+            "removable",
+            note(&removable),
+            &["removable media", r"'E:\'"][..],
+        ),
+        (
+            "guard",
+            guarded.deferred[0].reason.clone(),
+            &["guard", "caught nothing"][..],
+        ),
+    ] {
+        assert!(
+            !text.chars().any(|c| ('가'..='힣').contains(&c)),
+            "{name}: 영어 화면에 한글: {text}"
+        );
+        for w in words {
+            assert!(text.contains(w), "{name}: '{w}' 가 없다: {text}");
+        }
+    }
+}
+
 #[test]
 fn a_service_target_is_its_definition_key() {
     // 이름만 적으면 보호 목록 대조도 G6 의 상한 판정도 걸리지 않는다 —

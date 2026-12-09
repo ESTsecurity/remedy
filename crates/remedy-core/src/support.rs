@@ -91,8 +91,12 @@ pub fn build(state_dir: &Path, run_id: &str, out: &Path) -> Result<Bundle, Strin
     }
 
     let dir = out.join(format!("remedy-support-{run_id}"));
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("{} 를 만들지 못했습니다: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        remedy_sdk::i18n::current().pick(
+            format!("{} 를 만들지 못했습니다: {e}", dir.display()),
+            format!("could not create {}: {e}", dir.display()),
+        )
+    })?;
 
     let mut included = Vec::new();
     let mut missing = Vec::new();
@@ -145,8 +149,12 @@ pub fn build(state_dir: &Path, run_id: &str, out: &Path) -> Result<Bundle, Strin
     // 환경 — 이 실행이 **어떤 코어에서** 돌았는가. 오탐 재현의 전제다.
     let env = environment(run_id);
     let env_path = dir.join("environment.json");
-    std::fs::write(&env_path, &env)
-        .map_err(|e| format!("{} 를 쓰지 못했습니다: {e}", env_path.display()))?;
+    std::fs::write(&env_path, &env).map_err(|e| {
+        remedy_sdk::i18n::current().pick(
+            format!("{} 를 쓰지 못했습니다: {e}", env_path.display()),
+            format!("could not write {}: {e}", env_path.display()),
+        )
+    })?;
     included.push(Included {
         name: "environment.json".into(),
         source: env_path,
@@ -164,8 +172,12 @@ pub fn build(state_dir: &Path, run_id: &str, out: &Path) -> Result<Bundle, Strin
     let hint = read_submit_hint(state_dir, run_id);
 
     let readme = render_readme(run_id, &included, &excluded, &missing, hint.as_ref());
-    std::fs::write(dir.join("README.txt"), &readme)
-        .map_err(|e| format!("README 를 쓰지 못했습니다: {e}"))?;
+    std::fs::write(dir.join("README.txt"), &readme).map_err(|e| {
+        remedy_sdk::i18n::current().pick(
+            format!("README 를 쓰지 못했습니다: {e}"),
+            format!("could not write the README: {e}"),
+        )
+    })?;
 
     Ok(Bundle {
         dir,
@@ -544,6 +556,83 @@ mod tests {
                 build(&base, bad, &base).is_err(),
                 "받아들이면 안 된다: {bad:?}"
             );
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 한글이 섞였는가 — 자모 · 호환 자모 · 음절.
+    fn has_hangul(s: &str) -> bool {
+        s.chars().any(|c| {
+            matches!(
+                c,
+                '\u{1100}'..='\u{11FF}'
+                    | '\u{3130}'..='\u{318F}'
+                    | '\u{A960}'..='\u{A97F}'
+                    | '\u{AC00}'..='\u{D7A3}'
+                    | '\u{D7B0}'..='\u{D7FF}'
+            )
+        })
+    }
+
+    /// **영어 화면에서는 지원 번들을 만들지 못한 까닭이 영어다** — 라이브러리 시험은 영어로 돈다. 그 글은
+    /// `support-bundle` 의 'Error:' 줄로 그대로 간다. OS 가 준 글(`{e}`)과 경로는 같은 연산으로 얻어 빼고
+    /// 본다 — 한국어 Windows 에서는 OS 의 글이 한국어다.
+    #[test]
+    fn 영어_화면에서는_만들지_못한_까닭이_영어다() {
+        assert_eq!(remedy_sdk::i18n::current(), remedy_sdk::i18n::Lang::En);
+        let base = lab("english");
+        let state = base.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let mut cases = Vec::new();
+
+        // 폴더 — 내놓을 자리가 파일이다.
+        let out = base.join("blocked");
+        std::fs::write(&out, b"file").unwrap();
+        let dir = out.join("remedy-support-r1");
+        let got = build(&state, "r1", &out).expect_err("must stop");
+        let os = std::fs::create_dir_all(&dir).unwrap_err().to_string();
+        let shown = dir.display().to_string();
+        cases.push((
+            "folder",
+            got,
+            format!("could not create {shown}: {os}"),
+            [os, shown],
+        ));
+
+        // environment.json — 그 이름의 폴더가 있다.
+        let out = base.join("env");
+        let env_path = out.join("remedy-support-r1").join("environment.json");
+        std::fs::create_dir_all(&env_path).unwrap();
+        let got = build(&state, "r1", &out).expect_err("must stop");
+        let os = std::fs::write(&env_path, b"{}").unwrap_err().to_string();
+        let shown = env_path.display().to_string();
+        cases.push((
+            "environment.json",
+            got,
+            format!("could not write {shown}: {os}"),
+            [os, shown],
+        ));
+
+        // README.txt — 그 이름의 폴더가 있다.
+        let out = base.join("readme");
+        let readme = out.join("remedy-support-r1").join("README.txt");
+        std::fs::create_dir_all(&readme).unwrap();
+        let got = build(&state, "r1", &out).expect_err("must stop");
+        let os = std::fs::write(&readme, b"x").unwrap_err().to_string();
+        cases.push((
+            "README.txt",
+            got,
+            format!("could not write the README: {os}"),
+            [os, String::new()],
+        ));
+
+        for (site, got, want, dynamic) in &cases {
+            assert_eq!(got, want, "{site}");
+            let rest = dynamic
+                .iter()
+                .filter(|d| !d.is_empty())
+                .fold(got.clone(), |s, d| s.replace(d.as_str(), ""));
+            assert!(!has_hangul(&rest), "{site}: {got}");
         }
         let _ = std::fs::remove_dir_all(&base);
     }

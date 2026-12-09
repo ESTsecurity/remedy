@@ -130,6 +130,23 @@ impl std::fmt::Display for VerifyError {
     }
 }
 
+impl VerifyError {
+    /// [`Display`](std::fmt::Display) 의 영어 짝. 이 크레이트는 화면 언어를 모르므로(`remedy-sdk` 에 의존하지
+    /// 않는다) 언어를 아는 쪽이 둘 중 하나를 고른다. 글은 `remedy-core` 의 자기무결성 사유(`verify_reason`)의
+    /// 영어와 같다.
+    pub fn english(&self) -> String {
+        match self {
+            VerifyError::BadPath => {
+                "the path could not be converted to a Windows string".to_string()
+            }
+            VerifyError::Unexpected(c) => {
+                format!("WinVerifyTrust returned an unexpected code: {c:#010x}")
+            }
+            VerifyError::Unsupported => "this platform has no Authenticode".to_string(),
+        }
+    }
+}
+
 impl std::error::Error for VerifyError {}
 
 /// 파일의 코드 서명을 확인한다.
@@ -615,6 +632,35 @@ mod tests {
         });
         assert!(unknown.is_err());
         assert!(unsigned.is_ok());
+    }
+
+    /// 모든 변형의 [`VerifyError::english`] 에 한글이 없고, `Display` 는 한국어 그대로다(다른 자리가 그것을 쓴다).
+    #[test]
+    fn every_error_has_an_english_twin_and_display_stays_korean() {
+        // 변형이 늘면 이 match 가 컴파일되지 않는다 — 아래 목록에도 더하라는 뜻이다.
+        let _every = |e: &VerifyError| match e {
+            VerifyError::BadPath | VerifyError::Unexpected(_) | VerifyError::Unsupported => {}
+        };
+        let hangul = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
+        for (e, word) in [
+            (VerifyError::BadPath, "Windows string"),
+            (
+                VerifyError::Unexpected(0x800B_0000u32 as i32),
+                "WinVerifyTrust returned an unexpected code: 0x800b0000",
+            ),
+            (VerifyError::Unsupported, "Authenticode"),
+        ] {
+            let en = e.english();
+            assert!(!hangul(&en), "{en}");
+            assert!(en.contains(word), "'{word}' 가 없다: {en}");
+            let ko = e.to_string();
+            assert!(hangul(&ko), "Display 가 한국어가 아니다: {ko}");
+            assert_ne!(ko, en);
+        }
+        // 코드는 두 언어가 같은 꼴로 싣는다.
+        assert!(VerifyError::Unexpected(0x800B_0000u32 as i32)
+            .to_string()
+            .contains("0x800b0000"));
     }
 
     #[cfg(windows)]

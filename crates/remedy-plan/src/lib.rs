@@ -156,9 +156,9 @@ pub fn plan_with(
     mode: Mode,
 ) -> Result<PlanEnvelope, PlanError> {
     if scan.kind != remedy_sdk::artifact::ArtifactKind::Scan {
-        return Err(PlanError::Invalid(format!(
-            "scan 봉투가 아닙니다: {}",
-            scan.kind.id()
+        return Err(PlanError::Invalid(guard::ko_en(
+            format!("scan 봉투가 아닙니다: {}", scan.kind.id()),
+            format!("not a scan envelope: {}", scan.kind.id()),
         )));
     }
 
@@ -658,5 +658,16 @@ mod tests {
         let mut e = scan_env(Vec::new());
         e.kind = ArtifactKind::Artifacts;
         assert!(plan_none(&e).is_err(), "봉투 종류를 확인해야 한다");
+    }
+
+    /// 봉투 종류가 틀린 거부가 **영어 화면에서 영어다** — `plan --scan` 에 다른 종류를 주면 `Error: planning
+    /// failed:` 뒤에 이 글이 나간다. 라이브러리 시험은 언어를 정하지 않아 영어로 돈다.
+    #[test]
+    fn a_wrong_envelope_is_refused_in_english_on_an_english_screen() {
+        let mut e = scan_env(Vec::new());
+        e.kind = ArtifactKind::Plan;
+        let err = plan_none(&e).expect_err("봉투 종류를 확인해야 한다");
+        assert!(matches!(err, PlanError::Invalid(_)), "{err:?}");
+        assert_eq!(err.to_string(), "not a scan envelope: remedy.plan");
     }
 }

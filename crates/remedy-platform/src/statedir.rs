@@ -114,7 +114,7 @@ fn lock(dir: &Path) -> Result<(), String> {
             "/Q",
         ])
         .output()
-        .map_err(|e| format!("icacls.exe 를 띄우지 못했다: {e}"))?;
+        .map_err(|e| spawn_failed(&e))?;
     if out.status.success() {
         return Ok(());
     }
@@ -124,10 +124,28 @@ fn lock(dir: &Path) -> Result<(), String> {
     } else {
         msg.trim().to_string()
     };
-    Err(format!(
-        "icacls.exe 가 {} 로 끝났다: {msg}",
-        out.status.code().unwrap_or(-1)
-    ))
+    Err(exit_failed(out.status.code(), &msg))
+}
+
+/// `icacls.exe` 를 띄우지 못한 까닭 — 부르는 쪽이 `주의`/`Note` 줄 괄호에 싣는다. `e` 는 OS 가 지은 글이라 그대로다.
+#[cfg(windows)]
+fn spawn_failed(e: &std::io::Error) -> String {
+    remedy_sdk::i18n::current().pick(
+        format!("icacls.exe 를 띄우지 못했다: {e}"),
+        format!("could not start icacls.exe: {e}"),
+    )
+}
+
+/// `icacls.exe` 가 실패로 끝난 까닭(종료 코드가 없으면 -1). `msg` 는 그 도구가 적은 글(OS 언어)이라 그대로다.
+#[cfg(windows)]
+fn exit_failed(code: Option<i32>, msg: &str) -> String {
+    remedy_sdk::i18n::current().pick(
+        format!("icacls.exe 가 {} 로 끝났다: {msg}", code.unwrap_or(-1)),
+        format!(
+            "icacls.exe failed (exit code {}): {msg}",
+            code.unwrap_or(-1)
+        ),
+    )
 }
 
 #[cfg(test)]
@@ -170,6 +188,41 @@ mod tests {
         );
         assert!(std::path::Path::new(&path).is_absolute(), "{path}");
         assert!(std::path::Path::new(&path).is_file(), "{path}");
+    }
+
+    /// 잠그지 못한 까닭이 **영어 화면에서 영어다** — `remedy-cli` 가 `Note: could not lock … ({e})` 의 괄호에
+    /// 싣는다. 라이브러리 시험은 언어를 정하지 않아 영어로 돈다. OS 가 지은 글(띄우기 오류 · 도구의 출력)은
+    /// 그대로 싣는 자리라, 같은 연산으로 얻은 그 글을 빼고 잰다.
+    #[cfg(windows)]
+    #[test]
+    fn icacls_failures_are_english_on_an_english_screen() {
+        let hangul = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
+        let e = std::process::Command::new(r"C:\remedy-no-such-folder\icacls.exe")
+            .output()
+            .expect_err("없는 실행 파일이 떴다");
+        let os = e.to_string();
+        let spawn = super::spawn_failed(&e);
+        assert_eq!(spawn, format!("could not start icacls.exe: {os}"));
+        assert!(!hangul(&spawn.replace(&os, "")), "{spawn}");
+
+        assert_eq!(
+            super::exit_failed(Some(3), "x"),
+            "icacls.exe failed (exit code 3): x"
+        );
+        assert_eq!(
+            super::exit_failed(None, "x"),
+            "icacls.exe failed (exit code -1): x"
+        );
+
+        // 실제 도구로 — 없는 폴더는 icacls 가 실패로 끝난다(종료 3 · 실측). 그 뒤는 도구가 적은 글이다.
+        let d = std::env::temp_dir().join(format!("remedy-sd4-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let real = super::lock(&d).expect_err("없는 폴더를 잠갔다");
+        let (head, _tool) = real
+            .split_once("): ")
+            .expect("도구의 글 앞에 '): ' 가 있다");
+        assert!(head.starts_with("icacls.exe failed (exit code "), "{real}");
+        assert!(!hangul(head), "{real}");
     }
 
     /// 리눅스에서 **폴더가 0700 이고 키가 0600** 인지 잰다. 이것이 이 모듈의

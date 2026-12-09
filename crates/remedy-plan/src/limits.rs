@@ -82,20 +82,40 @@ impl Limits {
     pub fn check(&self) -> Result<(), LimitConfigError> {
         if self.recursive_children > self.total_files {
             return Err(LimitConfigError {
-                message: format!(
-                    "재귀 삭제 1건당 하위 항목 상한({})이 총 삭제 파일 상한({})보다 큽니다.\n\
-                     개별 상한이 총계를 넘으면 총계가 무의미해지고, 어느 쪽이 먼저 걸리는지가\n\
-                     계획 순서에 따라 달라져 재현되지 않습니다 (설계-03 §4).",
-                    self.recursive_children, self.total_files
+                message: crate::guard::ko_en(
+                    format!(
+                        "재귀 삭제 1건당 하위 항목 상한({})이 총 삭제 파일 상한({})보다 큽니다.\n\
+                         개별 상한이 총계를 넘으면 총계가 무의미해지고, 어느 쪽이 먼저 걸리는지가\n\
+                         계획 순서에 따라 달라져 재현되지 않습니다 (설계-03 §4).",
+                        self.recursive_children, self.total_files
+                    ),
+                    format!(
+                        "The child count limit for one recursive delete ({}) is larger than the \
+                         total deleted-file limit ({}).\n\
+                         When an individual limit exceeds the total, the total means nothing, and \
+                         which one trips first\n\
+                         depends on the plan order, so the result cannot be reproduced \
+                         (design-03 §4).",
+                        self.recursive_children, self.total_files
+                    ),
                 ),
             });
         }
         if self.total_files > 0 && self.total_bytes == 0 {
             return Err(LimitConfigError {
-                message: format!(
-                    "총 삭제 파일 상한은 {}인데 총 삭제 바이트 상한이 0이입니다.\n\
-                     0바이트 파일 말고는 아무것도 지울 수 없으므로 파일 상한이 거짓말이 됩니다.",
-                    self.total_files
+                message: crate::guard::ko_en(
+                    format!(
+                        "총 삭제 파일 상한은 {}인데 총 삭제 바이트 상한이 0이입니다.\n\
+                         0바이트 파일 말고는 아무것도 지울 수 없으므로 파일 상한이 거짓말이 됩니다.",
+                        self.total_files
+                    ),
+                    format!(
+                        "The total deleted-file limit is {} but the total deleted-byte limit \
+                         is 0.\n\
+                         Nothing but 0-byte files could be deleted, so the file limit would be \
+                         a lie.",
+                        self.total_files
+                    ),
                 ),
             });
         }
@@ -183,10 +203,44 @@ mod tests {
             ..Default::default()
         };
         let e = l.check().expect_err("기동을 거부해야 한다");
+        // 라이브러리 시험은 언어를 정하지 않아 영어로 돈다(`i18n::current` 의 기본값).
         assert!(
-            e.message.contains("재현되지 않습니다"),
+            e.message.contains("cannot be reproduced"),
             "이유를 말해야 한다"
         );
+    }
+
+    /// 두 모순 글이 **영어 화면에서 영어다** — `--config` 가 상한을 어기면 `Error:` 아래에 이 글이 그대로 나간다
+    /// (`remedy-core` 의 `ConfigError::Invalid`).
+    #[test]
+    fn contradictions_are_english_on_an_english_screen() {
+        let cases = [
+            (
+                Limits {
+                    recursive_children: 2000,
+                    total_files: 1000,
+                    ..Default::default()
+                },
+                ["2000", "1000", "child count limit"],
+            ),
+            (
+                Limits {
+                    total_bytes: 0,
+                    ..Default::default()
+                },
+                ["1000", "is 0", "deleted-byte limit"],
+            ),
+        ];
+        for (l, words) in cases {
+            let m = l.check().expect_err("거부해야 한다").message;
+            assert!(
+                !m.chars().any(|c| ('가'..='힣').contains(&c)),
+                "영어 화면에 한글: {m}"
+            );
+            for w in words {
+                assert!(m.contains(w), "'{w}' 가 없다: {m}");
+            }
+        }
     }
 
     #[test]

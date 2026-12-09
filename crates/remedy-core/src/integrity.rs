@@ -559,6 +559,9 @@ mod reason_tests {
             assert!(why.is_ascii(), "영어 화면에 한글이 섞였다: {why}");
             let line = advisory(&SelfIntegrity::Unknown(why.clone())).expect("알림");
             assert!(line.is_ascii(), "영어 알림에 한글이 섞였다: {line}");
+            // 같은 오류가 서명 거부 줄(`remedy-platform` 이 `VerifyError::english` 로 짓는다)과 다른 영어로 나오면
+            // 안 된다 — 두 자리가 글을 따로 들고 있어 한쪽만 고치면 갈라진다.
+            assert_eq!(why, e.english());
         }
     }
 

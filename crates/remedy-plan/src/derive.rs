@@ -718,11 +718,16 @@ fn gate_needs_a_human(out: &mut Derived, scan: &ScanEnvelope, mode: Mode) {
                     a.user_impact = Some(UserImpact {
                         kind: UserImpactKind::AppBroken,
                         app: None,
-                        note: Some(
+                        // 미룸 사유처럼 계획 때의 화면 언어로 적는다 — 화면이 `user_impact` 줄 괄호에
+                        // 그대로 붙인다(`remedy_report::impact_line`).
+                        note: Some(crate::guard::ko_en(
                             "신뢰 저장소에서 인증서를 지웁니다. 기업 내부 CA 라면 \
                              그 기계의 TLS 검사가 깨집니다"
                                 .into(),
-                        ),
+                            "it removes a certificate from the trust store. If it is a \
+                             company's internal CA, TLS checks on that machine break"
+                                .into(),
+                        )),
                     });
                     kept.push(a);
                     continue;
@@ -753,9 +758,15 @@ fn gate_needs_a_human(out: &mut Derived, scan: &ScanEnvelope, mode: Mode) {
                 a.user_impact = Some(UserImpact {
                     kind: UserImpactKind::RemovableMedia,
                     app: None,
-                    note: Some(format!(
-                        "이동식 매체 '{root}' 위에 있습니다. \
-                         꽂혀 있는 매체가 맞는지 확인하십시오"
+                    note: Some(crate::guard::ko_en(
+                        format!(
+                            "이동식 매체 '{root}' 위에 있습니다. \
+                             꽂혀 있는 매체가 맞는지 확인하십시오"
+                        ),
+                        format!(
+                            "it sits on removable media '{root}'. Check that the inserted \
+                             media is the right one"
+                        ),
                     )),
                 });
                 kept.push(a);
@@ -1151,8 +1162,15 @@ pub fn derive(
                         at.clone(),
                         op,
                         platform,
-                        "guard 가 가리킨 규칙이 이 그룹에서 아무것도 잡지 않았습니다 — \
-                         그 안에서 악성으로 판정된 것이 없으므로 통째로 지울 근거가 없습니다",
+                        &crate::guard::ko_en(
+                            "guard 가 가리킨 규칙이 이 그룹에서 아무것도 잡지 않았습니다 — \
+                             그 안에서 악성으로 판정된 것이 없으므로 통째로 지울 근거가 없습니다"
+                                .into(),
+                            "the rule that guard points to caught nothing in this group — \
+                             nothing inside it was judged malicious, so there are no grounds to \
+                             delete it wholesale"
+                                .into(),
+                        ),
                     ));
                     continue;
                 }

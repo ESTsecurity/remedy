@@ -2153,16 +2153,21 @@ pub fn survey_recursive_target_under(
                     }
                 }
                 Ok(_) => {}
-                Err(e) => {
-                    return Err(PlatformError::refused(
-                        format!("'{p}' 의 서명을 확인하지 못했습니다: {e}"),
-                        format!("'{p}': its signature could not be checked: {e}"),
-                    ))
-                }
+                Err(e) => return Err(signature_unchecked(p, &e)),
             }
         }
     }
     Ok(found)
+}
+
+/// 서명을 확인하지 못해 거부한다. `VerifyError` 의 `Display` 는 한국어 하나뿐이라(그 크레이트는 화면 언어를
+/// 모른다) 영어 쪽은 그 짝 [`remedy_wintrust::VerifyError::english`] 를 싣는다.
+#[cfg(windows)]
+fn signature_unchecked(p: &str, e: &remedy_wintrust::VerifyError) -> PlatformError {
+    PlatformError::refused(
+        format!("'{p}' 의 서명을 확인하지 못했습니다: {e}"),
+        format!("'{p}': its signature could not be checked: {}", e.english()),
+    )
 }
 
 /// Authenticode 를 실을 수 있는 확장자인가.
@@ -2187,6 +2192,28 @@ fn is_signable(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 서명을 확인하지 못한 거부가 **영어 화면에서 영어다** — 전에는 영어 문장 꼬리에 `VerifyError` 의 한국어
+    /// `Display` 가 붙었다. 라이브러리 시험은 언어를 정하지 않아 영어로 돈다.
+    #[test]
+    fn an_unchecked_signature_is_refused_in_english_on_an_english_screen() {
+        use remedy_wintrust::VerifyError as E;
+        for e in [
+            E::BadPath,
+            E::Unexpected(0x800B_0000u32 as i32),
+            E::Unsupported,
+        ] {
+            let text = signature_unchecked(r"C:\a\x.exe", &e).to_string();
+            assert_eq!(
+                text,
+                format!(
+                    r"refused: 'C:\a\x.exe': its signature could not be checked: {}",
+                    e.english()
+                )
+            );
+            assert!(!text.chars().any(|c| ('가'..='힣').contains(&c)), "{text}");
+        }
+    }
 
     #[test]
     fn the_scheduled_verify_site_is_the_runonce_value_the_report_always_named() {
