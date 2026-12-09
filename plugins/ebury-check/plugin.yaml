@@ -9,8 +9,8 @@
 # 종료 코드: 2 위협 발견 · 0 위협 없음 · 6 다 보지 못했다.
 schema_version: 1
 id: ebury-check
-version: 0.2.0
-min_core: "1.2.0"   # `unix_socket` subject 가 1.2.0 부터 있다(collect_extra 의 glob 형은 1.0.2)
+version: 0.2.1
+min_core: "1.35.0"  # must_do(꼭 할 일)가 1.35.0 부터 있다 · `unix_socket` subject 는 1.2.0(collect_extra 의 glob 형은 1.0.2)
 platforms: [linux]
 name:
   ko: "Ebury 점검 (탐지만)"
@@ -18,6 +18,12 @@ name:
 references:
   - "https://www.welivesecurity.com/en/eset-research/ebury-alive-unseen-400k-linux-servers-compromised-cryptotheft-financial-gain/"
   - "https://github.com/eset/malware-ioc/tree/master/windigo"
+# 찾은 뒤 사람이 할 일 — 메뉴의 검사 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다(docs/위협별-안내.md 의 Ebury 절).
+# 치료하지 않는 룰이라 정상 패키지를 다시 까는 것부터다 — 원격 세션이 끊길 수 있어 콘솔에서 한다.
+must_do:
+  - { ko: "SSH 말고 콘솔에서 keyutils-libs 나 libkeyutils1 을 재설치하십시오.", en: "From a console (not SSH), reinstall keyutils-libs or libkeyutils1." }
+  - { ko: "다시 점검한 뒤 재부팅하십시오.", en: "Check again, then reboot." }
+  - { ko: "이 서버를 오간 자격 증명을 모두 바꾸십시오.", en: "Change every credential used on this server, inbound or outbound." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # libkeyutils 가 있는 자리. RHEL 계열 · Amazon Linux 는 /usr/lib64 — /lib64 는 그쪽을 가리키는

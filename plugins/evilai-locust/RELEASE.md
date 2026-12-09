@@ -1,6 +1,6 @@
 # evilai-locust — 릴리스 기록
 
-**버전 0.2.0** · 대상: EvilAI (Locust) · VT 패밀리 `meadowlocust`
+**버전 0.2.1** · 대상: EvilAI (Locust) · VT 패밀리 `meadowlocust`
 
 > 출시 게이트(설계-03 §10) 통과 기록이다. **모든 플러그인은 배포 전 전 항목을
 > 통과해야 한다.** 이 파일이 없거나 매니페스트 버전과 어긋나면
@@ -42,7 +42,25 @@
 *"이 PC 에 EvilAI 가 없다"* 가 아니고, 치료 뒤의 0 은 *"이 PC 에서 EvilAI 를 치웠다"* 가 아니다. 의심되면 *치료 뒤
 운영자가 할 일* 3(백신으로 PC 전체 검사)을 한다.
 
-## 0.2.0 — 공개 보도의 꼴을 따라간다 (2026-11-08 · 코어 1.2.0)
+## 0.2.1 — 꼭 할 일을 메뉴 화면에 싣는다 (2026-12-10 · 코어 1.35.0)
+
+탐지 · 판정 · 치료에 쓰이는 값은 0.2.0 과 같다. 매니페스트에 `must_do`(꼭 할 일 — 코어 1.35.0)를 더하고 `min_core` 를 1.2.0 에서 1.35.0 으로 올렸다 — 메뉴의 검사 · 치료 뒤 화면이 찾은 항목 아래에 `꼭 할 일:` 로 아래 줄을 싣는다. 명령줄 `scan` · `run` 의 출력 · 종료 코드 · 결과 파일에는 나오지 않는다. 글은 `docs/위협별-안내.md` 의 EvilAI(Locust) 절 *꼭 할 일* 에서 왔고, 같은 줄이 찾았을 때와 치료한 뒤 모두 나오도록 적었다(독립 검토 넷의 지적을 반영). 이 파일은 서명 대상이라 판을 올렸다 — 아래 게이트 결과는 판정 줄이 같아 0.2.0 에서 잰 그대로 이 판에 선다.
+
+| # | 한국어 | 영어 |
+|---|---|---|
+| 1 | 치료했으면 PC 를 다시 시작해 관리자로 로그온하십시오. | If treated, restart the PC and sign in as an administrator. |
+| 2 | 설정 > 앱에서 가짜 앱(PDF Editor 등)을 제거하십시오. | Uninstall the fake app (such as PDF Editor) in Settings > Apps. |
+| 3 | 비밀번호를 다른 기기에서 바꾸고 백신으로 PC 전체를 검사하십시오. | Change passwords on another device and run a full antivirus scan. |
+
+잰 것(2026-12-10 · 올리기 전):
+
+- `remedy plugin lint`(1.35.0 개발 빌드) 오류 0 · 경고 0 — 줄 폭 가장 넓은 줄 한국어 64칸 · 영어 65칸(상한 66)
+- 메뉴 하네스 `Invoke-MenuVerify.ps1 -Prepare`(트리의 이 룰로 지은 일회용 키 꾸러미 · 랩 VM) 판정 43/43 · 실패 0 — 빠른 검사 요약과 찾은 것 모두 치료 뒤 *다음 할 일 — EvilAI(Locust) 제거* 덩이에 꼭 할 일 3줄
+- 메뉴 화면 — 랩 VM 의 실제 콘솔에서 일회용 키 개발 꾸러미(1.35.0 · evilai-locust · winwyvern-2-clean + 같은 키로 서명한 winwyvern-1-check)에 EvilAI 감염과 WinWyvern 자리 채우기(서비스 NeacSafe64 · System32 의 표지 파일 — 하네스 A 칸)를 놓고 게스트 메뉴 하네스의 빠른 검사 장면: 요약의 이 항목 아래에 꼭 할 일 3줄(한국어 · 영어) · 영어 `Must do:` 세 줄
+- 새 룰 하네스 `testbed/harness/host/Invoke-EvilaiVerify.ps1`(이 판에서 더함 — 시연 게이트를 그 꾸러미의 서명된 이 룰로 · 랩 VM) 판정 46/46 · 실패 0 · 미실증 0 · 151초
+- 실기기 치료 증거 두 회차(`Invoke-ExamApply.ps1 -Threat evilai-locust -Revert -Record` · `-NoProcess`) 채점 5 합격 — `testbed/ai-exam/threats/evilai-locust/apply-result*.json` 을 이 판의 매니페스트로 다시 받았다(실행 파일은 v1.35.0 의 앵커 없는 릴리스 빌드). 감염 VM 의 G2 ~ G4 · 재부팅(`Invoke-P9Verify`)은 다시 돌지 않았다 — 판정 · 치료 줄이 0.2.0 과 같아 그 근거가 그대로다
+
+##  0.2.0 — 공개 보도의 꼴을 따라간다 (2026-11-08 · 코어 1.2.0)
 
 Trend Micro 보도(2025-09 · `references` 둘째 줄)가 적은 작업은 검체의 꼴과 세 자리가 다르다 — 작업이
 **루트 폴더**에 있고(`\sys_component_health_{UID}`), **`cmd.exe /c start "" /min`** 이 node.exe 를 띄우고,
