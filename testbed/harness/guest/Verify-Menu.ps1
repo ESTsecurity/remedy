@@ -360,6 +360,12 @@ function Get-NetRuleNames {
 $AuthorLine = $(if ($Lang -eq "en") { "More (" } else { "더 보기" })
 $AuthorHead = "더 보기 —"
 
+# 작업 뒤 화면이 섰다는 표지 — 고를 줄이 있으면 그 자리에서 고르는 번호 화면의 끝줄 `0. 메뉴로 돌아가기 (Enter)`, 없으면
+# 전처럼 `Enter 를 누르면 메뉴로 돌아갑니다.` 다. 전에는 늘 뒤의 것이었다(목표 remedy_언어통일_콘솔안내 L6). 하위 화면(어느
+# 회차 · 어느 파일)의 `0. 메뉴로 돌아가기` 에는 `(Enter)` 가 붙지 않아 걸리지 않는다. 두 꼴 모두 빈 줄 하나가 메뉴로
+# 돌아가기다 — 번호 화면에서 빈 줄은 0 과 같다 — 그래서 아래 작업들의 입력 차례는 그대로다.
+$BackDone = '메뉴로 돌아갑니다|메뉴로 돌아가기 \(Enter\)'
+
 # 더 보기 화면만 잘라 읽는다 — 머리말부터 그 화면의 `0. 메뉴로 돌아가기` 앞까지. 뒤에 다시
 # 선 첫 화면의 줄이 섞이지 않게. **끝 표지는 stdout 의 것이어야 한다** — 전사는 stdout 뒤에
 # stderr 를 붙이므로 *번호를 고르십시오*(stderr)는 맨 끝에만 있다(2026-11-06 둘째 회차가
@@ -467,7 +473,7 @@ if ($rc -ne 0) {
 # ── 벤치 — 룰이 늘어도 버티는가 (`-Bench` · 기준 6) ─────────────────────────
 #
 # 두 번만 띄운다: 고르는 화면에서 그만두기(서명 확인 N 개 · 화면 그리기까지)와 모두 검사만. 요약 줄은 '모두 검사한
-# 결과' 머리에서 다음 구분선까지의 `  이름 — 결과` 줄이다(그 뒤의 다음 할 일 · 안내 줄을 세지 않는다).
+# 결과' 머리에서 첫 빈 줄까지의 `  이름 — 결과` 줄과 끝 수 줄이다(그 뒤의 제품마다 묶음 · 작업 뒤 화면을 세지 않는다).
 if ($Bench) {
     # **`$bench` 로 쓰지 않는다** — PowerShell 변수는 대소문자를 가리지 않아 [switch] 매개변수 `$Bench` 와 같은
     # 변수가 되고, 사전을 넣는 순간 형 변환에 실패한다(2026-11-16 첫 회차가 거기서 죽었다).
@@ -488,13 +494,17 @@ if ($Bench) {
         }
         $at = [array]::IndexOf($all, ($all | Where-Object { $_ -match '^모두 검사한 결과' } | Select-Object -First 1))
         if ($at -ge 0) {
-            # 요약이 덮는 룰 수 — 줄로 적힌 룰 + '나머지 N개'(룰이 한 화면을 넘으면 깨끗한 룰은 수로만 선다 · D10).
+            # 요약이 덮는 룰 수 — 줄로 적힌 룰 + 끝 수 줄의 k(깨끗한 룰 · 해당 없는 룰). 전에는 룰이 한 화면을 넘을 때만 깨끗한
+            # 룰을 '나머지 N개' 로 접었고(D10), 이제는 룰 수와 무관하게 결과별로 모은다 — 위에 줄로 선 룰이 없으면 그 줄은
+            # '항목 k개 — 찾은 것 없음 …' 이다. '빼 둔 항목 N개 — ' 는 돌리지 않은 룰이라 세지 않는다. 룰 줄은 두 칸 들임만 —
+            # 그 밑 네 칸 줄(결과 폴더 · 꼭 할 일)은 세지 않는다. 요약은 첫 빈 줄에서 끝난다(목표 remedy_언어통일_콘솔안내 L6).
             $n = 0
             $rest = 0
             for ($k = $at + 1; $k -lt $all.Count; $k++) {
-                if ($all[$k] -match '^[─\-]{10,}') { break }
-                if ($all[$k] -match '^\s\s나머지 (\d+)개 ') { $rest = [int]$Matches[1]; continue }
-                if ($all[$k] -match '^\s\s.+ (—|-) ') { $n++ }
+                if ($all[$k] -match '^\s*$' -or $all[$k] -match '^[─\-]{10,}') { break }
+                if ($all[$k] -match '^\s\s빼 둔 항목 \d+개 (—|-) ') { continue }
+                if ($all[$k] -match '^\s\s(나머지|항목) (\d+)개 (—|-) 찾은 것 없음 ') { $rest = [int]$Matches[2]; continue }
+                if ($all[$k] -match '^\s\s\S.* (—|-) ') { $n++ }
             }
             $one.summary = $n + $rest
             $one.listed = $n
@@ -619,7 +629,7 @@ if ($chooserText -and (($Keys.Count -eq 0) -or ($Keys -contains "원격 점검")
             asked = $nt.Contains("주소 1: ")
             result = [bool]($nt -match "확인이 필요합니다\.")
             saved = [bool]($nt -match "결과 파일: \S*remedy-net-url-\S+\.json")
-            back_menu = [bool]($nt -match "메뉴로 돌아갑니다")
+            back_menu = [bool]($nt -match $BackDone)
             ok = $false
         }
         $net.ok = (-not $net.timed_out) -and ($net.exit -eq 6) -and $net.menu_line -and $net.told_first -and
@@ -654,7 +664,7 @@ if ($chooserText -and (($Keys.Count -eq 0) -or ($Keys -contains "원격 점검")
                 name = $kname; number = $kno; lines = $klines; exit = $kr.exit; expect = 6; timed_out = $kr.timed_out
                 incomplete = [bool]($kt -match "다 보지 못해")
                 saved = [bool]($kt -match "결과 파일: \S*remedy-net-kex-\S+\.json")
-                back_menu = [bool]($kt -match "메뉴로 돌아갑니다")
+                back_menu = [bool]($kt -match $BackDone)
                 ok = $false
             }
             $kex.ok = (-not $kex.timed_out) -and ($kex.exit -eq 6) -and $kex.incomplete -and $kex.saved -and $kex.back_menu
@@ -790,15 +800,18 @@ if ($withExtra) {
         Copy-Item $Disk -Destination $dDst -Recurse -Force
     }
     try {
-        # 1 = 빠른 검사(디스크 전체 룰이 없으면 모두 검사만) · 빈 줄 = 작업 뒤의 멈춤 · 0 = 고르는 화면에서 그만두기.
+        # 1 = 빠른 검사(디스크 전체 룰이 없으면 모두 검사만) · 빈 줄 = 작업 뒤 화면에서 메뉴로 돌아가기 · 0 = 고르는 화면에서
+        # 그만두기.
         $before = Get-Snapshot
         $all = Invoke-MenuRun -Lines @("1", "", "0") -TimeoutMs 600000
         $after = Get-Snapshot
         $nRules = $(if ($Disk) { 3 } else { 2 })
-        # 맨 위의 검사 줄 수 — 디스크 전체 룰이 함께 들면 둘(1 빠른 · 2 정밀)이고 룰은 그 뒤부터다.
-        $scanLines = $(if ($all.text -match '(?m)^\s+2\. 정밀 검사 \(') { 2 } else { 1 })
+        # 맨 위의 검사 줄 수 — 디스크 전체 룰이 함께 들면 둘(1 빠른 · 2 정밀)이고 룰은 그 뒤부터다. 고르는 화면의 줄
+        # (`2. 정밀 검사 (항목 N개 · …`)만 센다 — 작업 뒤 화면의 `2. 정밀 검사 (디스크 전체까지 …` 가 이 셈을 채우지 않게.
+        $scanLines = $(if ($all.text -match '(?m)^\s+2\. 정밀 검사 \(항목 ') { 2 } else { 1 })
         $sum = ""
-        $at = $all.text.IndexOf($(if ($Disk) { "빠른 검사 결과" } else { "모두 검사한 결과" }))
+        $sumHead = $(if ($Disk) { "빠른 검사 결과" } else { "모두 검사한 결과" })
+        $at = $all.text.IndexOf($sumHead)
         if ($at -ge 0) { $sum = $all.text.Substring($at) }
         $hits = @(($sum -split "`r?`n") | Where-Object { $_ -match '^\s\s.+ (—|-) 위협 발견, 치료하지 않았습니다\.' }).Count
         # 룰마다 결과 폴더가 따로다 — 한 폴더면 뒤 룰의 scan.json 이 앞 룰의 것을 덮는다.
@@ -808,18 +821,25 @@ if ($withExtra) {
             key = "모두 검사"; needle = $(if ($Disk) { "빠른 검사" } else { "모두 검사만 하기" }); number = 1; via = ""
             lines = @("1", "", "0")
             found = $true; exit = $all.exit; expect = 2; timed_out = $all.timed_out
-            summary = [bool]($sum -match "항목 2개"); found_both = ($hits -eq 2); out_dirs = $outs
+            # 요약 제목 — 돌린 항목 수와 결과별 수다. 전에는 '항목 2개 · 아무것도 바꾸지 않았습니다' 였고 '항목 2개' 만 봤는데,
+            # 그 낱말은 돌아온 고르는 화면의 '빠른 검사 (권장 · 항목 2개 · …)' 에도 있어 제목이 없어도 맞았다. 이제 제목 줄
+            # 통째로 본다 — 둘 다 찾았고 확인 필요는 없다(목표 remedy_언어통일_콘솔안내 L6 (a)).
+            summary = [bool]($sum -match ('(?m)^' + $sumHead + ' (—|-) 항목 2개 (·|\|) 찾음 2 (·|\|) 확인 필요 0 (·|\|) 바꾼 것 없음[ \t]*\r?$'))
+            found_both = ($hits -eq 2); out_dirs = $outs
             unchanged = (($before | ConvertTo-Json -Compress) -eq ($after | ConvertTo-Json -Compress))
             ended = [bool]($all.text -match "끝냅니다\.")
-            # 작업 뒤 고르는 화면으로 돌아왔다 — 멈춤 줄이 있고 그 화면이 두 번 섰다.
-            back_menu = [bool]($all.text -match "메뉴로 돌아갑니다") -and
+            # 작업 뒤 고르는 화면으로 돌아왔다 — 작업 뒤 화면이 섰고(찾았으면 번호 화면의 *메뉴로 돌아가기 (Enter)* · 빈 줄이
+            # 그것을 고른다) 고르는 화면이 두 번 섰다.
+            back_menu = [bool]($all.text -match $BackDone) -and
                         ([regex]::Matches($all.text, "검사 항목 ${nRules}개\)").Count -ge 2)
-            # 디스크 전체 룰이 함께 들면 — 맨 위가 1 빠른 검사 · 2 정밀 검사이고, 빠른 검사는 그 룰을 빼고 요약에 그렇게
-            # 적고 다음 할 일이 2번을 가리킨다(목표 remedy_기본검사_룰관리 ①②). 없으면 지금 그대로 한 줄이다.
+            # 디스크 전체 룰이 함께 들면 — 맨 위가 1 빠른 검사 · 2 정밀 검사이고, 빠른 검사는 그 룰을 빼고 요약에
+            # *빼 둔 항목 1개 — 정밀 검사에서만* 으로 적고 작업 뒤 화면의 필요하면 끝줄이 정밀 검사다(목표 remedy_기본검사_룰관리
+            # ①② · 전에는 그 룰 이름의 줄과 *디스크 전체까지 보려면 — 2. 정밀 검사* 였다). 없으면 지금 그대로 한 줄이다.
             scan_lines = $scanLines
-            disk_skipped = [regex]::Matches($sum, '(?m)^\s\s.+ (—|-) 정밀 검사에서만 합니다 \(디스크 전체를 봅니다\)').Count
-            # `${}` 로 감싼다 — 문자열 안에서 변수 뒤에 한글이 붙으면 PowerShell 이 그 글자까지 이름으로 읽는다.
-            full_lead = [bool]($sum -match "디스크 전체까지 보려면 (—|-) 2\. 정밀 검사 \(항목 ${nRules}개")
+            disk_skipped = [regex]::Matches($sum, '(?m)^\s\s빼 둔 항목 1개 (—|-) 정밀 검사에서만 합니다 \(디스크 전체를 봅니다\)').Count
+            # 작업 뒤 화면 — 해야 할 일(1. 찾은 것 모두 치료하기) 뒤의 *필요하면* 에 정밀 검사가 2번으로 서고 바로 밑이 0 이다.
+            # 고르는 화면의 정밀 검사 줄은 '(항목 N개 · …' 로 시작해 여기 걸리지 않는다.
+            full_lead = [bool]($sum -match '(?m)^필요하면[ \t]*\r?\n\s\s2\. 정밀 검사 \(디스크 전체까지 (·|\|) 오래 걸릴 수 있습니다\)[ \t]*\r?\n\s\s0\. 메뉴로 돌아가기 \(Enter\)')
             before = $before; after = $after; ok = $false
         }
         $diskOk = $(if ($Disk) { ($scanLines -eq 2) -and ($row.disk_skipped -eq 1) -and $row.full_lead }
@@ -832,8 +852,9 @@ if ($withExtra) {
         $tr.Add($all.text.TrimEnd())
 
         # 정밀 검사 — 2 = 디스크 전체 룰까지 전부(목표 remedy_기본검사_룰관리 ②). 검사만 하므로 기계를 바꾸지 않는다.
-        # 그 룰은 C: 를 끝까지 걷는다(랩 VM 의 깨끗한 C: 83초 · 2026-11-16) — 요약에 그 룰의 결과 줄이 서고, *정밀 검사에서만*
-        # 과 2번으로 가는 길은 서지 않는다. 이 장면이 남긴 결과 폴더는 치운다 — 뒤 단계의 출발점을 지금처럼 둔다.
+        # 그 룰은 C: 를 끝까지 걷는다(랩 VM 의 깨끗한 C: 83초 · 2026-11-16) — 요약 제목이 항목 3개(빼 둔 것 없이 셋 다 돌았다)
+        # 이고, *정밀 검사에서만* 과 작업 뒤 화면의 정밀 검사 줄은 서지 않는다. 이 장면이 남긴 결과 폴더는 치운다 — 뒤 단계의
+        # 출발점을 지금처럼 둔다.
         if ($withFull) {
             $dName = ""
             $dYaml = [System.IO.File]::ReadAllText((Join-Path $Disk "plugin.yaml"))
@@ -847,13 +868,24 @@ if ($withExtra) {
             $fAt = $full.text.IndexOf("정밀 검사 결과")
             $fSum = $(if ($fAt -ge 0) { $full.text.Substring($fAt) } else { "" })
             $fHits = @(($fSum -split "`r?`n") | Where-Object { $_ -match '^\s\s.+ (—|-) 위협 발견, 치료하지 않았습니다\.' }).Count
+            # 디스크 전체 룰의 몫 — 요약이 결과별로 모여(목표 remedy_언어통일_콘솔안내 L6 (a)) 그 룰은 찾거나 확인이 필요할 때만
+            # 제 이름의 줄로 서고, 깨끗하면 끝 수 줄 '나머지 k개 — 찾은 것 없음 …' 에 든다(전에는 늘 제 줄이 섰다). 줄로 선
+            # 찾음이 EvilAI 둘이면 나머지 1 이 그 룰이다 — 빼 둔 룰은 그 수에 들지 않으므로 돌았다는 뜻이다.
+            $fRest = 0
+            if ($fSum -match '(?m)^\s\s나머지 (\d+)개 (—|-) 찾은 것 없음 ') { $fRest = [int]$Matches[1] }
+            $fNamed = [bool]$dName -and [bool]($fSum -match ("(?m)^\s\s" + [regex]::Escape($dName) + " (—|-) (?!정밀 검사에서만)"))
             $row = [ordered]@{
                 key = "정밀 검사"; needle = "정밀 검사"; number = 2; via = ""; lines = @("2", "", "0")
                 found = ($scanLines -eq 2); exit = $full.exit; expect = 2; timed_out = $full.timed_out
-                summary = [bool]($fSum -match "항목 3개"); found_both = ($fHits -eq 2)
-                disk_ran = [bool]$dName -and [bool]($fSum -match ("(?m)^\s\s" + [regex]::Escape($dName) + " (—|-) (?!정밀 검사에서만)"))
+                # 제목 줄 통째로 — 셋 다 돌았고 둘을 찾았다. 확인 필요는 디스크 전체 룰의 결과(다 보지 못함 등)에 따라 0 · 1 이다.
+                summary = [bool]($fSum -match '^정밀 검사 결과 (—|-) 항목 3개 (·|\|) 찾음 2 (·|\|) 확인 필요 \d+ (·|\|) 바꾼 것 없음')
+                found_both = ($fHits -eq 2)
+                disk_ran = [bool]$dName -and ($fNamed -or (($fHits -eq 2) -and ($fRest -eq 1)))
                 no_skip = -not [bool]($fSum -match "정밀 검사에서만")
-                no_lead = -not [bool]($fSum -match "디스크 전체까지 보려면")
+                # 작업 뒤 화면은 섰고(찾았으니 *찾은 것 모두 치료하기* 와 0 줄) 그 안에 정밀 검사 줄이 없다. 전에는 *디스크 전체까지
+                # 보려면* 이 없는지만 봤다 — 그 낱말은 이제 어디에도 없어 늘 참이 된다.
+                no_lead = [bool]($fSum -match '(?m)^\s\s0\. 메뉴로 돌아가기 \(Enter\)') -and
+                          (-not [bool]($fSum -match '(?m)^\s\s\d+\. 정밀 검사 \(디스크 전체까지'))
                 unchanged = (($fBefore | ConvertTo-Json -Compress) -eq ($fAfter | ConvertTo-Json -Compress))
                 ended = [bool]($full.text -match "끝냅니다\.")
                 ok = $false
@@ -945,15 +977,20 @@ if ($withExtra) {
         $tRestored = Get-Snapshot
         $tAt = $ta.text.IndexOf("찾은 것 모두 치료한 결과")
         $tSum = $(if ($tAt -ge 0) { $ta.text.Substring($tAt) } else { "" })
-        # 빠른 검사 뒤 다음 할 일의 차례 — 찾은 것을 다루는 두 줄(모두 치료 · 하나씩 치료)이 붙어 먼저, 정밀 검사 줄이 끝.
-        $iOne = $ta.text.IndexOf("하나씩 치료하려면")
-        $iDisk = $ta.text.IndexOf("디스크 전체까지 보려면")
         $row = [ordered]@{
             key = "찾은 것 모두 치료"; needle = "찾은 것 모두 치료하기"; number = $tn; via = ""; lines = $tl
             found = $true; exit = $ta.exit; expect = 1; timed_out = $ta.timed_out
-            back_menu = [bool]($ta.text -match "메뉴로 돌아갑니다")
-            lead = [bool]($ta.text -match "찾은 것을 모두 치료하려면 (—|-) $tn\. 찾은 것 모두 치료하기 \(항목 1개")
-            line_once = ([regex]::Matches($ta.text, "(?m)^\s+$tn\. 찾은 것 모두 치료하기 \(항목 1개").Count -eq 1)
+            # 작업 뒤 화면이 두 번(빠른 검사 뒤 · 모두 치료 뒤) 섰고 고르는 화면이 세 번(처음 · 그 둘 뒤) 섰다. 둘 다 고를 줄이
+            # 있어 *메뉴로 돌아가기 (Enter)* 이고, 빈 줄이 그것을 고른다(전에는 *메뉴로 돌아갑니다* 한 낱말이 있는지만 봤다).
+            back_menu = ([regex]::Matches($ta.text, $BackDone).Count -ge 2) -and
+                        ([regex]::Matches($ta.text, "검사 항목 ${nRules}개\)").Count -ge 3)
+            # 빠른 검사 뒤 작업 뒤 화면의 해야 할 일 — 그 자리에서 고르는 1번이다. 전에는 다음 할 일이 고르는 화면의 번호를
+            # 가리켰다(*찾은 것을 모두 치료하려면 — $tn. 찾은 것 모두 치료하기 (항목 1개 · …)* · 목표 remedy_언어통일_콘솔안내 L6).
+            # 입력 차례(tl)는 그대로 고르는 화면의 줄을 거친다 — 작업 뒤 화면에서 고르는 길은 리눅스 메뉴 하네스가 밟는다.
+            lead = [bool]($ta.text -match '(?m)^해야 할 일[ \t]*\r?\n\s\s1\. 찾은 것 모두 치료하기 \(항목 1개\)[ \t]*\r?$')
+            # 고르는 화면의 그 줄은 한 번(빠른 검사 뒤 돌아온 화면 — 치료 뒤에는 거둔다). 작업 뒤 화면의 1번 줄과는 번호와
+            # 꼬리(' · 바꿀 것을 먼저 보여 드립니다')가 달라 이 셈에 들지 않는다.
+            line_once = ([regex]::Matches($ta.text, "(?m)^\s+$tn\. 찾은 것 모두 치료하기 \(항목 1개 (·|\|) ").Count -eq 1)
             prompt = [bool]($ta.text -match "위 계획 1개\(바꿀 것 \d+건\)를 모두 수행합니다")
             result = ([regex]::Matches($tSum, "(?m)^\s\s.+ (—|-) 위협 발견, 치료 완료 \(\d+건 수행 완료\)").Count -eq 1)
             rescan = [bool]($tSum -match "(?m)^\s{4}다시 검사: 위협이 발견되지 않았습니다\.")
@@ -961,12 +998,15 @@ if ($withExtra) {
             treated = (-not $tAfter.payload) -and (-not $tAfter.task) -and (-not $tAfter.run_key)
             run_id = $taRun; restore_exit = $restoreExit
             restored = (($tBefore | ConvertTo-Json -Compress) -eq ($tRestored | ConvertTo-Json -Compress))
-            full_last = (-not $Disk) -or (($iOne -ge 0) -and ($iDisk -gt $iOne))
+            # 빠른 검사 뒤 작업 뒤 화면의 차례 — 해야 할 일(1. 찾은 것 모두 치료하기)이 먼저, 필요하면의 정밀 검사가 끝줄(바로
+            # 밑이 0)이다. 치료하는 룰이 하나라 룰마다의 '… 하나만 치료하기' 줄은 그 사이에 서지 않는다 — 그런 룰이 둘 이상일
+            # 때만 선다(전에는 *하나씩 치료하려면* 이 늘 서서 그 줄이 정밀 검사 줄보다 앞인지를 봤다).
+            full_last = (-not $Disk) -or [bool]($ta.text -match '(?m)^\s\s1\. 찾은 것 모두 치료하기 \(항목 1개\)[ \t]*\r?\n필요하면[ \t]*\r?\n\s\s2\. 정밀 검사 \(디스크 전체까지 (·|\|) 오래 걸릴 수 있습니다\)[ \t]*\r?\n\s\s0\. 메뉴로 돌아가기 \(Enter\)')
             before = $tBefore; after = $tAfter; ok = $false
         }
         $row.ok = (-not $row.timed_out) -and ($row.exit -eq 1) -and $row.lead -and $row.line_once -and
                   $row.prompt -and $row.result -and $row.rescan -and $row.detect_only -and $row.treated -and
-                  [bool]$taRun -and ($restoreExit -eq 0) -and $row.restored -and $row.full_last
+                  [bool]$taRun -and ($restoreExit -eq 0) -and $row.restored -and $row.full_last -and $row.back_menu
         $results.Add([pscustomobject]$row)
         $tr.Add("")
         $tr.Add("=== 찾은 것 모두 치료 — 고르는 화면 $tn 번 (찾은 것 모두 치료하기) ===")
@@ -1035,9 +1075,11 @@ foreach ($s in $steps) {
         $lines += "$no"
         if ($null -ne $sub) { $lines += $sub }
         if ($s.approve) { $lines += "예" }
-        # 빈 줄 둘 — 하나는 작업 뒤 *"Enter 를 누르면 메뉴로 돌아갑니다."* 가, 하나는 두 번째
-        # 메뉴가 받아 그만두기가 된다. 진짜 콘솔은 줄이 떨어져도 EOF 가 오지 않으므로 하나만
-        # 넣으면 두 번째 메뉴가 끝없이 기다린다(2026-11-06 — 작업 열여섯이 다 시간 초과).
+        # 빈 줄 둘 — 하나는 작업 뒤 화면이, 하나는 두 번째 메뉴가 받아 그만두기가 된다. 작업 뒤
+        # 화면은 고를 줄이 있으면 번호 화면(빈 줄 = *0. 메뉴로 돌아가기 (Enter)*), 없으면 전처럼
+        # *"Enter 를 누르면 메뉴로 돌아갑니다."* 다 — 둘 다 빈 줄 하나로 돌아간다(목표 remedy_언어통일_콘솔안내
+        # L6). 진짜 콘솔은 줄이 떨어져도 EOF 가 오지 않으므로 하나만 넣으면 두 번째 메뉴가 끝없이
+        # 기다린다(2026-11-06 — 작업 열여섯이 다 시간 초과).
         $lines += ""
         $lines += ""
     }
@@ -1064,10 +1106,11 @@ foreach ($s in $steps) {
         expect     = $s.expect
         timed_out  = $(if ($null -ne $run) { $run.timed_out } else { $true })
         menu_shown = $(if ($null -ne $run) { [bool]($run.text -match "무엇을 할까요") } else { $false })
-        # 작업 뒤 메뉴로 돌아왔는가 — "메뉴로 돌아갑니다" 가 있고 메뉴가 두 번 떴다(기준 4(a)).
-        # 마지막 빈 줄은 두 번째 메뉴에서 그만두기가 되어 회차를 끝낸다(그 앞 줄은 멈춤이 받는다).
+        # 작업 뒤 메뉴로 돌아왔는가 — 작업 뒤 화면이 섰고(`$BackDone` — 고를 줄이 있으면 *메뉴로
+        # 돌아가기 (Enter)*, 없으면 *메뉴로 돌아갑니다*) 메뉴가 두 번 떴다(기준 4(a)).
+        # 마지막 빈 줄은 두 번째 메뉴에서 그만두기가 되어 회차를 끝낸다(그 앞 줄은 작업 뒤 화면이 받는다).
         # 룰이 여럿이면 메뉴 고리가 고르는 화면부터 다시 세운다 — 그 화면이 두 번 떴는가를 본다.
-        back_menu  = $(if ($null -ne $run) { [bool]($run.text -match "메뉴로 돌아갑니다") -and ([regex]::Matches($run.text, $BackHead).Count -ge 2) } else { $false })
+        back_menu  = $(if ($null -ne $run) { [bool]($run.text -match $BackDone) -and ([regex]::Matches($run.text, $BackHead).Count -ge 2) } else { $false })
         asked_sub  = $sub_count
         approved   = $(if ($null -ne $run) { [bool]($run.text -match "진행하려면") } else { $false })
         before     = $before

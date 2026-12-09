@@ -459,6 +459,11 @@ pub fn run(anchor: Option<&str>) -> Outcome {
             // 여기 온다. 전에는 그 사람에게 사용법만 보였다.
             if !runs.is_empty() || !unfinished.is_empty() || !files.is_empty() {
                 set_menu_shape(false, false);
+                set_picked_path(None);
+                // 작업 뒤 화면에서 고른 메뉴 줄 — 룰이 없는 메뉴라 그 줄만 넘긴다(메뉴가 한 번 쓰고 지운다).
+                if let Some(Next::Line(_, line)) = take_next() {
+                    crate::menu::queue(line);
+                }
                 return to_outcome(crate::menu::run(&crate::menu::Offer {
                     plugin: None,
                     detect_only: false,
@@ -573,14 +578,19 @@ pub fn run(anchor: Option<&str>) -> Outcome {
         return Outcome::Stopped;
     };
     let chosen = match choice {
-        Choice::One(c) => c,
+        Choice::One(c) => {
+            set_picked_path(Some(c.path.clone()));
+            c
+        }
         Choice::TreatAll(treat, other) => {
             // 치료 뒤 *다음 할 일* 은 치료한 룰을 고른 뒤의 메뉴를 가리킨다 — (룰 있음, 치료함).
             set_menu_shape(true, false);
+            set_picked_path(None);
             return Outcome::TreatAll(treat, other);
         }
         Choice::All(all, skipped, kind) => {
             set_menu_shape(true, false);
+            set_picked_path(None);
             // 빼 둔 룰은 **끝의 요약**이 적는다(`main` 의 `scan_all`) — 검사 앞에 적으면 룰마다의 화면에
             // 밀려 결과를 읽는 자리에서는 보이지 않는다.
             return Outcome::ScanAll(
@@ -765,6 +775,37 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
     for c in &mut all {
         c.recent = remedy_sdk::manifest::is_recent(c.added, newest);
     }
+    // **작업 뒤 화면에서 고른 것이 있으면 이 화면을 그리지 않고 그리로 간다**([`Next`]) — 사람이 이 화면에서 그 줄을 고른
+    // 것과 같은 `Choice` 다. 가리킨 것이 이제 없으면(그 룰이 사라짐 · 찾은 것이 비었음) 지금처럼 화면을 그린다.
+    match take_next() {
+        Some(Next::Line(Some(path), line)) => {
+            if let Some(c) = all.iter().find(|c| c.path == path) {
+                crate::menu::queue(line);
+                return Some(Choice::One(c.clone()));
+            }
+        }
+        Some(Next::TreatAll) => {
+            let (treat, other) = found();
+            if !treat.is_empty() {
+                return Some(Choice::TreatAll(treat, other));
+            }
+        }
+        Some(Next::FullScan) => {
+            let local: Vec<Chosen> = all.iter().filter(|c| !c.network).cloned().collect();
+            let remote: Vec<String> = all
+                .iter()
+                .filter(|c| c.network)
+                .map(|c| c.label.clone())
+                .collect();
+            if let Some(s) = scan_lines(&local, &remote)
+                .into_iter()
+                .find(|s| s.kind == ScanKind::Full)
+            {
+                return Some(Choice::All(s.run, s.skipped, s.kind));
+            }
+        }
+        Some(Next::Line(None, _)) | None => {}
+    }
     // **네트워크를 쓰는 항목은 고르기 전에 그렇다고 보인다** — 이름 뒤에 꼬리표로 붙인다.
     //
     // 대시로 잇지 않는다: 이 화면들에서 `이름 — 까닭` 은 **지금 고를 수 없는 줄**의 꼴이다(`Row::Off`).
@@ -787,7 +828,6 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
         line
     };
     if all.len() == 1 {
-        set_picked(None);
         return all.into_iter().next().map(Choice::One);
     }
     // *모두 검사만* 은 이 기계를 보는 항목의 것이다 — 네트워크 점검은 주소를 적어야 돈다.
@@ -844,7 +884,6 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
     // 줄을 빼지 않는 것은 항목의 번호가 검사 줄 뒤부터라는 것이 안내문 · 하네스에 적혀 있어서다.
     let mut scans = scan_lines(&local, &remote);
     let lines = scans.len();
-    set_full_scan_line(&scans);
     rows.extend(scans.iter().map(|s| s.row.clone()));
     // **룰이 한 화면을 넘으면 묶음과 찾기로 간다**(D10) — 그 아래는 지금 화면 · 번호 그대로다.
     if all.len() > MANY_RULES {
@@ -865,8 +904,6 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
         }
         rows.push(Row::Item(shown(c)));
     }
-    set_chooser(&all, lines + 1);
-    set_treat_all_at(lines + all.len());
     // **찾은 것 모두 치료하기는 룰 목록 뒤에 선다** — 룰의 번호가 검사 줄 뒤부터라는 것이 안내문 · 하네스에
     // 적혀 있다. 이 세션의 *모두 검사* 가 치료하는 룰에서 무언가를 찾았을 때만 선다.
     let (treat, other) = found();
@@ -879,16 +916,13 @@ fn choose(ok: &[discover::Found]) -> Option<Choice> {
         return None;
     };
     if (1..=lines).contains(&n) {
-        set_picked(None);
         let s = scans.swap_remove(n - 1);
         return Some(Choice::All(s.run, s.skipped, s.kind));
     }
     if Some(n) == treat_all_number(lines + all.len(), treat.len()) {
-        set_picked(None);
         return Some(Choice::TreatAll(treat, other));
     }
     let c = all.get(n.checked_sub(lines + 1)?)?;
-    set_picked(Some((n, c.label.clone())));
     Some(Choice::One(c.clone()))
 }
 
@@ -978,39 +1012,6 @@ fn full_scan_label(lang: remedy_sdk::i18n::Lang, rules: usize) -> String {
     )
 }
 
-/// 고르는 화면에 선 **정밀 검사** 줄 — (번호, 글). 빠른 검사 뒤 *다음 할 일* 이 이것으로 그 줄을 가리킨다.
-/// 검사 줄이 하나인 화면이면 비어 있다.
-static FULL_SCAN_LINE: std::sync::Mutex<Option<(usize, String)>> = std::sync::Mutex::new(None);
-
-fn set_full_scan_line(scans: &[ScanLine]) {
-    let line = scans
-        .iter()
-        .position(|s| s.kind == ScanKind::Full)
-        .map(|i| {
-            let crate::term::Row::Item(label) = &scans[i].row else {
-                return (i + 1, String::new());
-            };
-            (i + 1, label.clone())
-        });
-    if let Ok(mut g) = FULL_SCAN_LINE.lock() {
-        *g = line;
-    }
-}
-
-/// 빠른 검사 뒤 *다음 할 일* 이 가리킬 정밀 검사 줄 — 그 줄이 설 때만.
-pub(crate) fn full_scan_line() -> Option<(usize, String)> {
-    FULL_SCAN_LINE.lock().ok().and_then(|g| g.clone())
-}
-
-/// 룰이 여럿인 화면에서 고른 룰 — **그 화면의 번호와 이름.**
-///
-/// 작업이 끝나면 메뉴 고리가 이 화면부터 다시 세운다. 그런데 다음 할 일은 작업 메뉴의 번호를
-/// 가리켜서, 리눅스에서 치료 뒤 안내대로 `6`(복원)을 누르면 이 화면이 범위 밖으로 읽고
-/// 끝냈고, 검사만 뒤 `1`(치료)은 *모두 검사만* 을 돌렸다(2026-11-08 적대적 검토 4바퀴 실측).
-/// 그래서 다음 할 일이 **먼저 고를 룰**을 이것으로 앞에 적는다(`back_to_menu`). 룰이 하나인
-/// 꾸러미와 *모두 검사만* 뒤에는 비어 있다 — 그때의 화면은 지금 그대로다.
-static PICKED: std::sync::Mutex<Option<(usize, String)>> = std::sync::Mutex::new(None);
-
 /// 찾은 것 한 덩어리 — (치료하는 룰에서 찾은 것의 이름 · 경로, 할 일만 적을 룰의 이름).
 type Found = (Vec<(String, std::path::PathBuf)>, Vec<String>);
 
@@ -1030,55 +1031,50 @@ fn found() -> Found {
     FOUND.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-/// 지금 고르는 화면에 선 룰 — (번호, 이름, 경로). 작업이 끝나면 그 화면이 다시 서므로 *다음 할 일* 이
-/// 먼저 고를 룰을 이것으로 센다. 룰이 한 화면을 넘어 묶음 · 찾기로 고르면 번호가 없다(0) — 그때 다음 할 일은
-/// 이름으로 적는다(`main` 의 `step_line`). 룰이 하나인 꾸러미는 그 화면이 서지 않아 비어 있다.
-static CHOOSER: std::sync::Mutex<Vec<(usize, String, std::path::PathBuf)>> =
-    std::sync::Mutex::new(Vec::new());
+/// 작업 뒤 화면(*다음 할 일* · 모두 검사 뒤 한 화면)에서 고른 것 — 다음 [`run`] 이 고르는 화면 · 메뉴를 그리지 않고 곧바로
+/// 그 길로 간다(목표 remedy_언어통일_콘솔안내 L6). 전에는 다음 할 일이 다른 화면의 번호를 가리켜 사람이 두 번 골라야
+/// 했다(*"먼저 6. CWPdoor 제거를 고른 뒤: … — 3. …"*). 고른 뒤의 길(관리자 문 · 승인 · 회차 고르기)은 메뉴에서 고른
+/// 것과 같다 — 같은 `Choice` · 같은 메뉴 줄로 가기 때문이다.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Next {
+    /// 고르는 화면의 *찾은 것 모두 치료하기*.
+    TreatAll,
+    /// 고르는 화면의 *정밀 검사*.
+    FullScan,
+    /// 그 룰을 고른 뒤 메뉴의 그 줄. 룰이 없으면(꾸러미 없이 회차만 있는 메뉴) 메뉴의 그 줄만이다.
+    Line(Option<std::path::PathBuf>, crate::menu::Line),
+}
 
-/// `first` 는 목록의 첫 룰의 번호(검사 줄 뒤)다 — 0 이면 번호가 없는 화면(묶음 · 찾기)이다.
-fn set_chooser(all: &[Chosen], first: usize) {
-    if let Ok(mut g) = CHOOSER.lock() {
-        *g = all
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                (
-                    if first > 0 { first + i } else { 0 },
-                    c.label.clone(),
-                    c.path.clone(),
-                )
-            })
-            .collect();
+static NEXT: std::sync::Mutex<Option<Next>> = std::sync::Mutex::new(None);
+
+/// 다음 [`run`] 이 갈 길을 적는다 — 그 `run` 이 한 번 쓰고 지운다.
+pub(crate) fn queue(next: Next) {
+    if let Ok(mut g) = NEXT.lock() {
+        *g = Some(next);
     }
 }
 
-/// 고르는 화면에서 이 룰의 번호와 이름 — 번호가 0 이면 묶음 · 찾기로 고르는 화면이다.
-pub(crate) fn chooser_entry(path: &std::path::Path) -> Option<(usize, String)> {
-    CHOOSER.lock().ok().and_then(|g| {
-        g.iter()
-            .find(|(_, _, p)| p == path)
-            .map(|(n, label, _)| (*n, label.clone()))
-    })
+fn take_next() -> Option<Next> {
+    NEXT.lock().ok().and_then(|mut g| g.take())
 }
 
-/// 고르는 화면에서 **찾은 것 모두 치료하기 앞에 선 번호 줄의 수** — 그린 화면이 센다. 룰 목록이면 검사 줄(1 · 2) +
-/// 룰 수, 묶음 · 찾기면 검사 줄 + 새로 추가된 항목 수 + 1 + 묶음 수. 고르는 화면이 서지 않으면(룰이 하나) 0 이다.
-static TREAT_ALL_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// 마지막으로 고른 룰의 경로 — 작업 뒤 *다음 할 일* 이 그 룰의 이름 · 꼭 할 일을 읽고, 거기서 고른 줄을 그 룰로 다시
+/// 보낸다([`Next::Line`]). 모두 검사 · 찾은 것 모두 치료하기 · 룰 없는 메뉴 뒤에는 비어 있다.
+static PICKED_PATH: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 
-fn set_treat_all_at(rows_before: usize) {
-    TREAT_ALL_AT.store(rows_before, std::sync::atomic::Ordering::SeqCst);
+fn set_picked_path(path: Option<std::path::PathBuf>) {
+    if let Ok(mut g) = PICKED_PATH.lock() {
+        *g = path;
+    }
 }
 
-/// 고르는 화면이 다시 설 때 **찾은 것 모두 치료하기** 의 번호와 이름 — 그 줄이 설 때만.
-pub(crate) fn treat_all_line() -> Option<(usize, String)> {
-    let (treat, _) = found();
-    let before = TREAT_ALL_AT.load(std::sync::atomic::Ordering::SeqCst);
-    treat_all_number(before, treat.len()).map(|n| (n, treat_all_label(ui().lang, treat.len())))
+pub(crate) fn picked_path() -> Option<std::path::PathBuf> {
+    PICKED_PATH.lock().ok().and_then(|g| g.clone())
 }
 
-/// 그 줄의 번호 — 그 앞의 번호 줄 `rows_before` 개 바로 뒤다. 고르는 화면이 서지 않았거나(0) 찾은 것이 없으면
-/// 이 줄이 서지 않는다. 고르는 화면의 답과 *다음 할 일* 이 이것 하나로 센다 — 둘이 따로 세면 갈린다.
+/// 고르는 화면의 **찾은 것 모두 치료하기** 줄의 번호 — 그 앞의 번호 줄 `rows_before` 개 바로 뒤다. 고르는 화면이
+/// 서지 않았거나(0) 찾은 것이 없으면 이 줄이 서지 않는다. 그리는 쪽과 답을 읽는 쪽이 이것 하나로 센다 — 둘이 따로
+/// 세면 갈린다.
 fn treat_all_number(rows_before: usize, treat: usize) -> Option<usize> {
     (treat > 0 && rows_before > 0).then_some(rows_before + 1)
 }
@@ -1144,7 +1140,6 @@ fn choose_grouped(
             groups.push((g, n));
         }
     }
-    set_chooser(all, 0);
     let lines = scans.len();
     // 새로 추가된 항목은 여기서도 검사 줄 바로 아래에 번호 줄로 선다(코어 1.25.0) — 묶음을 열거나 찾지 않고 고르게.
     // 그 항목은 하는 일 묶음에도 그대로 든다. 찾기 · 묶음 줄의 번호는 그 줄 수만큼 뒤로 간다. **[`RECENT_LINES`] 를
@@ -1153,7 +1148,6 @@ fn choose_grouped(
     // 200개).
     let recent: Vec<&Chosen> = all.iter().take_while(|c| c.recent).collect();
     let (folded, search, rows_before) = grouped_numbers(lines, recent.len(), groups.len());
-    set_treat_all_at(rows_before);
     loop {
         let mut rows = base.clone();
         if folded {
@@ -1193,7 +1187,6 @@ fn choose_grouped(
         let picked = match n {
             0 => return None,
             k if k <= lines => {
-                set_picked(None);
                 let s = scans.swap_remove(k - 1);
                 return Some(Choice::All(s.run, s.skipped, s.kind));
             }
@@ -1209,14 +1202,12 @@ fn choose_grouped(
                 pick_from(group_label(lang, g), &members, shown)
             }
             k if Some(k) == treat_all_number(rows_before, treat.len()) => {
-                set_picked(None);
                 return Some(Choice::TreatAll(treat, other));
             }
             _ => return None,
         };
         match picked {
             Picked::Got(c) => {
-                set_picked(Some((0, c.label.clone())));
                 return Some(Choice::One(c));
             }
             Picked::Back => continue,
@@ -1320,17 +1311,6 @@ fn treat_all_label(lang: remedy_sdk::i18n::Lang, n: usize) -> String {
     )
 }
 
-fn set_picked(v: Option<(usize, String)>) {
-    if let Ok(mut g) = PICKED.lock() {
-        *g = v;
-    }
-}
-
-/// 지금 세션에서 마지막으로 고른 룰(고르는 화면의 번호 · 이름). [`PICKED`] 참고.
-pub(crate) fn picked_rule() -> Option<(usize, String)> {
-    PICKED.lock().ok().and_then(|g| g.clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1427,25 +1407,14 @@ mod tests {
         assert_eq!(labels(&s[0].run), ["Log4j 점검"]);
     }
 
-    /// 검사 줄이 둘이면 룰의 번호와 *찾은 것 모두 치료하기* 가 하나씩 뒤로 간다 — 셋이 같은 수(검사 줄 수)로 센다.
+    /// 검사 줄이 둘이면 *찾은 것 모두 치료하기* 가 하나 뒤로 간다 — 검사 줄 둘 · 룰 둘(3 · 4) 뒤의 5.
     #[test]
     fn rules_are_numbered_after_the_scan_lines() {
-        let all = vec![
+        let all = [
             rule("EvilAI(Locust) 제거", "evilai-locust", 0),
             disk_rule("Log4j 점검", "log4j-check"),
         ];
-        set_chooser(&all, 2 + 1);
-        assert_eq!(
-            chooser_entry(&all[0].path),
-            Some((3, "EvilAI(Locust) 제거".to_string()))
-        );
-        assert_eq!(
-            chooser_entry(&all[1].path),
-            Some((4, "Log4j 점검".to_string()))
-        );
         assert_eq!(treat_all_number(2 + all.len(), 1), Some(5));
-        set_chooser(&all, 0);
-        assert_eq!(chooser_entry(&all[0].path).map(|(n, _)| n), Some(0));
     }
 
     /// D10 — 찾기는 룰 이름 · 폴더 이름에서 낱말을 찾는다(대소문자 없이 — 이름에 제품 · CVE 가 든다). 비운

@@ -349,14 +349,13 @@ fn main() -> ExitCode {
                     term::task_begin(changes_system(&picked));
                 }
                 let flow = flow_of(&picked);
+                // 회차를 고른 작업 — 그 회차는 메뉴를 연 룰의 것이 아닐 수 있다(`for_a_run`).
+                let from_run = matches!(picked, guided::Outcome::WithRun(_));
                 // 찾기만 하는 룰이면 치료를 말하지 않는다 — 모두 검사만은 끝난 뒤에 정한다.
                 let mut treats = treats_of(&picked);
-                // 그때 가리킬 받은 폴더 안의 기록 — 모두 검사만은 찾은 룰의 것으로 끝난 뒤에 정한다.
-                let mut notes = notes_of(&picked);
-                // *다음 할 일* 의 앞줄 — 모두 검사만 · 찾은 것 모두 치료하기가 끝난 뒤에 정한다.
-                let mut lead: Vec<String> = Vec::new();
-                // *다음 할 일* 의 끝줄 — 찾은 것을 다루는 줄(치료 둘 · 읽을 기록) 뒤에 선다. 빠른 검사 뒤의 정밀 검사 줄.
-                let mut tail: Vec<String> = Vec::new();
+                // *다음 할 일* 의 덩어리 — 모두 검사만 · 찾은 것 모두 치료하기는 끝난 뒤에 스스로 짓는다. 그 밖은 고른 룰
+                // 하나의 덩어리다(작업 뒤에 `rule_block`).
+                let mut blocks: Option<Vec<Block>> = None;
                 // **찾은 것 모두 치료하기의 목록은 기계를 바꾸는 작업이 돌면 비운다** — 그 목록은 지난
                 // 화면의 것이다. 그 줄 자신은 끝난 뒤 스스로 정한다(승인을 거절하면 다시 고를 수 있게 둔다).
                 if changes_system(&picked) && !matches!(flow, Flow::TreatAll) {
@@ -448,26 +447,17 @@ fn main() -> ExitCode {
                     guided::Outcome::ScanAll(list, skipped, kind) => admin_gate().map(|()| {
                         let done = scan_all(&list, &skipped, kind);
                         treats = !done.treat.is_empty();
-                        notes = done.notes;
-                        // 고르는 화면이 *찾은 것 모두 치료하기* 를 세우는 근거 — 그 줄의 번호를 앞줄이 센다.
-                        guided::set_found(done.treat, done.other);
-                        lead = scan_all_lead(done.code, treats, guided::treat_all_line());
-                        // 빠른 검사가 디스크 전체 룰을 뺐으면 정밀 검사 줄을 가리킨다 — 뺀 것을 말하고 그리로 가는
-                        // 길까지 준다(목표 remedy_기본검사_룰관리 결정 ①). 끝줄이다 — 찾은 것을 다루는 줄(모두 치료 ·
-                        // 하나씩 치료)이 서로 붙어 먼저 서야 한다(리눅스 메뉴 하네스 화면 · 2026-11-16).
+                        // 빠른 검사가 디스크 전체 룰을 뺐으면 정밀 검사 줄을 둔다 — 뺀 것을 말하고 그리로 가는 길까지
+                        // 준다(목표 remedy_기본검사_룰관리 결정 ①). 끝줄이다 — 찾은 것을 다루는 줄(모두 치료 · 하나씩
+                        // 치료)이 서로 붙어 먼저 서야 한다(리눅스 메뉴 하네스 화면 · 2026-11-16).
                         let disk = skipped.iter().any(|(_, w)| *w == guided::Skip::FullDisk);
-                        if kind == guided::ScanKind::Quick && disk {
-                            if let Some((n, label)) = guided::full_scan_line() {
-                                tail.push(step_line(
-                                    ui().lang
-                                        .t("디스크 전체까지 보려면", "To look at whole disks too"),
-                                    None,
-                                    n,
-                                    &label,
-                                    remedy_sdk::i18n::deco(),
-                                ));
-                            }
-                        }
+                        blocks = Some(vec![scan_all_block(
+                            ui().lang,
+                            &done.treat,
+                            kind == guided::ScanKind::Quick && disk,
+                        )]);
+                        // 고르는 화면이 *찾은 것 모두 치료하기* 를 세우는 근거 — 작업 뒤 화면에서 그 줄을 고르면 이것으로 간다.
+                        guided::set_found(done.treat, done.other);
                         done.code
                     }),
                     // **찾은 것 모두 치료하기** — `run` 과 같은 두 문(관리자 · 자기무결성)을 한 번 지나고,
@@ -476,8 +466,7 @@ fn main() -> ExitCode {
                         .and_then(|()| integrity_gate(&integrity))
                         .map(|()| {
                             let done = treat_all(&treat, &other, &integrity);
-                            notes = done.notes;
-                            lead = done.lead;
+                            blocks = Some(done.blocks);
                             done.code
                         }),
                     // **묶음 A — 같은 자리로 보낸다.** 위 `Some("selftest")` 갈래와
@@ -778,7 +767,14 @@ fn main() -> ExitCode {
                 tee::close();
                 term::task_end(code);
                 last = Some(code);
-                back_to_menu(flow, code, treats, &notes, &lead, &tail);
+                let blocks = blocks.unwrap_or_else(|| {
+                    let b = rule_block(flow, code, treats, guided::picked_path().as_deref());
+                    vec![if from_run { for_a_run(b) } else { b }]
+                });
+                // 작업 뒤 화면에서 Ctrl+C 두 번이면 세션을 끝낸다 — 메뉴에서와 같다(이 세션의 마지막 작업의 코드).
+                if let After::End = back_to_menu(flow, code, treats, &blocks) {
+                    break Ok(code);
+                }
             }
         }
         Some(other) => {

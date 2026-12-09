@@ -127,6 +127,7 @@ crates/remedy-sdk/src/validate.rs	check_glob_tokens	1	짝	SchemaIssue 의 근거
 crates/remedy-sdk/src/validate.rs	check_hash_large	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_labels	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_min_core	2	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_must_do	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_network	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_product	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_terms	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다

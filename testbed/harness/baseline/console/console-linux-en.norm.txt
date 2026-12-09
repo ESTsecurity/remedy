@@ -1414,30 +1414,19 @@ Scan done : 0 trace(s) · 0 vulnerable
 No vulnerability was found.
 
 ────────────────────────────────────────────────────────
-Quick scan results — 14 items · nothing was changed
-  Post-quantum (PQC) key exchange check (TLS, SSH) — No unapplied item was found.
-  CWPdoor check (detect only) — not applicable (the paths to scan do not exist on this machine)
-  CWPdoor Removal — not applicable (the paths to scan do not exist on this machine)
-  Ebury check (detect only) — No threat was found.
-  Apache HTTP/2 check (CVE-2026-119618) — No vulnerability was found.
+Quick scan results — 14 items · found 0 · needs review 1 · no changes
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
-  Java4Shell check (CVE-2026-114938) — No vulnerability was found.
-  NFS2ROOT check (CVE-2026-99362) — No vulnerability was found.
-  nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425) — No vulnerability was found.
-  Node2Shell check (CVE-2026-111497) — No vulnerability was found.
-  OpenSSH check (CVE-2026-123158, Alpine) — No vulnerability was found.
-  PHP November security update check (CVE-2026-129474 and 17 more) — No vulnerability was found.
-  PHP session upload progress setting check (CVE-2026-115560) — No vulnerability was found.
-  PHP2Shell check (CVE-2026-109618, 109619) — No vulnerability was found.
-  Log4j check (CVE-2021-44228 and related) — full scan only (it reads whole disks)
-  Post-quantum (PQC) key exchange remote check — not run (a remote check runs only when you pick that item and enter the addresses)
-  PHP2Shell · Apache HTTP/2 remote check (web server headers) — not run (a remote check runs only when you pick that item and enter the addresses)
+  The other 13 — nothing found 11 · not applicable 2
+  1 item(s) left out — full scan only (it reads whole disks)
+  2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)
 
 ────────────────────────────────────────────────────────
 Next
-  To look at whole disks too — 2. Full scan (15 items · whole disks too · can take a long time)
+If needed
+  1. Full scan (whole disks too · can take a long time)
+  0. Back to the menu (Enter)
 
-Press Enter to go back to the menu. 
+Choose a number (0-1): 
 ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 
@@ -1671,32 +1660,23 @@ Scan done : 0 trace(s) · 0 vulnerable
 No vulnerability was found.
 
 ────────────────────────────────────────────────────────
-Quick scan results — 14 items · nothing was changed
-  Post-quantum (PQC) key exchange check (TLS, SSH) — No unapplied item was found.
+Quick scan results — 14 items · found 2 · needs review 1 · no changes
   CWPdoor check (detect only) — Threat found, not treated.
   CWPdoor Removal — Threat found, not treated.
-  Ebury check (detect only) — No threat was found.
-  Apache HTTP/2 check (CVE-2026-119618) — No vulnerability was found.
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
-  Java4Shell check (CVE-2026-114938) — No vulnerability was found.
-  NFS2ROOT check (CVE-2026-99362) — No vulnerability was found.
-  nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425) — No vulnerability was found.
-  Node2Shell check (CVE-2026-111497) — No vulnerability was found.
-  OpenSSH check (CVE-2026-123158, Alpine) — No vulnerability was found.
-  PHP November security update check (CVE-2026-129474 and 17 more) — No vulnerability was found.
-  PHP session upload progress setting check (CVE-2026-115560) — No vulnerability was found.
-  PHP2Shell check (CVE-2026-109618, 109619) — No vulnerability was found.
-  Log4j check (CVE-2021-44228 and related) — full scan only (it reads whole disks)
-  Post-quantum (PQC) key exchange remote check — not run (a remote check runs only when you pick that item and enter the addresses)
-  PHP2Shell · Apache HTTP/2 remote check (web server headers) — not run (a remote check runs only when you pick that item and enter the addresses)
+  The other 11 — nothing found 11 · not applicable 0
+  1 item(s) left out — full scan only (it reads whole disks)
+  2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)
 
 ────────────────────────────────────────────────────────
 Next
-  To treat everything found — 20. Treat everything found (1 item(s) · shows the changes first)
-  To treat one at a time, pick that rule, then — 1. Scan and treat
-  To look at whole disks too — 2. Full scan (15 items · whole disks too · can take a long time)
+To do
+  1. Treat everything found (1 item(s))
+If needed
+  2. Full scan (whole disks too · can take a long time)
+  0. Back to the menu (Enter)
 
-Press Enter to go back to the menu. 
+Choose a number (0-2): 
 ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 
@@ -1775,21 +1755,19 @@ No threat was found.
 Results of treating everything found — 1 item(s)
   CWPdoor Removal — Threat found, treated (4 action(s) done)
     Scanned again: No threat was found.
-  These items only detect — nothing was changed. What to do is in 'Per-threat guidance' in the README:
+  These items only detect — nothing was changed:
     CWPdoor check (detect only)
 
 ────────────────────────────────────────────────────────
-Next
-  First pick 6. CWPdoor Removal, then:
-    To check that it held — 3. Re-check that the treatment held
-    If it was a false positive — 4. Undo a treatment
-    To report a false positive — 5. Collect what to attach to a report
-  Follow-up steps differ by threat — see 'Per-threat guidance' in the README:
-    https://github.com/ESTsecurity/remedy#per-threat-guidance
-  Without internet, the same steps are in this file in the downloaded folder:
-    /tmp/console-capture/scan-all/pkg/plugins/cwpdoor-2-clean/RELEASE.md
+Next — CWPdoor Removal
+To do
+  1. Re-check that the treatment held
+If needed
+  2. Undo a treatment (If it was a false positive)
+  3. Collect what to attach to a report (To report a false positive)
+  0. Back to the menu (Enter)
 
-Press Enter to go back to the menu. 
+Choose a number (0-3): 
 ESTsecurity Dedicated Cleaner 1.34.0 · rules 2026.12.06
 Running with root rights.
 

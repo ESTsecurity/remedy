@@ -125,6 +125,8 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
     check_product(m, &mut issues);
     check_added(m, &mut issues);
     check_terms(m, &mut issues);
+    // 꼭 할 일은 룰의 종류와 무관한 최상위 칸이다 — 데이터 · 네트워크 룰의 갈래가 일찍 끝나도 줄 · 폭 · 요구 판을 본다.
+    check_must_do(m, &mut issues);
 
     // 동반 프로그램의 이름은 룰이 쓰지 못한다 — 본체는 그 이름으로 서명된 폴더의 실행 파일을 띄운다
     // (설계-04 §1 *동반 모듈*). 룰에 그 이름의 서명이 생기는 길을 문법에서 닫는다.
@@ -693,6 +695,131 @@ fn check_labels(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
             .with_valid(min_core_at_least("1.13.0")),
         );
     }
+}
+
+/// 꼭 할 일의 줄 수 상한 — 찾은 항목마다 붙으므로 길면 한 화면에 항목이 몇 개 들지 않는다.
+const MUST_DO_MAX_LINES: usize = 3;
+
+/// 꼭 할 일 한 줄의 폭 상한(칸) — 화면이 찾은 항목 아래에 4칸 들이고 머리(`꼭 할 일: ` 10칸 · `Must do: ` 9칸)를 붙여
+/// 적는다. 4 + 10 + 66 = 80칸 콘솔에서 넘치지 않는 폭이다. 메뉴 화면의 시험(`remedy-cli`)이 이 수로 조립된 줄을 잰다.
+pub const MUST_DO_MAX_WIDTH: usize = 66;
+
+/// `must_do` — 찾았거나 치료한 뒤 사람이 할 일 (2026-12-09 · 코어 1.35.0).
+///
+/// - **두 언어로.** 화면이 찾은 항목 아래에 그 언어의 것을 적는다 — 한쪽이 비면 그 언어의 화면에서 할 일이 빠진다.
+///   `ko` · `en` 밖의 키는 보지 않는다(`detect[].label` 과 같다).
+/// - **줄마다 한 줄 · 66칸 안.** 항목 아래 4칸 들임과 머리 뒤에 적힌다 — 줄바꿈 · 제어 문자가 있거나 넓으면 80칸 콘솔에서 줄이
+///   꺾여 다음 항목과 섞인다. 폭은 화면과 같게 센다([`screen_width`]).
+/// - **1 ~ 3줄.** 빈 목록은 칸을 쓰지 않은 것과 같다 — 화면이 그 줄을 내지 않는다.
+/// - **`min_core` 는 1.35.0 이상.** 낮은 코어는 이 칸을 모른다(매니페스트를 읽다 멈춘다).
+fn check_must_do(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
+    const GUIDE: &str = "docs/plugin-guide/10-manifest.md";
+    if m.must_do.is_empty() {
+        return;
+    }
+    let n = m.must_do.len();
+    if n > MUST_DO_MAX_LINES {
+        issues.push(
+            SchemaIssue::new(
+                "must_do",
+                Text::new(
+                    format!(
+                        "{n}줄이다 — {MUST_DO_MAX_LINES}줄까지 적는다. 찾은 항목마다 붙어 길면 한 화면에 \
+                         항목이 몇 개 들지 않는다"
+                    ),
+                    format!(
+                        "It has {n} lines — write up to {MUST_DO_MAX_LINES}. It appears under every \
+                         finding, so longer text leaves room for only a few findings on one screen"
+                    ),
+                ),
+                GUIDE,
+            )
+            .with_valid(must_do_shape()),
+        );
+    }
+    for (i, line) in m.must_do.iter().enumerate() {
+        for lang in ["ko", "en"] {
+            let text = line.get(lang).map(String::as_str).unwrap_or_default();
+            let width = screen_width(text);
+            let problem = if text.trim().is_empty() {
+                Text::new(
+                    format!("'{lang}' 줄이 없다 — 그 언어의 화면에서 할 일이 빠진다"),
+                    format!(
+                        "The '{lang}' line is missing — the screen in that language loses what to do"
+                    ),
+                )
+            } else if text.chars().any(char::is_control) {
+                Text::new(
+                    format!("'{lang}' 줄에 줄바꿈 · 제어 문자가 있다 — 찾은 항목 아래 한 줄로 적힌다"),
+                    format!(
+                        "The '{lang}' line has a line break · control character — it appears as one \
+                         line under the finding"
+                    ),
+                )
+            } else if width > MUST_DO_MAX_WIDTH {
+                Text::new(
+                    format!(
+                        "'{lang}' 줄이 {width}칸이다 — {MUST_DO_MAX_WIDTH}칸까지 적는다(ASCII 밖의 글자는 \
+                         2칸). 항목 아래 4칸 들임과 머리 '꼭 할 일:' 뒤에 적혀 넘으면 80칸 화면에서 줄이 꺾인다"
+                    ),
+                    format!(
+                        "The '{lang}' line is {width} columns wide — keep it within \
+                         {MUST_DO_MAX_WIDTH} (characters outside ASCII count as 2). It follows a 4-column \
+                         indent and the 'Must do:' label under the finding, so a wider line wraps on an \
+                         80-column screen"
+                    ),
+                )
+            } else {
+                continue;
+            };
+            issues.push(
+                SchemaIssue::new(format!("must_do[{i}]"), problem, GUIDE)
+                    .with_valid(must_do_shape()),
+            );
+        }
+    }
+    const SINCE: (u64, u64, u64) = (1, 35, 0);
+    if semver3(&m.min_core).is_some_and(|v| v < SINCE) {
+        issues.push(
+            SchemaIssue::new(
+                "min_core",
+                Text::new(
+                    format!(
+                        "must_do 는 코어 1.35.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "must_do is available from core 1.35.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
+                "설계-02 §10",
+            )
+            .with_valid(min_core_at_least("1.35.0")),
+        );
+    }
+}
+
+/// 꼭 할 일을 고칠 때 적는 *쓸 수 있는 것* 줄.
+fn must_do_shape() -> Text {
+    Text::new(
+        format!(
+            "must_do: [{{ ko: '…', en: '…' }}] — 1 ~ {MUST_DO_MAX_LINES}줄 · 줄마다 {MUST_DO_MAX_WIDTH}칸 안"
+        ),
+        format!(
+            "must_do: [{{ ko: '…', en: '…' }}] — 1 to {MUST_DO_MAX_LINES} lines · each within \
+             {MUST_DO_MAX_WIDTH} columns"
+        ),
+    )
+}
+
+/// 화면 폭(칸) — **ASCII 는 1칸, 그 밖은 2칸**으로 센다. 메뉴 화면이 줄을 재는 셈(`remedy-cli` 의 `term::width`)과
+/// 같다: 한글은 2칸이고, 폭이 모호한 기호(`·` `—`)를 한국어 콘솔 호스트가 2칸으로 그린다. SDK 는 `remedy-cli` 에
+/// 기대지 못해 여기 따로 둔다. 이스케이프는 세지 않는 쪽이 화면의 셈이지만, 꼭 할 일은 제어 문자를 받지 않으므로
+/// 여기 오는 글에는 없다.
+fn screen_width(s: &str) -> usize {
+    s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum()
 }
 
 /// 네트워크 점검 룰(`network`)의 모양 (2026-11-10 · 코어 1.4.0).

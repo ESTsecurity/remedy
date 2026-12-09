@@ -34,8 +34,8 @@
 
     대부분의 절은 위 경로의 산출물을 그대로 배포하는데, **A8 만 그 자리에서
     `Invoke-CargoBuild` 로 앵커를 박은 빌드를 짓고 꾸러미를 만든다** — 앵커를
-    박아야 하기 때문이다. 그 꾸러미의 실행 파일을 A8 · A10 · A11 · B2 가 쓴다.
-    그래서 화면 문구를 고치고 `-Build` 없이 캡처하면 **그 네 절만 새 문구,
+    박아야 하기 때문이다. 그 꾸러미의 실행 파일을 A8 · A10 · A11 · B1 · B2 가 쓴다.
+    그래서 화면 문구를 고치고 `-Build` 없이 캡처하면 **그 다섯 절만 새 문구,
     나머지는 옛 문구**인 기준선이 나온다. 그 기준선은 어느 바이너리와도 맞지
     않는데 `console-diff` 는 그 절들의 바뀐 줄만 보여 **의도한 변경처럼
     읽힌다.** 실제로 그렇게 한 번 올릴 뻔했다.
@@ -68,6 +68,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# **진행 막대를 그리지 않는다** (2026-12-09). `Copy-Item -ToSession` 과 원격 명령이 넘긴 진행 기록을 그리려고 Windows
+# PowerShell 5.1 의 콘솔이 화면 버퍼를 읽는데(`ProgressPane.Show` → `ReadConsoleOutputCJKSmall`), 한국어 코드 페이지에서
+# 읽는 자리의 경계에 2칸 글자가 걸리면 `IndexOutOfRangeException` 이 난다 — 앞 절이 콘솔에 찍은 한글 줄의 자리에 달려
+# 있어 회차마다 갈린다. 1.34.0 뒤 메뉴 화면이 바뀌어 K 절의 로그 줄이 달라지자 M 절의 첫 복사에서 두 번 잇따라 났고,
+# 그 `finally` 의 원격 호출에서 한 번 더 나 캡처가 L · 끝 절 없이 죽었다(진단: 절마다 넣은 복사 점검이 K 뒤에서만
+# 실패 · 예외 스택이 진행 막대). 캡처에 진행 막대는 쓸모가 없다 — 메뉴 시연 · rc 묶음 하네스도 이미 끈다.
+$ProgressPreference = "SilentlyContinue"
 
 # `G` 의 param 기본값이 이 값을 읽는다 — 함수 정의보다 먼저 정해져야 한다.
 $L = $Lang
@@ -506,15 +513,15 @@ verdict:
                 --bin "$gStage\remedy.exe" --out "$gStage\pkg" --public-key "$gStage\pub.key" | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "꾸러미 만들기 실패" }
 
-            # 찾기만 하는 실험 룰 — A11(모두 검사만)이 꾸러미 옆에 둘째로 둔다. **같은 일회용 키**다.
+            # 찾기만 하는 실험 룰 — A11 · B1(모두 검사만)이 꾸러미 옆에 둘째로 둔다. **같은 일회용 키**다.
             New-DetectOnlyLabRule -Source (Join-Path $repoRoot "plugins\evilai-locust") `
                                   -Out "$gStage\remedy-lab-evilai-check"
             & cargo run -q -p xtask -- sign plugin --dir "$gStage\remedy-lab-evilai-check" `
                 --secret-key "$gStage\sec.key" --signed-at "2026-09-10T00:00:00Z" | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "실험 룰 서명 실패" }
 
-            # 디스크 전체를 걷는 룰 — 배포 룰 Log4j 점검(같은 일회용 키). A11 이 셋째로 둔다 — 고르는 화면 맨 위가
-            # 1 빠른 검사 · 2 정밀 검사가 되는 꼴(목표 remedy_기본검사_룰관리 ①②). A11 은 빠른 검사만 싣는다.
+            # 디스크 전체를 걷는 룰 — 배포 룰 Log4j 점검(같은 일회용 키). A11 · B1 이 셋째로 둔다 — 고르는 화면 맨 위가
+            # 1 빠른 검사 · 2 정밀 검사가 되는 꼴(목표 remedy_기본검사_룰관리 ①②). A11 · B1 은 빠른 검사만 싣는다.
             Copy-Item (Join-Path $repoRoot "plugins\log4j-check") "$gStage\log4j-check" -Recurse -Force
             & cargo run -q -p xtask -- sign plugin --dir "$gStage\log4j-check" `
                 --secret-key "$gStage\sec.key" --signed-at "2026-09-10T00:00:00Z" | Out-Null
@@ -739,6 +746,40 @@ verdict:
     Start-InfectedProcess -Session $session -PayloadDir $payloadDir | Out-Null
     Emit "감염 완료 · 페이로드 $($bytes.Length) B"
 
+    # **모두 검사만 — 감염 뒤** (목표 remedy_언어통일_콘솔안내 L6). A11 은 B(감염) 앞이라 찾음 0 으로 끝난다 — 그래서
+    # '검사 뒤 한 화면' 의 찾은 갈래(해야 할 일 *찾은 것 모두 치료하기* · 필요하면 *정밀 검사* 를 그 자리에서 고르는 번호)와
+    # 결과별로 모은 요약의 찾은 줄이 Windows 기준선에 없었다. A11 과 같은 꾸러미 · 실험 룰 · 디스크 전체 룰로 감염된 기계에서
+    # 빠른 검사를 한 번 더 돈다. 검사만 하므로 기계를 바꾸지 않는다 — 작업 뒤 화면은 빈 줄로 돌아가고 치료는 고르지 않는다
+    # (`-Keys "모두 검사"` 는 찾은 것 모두 치료 장면을 돌지 않는다). 하네스는 A10 이 게스트에 복사해 두었다. 첫 화면 · 탐지만
+    # 메뉴는 A10 · A11 이 싣는다 — 여기서는 모두 검사 장면만 싣는다. 그 검사가 꾸러미 옆에 남긴 결과 폴더와 회차 로그는
+    # 지운다 — B2 가 같은 꾸러미를 쓰고 끝에 꾸러미와 실험 룰을 지우므로 이 절은 B2 앞이다.
+    Sep "B1. 모두 검사만 — 감염 뒤 · 빠른 검사 (진짜 콘솔 · 검사 뒤 한 화면)"
+    Emit (Invoke-Command -Session $session -ArgumentList $LabRoot, $L -ScriptBlock {
+        param($lab, $lang)
+        $tr = "$lab\scan-all-infected.txt"
+        $js = "$lab\scan-all-infected.json"
+        Remove-Item $tr, $js -Force -ErrorAction SilentlyContinue
+        $extra = "$lab\pkg-extra\remedy-lab-evilai-check"
+        $disk = "$lab\pkg-extra\log4j-check"
+        if (-not (Test-Path "$lab\pkg-signed\remedy.exe") -or -not (Test-Path $extra) -or -not (Test-Path $disk)) {
+            return "[A8 의 꾸러미나 실험 룰 · 디스크 전체 룰이 없다 — 그 절이 실패했으면 여기도 잴 수 없다]"
+        }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass `
+            -File "$lab\scripts\Verify-Menu.ps1" `
+            -Bin "$lab\pkg-signed\remedy.exe" -PayloadDir $lab `
+            -OutFile $js -TranscriptFile $tr -Keys "모두 검사" -Extra $extra -Disk $disk -Lang $lang *> $null
+        Remove-Item "$lab\pkg-signed\out", "$lab\pkg-signed\state" -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path $tr)) { return "[전사가 없다 — 콘솔을 만들지 못했다]" }
+        $text = (Get-Content $tr -Raw -Encoding UTF8).TrimEnd()
+        Remove-Item $tr, $js -Force -ErrorAction SilentlyContinue
+        $at = $text.IndexOf("=== 모두 검사")
+        if ($at -lt 0) { return "[전사에 모두 검사 절이 없다]" }
+        # 탐지만 메뉴 장면 앞까지 — 그 장면은 A11 이 싣는다. 그 머리가 없으면(하네스가 그 장면 앞에서 멈췄다) 끝까지.
+        $upto = $text.IndexOf("=== 탐지만 메뉴", $at)
+        if ($upto -lt 0) { $upto = $text.Length }
+        $text.Substring($at, $upto - $at).TrimEnd()
+    })
+
     # **A8 의 마지막 갈래** (2026-09-21). A8 은 랩이 깨끗한 자리라 검증을
     # 통과한 꾸러미로 검사가 돌아도 **위협 0건**으로 끝난다. 받은 사람이
     # 실제로 보는 화면 — 감염된 기계에서 서명된 꾸러미가 무엇을 찾아내는가 —
@@ -767,7 +808,7 @@ verdict:
             }
         }
         # 앵커를 박은 바이너리를 랩에 남기지 않는다. 다음 회차가 그것을 집으면
-        # 무엇을 재는지 알 수 없어진다. 일회용 키로 서명한 실험 룰(A11)도 같다.
+        # 무엇을 재는지 알 수 없어진다. 일회용 키로 서명한 실험 룰(A11 · B1)도 같다.
         Remove-Item $pkg, "$lab\pkg-extra" -Recurse -Force -ErrorAction SilentlyContinue
         $o -join "`n"
     })
@@ -1037,7 +1078,8 @@ Sep "끝"
 # 담아 "diff 를 보기 전에" 라는 말이 뜻을 잃는다.
 # 31 → 32: `--help-all` 본문 절을 더했다 (A9 · 2026-10-28).
 # 33 → 34: 모두 검사만 절을 더했다 (A11 · 목표 remedy_출시_20261111 기준 3 · 2026-11-06).
-$ExpectSections = 34
+# 34 → 35: 감염 뒤 모두 검사만 절을 더했다 (B1 · 검사 뒤 한 화면의 찾은 갈래 · 목표 remedy_언어통일_콘솔안내 L6 · 2026-12-09).
+$ExpectSections = 35
 $ExpectCodes = @("0", "1", "2", "4", "5")
 $capLines = [System.IO.File]::ReadAllLines($Out, $utf8)
 $secs = @($capLines | Where-Object { $_ -like "##########*" }).Count
