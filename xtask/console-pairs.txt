@@ -1,0 +1,135 @@
+# cargo xtask console-pairs 의 허용 표 — 영어 짝 없는 한글 리터럴이 화면에 닿지 않는 자리(언어 통일 목표 L5 b).
+#
+# 한 줄: 파일 <탭> 항목 <탭> 리터럴 수 <탭> 갈래 <탭> 까닭
+#   항목: 감싼 mod · impl 타입 · fn 이름을 :: 로 이은 것(`Refusal::message`), const · static 이면 `const 이름`, 파일 최상위는 `-`.
+#   수: 그 항목 안의 '그 밖' 리터럴 수 — 다르면 실패한다(늘면 짝을 달고, 줄면 이 수를 고친다).
+#   갈래: 짝(훑기가 못 보는 꼴의 짝 — match lang · if lang == Ko · let (ko, en) …) · 기록(파일 · 기록에만) ·
+#         출력아님(대조 열쇠 · 입력 낱말 · 조사) · 내부(화면에 나가지 않는 진단 · 개발 도구 쪽 글) · 예외(언어를 정하기 전의 두 말 한 줄)
+#   여러 갈래가 섞인 항목은 많은 쪽 갈래를 적고 나머지는 까닭에 적는다(통과 요약의 갈래별 셈은 줄의 갈래로 센 것).
+# 고칠 때: cargo xtask console-pairs --list 가 항목마다 지금 셈과 리터럴을 표 꼴로 낸다(새 항목은 갈래 · 까닭이 `?`).
+
+crates/remedy-apply/src/lib.rs	Executor::apply	2	기록	저널 Record::Note 에 한국어로 적는다 — 복원 지점 실패 글의 --events 쪽은 for_events 가 영어를 고르고, 받아 둔 정지 글은 저널에만 간다
+crates/remedy-apply/src/lib.rs	Executor::kill_matching	7	기록	정지 건너뜀 · 보호 대상 · 계보 자손 4 개는 저널 Note 에만 간다(보호 대상 글의 --events 는 for_events 가 영어로). 상한 초과 3 개는 짝이다 — let ko/en 을 refused 가 고른다
+crates/remedy-apply/src/lib.rs	Executor::restart_pending	2	기록	미뤄진 서비스 지우기 · 확인 못함 글은 저널 Record::Note 에만 한국어로 적는다 — 화면과 --events 에는 내지 않는다
+crates/remedy-apply/src/lib.rs	Executor::revert_stop	1	기록	되돌린 정지 글은 저널 Note 에 한국어로 적는다. --events note 는 for_events 가 같은 함수의 영어 짝을 고른다
+crates/remedy-cli/src/help.rs	selftest_lines	3	짝	selftest 보고 줄 — 같은 함수 match lang 의 Lang::En 갈래(Linked crates · YARA spike · Build target)가 영어를 낸다
+crates/remedy-cli/src/help.rs	usage	13	짝	--help 의 한국어 say! 묶음 — 같은 함수의 Lang::En 갈래(Usage · Options …)가 같은 줄을 영어로 낸다
+crates/remedy-cli/src/help.rs	usage_all_lines	69	짝	--help-all 의 한국어 say! 묶음 — 같은 함수의 Lang::En 갈래가 같은 차례로 영어 줄을 낸다
+crates/remedy-cli/src/main.rs	approved_all	1	짝	여러 계획을 모두 수행할지 묻는 글 — let ko · let en 을 lang.pick 이 골라 ask_yes 로 낸다
+crates/remedy-cli/src/main.rs	ask_yes	1	출력아님	'예' 는 사람이 친 답을 matches! 로 견주는 입력 낱말이라 화면에 내지 않는다
+crates/remedy-cli/src/main.rs	confirm_restore	2	짝	복원 승인 물음은 let ko · let en 을 lang.t 가 고른다. 1 개('예')는 출력아님 — 사람이 친 답을 견주는 입력 낱말
+crates/remedy-cli/src/main.rs	main	1	예외	모르는 --lang 값 알림 — 사람이 바란 언어를 몰라, 화면 언어를 정한 뒤에도 두 말을 한 줄에 낸다(console-en '두 말 줄' 예외)
+crates/remedy-cli/src/main.rs	need_admin	2	출력아님	particle 로 실행 파일 이름 뒤 조사(을/를)를 고른다 — 한국어 글의 {eul} 에만 끼우고 영어 글에는 그 자리가 없다
+crates/remedy-cli/src/tee.rs	timing_line	1	짝	검사 시간 내역 줄 — 같은 함수 match lang 의 Lang::En 갈래(scan time …)가 영어를 낸다
+crates/remedy-cli/src/tee.rs	with_heartbeat	2	짝	검사 · 치료 진행 줄 — 같은 match lang 의 Lang::En 갈래(Scanning · Treating)가 영어를 낸다
+crates/remedy-cli/src/term.rs	style_of	1	출력아님	줄 색을 고르려고 화면 줄에 든 낱말을 견주는 대조 열쇠라 내지 않는다(영어 쪽 열쇠 incomplete 가 같은 목록에 있다)
+crates/remedy-core/src/pipeline.rs	scope_from_manifest	1	내부	빈 scan_roots 를 한 번 더 막는 방어 오류 — 룰을 여는 parse_manifest 의 validate 가 두 말 Text 로 먼저 막아 화면에 닿지 않는다
+crates/remedy-core/src/restore.rs	restore_av_exclusions	1	짝	되돌린 보안 제품 예외 목록 건수 — 같은 match 의 Lang::En 갈래(AV exclusion entries)가 영어를 낸다
+crates/remedy-core/src/support.rs	render_readme	17	기록	지원 묶음 README.txt 본문(파일)이다. 화면은 cmd_support_bundle 이 같은 절을 lang.t 로 영어로 옮겨 낸다
+crates/remedy-core/src/verify_log.rs	read	2	내부	재검사 기록을 읽는 함수지만 제품 코드에는 부르는 자리가 없고 시험만 부른다 — 화면에 닿지 않는다
+crates/remedy-net/src/kex/report.rs	csv	10	짝	결과 표(CSV) 머리 줄의 한국어 칸 — if lang == Ko 갈래다 · 같은 함수 else 갈래가 영어 머리(No. · Address …)다
+crates/remedy-net/src/kex/report.rs	table	5	짝	화면 요약 표의 머리 칸 — if lang == Ko 갈래다 · 같은 함수 else 갈래가 영어 머리(No. · Address · Proto …)다
+crates/remedy-net/src/main.rs	main	1	예외	모르는 --lang 값 알림 — 두 말을 한 줄에 낸다(remedy-cli main 과 같은 꼴 · console-en 예외 '두 말 줄')
+crates/remedy-net/src/output.rs	capped	1	출력아님	결과 파일 · 표 16 MiB 상한의 io::Error 글 — 부르는 쪽(scan/run.rs · url · kex save)이 Err(_) 로 버리고 짝 글을 낸다
+crates/remedy-net/src/scan/container/rpm.rs	const UNSUPPORTED_ALGORITHM	1	출력아님	remedy-rpmdb 오류와 == 로 견주는 대조 열쇠(convert) — 화면 글은 RpmProblem::message 의 짝이다
+crates/remedy-net/src/scan/image/rpm.rs	digest_error	5	출력아님	remedy-rpmdb 오류 글을 contains 로 가르는 대조 열쇠 — 내는 글은 같은 함수의 (ko, en) 짝을 lang.t 로 고른다
+crates/remedy-net/src/scan/image/rpm.rs	why	4	출력아님	remedy-rpmdb Limit 글을 contains 로 가르는 대조 열쇠 — 내는 글은 같은 함수의 (ko, en) 짝을 lang.t 로 고른다
+crates/remedy-net/src/scan/model.rs	product_words	4	짝	제품별 결과 요약 문장 — match lang 의 Ko 갈래다 · 같은 함수 En 갈래가 영어 문장이다
+crates/remedy-net/src/scan/rules/advisory.rs	advisory_detail	2	짝	근거의 공급사 버전 글 — match (comparator, lang) 의 Ko 갈래다 · 같은 함수 En 갈래가 영어다
+crates/remedy-net/src/scan/rules/node.rs	bundled_brotli_unfixed	1	짝	포함 Brotli 근거 글 — match lang 의 Ko 갈래다 · 같은 함수 En 갈래가 detail_en 으로 영어다
+crates/remedy-plan/src/derive.rs	const NOT_PLANNABLE_YET	4	내부	계획할 수 없는 Op 에 붙인 개발자 설명 — 시험이 길이만 재고 화면 · 파일 어디에도 내지 않는다
+crates/remedy-plan/src/derive.rs	const PLANNED_BUT_GUARDED	1	내부	가드가 막는 Op 에 붙인 개발자 설명 — 시험이 길이만 재고 화면 · 파일 어디에도 내지 않는다
+crates/remedy-platform/src/linux.rs	Live::subkeys	1	내부	Linux 레지스트리 읽기의 방어 오류 — scope_from_manifest 가 레지스트리 subject 를 빼고, 부르는 쪽(seen 등)은 사유를 버린다
+crates/remedy-platform/src/linux.rs	Live::value	1	내부	Linux 레지스트리 읽기의 방어 오류 — scope_from_manifest 가 레지스트리 subject 를 빼고, 보안 제품 수집 같은 부르는 쪽은 오류를 버린다
+crates/remedy-platform/src/linux.rs	Live::values	1	내부	Linux 레지스트리 읽기의 방어 오류 — scope_from_manifest 가 레지스트리 subject 를 Linux 범위에서 빼서 닿는 길이 없다
+crates/remedy-report/src/lib.rs	brand::const PRODUCT_KO	1	짝	제품 이름 한국어 — brand::product 가 lang.t(PRODUCT_KO, PRODUCT_EN) 로 고르고, 그 밖의 쓰임은 시험뿐이다
+crates/remedy-report/src/lib.rs	elapsed	3	짝	걸린 시간 표기 — 같은 match 의 Lang::En 갈래(under 1s · 1m 2s · 3s)가 영어를 낸다
+crates/remedy-report/src/lib.rs	impact_line	6	출력아님	이 · 가 4 개는 with_particle 이 프로그램 이름 뒤 조사를 고르는 낱말이다. 2 개는 짝 — 같은 match 의 Lang::En 갈래
+crates/remedy-report/src/lib.rs	render_plan_as	5	짝	계획 화면의 미룸 · 보류 머리줄과 재시작 뒤 검사 줄 — 같은 match lang 의 Lang::En 갈래가 영어를 낸다
+crates/remedy-report/src/lib.rs	render_result	1	짝	수행 · 실패 · 건너뜀 합계 줄 — 같은 match 의 Lang::En 갈래(done · failed · skipped)가 영어를 낸다
+crates/remedy-report/src/lib.rs	render_self_sufficiency	1	짝	자립률 줄 — 같은 match 의 Lang::En 갈래(self-sufficiency …)가 영어를 낸다
+crates/remedy-report/src/lib.rs	result_line	9	짝	종료 코드별 결과 문장 — match (code, lang) 의 Lang::En 갈래가 같은 코드의 영어 문장을 낸다
+crates/remedy-rpmdb/src/bdb.rs	Db::overflow	4	출력아님	RpmDbError 글 — 사람에게 안 나간다. remedy-net why 가 '하나가'(Limit 1)로 견줘 짝 글을 고르고 셋은 변종만 본다
+crates/remedy-rpmdb/src/bdb.rs	Db::page	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/bdb.rs	Db::u16_at	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/bdb.rs	Db::u32_at	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/bdb.rs	read	10	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종(Limit 은 기본 갈래)으로 짝 글을 고른다
+crates/remedy-rpmdb/src/header/files.rs	FileNames::of	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/header/files.rs	Region::entry	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net 은 변종 · 대조 열쇠로 짝 글을 고른다
+crates/remedy-rpmdb/src/header/files.rs	Region::int32s	2	출력아님	RpmDbError 글 — '형이 다르다' 는 remedy-net digest_error 의 대조 열쇠 · 화면 글은 그 함수의 (ko, en) 짝이다
+crates/remedy-rpmdb/src/header/files.rs	Region::of	1	출력아님	RpmDbError 글 — 제품에서 부르는 곳은 package() 뿐이고 Ok(None)(패키지 아님)으로 바꿔 버린다 · 글은 어디에도 안 나간다
+crates/remedy-rpmdb/src/header/files.rs	Region::strings	4	출력아님	RpmDbError 글 — '형이 다르다' 는 remedy-net digest_error 의 대조 열쇠 · 나머지는 변종만 · 화면 글은 짝이다
+crates/remedy-rpmdb/src/header/files.rs	check_split	3	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/header/files.rs	const COUNT_MISMATCH	1	출력아님	'수가 다르다' 대조 열쇠 — remedy-net digest_error 가 짝 글로, container convert 는 Malformed 로 바꾼다
+crates/remedy-rpmdb/src/header/files.rs	const DERIVED	1	출력아님	'꺼낸 정보' 대조 열쇠 · == DERIVED 비교 — remedy-net why 가 짝 글로 바꾼다 · 사람에게 안 나간다
+crates/remedy-rpmdb/src/header/files.rs	const TOO_MANY	1	출력아님	Limit 글 — 경로 쪽은 remedy-net why 의 기본 Limit 갈래, 다이제스트 쪽은 digest_error 기본 갈래 · container Malformed 가 짝 글을 낸다
+crates/remedy-rpmdb/src/header/files.rs	digest_algorithm	2	출력아님	'알고리즘이다' · '하나가 아니다' 대조 열쇠 — remedy-net digest_error · container == 비교가 짝 글로 바꾼다
+crates/remedy-rpmdb/src/header/files.rs	hex_digest	1	출력아님	'16진' 대조 열쇠 — remedy-net digest_error 가 (ko, en) 짝 글로 바꾼다 · 사람에게 안 나간다
+crates/remedy-rpmdb/src/header/files.rs	modularity_label	2	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/header/files.rs	split_paths	2	출력아님	RpmDbError 글(파일 경로 쪽 — digest_error 에 안 닿음) — 부르는 쪽은 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/header/files.rs	whole_paths	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/lib.rs	blobs	1	출력아님	이 기계 DB 입구의 RpmDbError 글 — 본체 수집기(package.rs · owner.rs)는 변종만 본다 · 사람에게 안 나간다
+crates/remedy-rpmdb/src/lib.rs	const COPIED	1	출력아님	'복사한' 대조 열쇠 — remedy-net why 가 짝 글(64 MiB 제한)로 바꾼다 · 본체 수집기는 Limit 변종만
+crates/remedy-rpmdb/src/lib.rs	read_blobs	1	출력아님	RpmDbError::Format 글 — remedy-net why 의 Format 갈래가 짝 글을 낸다 · 사람에게 안 나간다
+crates/remedy-rpmdb/src/ndb.rs	le32	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/ndb.rs	read	12	출력아님	RpmDbError 글 — 사람에게 안 나간다. remedy-net why 가 변종 · '하나가'(Limit 1)로 짝 글을 고르고 본체는 변종만
+crates/remedy-rpmdb/src/sqlite.rs	Db::leaf_payload	6	출력아님	RpmDbError 글 — 사람에게 안 나간다. remedy-net why 가 변종 · '하나가'(Limit 1)로 짝 글을 고르고 본체는 변종만
+crates/remedy-rpmdb/src/sqlite.rs	Db::new	3	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/sqlite.rs	Db::page	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/sqlite.rs	Db::table	4	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종(Limit 은 기본 갈래)으로 짝 글
+crates/remedy-rpmdb/src/sqlite.rs	be16	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/sqlite.rs	be32	1	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/sqlite.rs	read	2	출력아님	RpmDbError 글 — 사람에게 안 나간다. 본체 수집기는 변종만, remedy-net why 는 변종으로 짝 글을 고른다
+crates/remedy-rpmdb/src/untrusted.rs	read_untrusted	1	출력아님	'파일이 상한' 대조 열쇠 — remedy-net why 가 짝 글(64 MiB 크기 제한)로 바꾼다 · 사람에게 안 나간다
+crates/remedy-sdk/src/artifact.rs	ExitCode::meaning	8	기록	생성 문서(catalog.json · REFERENCE.md)와 xtask guide 검사 글에만 쓰인다 — 화면은 meaning_in 의 En 갈래를 낸다
+crates/remedy-sdk/src/artifact.rs	ExitCode::meaning_in	8	짝	같은 함수의 (코드, Lang::En) 갈래가 영어 짝이다 — help · main 결과 줄 · tee 가 lang 을 넘겨 부른다
+crates/remedy-sdk/src/artifact.rs	Observation::reasons_with	12	짝	사유 줄마다 match lang 의 Lang::En 갈래가 영어 짝이다 — reasons_in · reasons_for_check_in 이 lang 을 넘긴다
+crates/remedy-sdk/src/artifact.rs	const BINARY_TAIL_OVER_CAP	1	기록	artifacts.json 레코드 값의 이진 표기 꼬리다 — 화면이 되풀이할 땐 binary_placeholder_en 이 옮긴다(eval · report · 사유 줄)
+crates/remedy-sdk/src/catalog.rs	DefaultValue::display	1	기록	생성 문서 REFERENCE.md 의 restore_default 표에만 쓰인다 — 제품(remedy-apply · lint)은 이 표기를 부르지 않는다
+crates/remedy-sdk/src/catalog.rs	Subject::info	24	기록	summary 칸은 생성 문서(subjects.json · REFERENCE.md)만 읽는다 — 제품은 info() 의 플랫폼 · Phase 칸만 쓴다
+crates/remedy-sdk/src/catalog.rs	const DESIGNATED_TOKENS	4	기록	expands_to 는 생성 문서(catalog.json · REFERENCE.md)만 읽는다 — lint 는 token 칸만 쓴다
+crates/remedy-sdk/src/cmdline.rs	not_utf8_message	1	예외	언어를 정하기 전의 두 말 한 줄(한국어 / 영어를 함께) — 사용자가 예외로 확정했다
+crates/remedy-sdk/src/generate.rs	ai_context_md	26	기록	생성 문서 machine/AI-CONTEXT.md 의 본문이다 — xtask schema 만 부르고 제품 크레이트는 generate 를 쓰지 않는다
+crates/remedy-sdk/src/generate.rs	const AI_CONTEXT_EXAMPLE	1	기록	AI-CONTEXT.md 에 그대로 싣는 예제 매니페스트(이름 · 주석)다 — 생성 문서에만 쓰인다
+crates/remedy-sdk/src/generate.rs	const CAPTURE_FN_NOTE	1	기록	REFERENCE.md · AI-CONTEXT.md 의 capture 함수 설명 글이다 — 생성 문서에만 쓰인다
+crates/remedy-sdk/src/generate.rs	const LINT_BASE	1	출력아님	린트 사례가 비트는 기준 매니페스트의 name 칸이다 — 문서 생성기 · 시험이 린트에 넣는 입력이고 찍히지 않는다
+crates/remedy-sdk/src/generate.rs	lint_cases	95	기록	사례 제목 · 무엇 · 고치는 법은 생성 문서 32-lint-errors.md 본문이다 — 9 개는 린트에 넣는 매니페스트 조각(입력)
+crates/remedy-sdk/src/generate.rs	lint_errors_md	8	기록	생성 문서 32-lint-errors.md 의 머리 · 사례 꼴 · 경고 글이다 — xtask schema 만 부른다
+crates/remedy-sdk/src/generate.rs	manifest_fields_md	2	기록	REFERENCE.md · AI-CONTEXT.md 의 매니페스트 칸 목록 낱말이다 — 생성 문서에만 쓰인다
+crates/remedy-sdk/src/generate.rs	reference_md	27	기록	생성 문서 machine/REFERENCE.md 의 본문 · 표 머리다 — xtask schema 만 부른다
+crates/remedy-sdk/src/lint.rs	check_archive_fields	5	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_collect_extra_globs	3	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_collect_extra_refs	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_duplicate_rule_ids	1	짝	근거 앵커(err 의 doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_edit_platform	1	짝	근거 앵커 '설계-09 P12' 다 — 영어 화면은 doc_anchor 가 design-09 P12 로 옮긴다
+crates/remedy-sdk/src/lint.rs	check_enumerated_values	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_fields	3	짝	근거 앵커(doc · warn 인자)다 — 화면은 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_from_subject	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_overbroad	8	짝	근거 앵커(err · warn 인자)다 — 화면은 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_package_fields	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_recursive_scope	2	짝	근거 앵커(문서 경로#재귀-삭제)다 — 영어 화면은 doc_anchor 가 한글 절 이름을 떼고 경로만 낸다
+crates/remedy-sdk/src/lint.rs	check_references	4	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_regexes	2	짝	근거 앵커(doc · warn 인자)다 — 화면은 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_remediate_refs	3	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_reputation_direction	1	짝	근거 앵커 '설계-03 §3 5층' 이다 — 영어 화면은 doc_anchor 가 design-03 §3 layer 5 로 옮긴다
+crates/remedy-sdk/src/lint.rs	check_restore_defaults	3	짝	근거 앵커(doc · warn 인자)다 — 화면은 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_restore_named	2	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_sha256_literals	2	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_subject_platform	1	짝	근거 앵커 '설계-09 P12' 다 — 영어 화면은 doc_anchor 가 design-09 P12 로 옮긴다
+crates/remedy-sdk/src/lint.rs	check_subject_reachability	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_subject_roots	4	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_text_config_dirs	4	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_unpopulated_fields	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/lint.rs	check_yara_without_content	1	짝	근거 앵커(doc)다 — 화면은 render 의 push_tail 이 doc_anchor 로 옮겨 design-NN 으로 낸다
+crates/remedy-sdk/src/validate.rs	check_added	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_data	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_glob_tokens	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_hash_large	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_labels	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_min_core	2	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_network	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_product	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_terms	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_unconfirmed	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	validate	10	짝	SchemaIssue 의 근거 앵커들이다 — 영어 화면은 doc_anchor 가 design-NN · '2층' 은 layer 2 로 옮긴다
+crates/remedy-wintrust/src/lib.rs	VerifyError::fmt	3	짝	한국어 Display — signature_unchecked 가 한국어 쪽에만 싣고 영어 쪽은 english 를 싣는다. verify_reason 은 따로 두 말을 고른다

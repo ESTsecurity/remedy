@@ -472,7 +472,7 @@ fn strip_os_errors(line: &str) -> String {
 }
 
 /// 한글 — 음절 · 자모 · 호환 자모 · 확장 자모.
-fn has_hangul(s: &str) -> bool {
+pub(crate) fn has_hangul(s: &str) -> bool {
     s.chars().any(|c| {
         matches!(c,
             '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{A960}'..='\u{A97F}'
