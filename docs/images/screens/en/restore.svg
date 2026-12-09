@@ -1,32 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy rules-2026.12.06 — The result of undoing a treatment</title>
+<title>remedy v1.35.0 — The result of undoing a treatment</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
+<rect x="16" y="536" width="261" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="34" y="31" textLength="693">[e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
-<text x="34" y="51" textLength="765">[e3] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js</text>
-<text x="88" y="71" textLength="738">not restorable  ctime: the operating system owns this value; it cannot be restored</text>
-<text x="34" y="91" textLength="666">[e4] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
-<text x="88" y="111" textLength="738">not restorable  ctime: the operating system owns this value; it cannot be restored</text>
-<text x="88" y="131" textLength="639">not restorable  btime: the creation time was not captured at quarantine</text>
-<text x="34" y="151" textLength="162">[e5] av_exclusions</text>
-<text x="34" y="171" textLength="405">Volume C:  needs 508 · free 27639955456 bytes</text>
-<text x="34" y="211" textLength="351">restored [e0] \Microsoft\Windows\Locust</text>
-<text x="34" y="231" textLength="351">restored [e1] \Microsoft\Windows\Locust</text>
-<text x="34" y="251" textLength="1098">restored [e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater  (HKCU\SOFTWARE\Microsoft\Windows\C</text>
-<text x="16" y="271" textLength="360">urrentVersion\Run\SystemSoftwareUpdater)</text>
-<text x="34" y="291" textLength="1098">restored [e3] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js  (content · mtime · btime ·</text>
-<text x="25" y="311" textLength="144">readonly · sddl)</text>
-<text x="34" y="331" textLength="846">restored [e4] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6  (content)</text>
-<text x="34" y="351" textLength="477">restored [e5] av_exclusions  (5 AV exclusion entries)</text>
-<text x="16" y="391" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="25" y="411" textLength="306" fill="#13A10E">✓ Result     : 6 item(s) restored.</text>
+<text x="34" y="31" textLength="666">[e4] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
+<text x="88" y="51" textLength="738">not restorable  ctime: the operating system owns this value; it cannot be restored</text>
+<text x="88" y="71" textLength="639">not restorable  btime: the creation time was not captured at quarantine</text>
+<text x="34" y="91" textLength="162">[e5] av_exclusions</text>
+<text x="34" y="111" textLength="405">Volume C:  needs 508 · free 30305730560 bytes</text>
+<text x="34" y="151" textLength="351">restored [e0] \Microsoft\Windows\Locust</text>
+<text x="34" y="171" textLength="351">restored [e1] \Microsoft\Windows\Locust</text>
+<text x="34" y="191" textLength="1098">restored [e2] HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater  (HKCU\SOFTWARE\Microsoft\Windows\C</text>
+<text x="16" y="211" textLength="360">urrentVersion\Run\SystemSoftwareUpdater)</text>
+<text x="34" y="231" textLength="1098">restored [e3] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js  (content · mtime · btime ·</text>
+<text x="25" y="251" textLength="144">readonly · sddl)</text>
+<text x="34" y="271" textLength="846">restored [e4] C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6  (content)</text>
+<text x="34" y="291" textLength="477">restored [e5] av_exclusions  (5 AV exclusion entries)</text>
+<text x="16" y="331" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="25" y="351" textLength="306" fill="#13A10E">✓ Result     : 6 item(s) restored.</text>
+<text x="16" y="371" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="25" y="391" textLength="495">Copyright © 2026 ESTsecurity Corp. All Rights Reserved.</text>
 <text x="16" y="431" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="25" y="451" textLength="495">Copyright © 2026 ESTsecurity Corp. All Rights Reserved.</text>
-<text x="16" y="491" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="511" textLength="36">Next</text>
-<text x="34" y="531" textLength="396">First pick 4. EvilAI (Locust) Removal, then:</text>
-<text x="52" y="551" textLength="594">To report a false positive — 5. Collect what to attach to a report</text>
-<text x="52" y="571" textLength="333">To treat it again — 1. Scan and treat</text>
-<text x="16" y="611" textLength="315">Press Enter to go back to the menu.</text>
+<text x="16" y="451" textLength="36">Next</text>
+<text x="16" y="471" textLength="45">To do</text>
+<text x="34" y="491" textLength="333">1. Collect what to attach to a report</text>
+<text x="16" y="511" textLength="81">If needed</text>
+<text x="34" y="531" textLength="333">2. Scan and treat (To treat it again)</text>
+<text x="16" y="551" textLength="261" fill="#0C0C0C">&gt; 0. Back to the menu (Enter)</text>
+<text x="16" y="591" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
 </g>
 </svg>
