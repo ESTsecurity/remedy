@@ -14,8 +14,8 @@
 # 보지 못했다.
 schema_version: 1
 id: winwyvern-1-check
-version: 0.1.0
-min_core: "1.25.0"  # added 는 1.25.0 · label 은 1.13.0 · 글롭 뿌리(`…\System32\neacsafe64*.sys`)는 1.2.0
+version: 0.1.1
+min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · added 는 1.25.0 · label 은 1.13.0 · 글롭 뿌리(`…\System32\neacsafe64*.sys`)는 1.2.0
 platforms: [windows]
 added: "2026-11-24"
 name:
@@ -24,6 +24,12 @@ name:
 references:
   - "https://asec.ahnlab.com/ko/96707/"
   - "https://asec.ahnlab.com/en/96708/"
+# 찾은 뒤 사람이 할 일 — 메뉴의 검사 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다(docs/위협별-안내.md 의 WinWyvern 절).
+# 백신 검사는 다시 시작한 뒤다 — 메모리에 올라간 드라이버가 백신을 고쳐 둔 채일 수 있다(ASEC).
+must_do:
+  - { ko: "WinWyvern 제거로 먼저 치료하십시오.", en: "First treat it with WinWyvern Removal." }
+  - { ko: "다시 시작하기 전에 이 화면을 담당자에게 보내 안내를 따르십시오.", en: "Send this screen to your contact before restarting; do as advised." }
+  - { ko: "치료하고 다시 시작한 뒤 최신 백신으로 PC 전체를 정밀 검사하십시오.", en: "After treating and restarting, scan with up-to-date antivirus." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # 파일은 `%SystemRoot%\System32` **바로 아래**에서 이름이 `neacsafe64*.sys` 인 것만 읽는다(글롭 뿌리 — 하위 폴더로 내려가지

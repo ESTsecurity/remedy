@@ -10,14 +10,19 @@
 # 플러그인은 6 이다(아무것도 열어 보지 못한 검사가 "위협 없음" 을 말하지 않게 하는 규칙).
 schema_version: 1
 id: cwpdoor-1-check
-version: 0.1.2
-min_core: "1.0.0"
+version: 0.1.3
+min_core: "1.35.0"  # must_do(꼭 할 일)가 1.35.0 부터 있다 — 판정 줄은 1.0.0 으로도 선다
 platforms: [linux]
 name:
   ko: "CWPdoor 점검 (탐지만)"
   en: "CWPdoor check (detect only)"
 references:
   - "https://blog.xlab.qianxin.com/cwpdoor-the-invisible-backdoor-living-inside-control-web-panel/"
+# 찾은 뒤 사람이 할 일 — 메뉴의 검사 · 치료 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다(docs/위협별-안내.md 의 CWPdoor 절).
+must_do:
+  - { ko: "CWPdoor 제거로 치료하십시오.", en: "Treat it with CWPdoor Removal." }
+  - { ko: "공급사의 최신 CWP 패널을 다시 설치해 켜십시오.", en: "Reinstall the latest CWP panel from the vendor and start it." }
+  - { ko: "패널 자격 증명을 모두 바꾸십시오.", en: "Change all panel credentials." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # 패널 서버 바이너리가 있는 자리 하나. CWP 의 표준 설치 경로다.

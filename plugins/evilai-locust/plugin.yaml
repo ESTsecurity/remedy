@@ -16,10 +16,10 @@
 
 schema_version: 1
 id: evilai-locust
-version: 0.2.0
-# `last_path` 캡처 · 작업의 `win.task.args_expanded` · 글롭 뿌리(`…\Temp\*.js`)가
-# 코어 1.2.0 에서 생겼다. 그 전 코어는 이 룰을 읽지 못한다.
-min_core: "1.2.0"
+version: 0.2.1
+# `must_do`(꼭 할 일)가 코어 1.35.0 에서 생겼다. 판정 · 치료 줄이 쓰는 `last_path` 캡처 ·
+# 작업의 `win.task.args_expanded` · 글롭 뿌리(`…\Temp\*.js`)는 코어 1.2.0 부터다.
+min_core: "1.35.0"
 platforms: [windows]
 name:
   ko: "EvilAI(Locust) 제거"
@@ -27,6 +27,12 @@ name:
 references:
   - "https://www.virustotal.com/gui/search/engines%3Ameadowlocust"
   - "https://www.trendaisecurity.com/en-us/resources-insights/trendai-security-blog/evilai"
+# 찾은 뒤 · 치료한 뒤 사람이 할 일 — 메뉴의 검사 · 치료 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다(docs/위협별-안내.md 의
+# EvilAI(Locust) 절). 같은 줄이 찾았을 때와 치료한 뒤 모두 나오므로 다시 시작은 '치료했으면' 으로 묶는다.
+must_do:
+  - { ko: "치료했으면 PC 를 다시 시작해 관리자로 로그온하십시오.", en: "If treated, restart the PC and sign in as an administrator." }
+  - { ko: "설정 > 앱에서 가짜 앱(PDF Editor 등)을 제거하십시오.", en: "Uninstall the fake app (such as PDF Editor) in Settings > Apps." }
+  - { ko: "비밀번호를 다른 기기에서 바꾸고 백신으로 PC 전체를 검사하십시오.", en: "Change passwords on another device and run a full antivirus scan." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # scan_roots 는 성능 최적화가 아니라 "여기 밖은 읽을 수 없다"는 상한이다.
