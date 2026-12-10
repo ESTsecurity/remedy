@@ -1,209 +1,190 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="592" viewBox="0 0 1148 592" role="img">
 <title>remedy rules-2026.12.10.2 — 치료 — 바꿀 것을 모두 보여 드린 뒤 승인을 묻는 화면</title>
-<rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
-<rect x="16" y="16" width="621" height="20" fill="#CCCCCC"/>
+<rect width="1148" height="592" rx="8" fill="#0C0C0C"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="45" fill="#0C0C0C">&gt; 16.</text>
-<text x="70" y="31" textLength="36" fill="#0C0C0C">찾은</text>
-<text x="115" y="31" textLength="18" fill="#0C0C0C">것</text>
-<text x="142" y="31" textLength="36" fill="#0C0C0C">모두</text>
-<text x="187" y="31" textLength="72" fill="#0C0C0C">치료하기</text>
-<text x="268" y="31" textLength="9" fill="#0C0C0C">(</text>
-<text x="277" y="31" textLength="36" fill="#0C0C0C">항목</text>
-<text x="322" y="31" textLength="9" fill="#0C0C0C">1</text>
-<text x="331" y="31" textLength="18" fill="#0C0C0C">개</text>
-<text x="358" y="31" textLength="9" fill="#0C0C0C">·</text>
-<text x="376" y="31" textLength="36" fill="#0C0C0C">바꿀</text>
-<text x="421" y="31" textLength="36" fill="#0C0C0C">것을</text>
-<text x="466" y="31" textLength="36" fill="#0C0C0C">먼저</text>
-<text x="511" y="31" textLength="36" fill="#0C0C0C">보여</text>
-<text x="556" y="31" textLength="72" fill="#0C0C0C">드립니다</text>
-<text x="628" y="31" textLength="9" fill="#0C0C0C">)</text>
-<text x="34" y="51" textLength="18">0.</text>
-<text x="61" y="51" textLength="72">그만두기</text>
-<text x="16" y="71" textLength="36">찾은</text>
-<text x="61" y="71" textLength="18">것</text>
-<text x="88" y="71" textLength="36">모두</text>
-<text x="133" y="71" textLength="72">치료하기</text>
-<text x="214" y="71" textLength="9">—</text>
-<text x="232" y="71" textLength="36">항목</text>
-<text x="277" y="71" textLength="9">1</text>
-<text x="286" y="71" textLength="36">개를</text>
-<text x="331" y="71" textLength="36">다시</text>
-<text x="376" y="71" textLength="54">검사해</text>
-<text x="439" y="71" textLength="36">바꿀</text>
-<text x="484" y="71" textLength="36">것을</text>
-<text x="529" y="71" textLength="36">모두</text>
-<text x="574" y="71" textLength="36">보여</text>
-<text x="619" y="71" textLength="36">드린</text>
-<text x="664" y="71" textLength="18">뒤</text>
-<text x="682" y="71" textLength="27">, '</text>
-<text x="709" y="71" textLength="18">예</text>
-<text x="727" y="71" textLength="9">'</text>
-<text x="745" y="71" textLength="18">한</text>
-<text x="772" y="71" textLength="54">번으로</text>
-<text x="835" y="71" textLength="90">치료합니다</text>
-<text x="925" y="71" textLength="9">.</text>
-<text x="16" y="111" textLength="180">[1/1] EvilAI(Locust)</text>
-<text x="205" y="111" textLength="36">제거</text>
-<text x="16" y="151" textLength="54">검사를</text>
-<text x="79" y="151" textLength="90">시작합니다</text>
-<text x="169" y="151" textLength="9">.</text>
-<text x="16" y="171" textLength="9" fill="#C50F1F" font-weight="bold">✗</text>
-<text x="34" y="171" textLength="36" fill="#C50F1F" font-weight="bold">검사</text>
-<text x="79" y="171" textLength="36" fill="#C50F1F" font-weight="bold">완료</text>
-<text x="124" y="171" textLength="9" fill="#C50F1F" font-weight="bold">:</text>
-<text x="142" y="171" textLength="36" fill="#C50F1F" font-weight="bold">흔적</text>
-<text x="187" y="171" textLength="9" fill="#C50F1F" font-weight="bold">5</text>
-<text x="196" y="171" textLength="18" fill="#C50F1F" font-weight="bold">건</text>
-<text x="223" y="171" textLength="9" fill="#C50F1F" font-weight="bold">·</text>
-<text x="241" y="171" textLength="36" fill="#C50F1F" font-weight="bold">위협</text>
-<text x="286" y="171" textLength="9" fill="#C50F1F" font-weight="bold">1</text>
-<text x="295" y="171" textLength="18" fill="#C50F1F" font-weight="bold">건</text>
-<text x="16" y="211" textLength="9">6</text>
-<text x="25" y="211" textLength="36">건을</text>
-<text x="70" y="211" textLength="90">수행합니다</text>
-<text x="160" y="211" textLength="9">:</text>
-<text x="43" y="231" textLength="18">1.</text>
+<text x="16" y="31" textLength="36">찾은</text>
+<text x="61" y="31" textLength="18">것</text>
+<text x="88" y="31" textLength="36">모두</text>
+<text x="133" y="31" textLength="72">치료하기</text>
+<text x="214" y="31" textLength="9">—</text>
+<text x="232" y="31" textLength="36">항목</text>
+<text x="277" y="31" textLength="9">1</text>
+<text x="286" y="31" textLength="36">개를</text>
+<text x="331" y="31" textLength="36">다시</text>
+<text x="376" y="31" textLength="54">검사해</text>
+<text x="439" y="31" textLength="36">바꿀</text>
+<text x="484" y="31" textLength="36">것을</text>
+<text x="529" y="31" textLength="36">모두</text>
+<text x="574" y="31" textLength="36">보여</text>
+<text x="619" y="31" textLength="36">드린</text>
+<text x="664" y="31" textLength="18">뒤</text>
+<text x="682" y="31" textLength="27">, '</text>
+<text x="709" y="31" textLength="18">예</text>
+<text x="727" y="31" textLength="9">'</text>
+<text x="745" y="31" textLength="18">한</text>
+<text x="772" y="31" textLength="54">번으로</text>
+<text x="835" y="31" textLength="90">치료합니다</text>
+<text x="925" y="31" textLength="9">.</text>
+<text x="16" y="71" textLength="180">[1/1] EvilAI(Locust)</text>
+<text x="205" y="71" textLength="36">제거</text>
+<text x="16" y="111" textLength="54">검사를</text>
+<text x="79" y="111" textLength="90">시작합니다</text>
+<text x="169" y="111" textLength="9">.</text>
+<text x="16" y="131" textLength="9" fill="#C50F1F" font-weight="bold">✗</text>
+<text x="34" y="131" textLength="36" fill="#C50F1F" font-weight="bold">검사</text>
+<text x="79" y="131" textLength="36" fill="#C50F1F" font-weight="bold">완료</text>
+<text x="124" y="131" textLength="9" fill="#C50F1F" font-weight="bold">:</text>
+<text x="142" y="131" textLength="36" fill="#C50F1F" font-weight="bold">흔적</text>
+<text x="187" y="131" textLength="9" fill="#C50F1F" font-weight="bold">5</text>
+<text x="196" y="131" textLength="18" fill="#C50F1F" font-weight="bold">건</text>
+<text x="223" y="131" textLength="9" fill="#C50F1F" font-weight="bold">·</text>
+<text x="241" y="131" textLength="36" fill="#C50F1F" font-weight="bold">위협</text>
+<text x="286" y="131" textLength="9" fill="#C50F1F" font-weight="bold">1</text>
+<text x="295" y="131" textLength="18" fill="#C50F1F" font-weight="bold">건</text>
+<text x="16" y="171" textLength="9">6</text>
+<text x="25" y="171" textLength="36">건을</text>
+<text x="70" y="171" textLength="90">수행합니다</text>
+<text x="160" y="171" textLength="9">:</text>
+<text x="43" y="191" textLength="18">1.</text>
+<text x="70" y="191" textLength="36">자동</text>
+<text x="115" y="191" textLength="36">실행</text>
+<text x="160" y="191" textLength="36">등록</text>
+<text x="205" y="191" textLength="72">비활성화</text>
+<text x="295" y="191" textLength="225">\Microsoft\Windows\Locust</text>
+<text x="70" y="211" textLength="54">지우기</text>
+<text x="133" y="211" textLength="36">전에</text>
+<text x="178" y="211" textLength="36">먼저</text>
+<text x="223" y="211" textLength="36">꺼서</text>
+<text x="268" y="211" textLength="18">그</text>
+<text x="295" y="211" textLength="54">사이에</text>
+<text x="358" y="211" textLength="36">다시</text>
+<text x="403" y="211" textLength="72">실행되지</text>
+<text x="484" y="211" textLength="36">않게</text>
+<text x="529" y="211" textLength="54">합니다</text>
+<text x="43" y="231" textLength="18">2.</text>
 <text x="70" y="231" textLength="36">자동</text>
 <text x="115" y="231" textLength="36">실행</text>
 <text x="160" y="231" textLength="36">등록</text>
-<text x="205" y="231" textLength="72">비활성화</text>
-<text x="295" y="231" textLength="225">\Microsoft\Windows\Locust</text>
-<text x="70" y="251" textLength="54">지우기</text>
-<text x="133" y="251" textLength="36">전에</text>
-<text x="178" y="251" textLength="36">먼저</text>
-<text x="223" y="251" textLength="36">꺼서</text>
-<text x="268" y="251" textLength="18">그</text>
-<text x="295" y="251" textLength="54">사이에</text>
-<text x="358" y="251" textLength="36">다시</text>
-<text x="403" y="251" textLength="72">실행되지</text>
-<text x="484" y="251" textLength="36">않게</text>
-<text x="529" y="251" textLength="54">합니다</text>
-<text x="43" y="271" textLength="18">2.</text>
-<text x="70" y="271" textLength="36">자동</text>
-<text x="115" y="271" textLength="36">실행</text>
-<text x="160" y="271" textLength="36">등록</text>
-<text x="205" y="271" textLength="36">삭제</text>
-<text x="259" y="271" textLength="225">\Microsoft\Windows\Locust</text>
-<text x="70" y="291" textLength="36">예약</text>
-<text x="115" y="291" textLength="36">실행</text>
-<text x="160" y="291" textLength="54">등록을</text>
-<text x="223" y="291" textLength="72">없앱니다</text>
-<text x="295" y="291" textLength="9">.</text>
-<text x="313" y="291" textLength="54">정해진</text>
-<text x="376" y="291" textLength="36">때에</text>
-<text x="421" y="291" textLength="72">자동으로</text>
-<text x="502" y="291" textLength="72">실행되지</text>
-<text x="583" y="291" textLength="36">않게</text>
-<text x="628" y="291" textLength="54">됩니다</text>
-<text x="43" y="311" textLength="18">3.</text>
-<text x="70" y="311" textLength="36">시작</text>
-<text x="115" y="311" textLength="72">프로그램</text>
-<text x="196" y="311" textLength="36">항목</text>
-<text x="241" y="311" textLength="36">제거</text>
-<text x="295" y="311" textLength="648">HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
-<text x="70" y="331" textLength="72">로그온할</text>
-<text x="151" y="331" textLength="18">때</text>
-<text x="178" y="331" textLength="72">자동으로</text>
-<text x="259" y="331" textLength="72">실행되지</text>
-<text x="340" y="331" textLength="36">않게</text>
-<text x="385" y="331" textLength="54">됩니다</text>
-<text x="43" y="351" textLength="18">4.</text>
-<text x="70" y="351" textLength="36">파일</text>
-<text x="115" y="351" textLength="36">격리</text>
-<text x="169" y="351" textLength="720">C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js</text>
-<text x="70" y="371" textLength="54">파일을</text>
-<text x="133" y="371" textLength="72">격리소로</text>
-<text x="214" y="371" textLength="72">옮깁니다</text>
-<text x="286" y="371" textLength="9">.</text>
-<text x="304" y="371" textLength="54">지우는</text>
-<text x="367" y="371" textLength="36">것이</text>
-<text x="412" y="371" textLength="54">아니라</text>
-<text x="475" y="371" textLength="54">되돌릴</text>
-<text x="538" y="371" textLength="18">수</text>
-<text x="565" y="371" textLength="72">있습니다</text>
-<text x="43" y="391" textLength="18">5.</text>
-<text x="70" y="391" textLength="36">폴더</text>
-<text x="115" y="391" textLength="36">삭제</text>
-<text x="169" y="391" textLength="621">C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
-<text x="70" y="411" textLength="54">폴더와</text>
-<text x="133" y="411" textLength="18">그</text>
-<text x="160" y="411" textLength="36">안의</text>
-<text x="205" y="411" textLength="36">것을</text>
-<text x="250" y="411" textLength="54">통째로</text>
-<text x="313" y="411" textLength="72">지웁니다</text>
-<text x="394" y="411" textLength="9">—</text>
-<text x="412" y="411" textLength="72">격리소에</text>
-<text x="493" y="411" textLength="36">담아</text>
-<text x="538" y="411" textLength="36">두어</text>
-<text x="583" y="411" textLength="54">되돌릴</text>
-<text x="646" y="411" textLength="18">수</text>
-<text x="673" y="411" textLength="72">있습니다</text>
-<text x="43" y="431" textLength="18">6.</text>
-<text x="70" y="431" textLength="36">보안</text>
-<text x="115" y="431" textLength="36">제품</text>
-<text x="160" y="431" textLength="36">예외</text>
-<text x="205" y="431" textLength="36">목록</text>
-<text x="250" y="431" textLength="36">원복</text>
-<text x="304" y="431" textLength="828">HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Progra</text>
-<text x="16" y="451" textLength="315">ms\MicrosoftResourcesAgentV12-we9i6</text>
-<text x="70" y="471" textLength="72">검사에서</text>
-<text x="151" y="471" textLength="36">빠져</text>
-<text x="196" y="471" textLength="36">있던</text>
-<text x="241" y="471" textLength="54">자리를</text>
-<text x="304" y="471" textLength="36">다시</text>
-<text x="349" y="471" textLength="36">검사</text>
-<text x="394" y="471" textLength="72">대상으로</text>
-<text x="475" y="471" textLength="90">되돌립니다</text>
-<text x="34" y="511" textLength="9">*</text>
-<text x="52" y="511" textLength="54">치료를</text>
-<text x="115" y="511" textLength="36">마친</text>
-<text x="160" y="511" textLength="18">뒤</text>
-<text x="187" y="511" textLength="18">이</text>
-<text x="214" y="511" textLength="18">PC</text>
-<text x="241" y="511" textLength="18">를</text>
-<text x="268" y="511" textLength="90">재시작하면</text>
-<text x="367" y="511" textLength="72">자동으로</text>
-<text x="448" y="511" textLength="18">한</text>
-<text x="475" y="511" textLength="18">번</text>
-<text x="502" y="511" textLength="18">더</text>
-<text x="529" y="511" textLength="90">검사합니다</text>
-<text x="619" y="511" textLength="9">(</text>
-<text x="628" y="511" textLength="54">관리자</text>
-<text x="691" y="511" textLength="72">계정으로</text>
-<text x="772" y="511" textLength="90">로그온했을</text>
-<text x="871" y="511" textLength="18">때</text>
-<text x="889" y="511" textLength="18">).</text>
-<text x="16" y="551" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="591" textLength="18">위</text>
-<text x="43" y="591" textLength="36">계획</text>
-<text x="88" y="591" textLength="9">1</text>
-<text x="97" y="591" textLength="18">개</text>
-<text x="115" y="591" textLength="9">(</text>
-<text x="124" y="591" textLength="36">바꿀</text>
-<text x="169" y="591" textLength="18">것</text>
-<text x="196" y="591" textLength="9">6</text>
-<text x="205" y="591" textLength="18">건</text>
-<text x="223" y="591" textLength="9">)</text>
-<text x="232" y="591" textLength="18">를</text>
-<text x="259" y="591" textLength="36">모두</text>
-<text x="304" y="591" textLength="90">수행합니다</text>
-<text x="394" y="591" textLength="9">.</text>
-<text x="412" y="591" textLength="72">항목마다</text>
-<text x="493" y="591" textLength="72">메뉴에서</text>
-<text x="574" y="591" textLength="54">되돌릴</text>
-<text x="637" y="591" textLength="18">수</text>
-<text x="664" y="591" textLength="72">있습니다</text>
-<text x="736" y="591" textLength="9">.</text>
-<text x="16" y="611" textLength="90">진행하려면</text>
-<text x="115" y="611" textLength="9">y</text>
-<text x="133" y="611" textLength="36">또는</text>
-<text x="178" y="611" textLength="9">'</text>
-<text x="187" y="611" textLength="18">예</text>
-<text x="205" y="611" textLength="9">'</text>
-<text x="214" y="611" textLength="18">를</text>
-<text x="241" y="611" textLength="108">입력하십시오</text>
-<text x="349" y="611" textLength="9">:</text>
+<text x="205" y="231" textLength="36">삭제</text>
+<text x="259" y="231" textLength="225">\Microsoft\Windows\Locust</text>
+<text x="70" y="251" textLength="36">예약</text>
+<text x="115" y="251" textLength="36">실행</text>
+<text x="160" y="251" textLength="54">등록을</text>
+<text x="223" y="251" textLength="72">없앱니다</text>
+<text x="295" y="251" textLength="9">.</text>
+<text x="313" y="251" textLength="54">정해진</text>
+<text x="376" y="251" textLength="36">때에</text>
+<text x="421" y="251" textLength="72">자동으로</text>
+<text x="502" y="251" textLength="72">실행되지</text>
+<text x="583" y="251" textLength="36">않게</text>
+<text x="628" y="251" textLength="54">됩니다</text>
+<text x="43" y="271" textLength="18">3.</text>
+<text x="70" y="271" textLength="36">시작</text>
+<text x="115" y="271" textLength="72">프로그램</text>
+<text x="196" y="271" textLength="36">항목</text>
+<text x="241" y="271" textLength="36">제거</text>
+<text x="295" y="271" textLength="648">HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
+<text x="70" y="291" textLength="72">로그온할</text>
+<text x="151" y="291" textLength="18">때</text>
+<text x="178" y="291" textLength="72">자동으로</text>
+<text x="259" y="291" textLength="72">실행되지</text>
+<text x="340" y="291" textLength="36">않게</text>
+<text x="385" y="291" textLength="54">됩니다</text>
+<text x="43" y="311" textLength="18">4.</text>
+<text x="70" y="311" textLength="36">파일</text>
+<text x="115" y="311" textLength="36">격리</text>
+<text x="169" y="311" textLength="720">C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js</text>
+<text x="70" y="331" textLength="54">파일을</text>
+<text x="133" y="331" textLength="72">격리소로</text>
+<text x="214" y="331" textLength="72">옮깁니다</text>
+<text x="286" y="331" textLength="9">.</text>
+<text x="304" y="331" textLength="54">지우는</text>
+<text x="367" y="331" textLength="36">것이</text>
+<text x="412" y="331" textLength="54">아니라</text>
+<text x="475" y="331" textLength="54">되돌릴</text>
+<text x="538" y="331" textLength="18">수</text>
+<text x="565" y="331" textLength="72">있습니다</text>
+<text x="43" y="351" textLength="18">5.</text>
+<text x="70" y="351" textLength="36">폴더</text>
+<text x="115" y="351" textLength="36">삭제</text>
+<text x="169" y="351" textLength="621">C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
+<text x="70" y="371" textLength="54">폴더와</text>
+<text x="133" y="371" textLength="18">그</text>
+<text x="160" y="371" textLength="36">안의</text>
+<text x="205" y="371" textLength="36">것을</text>
+<text x="250" y="371" textLength="54">통째로</text>
+<text x="313" y="371" textLength="72">지웁니다</text>
+<text x="394" y="371" textLength="9">—</text>
+<text x="412" y="371" textLength="72">격리소에</text>
+<text x="493" y="371" textLength="36">담아</text>
+<text x="538" y="371" textLength="36">두어</text>
+<text x="583" y="371" textLength="54">되돌릴</text>
+<text x="646" y="371" textLength="18">수</text>
+<text x="673" y="371" textLength="72">있습니다</text>
+<text x="43" y="391" textLength="18">6.</text>
+<text x="70" y="391" textLength="36">보안</text>
+<text x="115" y="391" textLength="36">제품</text>
+<text x="160" y="391" textLength="36">예외</text>
+<text x="205" y="391" textLength="36">목록</text>
+<text x="250" y="391" textLength="36">원복</text>
+<text x="304" y="391" textLength="828">HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Progra</text>
+<text x="16" y="411" textLength="315">ms\MicrosoftResourcesAgentV12-we9i6</text>
+<text x="70" y="431" textLength="72">검사에서</text>
+<text x="151" y="431" textLength="36">빠져</text>
+<text x="196" y="431" textLength="36">있던</text>
+<text x="241" y="431" textLength="54">자리를</text>
+<text x="304" y="431" textLength="36">다시</text>
+<text x="349" y="431" textLength="36">검사</text>
+<text x="394" y="431" textLength="72">대상으로</text>
+<text x="475" y="431" textLength="90">되돌립니다</text>
+<text x="34" y="471" textLength="9">*</text>
+<text x="52" y="471" textLength="54">치료를</text>
+<text x="115" y="471" textLength="36">마친</text>
+<text x="160" y="471" textLength="18">뒤</text>
+<text x="187" y="471" textLength="18">이</text>
+<text x="214" y="471" textLength="18">PC</text>
+<text x="241" y="471" textLength="18">를</text>
+<text x="268" y="471" textLength="90">재시작하면</text>
+<text x="367" y="471" textLength="72">자동으로</text>
+<text x="448" y="471" textLength="18">한</text>
+<text x="475" y="471" textLength="18">번</text>
+<text x="502" y="471" textLength="18">더</text>
+<text x="529" y="471" textLength="90">검사합니다</text>
+<text x="619" y="471" textLength="9">(</text>
+<text x="628" y="471" textLength="54">관리자</text>
+<text x="691" y="471" textLength="72">계정으로</text>
+<text x="772" y="471" textLength="90">로그온했을</text>
+<text x="871" y="471" textLength="18">때</text>
+<text x="889" y="471" textLength="18">).</text>
+<text x="16" y="511" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="551" textLength="18">위</text>
+<text x="43" y="551" textLength="36">계획</text>
+<text x="88" y="551" textLength="9">1</text>
+<text x="97" y="551" textLength="18">개</text>
+<text x="115" y="551" textLength="9">(</text>
+<text x="124" y="551" textLength="36">바꿀</text>
+<text x="169" y="551" textLength="18">것</text>
+<text x="196" y="551" textLength="9">6</text>
+<text x="205" y="551" textLength="18">건</text>
+<text x="223" y="551" textLength="9">)</text>
+<text x="232" y="551" textLength="18">를</text>
+<text x="259" y="551" textLength="36">모두</text>
+<text x="304" y="551" textLength="90">수행합니다</text>
+<text x="394" y="551" textLength="9">.</text>
+<text x="412" y="551" textLength="72">항목마다</text>
+<text x="493" y="551" textLength="72">메뉴에서</text>
+<text x="574" y="551" textLength="54">되돌릴</text>
+<text x="637" y="551" textLength="18">수</text>
+<text x="664" y="551" textLength="72">있습니다</text>
+<text x="736" y="551" textLength="9">.</text>
+<text x="16" y="571" textLength="90">진행하려면</text>
+<text x="115" y="571" textLength="9">y</text>
+<text x="133" y="571" textLength="36">또는</text>
+<text x="178" y="571" textLength="9">'</text>
+<text x="187" y="571" textLength="18">예</text>
+<text x="205" y="571" textLength="9">'</text>
+<text x="214" y="571" textLength="18">를</text>
+<text x="241" y="571" textLength="108">입력하십시오</text>
+<text x="349" y="571" textLength="9">:</text>
 </g>
 </svg>

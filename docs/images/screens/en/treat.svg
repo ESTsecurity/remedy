@@ -1,31 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="592" viewBox="0 0 1148 592" role="img">
 <title>remedy rules-2026.12.10.2 — Treatment — everything that will change, shown before you approve</title>
-<rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
-<rect x="16" y="16" width="594" height="20" fill="#CCCCCC"/>
+<rect width="1148" height="592" rx="8" fill="#0C0C0C"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="594" fill="#0C0C0C">&gt; 16. Treat everything found (1 item(s) · shows the changes first)</text>
-<text x="34" y="51" textLength="63">0. Quit</text>
-<text x="16" y="71" textLength="999">Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.</text>
-<text x="16" y="111" textLength="261">[1/1] EvilAI (Locust) Removal</text>
-<text x="16" y="151" textLength="126">Starting scan.</text>
-<text x="16" y="171" textLength="342" fill="#C50F1F" font-weight="bold">✗ Scan done : 5 trace(s) · 1 threat(s)</text>
-<text x="16" y="211" textLength="189">6 action(s) will run:</text>
-<text x="43" y="231" textLength="495">1. Disable persistence entry  \Microsoft\Windows\Locust</text>
-<text x="70" y="251" textLength="495">turns it off first so it cannot run while being removed</text>
-<text x="43" y="271" textLength="486">2. Delete persistence entry  \Microsoft\Windows\Locust</text>
-<text x="70" y="291" textLength="531">removes the scheduled entry so it no longer runs on its own</text>
-<text x="43" y="311" textLength="873">3. Remove autorun entry  HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
-<text x="70" y="331" textLength="522">it will no longer start automatically when a user signs in</text>
-<text x="43" y="351" textLength="900">4. Quarantine file  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js</text>
-<text x="70" y="371" textLength="540">moves the file into quarantine — not deleted, and reversible</text>
-<text x="43" y="391" textLength="783">5. Delete folder  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
-<text x="70" y="411" textLength="675">deletes the folder and everything in it — kept in quarantine, so reversible</text>
-<text x="43" y="431" textLength="1089">6. Restore AV exclusions  HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Programs\</text>
-<text x="16" y="451" textLength="288">MicrosoftResourcesAgentV12-we9i6</text>
-<text x="70" y="471" textLength="396">puts the excluded places back under scanning</text>
-<text x="34" y="511" textLength="864">* After you restart this PC, one more check runs automatically (when an administrator signs in).</text>
-<text x="16" y="551" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="591" textLength="711">The 1 plans above (6 change(s)) will all run. Each can be undone from the menu.</text>
-<text x="16" y="611" textLength="243">Type y or 'yes' to proceed:</text>
+<text x="16" y="31" textLength="999">Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.</text>
+<text x="16" y="71" textLength="261">[1/1] EvilAI (Locust) Removal</text>
+<text x="16" y="111" textLength="126">Starting scan.</text>
+<text x="16" y="131" textLength="342" fill="#C50F1F" font-weight="bold">✗ Scan done : 5 trace(s) · 1 threat(s)</text>
+<text x="16" y="171" textLength="189">6 action(s) will run:</text>
+<text x="43" y="191" textLength="495">1. Disable persistence entry  \Microsoft\Windows\Locust</text>
+<text x="70" y="211" textLength="495">turns it off first so it cannot run while being removed</text>
+<text x="43" y="231" textLength="486">2. Delete persistence entry  \Microsoft\Windows\Locust</text>
+<text x="70" y="251" textLength="531">removes the scheduled entry so it no longer runs on its own</text>
+<text x="43" y="271" textLength="873">3. Remove autorun entry  HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater</text>
+<text x="70" y="291" textLength="522">it will no longer start automatically when a user signs in</text>
+<text x="43" y="311" textLength="900">4. Quarantine file  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6\preload.js</text>
+<text x="70" y="331" textLength="540">moves the file into quarantine — not deleted, and reversible</text>
+<text x="43" y="351" textLength="783">5. Delete folder  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12-we9i6</text>
+<text x="70" y="371" textLength="675">deletes the folder and everything in it — kept in quarantine, so reversible</text>
+<text x="43" y="391" textLength="1089">6. Restore AV exclusions  HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Programs\</text>
+<text x="16" y="411" textLength="288">MicrosoftResourcesAgentV12-we9i6</text>
+<text x="70" y="431" textLength="396">puts the excluded places back under scanning</text>
+<text x="34" y="471" textLength="864">* After you restart this PC, one more check runs automatically (when an administrator signs in).</text>
+<text x="16" y="511" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="551" textLength="711">The 1 plans above (6 change(s)) will all run. Each can be undone from the menu.</text>
+<text x="16" y="571" textLength="243">Type y or 'yes' to proceed:</text>
 </g>
 </svg>
