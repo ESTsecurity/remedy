@@ -1,17 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy v1.35.0 — Quick scan results and next steps</title>
+<title>remedy rules-2026.12.10.2 — Quick scan results and next steps</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="536" width="261" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="333">Scan done : 0 trace(s) · 0 vulnerable</text>
-<text x="16" y="71" textLength="261" fill="#13A10E">✓ No vulnerability was found.</text>
-<text x="16" y="111" textLength="441">[10/10] PHP2Shell check (CVE-2026-109618, 109619)</text>
-<text x="16" y="151" textLength="126">Starting scan.</text>
-<text x="16" y="171" textLength="333">Scan done : 0 trace(s) · 0 vulnerable</text>
-<text x="16" y="211" textLength="261" fill="#13A10E">✓ No vulnerability was found.</text>
-<text x="16" y="251" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="271" textLength="621">Quick scan results — 10 items · found 2 · needs review 1 · no changes</text>
-<text x="34" y="291" textLength="486" fill="#C50F1F" font-weight="bold">✗ EvilAI (Locust) Removal — Threat found, not treated.</text>
+<text x="16" y="51" textLength="441">[10/10] PHP2Shell check (CVE-2026-109618, 109619)</text>
+<text x="16" y="91" textLength="126">Starting scan.</text>
+<text x="16" y="111" textLength="333">Scan done : 0 trace(s) · 0 vulnerable</text>
+<text x="16" y="151" textLength="261" fill="#13A10E">✓ No vulnerability was found.</text>
+<text x="16" y="191" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="211" textLength="621">Quick scan results — 10 items · found 2 · needs review 1 · no changes</text>
+<text x="34" y="231" textLength="486" fill="#C50F1F" font-weight="bold">✗ EvilAI (Locust) Removal — Threat found, not treated.</text>
+<text x="52" y="251" textLength="612">Must do: If treated, restart the PC and sign in as an administrator.</text>
+<text x="133" y="271" textLength="567">Uninstall the fake app (such as PDF Editor) in Settings &gt; Apps.</text>
+<text x="133" y="291" textLength="585">Change passwords on another device and run a full antivirus scan.</text>
 <text x="34" y="311" textLength="729" fill="#C50F1F" font-weight="bold">✗ Java4Shell check (CVE-2026-114938) — Vulnerable. Review the items listed above.</text>
 <text x="34" y="331" textLength="1062" fill="#C19C00">! Node2Shell check (CVE-2026-111497) — Review needed: there is no basis to call the items listed above not vulnerable.</text>
 <text x="34" y="351" textLength="432">The other 7 — nothing found 7 · not applicable 0</text>
