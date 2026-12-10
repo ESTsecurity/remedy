@@ -1,72 +1,88 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
-<title>remedy v1.35.0 — 빠른 검사 결과와 다음 할 일</title>
+<title>remedy rules-2026.12.10.2 — 빠른 검사 결과와 다음 할 일</title>
 <rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="536" width="252" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="36">검사</text>
-<text x="61" y="31" textLength="36">완료</text>
-<text x="106" y="31" textLength="9">:</text>
-<text x="124" y="31" textLength="36">흔적</text>
-<text x="169" y="31" textLength="9">0</text>
-<text x="178" y="31" textLength="18">건</text>
-<text x="205" y="31" textLength="9">·</text>
-<text x="223" y="31" textLength="36">취약</text>
-<text x="268" y="31" textLength="9">0</text>
-<text x="277" y="31" textLength="18">건</text>
-<text x="16" y="71" textLength="9" fill="#13A10E">✓</text>
-<text x="34" y="71" textLength="54" fill="#13A10E">취약한</text>
-<text x="97" y="71" textLength="36" fill="#13A10E">곳을</text>
-<text x="142" y="71" textLength="36" fill="#13A10E">찾지</text>
-<text x="187" y="71" textLength="90" fill="#13A10E">못했습니다</text>
-<text x="277" y="71" textLength="9" fill="#13A10E">.</text>
-<text x="16" y="111" textLength="153">[10/10] PHP2Shell</text>
-<text x="178" y="111" textLength="36">점검</text>
-<text x="223" y="111" textLength="234">(CVE-2026-109618 · 109619)</text>
-<text x="16" y="151" textLength="54">검사를</text>
-<text x="79" y="151" textLength="90">시작합니다</text>
-<text x="169" y="151" textLength="9">.</text>
-<text x="16" y="171" textLength="36">검사</text>
-<text x="61" y="171" textLength="36">완료</text>
-<text x="106" y="171" textLength="9">:</text>
-<text x="124" y="171" textLength="36">흔적</text>
-<text x="169" y="171" textLength="9">0</text>
-<text x="178" y="171" textLength="18">건</text>
-<text x="205" y="171" textLength="9">·</text>
-<text x="223" y="171" textLength="36">취약</text>
-<text x="268" y="171" textLength="9">0</text>
-<text x="277" y="171" textLength="18">건</text>
-<text x="16" y="211" textLength="9" fill="#13A10E">✓</text>
-<text x="34" y="211" textLength="54" fill="#13A10E">취약한</text>
-<text x="97" y="211" textLength="36" fill="#13A10E">곳을</text>
-<text x="142" y="211" textLength="36" fill="#13A10E">찾지</text>
-<text x="187" y="211" textLength="90" fill="#13A10E">못했습니다</text>
-<text x="277" y="211" textLength="9" fill="#13A10E">.</text>
-<text x="16" y="251" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="271" textLength="36">빠른</text>
-<text x="61" y="271" textLength="36">검사</text>
-<text x="106" y="271" textLength="36">결과</text>
-<text x="151" y="271" textLength="9">—</text>
-<text x="169" y="271" textLength="36">항목</text>
-<text x="214" y="271" textLength="18">10</text>
-<text x="232" y="271" textLength="18">개</text>
-<text x="259" y="271" textLength="9">·</text>
-<text x="277" y="271" textLength="36">찾음</text>
-<text x="322" y="271" textLength="27">2 ·</text>
-<text x="358" y="271" textLength="36">확인</text>
-<text x="403" y="271" textLength="36">필요</text>
-<text x="448" y="271" textLength="27">1 ·</text>
-<text x="484" y="271" textLength="36">바꾼</text>
-<text x="529" y="271" textLength="18">것</text>
-<text x="556" y="271" textLength="36">없음</text>
-<text x="34" y="291" textLength="144" fill="#C50F1F" font-weight="bold">✗ EvilAI(Locust)</text>
-<text x="187" y="291" textLength="36" fill="#C50F1F" font-weight="bold">제거</text>
-<text x="232" y="291" textLength="9" fill="#C50F1F" font-weight="bold">—</text>
-<text x="250" y="291" textLength="36" fill="#C50F1F" font-weight="bold">위협</text>
-<text x="295" y="291" textLength="36" fill="#C50F1F" font-weight="bold">발견</text>
-<text x="331" y="291" textLength="9" fill="#C50F1F" font-weight="bold">,</text>
-<text x="349" y="291" textLength="72" fill="#C50F1F" font-weight="bold">치료하지</text>
-<text x="430" y="291" textLength="90" fill="#C50F1F" font-weight="bold">않았습니다</text>
-<text x="520" y="291" textLength="9" fill="#C50F1F" font-weight="bold">.</text>
+<text x="16" y="51" textLength="153">[10/10] PHP2Shell</text>
+<text x="178" y="51" textLength="36">점검</text>
+<text x="223" y="51" textLength="234">(CVE-2026-109618 · 109619)</text>
+<text x="16" y="91" textLength="54">검사를</text>
+<text x="79" y="91" textLength="90">시작합니다</text>
+<text x="169" y="91" textLength="9">.</text>
+<text x="16" y="111" textLength="36">검사</text>
+<text x="61" y="111" textLength="36">완료</text>
+<text x="106" y="111" textLength="9">:</text>
+<text x="124" y="111" textLength="36">흔적</text>
+<text x="169" y="111" textLength="9">0</text>
+<text x="178" y="111" textLength="18">건</text>
+<text x="205" y="111" textLength="9">·</text>
+<text x="223" y="111" textLength="36">취약</text>
+<text x="268" y="111" textLength="9">0</text>
+<text x="277" y="111" textLength="18">건</text>
+<text x="16" y="151" textLength="9" fill="#13A10E">✓</text>
+<text x="34" y="151" textLength="54" fill="#13A10E">취약한</text>
+<text x="97" y="151" textLength="36" fill="#13A10E">곳을</text>
+<text x="142" y="151" textLength="36" fill="#13A10E">찾지</text>
+<text x="187" y="151" textLength="90" fill="#13A10E">못했습니다</text>
+<text x="277" y="151" textLength="9" fill="#13A10E">.</text>
+<text x="16" y="191" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="211" textLength="36">빠른</text>
+<text x="61" y="211" textLength="36">검사</text>
+<text x="106" y="211" textLength="36">결과</text>
+<text x="151" y="211" textLength="9">—</text>
+<text x="169" y="211" textLength="36">항목</text>
+<text x="214" y="211" textLength="18">10</text>
+<text x="232" y="211" textLength="18">개</text>
+<text x="259" y="211" textLength="9">·</text>
+<text x="277" y="211" textLength="36">찾음</text>
+<text x="322" y="211" textLength="27">2 ·</text>
+<text x="358" y="211" textLength="36">확인</text>
+<text x="403" y="211" textLength="36">필요</text>
+<text x="448" y="211" textLength="27">1 ·</text>
+<text x="484" y="211" textLength="36">바꾼</text>
+<text x="529" y="211" textLength="18">것</text>
+<text x="556" y="211" textLength="36">없음</text>
+<text x="34" y="231" textLength="144" fill="#C50F1F" font-weight="bold">✗ EvilAI(Locust)</text>
+<text x="187" y="231" textLength="36" fill="#C50F1F" font-weight="bold">제거</text>
+<text x="232" y="231" textLength="9" fill="#C50F1F" font-weight="bold">—</text>
+<text x="250" y="231" textLength="36" fill="#C50F1F" font-weight="bold">위협</text>
+<text x="295" y="231" textLength="36" fill="#C50F1F" font-weight="bold">발견</text>
+<text x="331" y="231" textLength="9" fill="#C50F1F" font-weight="bold">,</text>
+<text x="349" y="231" textLength="72" fill="#C50F1F" font-weight="bold">치료하지</text>
+<text x="430" y="231" textLength="90" fill="#C50F1F" font-weight="bold">않았습니다</text>
+<text x="520" y="231" textLength="9" fill="#C50F1F" font-weight="bold">.</text>
+<text x="52" y="251" textLength="18">꼭</text>
+<text x="79" y="251" textLength="18">할</text>
+<text x="106" y="251" textLength="18">일</text>
+<text x="124" y="251" textLength="9">:</text>
+<text x="142" y="251" textLength="90">치료했으면</text>
+<text x="241" y="251" textLength="18">PC</text>
+<text x="268" y="251" textLength="18">를</text>
+<text x="295" y="251" textLength="36">다시</text>
+<text x="340" y="251" textLength="54">시작해</text>
+<text x="403" y="251" textLength="72">관리자로</text>
+<text x="484" y="251" textLength="126">로그온하십시오</text>
+<text x="610" y="251" textLength="9">.</text>
+<text x="142" y="271" textLength="36">설정</text>
+<text x="187" y="271" textLength="9">&gt;</text>
+<text x="205" y="271" textLength="54">앱에서</text>
+<text x="268" y="271" textLength="36">가짜</text>
+<text x="313" y="271" textLength="18">앱</text>
+<text x="331" y="271" textLength="99">(PDF Editor</text>
+<text x="439" y="271" textLength="18">등</text>
+<text x="457" y="271" textLength="9">)</text>
+<text x="466" y="271" textLength="18">을</text>
+<text x="493" y="271" textLength="108">제거하십시오</text>
+<text x="601" y="271" textLength="9">.</text>
+<text x="142" y="291" textLength="90">비밀번호를</text>
+<text x="241" y="291" textLength="36">다른</text>
+<text x="286" y="291" textLength="72">기기에서</text>
+<text x="367" y="291" textLength="54">바꾸고</text>
+<text x="430" y="291" textLength="72">백신으로</text>
+<text x="511" y="291" textLength="18">PC</text>
+<text x="538" y="291" textLength="54">전체를</text>
+<text x="601" y="291" textLength="108">검사하십시오</text>
+<text x="709" y="291" textLength="9">.</text>
 <text x="34" y="311" textLength="108" fill="#C50F1F" font-weight="bold">✗ Java4Shell</text>
 <text x="151" y="311" textLength="36" fill="#C50F1F" font-weight="bold">점검</text>
 <text x="196" y="311" textLength="171" fill="#C50F1F" font-weight="bold">(CVE-2026-114938) —</text>
