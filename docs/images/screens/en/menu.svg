@@ -1,43 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="632" viewBox="0 0 1148 632" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="652" viewBox="0 0 1148 652" role="img">
 <title>remedy rules-2026.12.10.2 — The first screen, where you choose what to scan</title>
-<rect width="1148" height="632" rx="8" fill="#0C0C0C"/>
+<rect width="1148" height="652" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="16" width="18" height="20" fill="#1C1C1C"/>
 <rect x="34" y="16" width="90" height="20" fill="#FFFFFF"/>
 <rect x="124" y="16" width="369" height="20" fill="#1C1C1C"/>
 <rect x="16" y="36" width="18" height="20" fill="#1C1C1C"/>
 <rect x="34" y="36" width="27" height="20" fill="#FFFFFF"/>
-<rect x="61" y="36" width="27" height="20" fill="#1C1C1C"/>
-<rect x="88" y="36" width="27" height="20" fill="#D70000"/>
-<rect x="115" y="36" width="378" height="20" fill="#1C1C1C"/>
+<rect x="61" y="36" width="36" height="20" fill="#1C1C1C"/>
+<rect x="97" y="36" width="36" height="20" fill="#FFFFFF"/>
+<rect x="133" y="36" width="360" height="20" fill="#1C1C1C"/>
 <rect x="16" y="56" width="18" height="20" fill="#1C1C1C"/>
-<rect x="34" y="56" width="27" height="20" fill="#FFFFFF"/>
-<rect x="61" y="56" width="36" height="20" fill="#1C1C1C"/>
-<rect x="97" y="56" width="36" height="20" fill="#D70000"/>
-<rect x="133" y="56" width="360" height="20" fill="#1C1C1C"/>
-<rect x="16" y="156" width="522" height="20" fill="#CCCCCC"/>
+<rect x="34" y="56" width="90" height="20" fill="#FFFFFF"/>
+<rect x="124" y="56" width="369" height="20" fill="#1C1C1C"/>
+<rect x="16" y="76" width="18" height="20" fill="#1C1C1C"/>
+<rect x="34" y="76" width="27" height="20" fill="#FFFFFF"/>
+<rect x="61" y="76" width="27" height="20" fill="#1C1C1C"/>
+<rect x="88" y="76" width="27" height="20" fill="#D70000"/>
+<rect x="115" y="76" width="378" height="20" fill="#1C1C1C"/>
+<rect x="16" y="96" width="18" height="20" fill="#1C1C1C"/>
+<rect x="34" y="96" width="27" height="20" fill="#FFFFFF"/>
+<rect x="61" y="96" width="36" height="20" fill="#1C1C1C"/>
+<rect x="97" y="96" width="36" height="20" fill="#D70000"/>
+<rect x="133" y="96" width="360" height="20" fill="#1C1C1C"/>
+<rect x="16" y="196" width="522" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="169" y="31" textLength="54" fill="#FFFFFF" font-weight="bold">remedy</text>
-<text x="169" y="51" textLength="306" fill="#9E9E9E">version 1.35.0  rules 2026.12.10.2</text>
-<text x="16" y="111" textLength="306">Running with administrator rights.</text>
-<text x="16" y="151" textLength="360">What would you like to check? (13 items)</text>
-<text x="16" y="171" textLength="522" fill="#0C0C0C">&gt; 1. Quick scan (recommended · 10 items · changes nothing)</text>
-<text x="34" y="191" textLength="576">2. Full scan (11 items · whole disks too · can take a long time)</text>
-<text x="16" y="231" textLength="126">Recently added</text>
-<text x="34" y="251" textLength="720">3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]</text>
-<text x="16" y="291" textLength="99">Other items</text>
-<text x="34" y="311" textLength="234">4. EvilAI (Locust) Removal</text>
-<text x="34" y="331" textLength="432">5. WinWyvern check (detect only, CVE-2025-45737)</text>
-<text x="34" y="351" textLength="333">6. WinWyvern Removal (CVE-2025-45737)</text>
-<text x="34" y="371" textLength="360">7. Apache HTTP/2 check (CVE-2026-119618)</text>
-<text x="34" y="391" textLength="333">8. Java4Shell check (CVE-2026-114938)</text>
-<text x="34" y="411" textLength="387">9. Log4j check (CVE-2021-44228 and related)</text>
-<text x="34" y="431" textLength="954">10. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)</text>
-<text x="34" y="451" textLength="342">11. Node2Shell check (CVE-2026-111497)</text>
-<text x="34" y="471" textLength="612">12. PHP November security update check (CVE-2026-129474 and 17 more)</text>
-<text x="34" y="491" textLength="567">13. PHP session upload progress setting check (CVE-2026-115560)</text>
-<text x="34" y="511" textLength="405">14. PHP2Shell check (CVE-2026-109618, 109619)</text>
-<text x="34" y="531" textLength="738">15. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]</text>
-<text x="34" y="551" textLength="63">0. Quit</text>
-<text x="16" y="591" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
+<text x="169" y="51" textLength="99" fill="#8787AF" font-weight="bold">ESTsecurity</text>
+<text x="169" y="71" textLength="54" fill="#FFFFFF" font-weight="bold">remedy</text>
+<text x="169" y="91" textLength="306" fill="#9E9E9E">version 1.35.0  rules 2026.12.10.2</text>
+<text x="16" y="151" textLength="306">Running with administrator rights.</text>
+<text x="16" y="191" textLength="360">What would you like to check? (13 items)</text>
+<text x="16" y="211" textLength="522" fill="#0C0C0C">&gt; 1. Quick scan (recommended · 10 items · changes nothing)</text>
+<text x="34" y="231" textLength="576">2. Full scan (11 items · whole disks too · can take a long time)</text>
+<text x="16" y="271" textLength="126">Recently added</text>
+<text x="34" y="291" textLength="720">3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]</text>
+<text x="16" y="331" textLength="99">Other items</text>
+<text x="34" y="351" textLength="234">4. EvilAI (Locust) Removal</text>
+<text x="34" y="371" textLength="432">5. WinWyvern check (detect only, CVE-2025-45737)</text>
+<text x="34" y="391" textLength="333">6. WinWyvern Removal (CVE-2025-45737)</text>
+<text x="34" y="411" textLength="360">7. Apache HTTP/2 check (CVE-2026-119618)</text>
+<text x="34" y="431" textLength="333">8. Java4Shell check (CVE-2026-114938)</text>
+<text x="34" y="451" textLength="387">9. Log4j check (CVE-2021-44228 and related)</text>
+<text x="34" y="471" textLength="954">10. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)</text>
+<text x="34" y="491" textLength="342">11. Node2Shell check (CVE-2026-111497)</text>
+<text x="34" y="511" textLength="612">12. PHP November security update check (CVE-2026-129474 and 17 more)</text>
+<text x="34" y="531" textLength="567">13. PHP session upload progress setting check (CVE-2026-115560)</text>
+<text x="34" y="551" textLength="405">14. PHP2Shell check (CVE-2026-109618, 109619)</text>
+<text x="34" y="571" textLength="738">15. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]</text>
+<text x="34" y="591" textLength="63">0. Quit</text>
+<text x="16" y="631" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
 </g>
 </svg>
