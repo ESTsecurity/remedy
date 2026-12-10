@@ -9,41 +9,31 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20x64-informational)
 ![License](https://img.shields.io/badge/license-proprietary-lightgrey)
 
-A dedicated cleaner that runs without installation to **find, treat and undo** specific threats. It works on Windows and
-Linux.
+A dedicated cleaner that runs without installation to **find, treat and undo** specific threats on Windows and Linux.
 
-![Quick scan results and next steps](docs/images/screens/en/scan.svg)
+![The first screen, where you choose what to scan](docs/images/screens/en/menu.svg)
 
-*The screens on this page are the latest release's own output on a test machine with a harmless demo infection,
-captured again at every release.*
-
-- **Shows you before it changes anything** — a scan changes nothing. A treatment lists everything it will change and
-  starts only after you approve.
-- **Can be undone** — removed files are kept in quarantine and come back with *Undo a treatment* in the menu.
-- **Does not communicate** — the scan and treatment program has no network code, so it works as-is on isolated
-  networks. Items that use the network, the *remote checks*, are handled by the separate `remedy-net`, and you are
-  told before you pick one.
-- **Uses signed rules only** — the program checks rule signatures with the public key built into it. This applies to
-  rules picked from the menu and to a rule folder given on the command line alike (since 1.29.0).
-
-The program shows Korean screens on a Korean system and English screens everywhere else. To choose, start it with
-`--lang en` or `--lang ko`.
+- **Shows you before it changes anything** — a scan changes nothing; a treatment lists every change and starts only
+  after you approve.
+- **Can be undone** — removed files are kept in quarantine and come back with *Undo a treatment*.
+- **Does not communicate** — the scan and treatment program has no network code, so it works on isolated networks. Only
+  the *remote checks* use the network, through the separate `remedy-net`, and you are told before you pick one.
+- **Uses signed rules only** — the program checks every rule's signature with the public key built into it.
 
 ## Quick start
 
-1. **Download** — from the [latest release](https://github.com/ESTsecurity/remedy/releases/latest), download the one
-   file for where you will use it. One file holds the program and all the rules for that OS.
+1. **Download** the one file for where you will use it from the
+   [latest release](https://github.com/ESTsecurity/remedy/releases/latest) — it holds the program and all the rules for
+   that OS. Checking it first is recommended ([Verify the download](#verify-the-download)).
 
    | Where | File |
    |---|---|
    | Windows 10 · 11 · Server 2016 or later (x64) | `remedy-windows-x64.zip` |
    | Linux x86_64 — RHEL family · Debian · Ubuntu · Alpine | `remedy-linux-x64.tar.gz` |
 
-2. **Verify (recommended)** — use `SHA256SUMS` from the same release to confirm it is the file we published
-   ([Verify the download](#verify-the-download)).
-3. **Run**
+2. **Run** it on a local disk of each PC or server (for example `C:\remedy` · `/root/remedy`).
    - **Windows** — unpack the zip with *Extract All* and double-click `remedy.exe`. If it opens without administrator
-     rights, pick **1. Reopen as administrator** on the first screen and click [Yes] in the User Account Control window.
+     rights, pick **1. Reopen as administrator** and click [Yes] in the User Account Control window.
    - **Linux**
 
      ```sh
@@ -51,15 +41,29 @@ The program shows Korean screens on a Korean system and English screens everywhe
      sudo ./remedy
      ```
 
-4. **Choose** — if you are not sure, pick **1. Quick scan**. If it finds something to treat, the same screen offers
-   **Treat everything found** to treat it all at once. To include whole disks, pick **2. Full scan** (it can take a long
-   time).
+3. **Pick 1. Quick scan.** If it finds something to treat, the same screen offers **Treat everything found**. To include
+   whole disks, pick **2. Full scan** (it can take a long time).
 
-![The first screen, where you choose what to scan](docs/images/screens/en/menu.svg)
+![Quick scan results and next steps](docs/images/screens/en/scan.svg)
 
-> **Unpack and run it on a local disk of each PC or server** (for example `C:\remedy` · `/root/remedy`). Quarantined
-> files and treatment records stay in the `state` folder next to the program — if you delete that folder after a
-> treatment, it can no longer be undone.
+> Quarantined files and treatment records stay in the `state` folder next to the program — if you delete that folder
+> after a treatment, it can no longer be undone.
+
+The screens are in Korean on a Korean system and in English everywhere else; start it with `--lang en` or `--lang ko` to
+choose.
+
+## Treat and undo
+
+A treatment lists everything it will change and starts only after you approve:
+
+![Treat everything found — the changes, shown before you approve](docs/images/screens/en/treat.svg)
+
+*Undo a treatment* puts back what the treatment removed:
+
+![Undo a treatment — the result](docs/images/screens/en/restore.svg)
+
+*The screens on this page are the latest release's own output on a test machine with a harmless demo infection,
+captured again at every release.*
 
 <a id="다루는-위협"></a>
 
@@ -92,44 +96,16 @@ The program shows Korean screens on a Korean system and English screens everywhe
 | Post-quantum (PQC) key exchange check (TLS, SSH) | Finds only | — | `pqc-kex-check-linux` 0.1.2 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
 <!-- threats:end -->
 
-What to do after a treatment, and what this tool cannot see, differ by threat — see
-[Per-threat guidance](#per-threat-guidance).
-
-## Reading the screen
-
-When a task ends, a result line and **Next** point to where to go on with a menu number. In an item's menu, `0` goes back
-to the screen where you choose what to scan, and `0` on that screen quits. Records, program information and the commands
-for operators and rule authors are under **More** at the end of the menu.
-
-| Result line | Meaning · what to do |
-|---|---|
-| No threat was found. | No threat known to that item is on this machine. |
-| Threat found, treated | Treated. If you judge it a false positive, undo it with *Undo a treatment*. |
-| Threat found, not treated. | You only scanned, or you did not approve. |
-| Partial failure | The *failed* lines just above say what could not be done and why — fix the cause, then scan and treat again. |
-| Vulnerable. | The check found a vulnerable version — update the listed program to the fixed version and restart the service. |
-| Some items are not applied. | A check that looks at whether something is applied found a place where it is not — follow the guidance for the items listed above (fixed version · setting). |
-| Review needed | An installation or setting with no basis for a verdict — the *note* lines above say what to check. |
-| … not everything could be seen … | Not every place could be checked — the reason is in the *note* lines above. |
-| not applicable | The product that item looks at is not on this machine (summary of a quick or full scan). |
-
-A treatment lists everything it will change and starts only after you approve:
-
-![Treat everything found — the changes, shown before you approve](docs/images/screens/en/treat.svg)
-
-*Undo a treatment* puts back what the treatment removed:
-
-![Undo a treatment — the result](docs/images/screens/en/restore.svg)
-
 <a id="위협별-안내"></a>
 
 ## Per-threat guidance
 
 > 한국어: [위협별 안내](README.ko.md#위협별-안내)
 
-For each threat, *what a treatment changes · what you must do · what it cannot see* is in
-[`docs/위협별-안내.md`](docs/위협별-안내.md) (Korean). On a machine without internet access, the same steps are in
-`plugins/<rule>/RELEASE.md` in the downloaded folder.
+What a treatment changes, what you must do and what this tool cannot see differ by threat — they are in
+[`docs/위협별-안내.md`](docs/위협별-안내.md) (Korean). When you run it from the menu, the program also shows what you must
+do right under the item it found (not in the output of a command-line run). On a machine without internet access, the
+same steps are in `plugins/<rule>/RELEASE.md` in the downloaded folder.
 
 <!-- guide:begin — `cargo xtask views --write` 가 docs/위협별-안내.md 의 '안내 표' 줄에서 만든다. 손으로 고치지 않는다 -->
 | Threat | OS | Guide |
@@ -154,7 +130,33 @@ For each threat, *what a treatment changes · what you must do · what it cannot
 | Image files · containers | Windows · Linux | [Guide (Korean)](docs/위협별-안내.md#image-container) |
 <!-- guide:end -->
 
-## Verify the download
+## More
+
+<details>
+<summary><b>Reading the result line</b></summary>
+
+When a task ends, a result line and **Next** point to where to go on with a menu number. In an item's menu, `0` goes back
+to the screen where you choose what to scan, and `0` on that screen quits. Records, program information and the commands
+for operators and rule authors are under **More** at the end of the menu.
+
+| Result line | Meaning · what to do |
+|---|---|
+| No threat was found. | No threat known to that item is on this machine. |
+| Threat found, treated | Treated. If you judge it a false positive, undo it with *Undo a treatment*. |
+| Threat found, not treated. | You only scanned, or you did not approve. |
+| Partial failure | The *failed* lines just above say what could not be done and why — fix the cause, then scan and treat again. |
+| Vulnerable. | The check found a vulnerable version — update the listed program to the fixed version and restart the service. |
+| Some items are not applied. | A check that looks at whether something is applied found a place where it is not — follow the guidance for the items listed above (fixed version · setting). |
+| Review needed | An installation or setting with no basis for a verdict — the *note* lines above say what to check. |
+| … not everything could be seen … | Not every place could be checked — the reason is in the *note* lines above. |
+| not applicable | The product that item looks at is not on this machine (summary of a quick or full scan). |
+
+</details>
+
+<a id="verify-the-download"></a>
+
+<details>
+<summary><b>Verify the download</b></summary>
 
 Put the downloaded file and `SHA256SUMS` from the same release in one folder and check them **before running**.
 
@@ -173,11 +175,13 @@ Put the downloaded file and `SHA256SUMS` from the same release in one folder and
   grep linux SHA256SUMS | sha256sum -c
   ```
 
-If you get `False` or `FAILED`, **do not run it** — delete it and download again. There are two versions: the **program
-version** (`1.24.0`) and the **rules version** (a date · `2026.11.18.3`). Both appear at the top of the screen when it
-runs.
+If you get `False` or `FAILED`, **do not run it** — delete it and download again. There are two versions, the **program
+version** and the **rules version** (a date); both appear at the top of the screen when it runs.
 
-## Requirements · what it does not do
+</details>
+
+<details>
+<summary><b>Requirements · what it does not do</b></summary>
 
 - **Administrator rights** — administrator on Windows, root (`sudo`) on Linux. The *remote check* and the image file
   check do not need them.
@@ -185,14 +189,16 @@ runs.
   Quick and full scans keep result files only for items that found something or need review.
 - It is not a real-time monitor or resident program — you start it when you need it. It has no graphical interface (GUI).
 - It covers only the threats in *Threats covered* above. There are no files for 32-bit Windows or ARM Linux.
-- **The Windows program is code-signed (Authenticode) since 1.24.0** — it checks itself when it starts; on an offline
-  machine without the root certificates it only tells you that it could not check. You can also verify the download with
-  the checksum. Rules are signed and the program checks that signature — a rule folder with a missing or changed
-  signature is not used (exit code 5).
-- **Since 1.29.0** the program looks for Windows system tools and DLLs only in the system folder, and before it carries
-  out an approved treatment plan it checks the plan again against this machine's protection list and limits.
+- **The Windows program is code-signed (Authenticode)** — it checks itself when it starts; on an offline machine without
+  the root certificates it only tells you that it could not check. Rules are signed and the program checks that
+  signature — a rule folder with a missing or changed signature is not used (exit code 5).
+- The program looks for Windows system tools and DLLs only in the system folder, and before it carries out an approved
+  treatment plan it checks the plan again against this machine's protection list and limits.
 
-## Unattended deployment · exit codes
+</details>
+
+<details>
+<summary><b>Unattended deployment · exit codes</b></summary>
 
 With arguments it runs without the menu (add `--yes` to skip the approval question) and reports the result as an exit
 code. An unknown option is not run and ends with 4.
@@ -218,7 +224,9 @@ sudo ./remedy run --plugin ./plugins/cwpdoor-2-clean/plugin.yaml --yes
 
 On Windows, after a treatment, restarting and signing in with an administrator account runs one more scan
 automatically. Undo · rescan · reporting · checking a rule's signature (`plugin verify`) · in-house rules are in the
-[operator guide](docs/operator.md).
+[operator guide](docs/operator.md) (Korean).
+
+</details>
 
 ## Documentation
 
@@ -226,15 +234,8 @@ The documents are in Korean.
 
 | Who | Where |
 |---|---|
-| People who **publish** a rule after receiving a threat (even the first time) | [`docs/긴급-대응.md`](docs/긴급-대응.md#처음-하는-사람--한-장) — from the one-page *first time* guide to publication |
-| People who **run** it in the field | [`docs/operator.md`](docs/operator.md) — deployment · running · undo · reporting |
-| What to do for each threat | [`docs/위협별-안내.md`](docs/위협별-안내.md) |
-| People getting a new version | [`docs/업데이트-내역.md`](docs/업데이트-내역.md) — what changed in each version |
-| People who want the structure | [`docs/remedy-전체-그림.md`](docs/remedy-전체-그림.md) — features · behavior · release · structure |
-| People curious about the screens | [`docs/design/콘솔은-이렇게-보인다.md`](docs/design/콘솔은-이렇게-보인다.md) |
-| People who **write** rules | [`docs/plugin-guide/`](docs/plugin-guide/README.md) |
-| People who **change** the core | [`docs/개발-안내.md`](docs/개발-안내.md) — repository rules · checks before a commit · release |
-| People who **handle** issues | [`docs/이슈-처리.md`](docs/이슈-처리.md) |
+| People who **use** it | [Operator guide](docs/operator.md) (deployment · running · undo · reporting) · [Per-threat guidance](docs/위협별-안내.md) · [Update history](docs/업데이트-내역.md) · [How the screens look](docs/design/콘솔은-이렇게-보인다.md) |
+| People who **make** it | **Publishing a rule for a new threat, even the first time** — [one-page *first time* guide](docs/긴급-대응.md#처음-하는-사람--한-장) · [Overall picture](docs/remedy-전체-그림.md) · [Writing rules](docs/plugin-guide/README.md) · [Changing the core · release](docs/개발-안내.md) · [Handling issues](docs/이슈-처리.md) |
 
 ## Support · reporting
 

@@ -23,6 +23,14 @@
 //! 쓰는 곳은 `<--out>/<말>/<이름>.svg` 다. 넷 가운데 하나라도 없으면 아무것도 쓰지 않고 멈춘다(반쯤 바뀐 README 를
 //! 내지 않는다).
 //!
+//! # 자르기(2026-12-10)
+//!
+//! 그림은 창 전체가 아니라 그 화면의 줄만 담는다([`frame`]) — 첫 화면은 맨 윗줄(배너)부터, 나머지 셋은 그 화면의 첫 줄
+//! (빠른 검사 요약 머리 · 찾은 것 모두 치료하기의 첫 줄 · 복원한 줄)부터, 끝은 마지막 글자 줄까지다. 창에 남은 지난
+//! 출력(앞 항목의 진행 줄 · 메뉴의 남은 줄 · 복원 계획 줄)은 싣지 않는다. 첫 화면의 배너가 창 위로 밀려 올라갔거나
+//! 첫 줄 표지가 화면에 없으면 그리지 않고 멈춘다 — 잘리거나 엉뚱한 그림을 README 에 내지 않는다(생성물 걸음은 그때
+//! 지난 그림을 그대로 둔다).
+//!
 //! # 칸 폭
 //!
 //! 콘솔 호스트처럼 **동아시아 넓은 글자(W · F)만 두 칸**이다 — 폭이 모호한 `·` `—` `─` 는 한 칸이다(러너는 영어
@@ -195,6 +203,8 @@ pub(crate) struct Term {
     top: usize,
     bottom: usize,
     state: State,
+    /// 맨 윗줄이 화면 밖으로 밀려 올라간 줄 수 — 첫 화면은 0 이어야 배너가 온전하다([`frame`]).
+    lost: usize,
 }
 
 impl Term {
@@ -213,6 +223,7 @@ impl Term {
             top: 0,
             bottom: rows - 1,
             state: State::Ground,
+            lost: 0,
         }
     }
 
@@ -378,7 +389,11 @@ impl Term {
     }
 
     fn scroll_up(&mut self, n: usize) {
-        for _ in 0..n.min(self.bottom + 1 - self.top) {
+        let n = n.min(self.bottom + 1 - self.top);
+        if self.top == 0 {
+            self.lost += n;
+        }
+        for _ in 0..n {
             self.grid.remove(self.top);
             self.grid
                 .insert(self.bottom, vec![Cell::blank(self.pen); self.cols]);
@@ -574,7 +589,6 @@ impl Term {
     }
 
     /// 한 줄의 글자(넓은 글자의 뒤 칸은 빼고 · 끝 빈칸은 걷고).
-    #[cfg(test)]
     fn line(&self, y: usize) -> String {
         let s: String = self.grid[y]
             .iter()
@@ -583,6 +597,63 @@ impl Term {
             .collect();
         s.trim_end().to_string()
     }
+
+    /// 빈 줄인가 — 글자도 칠한 바탕도 없다.
+    fn blank_row(&self, y: usize) -> bool {
+        self.grid[y]
+            .iter()
+            .all(|c| c.ch == ' ' && c.pen.colors().1 == DEFAULT_BG)
+    }
+}
+
+/// 그림의 첫 줄 표지 — 그 화면 앞에 남은 지난 출력(앞 항목의 진행 줄 · 메뉴의 남은 줄 · 복원 계획 줄)을 걷는다.
+/// 줄 앞 빈칸을 걷은 글자가 이 말로 시작하는 첫 줄부터 그린다. 엔진의 문구다 — `crates/remedy-cli/src/all.rs` 의
+/// 빠른 검사 요약 머리 · 찾은 것 모두 치료하기의 첫 줄, `restore_cmd.rs` 의 복원한 줄. 첫 화면(`menu`)은 표지 없이
+/// 맨 윗줄부터다(배너가 그 줄이다).
+fn top_mark(lang: &str, shot: &str) -> Option<&'static str> {
+    let ko = lang == "ko";
+    match shot {
+        "scan" => Some(if ko {
+            "빠른 검사 결과"
+        } else {
+            "Quick scan results"
+        }),
+        "treat" => Some(if ko {
+            "찾은 것 모두 치료하기 —"
+        } else {
+            "Treat everything found —"
+        }),
+        "restore" => Some(if ko { "복원 [" } else { "restored [" }),
+        _ => None,
+    }
+}
+
+/// 그릴 줄 — 첫 줄부터 마지막 빈 줄 아닌 줄까지(양 끝 포함).
+///
+/// - 첫 화면은 **맨 윗줄이 밀려 올라가지 않았어야** 한다. 메뉴는 창 높이 안에서만 넘겨 보이고 배너 다섯 줄은 그 밖이라,
+///   창이 낮으면 배너 윗줄이 잘린 채 그려진다(2026-12-10 · 30줄 창의 메뉴 32줄). 그러면 그리지 않고 멈춘다 — 화면 받기
+///   (`Invoke-ReadmeScreens.ps1`)가 창 높이를 꾸러미의 룰 수에 맞춰 정한다.
+/// - 나머지 셋은 [`top_mark`] 의 줄부터다. 그 줄이 화면에 없으면 멈춘다(엔진 문구가 바뀌었다 — 표지를 고친다).
+fn frame(term: &Term, lang: &str, shot: &str) -> Result<(usize, usize), String> {
+    let top = match top_mark(lang, shot) {
+        None if term.lost > 0 => {
+            return Err(format!(
+                "{lang} {shot} — 화면이 창({}줄)보다 길어 맨 윗줄 {}줄이 밀려 올라갔다(배너가 잘린다) — 화면 받기의 창 높이를 늘린다",
+                term.rows, term.lost
+            ))
+        }
+        None => 0,
+        Some(mark) => (0..term.rows)
+            .find(|&y| term.line(y).trim_start().starts_with(mark))
+            .ok_or_else(|| {
+                format!("{lang} {shot} — 첫 줄 표지 '{mark}' 가 화면에 없다(엔진 문구가 바뀌었으면 shots.rs 의 top_mark 를 고친다)")
+            })?,
+    };
+    let bottom = (top..term.rows)
+        .rev()
+        .find(|&y| !term.blank_row(y))
+        .unwrap_or(top);
+    Ok((top, bottom))
 }
 
 fn hex(c: Rgb) -> String {
@@ -656,14 +727,15 @@ fn runs(row: &[Cell]) -> Vec<Run> {
     out
 }
 
-/// 화면을 SVG 로 — 같은 화면이면 같은 바이트다.
-pub(crate) fn svg(term: &Term, title: &str) -> String {
+/// 화면의 `rows`(첫 줄 · 끝 줄 — 양 끝 포함 · [`frame`])를 SVG 로 — 같은 화면이면 같은 바이트다.
+pub(crate) fn svg(term: &Term, title: &str, rows: (usize, usize)) -> String {
+    let (first, last) = (rows.0, rows.1.min(term.rows - 1));
     let width = term.cols * CELL_W + 2 * PAD;
-    let height = term.rows * LINE_H + 2 * PAD;
+    let height = (last + 1 - first.min(last)) * LINE_H + 2 * PAD;
     let mut rects = String::new();
     let mut texts = String::new();
-    for (y, row) in term.grid.iter().enumerate() {
-        let top = PAD + y * LINE_H;
+    for (i, row) in term.grid[first.min(last)..=last].iter().enumerate() {
+        let top = PAD + i * LINE_H;
         // 바탕은 같은 색이 이어진 칸끼리 한 상자다(글자 폭 · 굵기와 상관없이).
         let mut x0 = 0;
         while x0 < row.len() {
@@ -835,9 +907,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 format!("{lang}.marks 에 '{shot}' 이 없다 — 그 화면을 받지 못했다")
             })?;
             let term = screen_at(&raw, at, cols, rows);
+            let lines = frame(&term, lang, shot)?;
             files.push((
                 out.join(lang).join(format!("{shot}.svg")),
-                svg(&term, &title_of(lang, shot, &tag)),
+                svg(&term, &title_of(lang, shot, &tag), lines),
             ));
         }
     }
@@ -947,7 +1020,7 @@ mod tests {
             2,
             "C:\\Users\\test\\AppData <&>\r\n\x1b[48;5;234m  \x1b[0m한글",
         );
-        let s = svg(&t, "제목 & 화면");
+        let s = svg(&t, "제목 & 화면", (0, 1));
         assert!(
             s.contains(">C:\\Users\\test\\AppData &lt;&amp;&gt;</text>"),
             "{s}"
@@ -959,7 +1032,50 @@ mod tests {
             s.contains("x=\"34\" y=\"51\" textLength=\"36\">한글</text>"),
             "{s}"
         );
-        assert_eq!(s, svg(&t, "제목 & 화면"), "같은 화면은 같은 바이트");
+        assert_eq!(s, svg(&t, "제목 & 화면", (0, 1)), "같은 화면은 같은 바이트");
+    }
+
+    /// 그림은 [`frame`] 의 줄만 — 높이는 그 줄 수이고 첫 줄이 맨 위에 선다.
+    #[test]
+    fn the_svg_draws_only_the_framed_rows() {
+        let t = screen(20, 5, "old\r\nQuick scan results\r\nok");
+        let s = svg(&t, "t", (1, 2));
+        assert!(s.contains("height=\"72\""), "두 줄 · {s}");
+        assert!(
+            s.contains("y=\"31\" textLength=\"162\">Quick scan results</text>"),
+            "{s}"
+        );
+        assert!(!s.contains(">old<"), "{s}");
+    }
+
+    /// 나머지 셋은 표지 줄부터 마지막 글자 줄까지 — 앞의 지난 출력과 아래 빈 줄을 걷는다. 표지가 없으면 멈춘다.
+    #[test]
+    fn a_shot_starts_at_its_mark_and_drops_the_blank_tail() {
+        let t = screen(
+            40,
+            8,
+            "[10/10] x\r\n\r\nQuick scan results — 3 items\r\n  found 1\r\n\r\nNext",
+        );
+        assert_eq!(frame(&t, "en", "scan"), Ok((2, 5)));
+        // 한국어 복원 화면은 표지 줄 앞에 '복원' 으로 시작하는 계획 줄이 있다(실제 화면) — 표지의 ' [' 가 그 줄을 거른다.
+        let t = screen(
+            40,
+            6,
+            "        복원 불가  ctime: x\r\n복원할 항목 6건\r\n  [e0] a\r\n\r\n  복원 [e0] a\r\n  복원 [e1] b",
+        );
+        assert_eq!(frame(&t, "ko", "restore"), Ok((4, 5)));
+        let t = screen(30, 4, "> 16. Treat everything found (1)\r\n");
+        assert!(frame(&t, "en", "treat").is_err(), "메뉴 줄은 표지가 아니다");
+    }
+
+    /// 첫 화면은 맨 윗줄이 밀려 올라가면 그리지 않는다 — 배너가 잘린 그림을 내지 않는다(2026-12-10 · 30줄 창).
+    #[test]
+    fn the_first_screen_refuses_a_banner_pushed_off_the_top() {
+        let t = screen(10, 3, "\x1b[48;5;234m  \x1b[0m\r\nb\r\nc");
+        assert_eq!(frame(&t, "en", "menu"), Ok((0, 2)));
+        let t = screen(10, 3, "\x1b[48;5;234m  \x1b[0m\r\nb\r\nc\r\nd");
+        let e = frame(&t, "ko", "menu").expect_err("한 줄이 밀려 올라갔다");
+        assert!(e.contains("1줄이 밀려 올라갔다"), "{e}");
     }
 
     #[test]
