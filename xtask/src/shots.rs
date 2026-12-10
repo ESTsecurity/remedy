@@ -1057,8 +1057,13 @@ mod tests {
             "[10/10] x\r\n\r\nQuick scan results — 3 items\r\n  found 1\r\n\r\nNext",
         );
         assert_eq!(frame(&t, "en", "scan"), Ok((2, 5)));
-        let t = screen(30, 4, "  복원 [e0] a\r\n  복원 [e1] b");
-        assert_eq!(frame(&t, "ko", "restore"), Ok((0, 1)));
+        // 한국어 복원 화면은 표지 줄 앞에 '복원' 으로 시작하는 계획 줄이 있다(실제 화면) — 표지의 ' [' 가 그 줄을 거른다.
+        let t = screen(
+            40,
+            6,
+            "        복원 불가  ctime: x\r\n복원할 항목 6건\r\n  [e0] a\r\n\r\n  복원 [e0] a\r\n  복원 [e1] b",
+        );
+        assert_eq!(frame(&t, "ko", "restore"), Ok((4, 5)));
         let t = screen(30, 4, "> 16. Treat everything found (1)\r\n");
         assert!(frame(&t, "en", "treat").is_err(), "메뉴 줄은 표지가 아니다");
     }

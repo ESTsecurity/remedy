@@ -103,9 +103,9 @@ captured again at every release.*
 > 한국어: [위협별 안내](README.ko.md#위협별-안내)
 
 What a treatment changes, what you must do and what this tool cannot see differ by threat — they are in
-[`docs/위협별-안내.md`](docs/위협별-안내.md) (Korean). Where you must do something, the program also shows it right under
-the item it found. On a machine without internet access, the same steps are in `plugins/<rule>/RELEASE.md` in the
-downloaded folder.
+[`docs/위협별-안내.md`](docs/위협별-안내.md) (Korean). When you run it from the menu, the program also shows what you must
+do right under the item it found (not in the output of a command-line run). On a machine without internet access, the
+same steps are in `plugins/<rule>/RELEASE.md` in the downloaded folder.
 
 <!-- guide:begin — `cargo xtask views --write` 가 docs/위협별-안내.md 의 '안내 표' 줄에서 만든다. 손으로 고치지 않는다 -->
 | Threat | OS | Guide |
@@ -235,7 +235,7 @@ The documents are in Korean.
 | Who | Where |
 |---|---|
 | People who **use** it | [Operator guide](docs/operator.md) (deployment · running · undo · reporting) · [Per-threat guidance](docs/위협별-안내.md) · [Update history](docs/업데이트-내역.md) · [How the screens look](docs/design/콘솔은-이렇게-보인다.md) |
-| People who **make** it | **Publishing a rule for a new threat, even the first time** — [one-page *first time* guide](docs/긴급-대응.md#처음-하는-사람--한-장) · [Overall picture](docs/remedy-전체-그림.md) · [Writing rules](docs/plugin-guide/README.md) · [Changing the core](docs/개발-안내.md) · [Handling issues](docs/이슈-처리.md) |
+| People who **make** it | **Publishing a rule for a new threat, even the first time** — [one-page *first time* guide](docs/긴급-대응.md#처음-하는-사람--한-장) · [Overall picture](docs/remedy-전체-그림.md) · [Writing rules](docs/plugin-guide/README.md) · [Changing the core · release](docs/개발-안내.md) · [Handling issues](docs/이슈-처리.md) |
 
 ## Support · reporting
 
