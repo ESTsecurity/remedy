@@ -116,7 +116,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 |---|---|---|
 | `linux/clean-install.sh` | WSL · 러너 · docker(이미지를 지을 때만 망 · scan 은 네트워크 없는 컨테이너) | 정상 설치 표와 게이트 — systemd · cron · dbus 를 깐 리눅스 이미지 7 에서 룰마다 scan 종료 코드를 재고 기대값 표로 판정한다(K1 · K2) |
 | `linux/edk2-pxe-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 서버 펌웨어(DMI 주입 · Supermicro 표) · 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래 |
-| `linux/menu-keys-verify.sh` | WSL · docker(네트워크 없는 컨테이너 · `script` 의 pty) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 |
+| `linux/menu-keys-verify.sh` | WSL · docker(네트워크 없는 컨테이너 · `script` 의 pty) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 · 첫 화면의 배너 첫 줄이 창 안에 남는가(엔진 1.35.1 부터) |
 | `linux/net-kex-verify.sh` | WSL · docker(이미지를 지을 때만 망 · 서버는 네트워크 없는 컨테이너 · 클라이언트는 그 망 이름공간 · 빈 주소 칸은 바깥 경로 없는 --internal 망) | remedy-net kex 의 원격 키 교환 판정 — 망 없는 OpenSSL s_server · OpenSSH sshd 에 같은 망 이름공간의 일회용 컨테이너에서 kex 를 붙여 TLS(그룹 순서 · 묶음 · TLS 1.2 전용 · HRR · 닫힌 포트) · SSH(기본 · sntrup · 고전 · nistp256 하이브리드 · SSH 아닌 서버)의 적용 · 미적용 · 확인 필요와 화면 낱말, 코어 1.34.0 의 대역 · 목록 파일(127/8 대역 · 접힌 화면 · 결과 표 CSV · 빈 IP 의 서비스 없음과 같은 IP 건너뛰기) |
 | `linux/nfs2root-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 — 지금 도는 커널과 이은 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래 |
 | `linux/node2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | node2shell 리눅스 점검의 판정 — 공식 빌드 해시 · 기준 밖 node · 배포판 패키지 |
@@ -125,7 +125,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `linux/pqc-kex-verify.sh` | WSL · docker(이미지를 지을 때만 망 · 경우마다 네트워크 없는 컨테이너) | 양자 내성(PQC) 키 교환 점검의 판정 — 깐 그대로의 배포판 7 은 그 안에서 nginx 에 PQC 그룹만 제시한 연결과 sshd -T 로 잰 정답과 견주고, 시스템 암호 정책 · sshd 설정 · 라이브러리 판 갈래는 자리 채우기로 |
 | `host/Initialize-RunnerLab.ps1` | GitHub 호스팅 Windows 러너 | 러너를 랩으로 세운다 — 출시 전 필수 점검(`.github/workflows/checks.yml`)의 Windows 잡이 하네스 앞에 부른다 |
 | `host/Invoke-EvilaiVerify.ps1` | Windows 랩(러너 · 랩 VM) | EvilAI(Locust) 제거 룰 — 그 꾸러미의 서명된 룰로 시연 게이트(Invoke-DemoVerify.ps1)를 돈다: 감염을 세워 검사 · 치료 · 되돌리기 · 다시 치료와 대본이 인용한 문구 |
-| `host/Invoke-MenuKeysVerify.ps1` | Windows(이 기계 · 러너) · 가상 콘솔(ConPTY) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 |
+| `host/Invoke-MenuKeysVerify.ps1` | Windows(이 기계 · 러너) · 가상 콘솔(ConPTY) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 · 첫 화면의 배너 첫 줄이 창 안에 남는가(엔진 1.35.1 부터) |
 | `host/Invoke-ReadmeScreens.ps1` | GitHub 호스팅 Windows 러너 | README 화면 넷(첫 화면 · 빠른 검사 결과 · 치료 · 되돌리기)을 공개본으로 한국어 · 영어로 받는다 — 화면 받기 워크플로(`.github/workflows/screens.yml`)가 러너 랩 · 시연 감염 뒤 부른다 |
 | `host/Invoke-RuleHarness.ps1` | Windows 랩(러너 · 랩 VM) | Windows 룰 하네스 하나를 그 머리의 `# 입력:` 줄대로 받은 입력으로 부른다 — 출시 전 필수 점검 ① |
 | `host/Invoke-WinwyvernVerify.ps1` | Windows 랩(러너 · 랩 VM) | WinWyvern 탐지 · 제거 룰 — 취약 드라이버 NeacSafe64 의 서비스(자동 시작 · ImagePath 꼴)와 System32 의 그 파일 · 하나만 남은 흔적 · 다른 시작 유형 · 다른 자리에서 두 룰의 판정이 같은가 · 제거 룰의 치료(서비스의 네 동작) → 다시 검사 → 복원(서비스 키 하위 트리의 값 목록) → 다시 검사 · 서비스 핸들을 붙든 채 치료하면 '다시 시작해야 끝남' 을 알리고 지우는 중의 복원은 멈추는가(엔진 1.26.0 부터) |

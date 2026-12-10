@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# 하네스 표: Windows(이 기계 · 러너) · 가상 콘솔(ConPTY) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기
+# 하네스 표: Windows(이 기계 · 러너) · 가상 콘솔(ConPTY) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 · 첫 화면의 배너 첫 줄이 창 안에 남는가(엔진 1.35.1 부터)
 <#
 .SYNOPSIS
     메뉴의 **고르는 화면이 방향키 화면인가**를 정한 크기의 가상 콘솔(ConPTY)에서 잰다 — 목표
@@ -160,6 +160,56 @@ public static class RemedyPty {
         Marshal.FreeHGlobal(list);
         lock (screen) { return Encoding.UTF8.GetString(screen.ToArray()); }
     }
+
+    // 화면 s 의 앞 end 글자를 가상 콘솔이 그린 차례대로 따라가 맨 윗줄이 창 위로 밀려 올라간 줄 수를 센다 — 커서 줄만 본다
+    // (CSI H · f · d · A · B · E · F · S, ESC D · E · M, 줄바꿈). 가상 콘솔은 줄을 건너뛸 때 절대 자리(CSI 행;열 H)로 가고
+    // 바닥 줄에서 밀 때만 줄바꿈을 낸다 — 줄바꿈만 세면 덜 센다. 줄 꺾임은 세지 않는다(메뉴는 창 폭 − 1 에서 자른다).
+    // 돌려주는 것은 { 밀려 올라간 줄 수, 끝 자리의 커서 줄(0 부터) } 이다.
+    public static int[] TopLost(string s, int rows, int end) {
+        int y = 0, lost = 0, i = 0;
+        if (end > s.Length) end = s.Length;
+        while (i < end) {
+            char c = s[i];
+            if (c == '\x1b' && i + 1 < end) {
+                char k = s[i + 1];
+                if (k == '[') {
+                    int j = i + 2;
+                    while (j < end && (s[j] < '@' || s[j] > '~')) j++;
+                    if (j >= end) break;
+                    string p = s.Substring(i + 2, j - i - 2);
+                    if (!p.StartsWith("?")) {
+                        string[] ps = p.Split(';');
+                        int a = 0, n;
+                        if (ps.Length > 0 && int.TryParse(ps[0], out n)) a = n;
+                        int one = a < 1 ? 1 : a;
+                        switch (s[j]) {
+                            case 'H': case 'f': case 'd': y = one - 1; break;
+                            case 'A': case 'F': y -= one; break;
+                            case 'B': case 'E': y += one; break;
+                            case 'S': lost += one; break;
+                        }
+                        if (y < 0) y = 0;
+                        if (y > rows - 1) y = rows - 1;
+                    }
+                    i = j + 1;
+                    continue;
+                }
+                if (k == ']') {
+                    int j = i + 2;
+                    while (j < end && s[j] != '\x07' && !(s[j] == '\x1b' && j + 1 < end && s[j + 1] == '\\')) j++;
+                    i = (j < end && s[j] == '\x07') ? j + 1 : j + 2;
+                    continue;
+                }
+                if (k == 'D' || k == 'E') { if (y >= rows - 1) lost++; else y++; }
+                else if (k == 'M') { if (y > 0) y--; }
+                i += 2;
+                continue;
+            }
+            if (c == '\n') { if (y >= rows - 1) lost++; else y++; }
+            i++;
+        }
+        return new int[] { lost, y };
+    }
 }
 '@
 
@@ -207,6 +257,41 @@ Write-Check "화면 셋을 지났다" ($modes.Count -eq 3) ("창 $label · 표�
 for ($i = 0; $i -lt 3; $i++) {
     $m = if ($i -lt $modes.Count) { $modes[$i] } else { "표지 없음" }
     Write-Check $names[$i] ($m -eq "방향키") ("창 $label · $m")
+}
+
+# **배너 첫 줄이 창 안에 남는가**(2026-12-10) — 첫 화면(관리자가 아니면 권한 묻기 · 관리자면 룰 고르기)은 메뉴 위에 배너(판
+# 다섯 줄 · 좁으면 한 줄)를 낸다. 메뉴는 창 높이 − 2 안에서 넘겨 보이는데 그 셈에 배너가 없어, 배너 + 메뉴가 창보다 높으면
+# 배너 윗줄이 위로 밀려 올라갔다(Windows 기본 콘솔 120x30 · 80x24 모두). 첫 화면의 안내 줄(`로 고르고 Enter`)까지 가상
+# 콘솔이 그린 차례를 따라가 맨 윗줄이 밀린 줄 수를 센다(RemedyPty.TopLost). 안내 줄 뒤에 엔진이 쓰는 줄바꿈 하나가 있어,
+# 안내 줄이 바닥 줄에 섰으면 그것이 한 줄을 더 민다 — 리눅스 짝의 '줄바꿈 ≤ 창 줄 수 − 1' 과 같은 조건이다. 배너는 판
+# 바탕색(`ESC[48;5;234m`)으로 알아본다. **관리자가 아닌 기계(이 PC · rc 묶음)의 첫 화면은 권한 묻기(8줄)라 보통 창에서는 1.35.0 도
+# 밀리지 않는다** — 룰 고르기가 첫 화면인 길(관리자)의 밀림은 관리자로 돌 때(러너)만 잰다. 고친 엔진(1.35.1 이상)만 센다 — 룰만 바뀐 출시가 싣는 옛 Latest 는 재지 않고
+# 그렇게 적는다(합에 들지 않는다).
+$bannerName = "배너 첫 줄이 보인다(첫 화면)"
+$bannerSince = [version]'1.35.1'
+$engineVer = $null
+# PS 5.1 의 Stop 은 네이티브 호출의 stderr 한 줄에도 멈출 수 있다 — 이 호출만 Continue 로 감싼다.
+$eapKeep = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try { $versionLines = @(& (Join-Path $pkgRoot "remedy.exe") --version 2>$null) } finally { $ErrorActionPreference = $eapKeep }
+if ($versionLines.Count -gt 0 -and "$($versionLines[0])" -match '(\d+\.\d+\.\d+)') { $engineVer = [version]$Matches[1] }
+$hintAt = $screen.IndexOf("로 고르고 Enter")
+if ($null -eq $engineVer) {
+    Write-Check $bannerName $false "꾸러미 엔진의 버전 줄을 읽지 못했다"
+} elseif ($engineVer -lt $bannerSince) {
+    Write-Output ("  해당 없음 {0,-28} 엔진 {1} 은 고치기 전({2} 아래) — 재지 않는다" -f $bannerName, $engineVer, $bannerSince)
+} elseif ($hintAt -lt 0) {
+    Write-Check $bannerName $false "창 $label · 첫 화면의 안내 줄을 찾지 못했다"
+} elseif ($screen.IndexOf([char]27 + "[48;5;234m") -lt 0 -or $screen.IndexOf([char]27 + "[48;5;234m") -gt $hintAt) {
+    Write-Check $bannerName $false "창 $label · 첫 화면에 배너가 없다"
+} else {
+    $track = [RemedyPty]::TopLost($screen, $Rows, $hintAt)
+    $pushed = $track[0] + $(if ($track[1] -ge $Rows - 1) { 1 } else { 0 })
+    if ($pushed -eq 0) {
+        Write-Check $bannerName $true ("창 $label · 안내 줄이 {0}번째 줄 · 밀린 줄 0" -f ($track[1] + 1))
+    } else {
+        Write-Check $bannerName $false ("창 $label · 맨 윗줄 ${pushed}줄이 밀려 올라간다")
+    }
 }
 $tsvLines = @(Get-Content -LiteralPath $checks -Encoding UTF8 | Where-Object { $_ })
 $pass = @($tsvLines | Where-Object { ($_ -split "`t")[1] -eq "1" }).Count

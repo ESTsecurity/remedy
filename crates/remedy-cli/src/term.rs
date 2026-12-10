@@ -581,12 +581,23 @@ pub enum Answer {
 /// 지금까지의 글자 그대로 번호 한 줄을 받는다.
 pub fn choose(rows: &[Row], zero: Option<&str>) -> Answer {
     let n = numbered(rows).count();
-    if fancy() && fits(rows, zero) {
-        if let Some(a) = choose_keys(rows, zero, n, false) {
+    let above = banner_above(rows, zero);
+    if fancy() && fits(rows, zero, above) {
+        if let Some(a) = choose_keys(rows, zero, n, false, above) {
             return a;
         }
     }
     choose_line(rows, zero, n)
+}
+
+/// 세션의 첫 화면이면 그 위에 배너를 내고 낸 줄 수를 돌려준다(아니면 0) — 그 화면은 그만큼 덜 그린다. 배너는 이 화면이
+/// 넘기지 않고 그릴 줄 수를 보고 꼴을 고른다(`banner::emit` · 1.35.1).
+fn banner_above(rows: &[Row], zero: Option<&str>) -> usize {
+    crate::banner::emit(
+        lines(rows, zero, usize::MAX, Some(&hint("", None)))
+            .lines
+            .len(),
+    )
 }
 
 /// [`choose`] 와 같되 **처음 강조가 `0.` 줄**이다 — 작업 뒤의 *다음 할 일* 처럼 Enter 한 번이 '돌아가기' 인 화면. 줄
@@ -594,8 +605,9 @@ pub fn choose(rows: &[Row], zero: Option<&str>) -> Answer {
 /// *"Enter 를 누르면 메뉴로 돌아갑니다"* 와 같은 일을 한다(메뉴 하네스가 넣는 빈 줄 그대로 · 목표 remedy_언어통일_콘솔안내 L6).
 pub fn choose_back(rows: &[Row], zero: &str) -> Answer {
     let n = numbered(rows).count();
-    if fancy() && fits(rows, Some(zero)) {
-        if let Some(a) = choose_keys(rows, Some(zero), n, true) {
+    let above = banner_above(rows, Some(zero));
+    if fancy() && fits(rows, Some(zero), above) {
+        if let Some(a) = choose_keys(rows, Some(zero), n, true, above) {
             return a;
         }
     }
@@ -681,7 +693,13 @@ fn choose_line(rows: &[Row], zero: Option<&str>, n: usize) -> Answer {
 }
 
 /// 방향키 + 숫자. 원시 모드를 켤 수 없으면 `None` — 부르는 쪽이 줄 입력으로 간다.
-fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize, at_zero: bool) -> Option<Answer> {
+fn choose_keys(
+    rows: &[Row],
+    zero: Option<&str>,
+    n: usize,
+    at_zero: bool,
+    above: usize,
+) -> Option<Answer> {
     use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
 
     // 강조가 서는 자리를 화면 차례대로 — 1..=n 다음에 0. **고를 수 없는 줄에도 선다** —
@@ -709,7 +727,7 @@ fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize, at_zero: bool) -> Opt
     let mut typed = String::new();
     let mut note: Option<String> = None;
     let first = lines(rows, zero, order[at], Some(&hint(&typed, None)));
-    let mut drawn = draw(&mut out, &view(&first, &mut top, room()), 0);
+    let mut drawn = draw(&mut out, &view(&first, &mut top, room(above)), 0);
 
     let answer = loop {
         let Ok(ev) = read() else {
@@ -719,7 +737,7 @@ fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize, at_zero: bool) -> Opt
             Event::Key(k) if k.kind != KeyEventKind::Release => k,
             Event::Resize(..) => {
                 let f = lines(rows, zero, order[at], Some(&hint(&typed, note.as_deref())));
-                drawn = draw(&mut out, &view(&f, &mut top, room()), drawn);
+                drawn = draw(&mut out, &view(&f, &mut top, room(above)), drawn);
                 continue;
             }
             _ => continue,
@@ -782,7 +800,7 @@ fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize, at_zero: bool) -> Opt
             _ => {}
         }
         let f = lines(rows, zero, order[at], Some(&hint(&typed, note.as_deref())));
-        drawn = draw(&mut out, &view(&f, &mut top, room()), drawn);
+        drawn = draw(&mut out, &view(&f, &mut top, room(above)), drawn);
     };
 
     // 안내 줄을 걷고 고른 줄만 표시해 둔다 — 스크롤백에 남는 모양이다.
@@ -791,7 +809,7 @@ fn choose_keys(rows: &[Row], zero: Option<&str>, n: usize, at_zero: bool) -> Opt
         _ => usize::MAX,
     };
     let last = lines(rows, zero, chosen, None);
-    draw(&mut out, &view(&last, &mut top, room()), drawn);
+    draw(&mut out, &view(&last, &mut top, room(above)), drawn);
     let _ = write!(out, "{ESC}[?25h");
     let _ = out.flush();
     let _ = crossterm::terminal::disable_raw_mode();
@@ -922,9 +940,11 @@ fn view(f: &Frame, top: &mut usize, max: usize) -> Vec<String> {
     v
 }
 
-/// 다시 그릴 수 있는 줄 수 — 창 높이에서 두 줄을 남긴다(커서가 선 줄 · 꺾임 여유).
-fn room() -> usize {
-    window().map_or(usize::MAX, |(_, h)| usize::from(h).saturating_sub(2))
+/// 다시 그릴 수 있는 줄 수 — 창 높이에서 두 줄(커서가 선 줄 · 꺾임 여유)과 그 위의 배너 줄(`above`)을 남긴다.
+fn room(above: usize) -> usize {
+    window().map_or(usize::MAX, |(_, h)| {
+        usize::from(h).saturating_sub(2).saturating_sub(above)
+    })
 }
 
 /// 넘겨서 가린 번호 줄이 몇 개인가. 없으면 빈 줄이다.
@@ -991,12 +1011,12 @@ fn digits(n: usize) -> usize {
 /// 다시 그릴 수 있는가. 줄이 창보다 넓으면 꺾여 올라갈 줄 수를 셀 수 없고, 창이 머리말
 /// · 아래 줄에 번호 줄 셋도 못 담을 만큼 낮으면 넘겨 보일 자리가 없다 — 그러면
 /// 지금까지의 글자로 묻는다. 목록이 창보다 높은 것만으로는 물러나지 않는다([`view`]).
-fn fits(rows: &[Row], zero: Option<&str>) -> bool {
+fn fits(rows: &[Row], zero: Option<&str>, above: usize) -> bool {
     let Ok((cols, height)) = window() else {
         return false;
     };
     let f = lines(rows, zero, usize::MAX, Some(&hint("", None)));
-    let max = usize::from(height).saturating_sub(2);
+    let max = usize::from(height).saturating_sub(2).saturating_sub(above);
     let tall_ok = f.lines.len() <= max || f.head + f.foot + 2 + MIN_ROWS <= max;
     // 넓은 줄은 `draw` 가 창 폭에 맞춰 자르므로 폭은 너무 좁은 창만 가른다. 전에는 창 폭 이상인 줄이 하나라도 있으면
     // 줄 입력으로 떨어져, 룰 이름이 긴 룰 고르기만 줄 입력이고 동작 고르기는 방향키였다(2026-12-02 · 80칸 × 24줄에서
@@ -1013,6 +1033,11 @@ const MIN_COLS: usize = 40;
 /// 지금 창의 칸 수 — 재지 못하면 `None`(배너가 그 크기에 맞는 꼴을 고른다).
 pub(crate) fn cols() -> Option<usize> {
     window().ok().map(|(c, _)| usize::from(c))
+}
+
+/// 지금 창의 줄 수 — 재지 못하면 `None`(배너가 그 화면과 함께 들 꼴을 고른다).
+pub(crate) fn rows() -> Option<usize> {
+    window().ok().map(|(_, h)| usize::from(h))
 }
 
 /// 화면 폭. **ASCII 가 아닌 글자는 두 칸으로 센다** — 한글은 두 칸이고, 폭이 모호한
