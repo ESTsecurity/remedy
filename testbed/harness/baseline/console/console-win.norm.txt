@@ -153,7 +153,7 @@ EvilAI(Locust) 제거를 검사합니다.
 EvilAI(Locust) 제거를 검사합니다.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -173,7 +173,7 @@ EvilAI(Locust) 제거를 검사합니다.
 
 === 0. 인자 없이 띄웠다 — 메뉴 (그만두기로 끝냈다) ===
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 검사 항목: EvilAI(Locust) 제거
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
@@ -191,7 +191,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
 
 === 0-1. 더 보기 — 기록 · 프로그램 · 룰 작성자 · 운영자 (돌아와 그만두기) ===
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 검사 항목: EvilAI(Locust) 제거
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
@@ -229,7 +229,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
   15. 폐기 목록 반입 — 실행 파일 옆에 서명된 목록(*.signed)이 없습니다
   0. 메뉴로 돌아가기
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 검사 항목: EvilAI(Locust) 제거
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
@@ -251,7 +251,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -290,7 +290,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
   1. 정밀 검사 (디스크 전체까지 · 오래 걸릴 수 있습니다)
   0. 메뉴로 돌아가기 (Enter)
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 관리자 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 3개)
@@ -308,7 +308,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
 
 === 탐지만 메뉴 — 고르는 화면 4 번 (EvilAI(Locust) 점검 (실험 · 탐지만)) ===
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -326,7 +326,7 @@ EvilAI(Locust) 점검 (실험 · 탐지만) — 무엇을 할까요?
   2. 더 보기 (기록 · 프로그램 · 운영자 · 룰 작성자)
   0. 뒤로 (검사 항목 고르기)
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 관리자 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 3개)
@@ -450,7 +450,7 @@ ESTsecurity 전용백신 1.35.0 (remedy)
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -507,7 +507,13 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
 ────────────────────────────────────────────────────────
 빠른 검사 결과 — 항목 2개 · 찾음 2 · 확인 필요 N · 바꾼 것 없음
   EvilAI(Locust) 제거 — 위협 발견, 치료하지 않았습니다.
+    꼭 할 일: 치료했으면 PC 를 다시 시작해 관리자로 로그온하십시오.
+              설정 > 앱에서 가짜 앱(PDF Editor 등)을 제거하십시오.
+              비밀번호를 다른 기기에서 바꾸고 백신으로 PC 전체를 검사하십시오.
   EvilAI(Locust) 점검 (실험 · 탐지만) — 위협 발견, 치료하지 않았습니다.
+    꼭 할 일: 치료했으면 PC 를 다시 시작해 관리자로 로그온하십시오.
+              설정 > 앱에서 가짜 앱(PDF Editor 등)을 제거하십시오.
+              비밀번호를 다른 기기에서 바꾸고 백신으로 PC 전체를 검사하십시오.
   빼 둔 항목 1개 — 정밀 검사에서만 합니다 (디스크 전체를 봅니다)
 
 ────────────────────────────────────────────────────────
@@ -518,7 +524,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
   2. 정밀 검사 (디스크 전체까지 · 오래 걸릴 수 있습니다)
   0. 메뉴로 돌아가기 (Enter)
 
-ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
+ESTsecurity 전용백신 1.35.0 · 룰 2026.12.10.2
 관리자 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 3개)
@@ -542,7 +548,7 @@ ESTsecurity 전용백신 1.35.0 · 룰 2026.12.06
 EvilAI(Locust) 제거를 검사합니다.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -579,7 +585,7 @@ EvilAI(Locust) 제거를 검사합니다.
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -616,7 +622,7 @@ EvilAI(Locust) 제거를 검사합니다.
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -654,7 +660,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 --ascii — 장식이 ASCII 로 (C1 과 견준다)
 --------------------------------------------------------
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 --------------------------------------------------------
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -689,7 +695,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 --verbose — 검사 결과에 evidence·groups·verdicts 가 붙는다
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -732,7 +738,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -770,7 +776,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -807,7 +813,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -1103,7 +1109,7 @@ run-X.log  N bytes
 <T> # remedy 1.35.0 pid N · run --plugin C:\remedy-lab\plugins\evilai-locust\plugin.yaml --out-dir C:\remedy-lab\out-console-run --yes --state-dir C:\remedy-lab\state-console
 <T> | ────────────────────────────────────────────────────────
 <T> |  ESTsecurity 전용백신 1.35.0
-<T> |  EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+<T> |  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 <T> | ────────────────────────────────────────────────────────
 <T> |  시작 시각  : <T> UTC
 <T> |  실행 기계  : <host> (windows)
