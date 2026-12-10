@@ -155,7 +155,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 Checking for EvilAI (Locust) Removal.
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -175,7 +175,7 @@ Nothing to do.
 
 === 0. 인자 없이 띄웠다 — 메뉴 (그만두기로 끝냈다) ===
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -193,7 +193,7 @@ Choose a number (0-3):
 
 === 0-1. 더 보기 — 기록 · 프로그램 · 룰 작성자 · 운영자 (돌아와 그만두기) ===
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -231,7 +231,7 @@ Operators (in-house evaluation, org lists)
   15. Import a revocation list — no signed list (*.signed) next to the program
   0. Back to the menu
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -253,7 +253,7 @@ Choose a number (0-3):
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -292,7 +292,7 @@ If needed
   1. Full scan (whole disks too · can take a long time)
   0. Back to the menu (Enter)
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with administrator rights.
 
 What would you like to check? (3 items)
@@ -310,7 +310,7 @@ Choose a number (0-5):
 
 === 탐지만 메뉴 — 고르는 화면 4 번 (EvilAI (Locust) check (lab, detect only)) ===
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -328,7 +328,7 @@ EvilAI (Locust) check (lab, detect only) — What would you like to do?
   2. More (records, program, operators, rule authors)
   0. Back (choose what to check)
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with administrator rights.
 
 What would you like to check? (3 items)
@@ -460,7 +460,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -517,7 +517,13 @@ Threat found, not treated.
 ────────────────────────────────────────────────────────
 Quick scan results — 2 items · found 2 · needs review 0 · no changes
   EvilAI (Locust) Removal — Threat found, not treated.
+    Must do: If treated, restart the PC and sign in as an administrator.
+             Uninstall the fake app (such as PDF Editor) in Settings > Apps.
+             Change passwords on another device and run a full antivirus scan.
   EvilAI (Locust) check (lab, detect only) — Threat found, not treated.
+    Must do: If treated, restart the PC and sign in as an administrator.
+             Uninstall the fake app (such as PDF Editor) in Settings > Apps.
+             Change passwords on another device and run a full antivirus scan.
   1 item(s) left out — full scan only (it reads whole disks)
 
 ────────────────────────────────────────────────────────
@@ -528,7 +534,7 @@ If needed
   2. Full scan (whole disks too · can take a long time)
   0. Back to the menu (Enter)
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with administrator rights.
 
 What would you like to check? (3 items)
@@ -552,7 +558,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 Checking for EvilAI (Locust) Removal.
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -589,7 +595,7 @@ Side effects of this treatment:
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.35.0
- EvilAI(Locust) 제거  (evilai-locust 0.2.0)
+ EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  시작 시각  : <T> UTC
  실행 기계  : <host> (windows)
@@ -626,7 +632,7 @@ Side effects of this treatment:
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -664,7 +670,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 --ascii — 장식이 ASCII 로 (C2 와 견준다)
 --------------------------------------------------------
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 --------------------------------------------------------
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -699,7 +705,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 --verbose — 검사 결과에 evidence·groups·verdicts 가 붙는다
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -742,7 +748,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -780,7 +786,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -817,7 +823,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.35.0
- EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+ EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
  Started    : <T> UTC
  Machine    : <host> (windows)
@@ -1113,7 +1119,7 @@ run-X.log  N bytes
 <T> # remedy 1.35.0 pid N · run --plugin C:\remedy-lab\plugins\evilai-locust\plugin.yaml --out-dir C:\remedy-lab\out-console-run --yes --state-dir C:\remedy-lab\state-console
 <T> | ────────────────────────────────────────────────────────
 <T> |  ESTsecurity Dedicated Cleaner 1.35.0
-<T> |  EvilAI (Locust) Removal  (evilai-locust 0.2.0)
+<T> |  EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 <T> | ────────────────────────────────────────────────────────
 <T> |  Started    : <T> UTC
 <T> |  Machine    : <host> (windows)

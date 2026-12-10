@@ -1274,7 +1274,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1427,7 +1427,7 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-1): 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with root rights.
 
 What would you like to check? (17 items)
@@ -1512,7 +1512,7 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1662,7 +1662,13 @@ No vulnerability was found.
 ────────────────────────────────────────────────────────
 Quick scan results — 14 items · found 2 · needs review 1 · no changes
   CWPdoor check (detect only) — Threat found, not treated.
+    Must do: Treat it with CWPdoor Removal.
+             Reinstall the latest CWP panel from the vendor and start it.
+             Change all panel credentials.
   CWPdoor Removal — Threat found, not treated.
+    Must do: Reinstall the latest CWP panel from the vendor and start it.
+             Change all panel credentials.
+             Then check that ss -axp | grep integrity prints nothing.
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
   The other 11 — nothing found 11 · not applicable 0
   1 item(s) left out — full scan only (it reads whole disks)
@@ -1677,7 +1683,7 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-2): 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with root rights.
 
 What would you like to check? (17 items)
@@ -1760,6 +1766,9 @@ Results of treating everything found — 1 item(s)
 
 ────────────────────────────────────────────────────────
 Next — CWPdoor Removal
+  Must do: Reinstall the latest CWP panel from the vendor and start it.
+           Change all panel credentials.
+           Then check that ss -axp | grep integrity prints nothing.
 To do
   1. Re-check that the treatment held
 If needed
@@ -1768,7 +1777,7 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-3): 
-ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.06
+ESTsecurity Dedicated Cleaner 1.35.0 · rules 2026.12.10.2
 Running with root rights.
 
 What would you like to check? (17 items)
