@@ -11,28 +11,23 @@
 
 无需安装即可运行，用于**查找、清除并可撤销**特定威胁的专杀工具。支持 Windows 和 Linux。
 
-![快速扫描结果与后续操作](docs/images/screens/en/scan.svg)
-
-*本页的界面是最新版本在测试机（无害的演示感染）上的实际输出，每次发布时都会重新获取。*
+![选择扫描项目的第一个界面](docs/images/screens/en/menu.svg)
 
 - **先展示，后更改** — 扫描不会更改任何内容。清除前会列出所有将要更改的内容，经您批准后才开始。
 - **可以撤销** — 删除的文件会先隔离保存，可通过菜单中的 *Undo a treatment* 恢复。
-- **不进行网络通信** — 扫描与清除程序不含网络功能，可直接在隔离网络中使用。使用网络的*远程检查*项目由单独附带的 `remedy-net` 负责，选择前会告知您。
-- **只使用已签名的规则** — 程序使用内置的公钥验证规则签名。无论是在菜单中选择的规则，还是通过命令行指定的规则文件夹，都同样验证（自 1.29.0 起）。
-
-程序在韩语系统上显示韩语界面，在其他系统上显示英语界面。如需指定，请加上 `--lang en` 或 `--lang ko` 启动。
+- **不进行网络通信** — 扫描与清除程序不含网络功能，可直接在隔离网络中使用。只有*远程检查*项目通过单独附带的 `remedy-net` 使用网络，选择前会告知您。
+- **只使用已签名的规则** — 程序使用内置的公钥验证所有规则的签名。
 
 ## 快速开始
 
-1. **下载** — 从[最新版本](https://github.com/ESTsecurity/remedy/releases/latest)下载适合使用环境的一个文件。一个文件包含程序及该操作系统的全部规则。
+1. **下载** — 从[最新版本](https://github.com/ESTsecurity/remedy/releases/latest)下载适合使用环境的一个文件。一个文件包含程序及该操作系统的全部规则。建议运行前先校验（[校验下载的文件](#校验下载的文件)）。
 
    | 使用环境 | 文件 |
    |---|---|
    | Windows 10 · 11 · Server 2016 及以上 (x64) | `remedy-windows-x64.zip` |
    | Linux x86_64 — RHEL 系列 · Debian · Ubuntu · Alpine | `remedy-linux-x64.tar.gz` |
 
-2. **校验（建议）** — 使用同一版本中的 `SHA256SUMS` 确认下载的文件正是我们发布的文件（[校验下载的文件](#校验下载的文件)）。
-3. **运行**
+2. **运行** — 请在每台 PC 或服务器的本地磁盘上解压并运行（例如 `C:\remedy` · `/root/remedy`）。
    - **Windows** — 用“全部解压缩”解压 zip，然后双击 `remedy.exe`。如果没有以管理员权限打开，请在第一个界面选择 **1. Reopen as administrator**，并在“用户帐户控制”窗口中点击 [是]。
    - **Linux**
 
@@ -41,11 +36,25 @@
      sudo ./remedy
      ```
 
-4. **选择** — 不确定时请选择 **1. Quick scan**。如果发现需要清除的内容，同一界面会提供 **Treat everything found**，可一次全部清除。如需扫描整个磁盘，请选择 **2. Full scan**（可能需要较长时间）。
+3. **选择 1. Quick scan。** 如果发现需要清除的内容，同一界面会提供 **Treat everything found**，可一次全部清除。如需扫描整个磁盘，请选择 **2. Full scan**（可能需要较长时间）。
 
-![选择扫描项目的第一个界面](docs/images/screens/en/menu.svg)
+![快速扫描结果与后续操作](docs/images/screens/en/scan.svg)
 
-> **请在每台 PC 或服务器的本地磁盘上解压并运行**（例如 `C:\remedy` · `/root/remedy`）。隔离的文件和清除记录保存在程序所在文件夹的 `state` 中 — 清除后如果删除该文件夹，将无法撤销。
+> 隔离的文件和清除记录保存在程序所在文件夹的 `state` 中 — 清除后如果删除该文件夹，将无法撤销。
+
+程序在韩语系统上显示韩语界面，在其他系统上显示英语界面。如需指定，请加上 `--lang en` 或 `--lang ko` 启动。
+
+## 清除与撤销
+
+清除前会列出所有将要更改的内容，经您批准后才开始：
+
+![Treat everything found — 批准前列出的更改](docs/images/screens/en/treat.svg)
+
+*Undo a treatment* 会把清除时删除的内容恢复原位：
+
+![Undo a treatment — 结果](docs/images/screens/en/restore.svg)
+
+*本页的界面是最新版本在测试机（无害的演示感染）上的实际输出，每次发布时都会重新获取。*
 
 ## 涵盖的威胁
 
@@ -74,35 +83,9 @@
 | Post-quantum (PQC) key exchange check (TLS, SSH) | 仅查找 | — | `pqc-kex-check-linux` 0.1.2 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
 <!-- threats:end -->
 
-清除后必须做的事以及本工具无法检查的内容因威胁而异 — 请参阅[各威胁指南](#各威胁指南)。
-
-## 阅读界面
-
-任务结束后，结果行和 **Next** 会用菜单编号告诉您接下来去哪里。在所选项目的菜单中，`0` 返回选择扫描项目的界面，该界面中的 `0` 为退出。记录、程序信息以及运维人员和规则编写者使用的命令位于菜单末尾的 **More** 中。
-
-| 结果行 | 含义 · 要做的事 |
-|---|---|
-| No threat was found. | 本机上没有该项目已知的威胁。 |
-| Threat found, treated | 已清除。如果判断为误报，请通过 *Undo a treatment* 撤销。 |
-| Threat found, not treated. | 只进行了扫描，或者您没有批准。 |
-| Partial failure | 正上方的 *failed* 行说明了哪些操作未能完成及其原因 — 解决原因后重新扫描并清除。 |
-| Vulnerable. | 检查项目发现了存在漏洞的版本 — 请将所列程序升级到已修复的版本，并重启服务。 |
-| Some items are not applied. | 检查是否已应用的检查项目发现了未应用的位置 — 请按照上方所列项目的指南（已修复的版本 · 设置）操作。 |
-| Review needed | 没有判定依据的安装或设置 — 上方的 *note* 行说明需要确认什么。 |
-| … not everything could be seen … | 未能检查所有应检查的位置 — 原因见上方的 *note* 行。 |
-| not applicable | 该项目检查的产品不在本机上（快速扫描 · 全面扫描的摘要）。 |
-
-清除前会列出所有将要更改的内容，经您批准后才开始：
-
-![Treat everything found — 批准前列出的更改](docs/images/screens/en/treat.svg)
-
-*Undo a treatment* 会把清除时删除的内容恢复原位：
-
-![Undo a treatment — 结果](docs/images/screens/en/restore.svg)
-
 ## 各威胁指南
 
-各威胁的*清除会更改什么 · 必须做的事 · 无法检查的内容*见 [`docs/위협별-안내.md`](docs/위협별-안내.md)（韩语）。在无法访问互联网的环境中，下载文件夹中的 `plugins/<规则>/RELEASE.md` 有相同的步骤。
+清除会更改什么、必须做的事以及本工具无法检查的内容因威胁而异 — 见 [`docs/위협별-안내.md`](docs/위협별-안내.md)（韩语）。对于有必须做的事的威胁，程序也会在发现的项目正下方显示。在无法访问互联网的环境中，下载文件夹中的 `plugins/<规则>/RELEASE.md` 有相同的步骤。
 
 <!-- guide:begin — `cargo xtask views --write` 가 docs/위협별-안내.md 의 '안내 표' 줄에서 만든다. 손으로 고치지 않는다 -->
 | 威胁 | OS | 指南 |
@@ -127,7 +110,31 @@
 | Image files · containers | Windows · Linux | [指南（韩语）](docs/위협별-안내.md#image-container) |
 <!-- guide:end -->
 
-## 校验下载的文件
+## 更多
+
+<details>
+<summary><b>阅读结果行</b></summary>
+
+任务结束后，结果行和 **Next** 会用菜单编号告诉您接下来去哪里。在所选项目的菜单中，`0` 返回选择扫描项目的界面，该界面中的 `0` 为退出。记录、程序信息以及运维人员和规则编写者使用的命令位于菜单末尾的 **More** 中。
+
+| 结果行 | 含义 · 要做的事 |
+|---|---|
+| No threat was found. | 本机上没有该项目已知的威胁。 |
+| Threat found, treated | 已清除。如果判断为误报，请通过 *Undo a treatment* 撤销。 |
+| Threat found, not treated. | 只进行了扫描，或者您没有批准。 |
+| Partial failure | 正上方的 *failed* 行说明了哪些操作未能完成及其原因 — 解决原因后重新扫描并清除。 |
+| Vulnerable. | 检查项目发现了存在漏洞的版本 — 请将所列程序升级到已修复的版本，并重启服务。 |
+| Some items are not applied. | 检查是否已应用的检查项目发现了未应用的位置 — 请按照上方所列项目的指南（已修复的版本 · 设置）操作。 |
+| Review needed | 没有判定依据的安装或设置 — 上方的 *note* 行说明需要确认什么。 |
+| … not everything could be seen … | 未能检查所有应检查的位置 — 原因见上方的 *note* 行。 |
+| not applicable | 该项目检查的产品不在本机上（快速扫描 · 全面扫描的摘要）。 |
+
+</details>
+
+<a id="校验下载的文件"></a>
+
+<details>
+<summary><b>校验下载的文件</b></summary>
 
 请将下载的文件和同一版本中的 `SHA256SUMS` 放在同一个文件夹中，并在**运行前**校验。
 
@@ -145,18 +152,24 @@
   grep linux SHA256SUMS | sha256sum -c
   ```
 
-如果出现 `False` 或 `FAILED`，**请勿运行**，删除后重新下载。版本有两个：**程序版本**（`1.24.0`）和**规则版本**（日期 · `2026.11.18.3`）。运行时两者都会显示在界面顶部。
+如果出现 `False` 或 `FAILED`，**请勿运行**，删除后重新下载。版本有两个：**程序版本**和**规则版本**（日期）。运行时两者都会显示在界面顶部。
 
-## 系统要求 · 不做的事
+</details>
+
+<details>
+<summary><b>系统要求 · 不做的事</b></summary>
 
 - **管理员权限** — Windows 需要管理员权限，Linux 需要 root（`sudo`）。*远程检查*和镜像文件检查不需要权限。
 - **下载文件夹必须可写** — 结果（`out`）和清除记录（`state`）保存在该文件夹中。快速扫描和全面扫描只保留有发现或需要确认的项目的结果文件。
 - 不是实时监控或常驻程序 — 是在需要时启动使用的工具。没有图形界面（GUI）。
 - 只处理上方*涵盖的威胁*表中的威胁。不提供 32 位 Windows 和 ARM Linux 版本。
-- **Windows 程序自 1.24.0 起带有代码签名（Authenticode）** — 程序启动时会自行校验；在没有根证书的离线计算机上，只会提示无法校验。也可以用校验和验证下载的文件。规则已签名，程序会验证该签名 — 签名缺失或被更改的规则文件夹不会被使用（退出代码 5）。
-- **自 1.29.0 起**，程序只在系统文件夹中查找 Windows 系统工具和 DLL，并在执行已批准的清除计划之前，再次根据本机的保护列表和上限检查该计划。
+- **Windows 程序带有代码签名（Authenticode）** — 程序启动时会自行校验；在没有根证书的离线计算机上，只会提示无法校验。规则已签名，程序会验证该签名 — 签名缺失或被更改的规则文件夹不会被使用（退出代码 5）。
+- 程序只在系统文件夹中查找 Windows 系统工具和 DLL，并在执行已批准的清除计划之前，再次根据本机的保护列表和上限检查该计划。
 
-## 无人值守部署 · 退出代码
+</details>
+
+<details>
+<summary><b>无人值守部署 · 退出代码</b></summary>
 
 带参数运行时不显示菜单（如不希望询问批准，请加上 `--yes`），并以退出代码报告结果。未知选项不会执行，并以 4 结束。
 
@@ -181,21 +194,16 @@ sudo ./remedy run --plugin ./plugins/cwpdoor-2-clean/plugin.yaml --yes
 
 在 Windows 上，清除后重启并以管理员帐户登录时，会自动再扫描一次。撤销 · 重新扫描 · 报告 · 规则签名验证（`plugin verify`）· 内部规则见[运维指南](docs/operator.md)（韩语）。
 
+</details>
+
 ## 文档
 
 文档为韩语。
 
 | 对象 | 位置 |
 |---|---|
-| 收到威胁后**发布**规则的人（即使是第一次） | [`docs/긴급-대응.md`](docs/긴급-대응.md#처음-하는-사람--한-장) — 按“第一次”一页指南直到发布 |
-| 在现场**运行**的人 | [`docs/operator.md`](docs/operator.md) — 部署 · 运行 · 撤销 · 报告 |
-| 各威胁要做的事 | [`docs/위협별-안내.md`](docs/위협별-안내.md) |
-| 获取新版本的人 | [`docs/업데이트-내역.md`](docs/업데이트-내역.md) — 各版本的变化 |
-| 想了解结构的人 | [`docs/remedy-전체-그림.md`](docs/remedy-전체-그림.md) — 功能 · 行为 · 发布 · 结构 |
-| 想了解界面的人 | [`docs/design/콘솔은-이렇게-보인다.md`](docs/design/콘솔은-이렇게-보인다.md) |
-| **编写**规则的人 | [`docs/plugin-guide/`](docs/plugin-guide/README.md) |
-| **修改**核心的人 | [`docs/개발-안내.md`](docs/개발-안내.md) — 仓库规则 · 提交前检查 · 发布 |
-| **处理** Issue 的人 | [`docs/이슈-처리.md`](docs/이슈-처리.md) |
+| **使用**的人 | [运维指南](docs/operator.md)（部署 · 运行 · 撤销 · 报告） · [各威胁指南](docs/위협별-안내.md) · [更新记录](docs/업데이트-내역.md) · [界面说明](docs/design/콘솔은-이렇게-보인다.md) |
+| **开发**的人 | **收到威胁后发布规则的人（即使是第一次）** — [“第一次”一页指南](docs/긴급-대응.md#처음-하는-사람--한-장) · [整体结构](docs/remedy-전체-그림.md) · [编写规则](docs/plugin-guide/README.md) · [修改核心 · 发布](docs/개발-안내.md) · [处理 Issue](docs/이슈-처리.md) |
 
 ## 支持 · 报告
 

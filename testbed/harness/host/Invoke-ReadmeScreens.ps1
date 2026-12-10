@@ -39,7 +39,10 @@
     줄 121칸 · 1.29.2 에서 고침). 1.29.2 부터는 넓은 줄을 자르므로 어느 폭이든 방향키 화면이다.
 
 .PARAMETER Rows
-    가상 콘솔의 줄 수(기본 30).
+    가상 콘솔의 줄 수. 기본(0)은 꾸러미의 룰 수 + 30(적어도 50)이다. 메뉴는 창 높이 안에서만 넘겨 보이고 그 위의
+    배너 다섯 줄은 그 밖이라, 창이 낮으면 첫 화면 그림의 배너 윗줄이 잘린다(2026-12-10 · 30줄 창에 메뉴 32줄). 룰
+    하나가 메뉴 한 줄이고 나머지가 19줄이라 11줄이 남는다. 그래도 넘치면 `cargo xtask shots` 가 그리지 않고 멈춘다.
+    나머지 화면 셋은 그 화면의 첫 줄부터 잘라 그리므로 창이 높아도 그림은 길어지지 않는다.
 
 .PARAMETER Tag
     받은 공개본의 태그 — `meta.txt` 와 그림의 제목에 적는다.
@@ -52,7 +55,7 @@ param(
     [Parameter(Mandatory = $true)] [string] $Package,
     [Parameter(Mandatory = $true)] [string] $Out,
     [int] $Cols = 124,
-    [int] $Rows = 30,
+    [int] $Rows = 0,
     [string[]] $Langs = @('ko', 'en'),
     [string] $Tag = '',
     [string] $LabRoot = 'C:\remedy-lab'
@@ -64,6 +67,11 @@ Assert-HostedRunner
 $pkgRoot = (Resolve-Path -LiteralPath $Package).Path
 foreach ($need in @('remedy.exe', 'plugins')) {
     if (-not (Test-Path -LiteralPath (Join-Path $pkgRoot $need))) { throw "꾸러미에 $need 가 없다: $pkgRoot" }
+}
+if ($Rows -le 0) {
+    $ruleCount = @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'plugins') -Directory |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'plugin.yaml') }).Count
+    $Rows = [Math]::Max(50, $ruleCount + 30)
 }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $outRoot = (Resolve-Path -LiteralPath $Out).Path
