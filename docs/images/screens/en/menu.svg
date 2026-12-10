@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="652" viewBox="0 0 1148 652" role="img">
-<title>remedy rules-2026.12.10.2 — The first screen, where you choose what to scan</title>
+<title>remedy v1.35.1 — The first screen, where you choose what to scan</title>
 <rect width="1148" height="652" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="16" width="18" height="20" fill="#1C1C1C"/>
 <rect x="34" y="16" width="90" height="20" fill="#FFFFFF"/>
@@ -26,7 +26,7 @@
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
 <text x="169" y="51" textLength="99" fill="#8787AF" font-weight="bold">ESTsecurity</text>
 <text x="169" y="71" textLength="54" fill="#FFFFFF" font-weight="bold">remedy</text>
-<text x="169" y="91" textLength="306" fill="#9E9E9E">version 1.35.0  rules 2026.12.10.2</text>
+<text x="169" y="91" textLength="306" fill="#9E9E9E">version 1.35.1  rules 2026.12.10.2</text>
 <text x="16" y="151" textLength="306">Running with administrator rights.</text>
 <text x="16" y="191" textLength="360">What would you like to check? (13 items)</text>
 <text x="16" y="211" textLength="522" fill="#0C0C0C">&gt; 1. Quick scan (recommended · 10 items · changes nothing)</text>
