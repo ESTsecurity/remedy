@@ -714,22 +714,19 @@ fn readme(
     }
     s.push_str("위협마다 다릅니다. README 의 '위협별 안내' 를 따르십시오:\r\n");
     s.push_str("  https://github.com/ESTsecurity/remedy#위협별-안내\r\n");
+    // 1.35.0 부터 메뉴가 찾은 항목 아래에 그 룰의 꼭 할 일(`must_do`)을 싣는다 — 받은 사람이 먼저 볼 자리다.
+    s.push_str("메뉴로 검사하면 꼭 할 일을 적어 둔 항목은 찾은 항목 아래에\r\n");
+    s.push_str("그 일을 보여 드립니다.\r\n");
     // **인터넷이 막힌 기계에서도 볼 곳** — 같은 차례가 룰 폴더마다 든 RELEASE.md 에 있다
-    // (2026-11-07 적대적 검토: 폐쇄망 서버에는 주소만으로는 볼 곳이 없었다). 서명과 대조한
-    // 목록(`tree`)에 있는 것만 적는다 — 없는 파일을 가리키지 않는다.
-    let notes: Vec<&Packed> = checks
-        .iter()
-        .copied()
-        .filter(|p| p.tree.contains_key("RELEASE.md"))
-        .collect();
-    if !notes.is_empty() {
-        s.push_str("인터넷이 막힌 곳이면 같은 차례가 룰 폴더의 RELEASE.md 에 있습니다:\r\n");
-        for p in notes {
-            s.push_str(&format!(
-                "  {here}plugins{sep}{}{sep}RELEASE.md\r\n",
-                p.name
-            ));
-        }
+    // (2026-11-07 적대적 검토: 폐쇄망 서버에는 주소만으로는 볼 곳이 없었다). 2026-12-10 까지는 룰마다
+    // 한 줄씩 적어 Windows 27줄 · 리눅스 35줄이었다 — 자리를 알리는 데는 예 하나로 족하다(카드 결정).
+    // 예는 서명과 대조한 목록(`tree`)에 RELEASE.md 가 든 첫 룰이다 — 없는 파일을 가리키지 않는다.
+    if let Some(first) = checks.iter().find(|p| p.tree.contains_key("RELEASE.md")) {
+        s.push_str("인터넷이 막힌 곳이면 같은 차례가 룰 폴더마다 든 RELEASE.md 에\r\n");
+        s.push_str(&format!(
+            "있습니다(예: {here}plugins{sep}{}{sep}RELEASE.md).\r\n",
+            first.name
+        ));
     }
     // 공급사 버전을 다시 설치하는 위협은 리눅스 쪽이다(CWPdoor 의 패널). Windows 의 EvilAI 는
     // 정상 프로그램(Node.js)을 건드리지 않아 다시 설치할 것이 없다.
@@ -1459,28 +1456,39 @@ mod tests {
     }
 
     /// 인터넷이 막힌 기계에서도 위협별 차례를 볼 곳 — 서명과 대조한 목록에 RELEASE.md 가 든
-    /// 룰만, 그 OS 의 꼴로 적는다(2026-11-07 적대적 검토).
+    /// 첫 룰을 예로 한 번만, 그 OS 의 꼴로 적는다(2026-11-07 적대적 검토 · 2026-12-10 목록을 예 하나로).
+    /// 메뉴가 찾은 항목 아래에 꼭 할 일을 보여 준다는 줄은 늘 있다(1.35.0).
     #[test]
     fn offline_machines_are_pointed_at_the_records_inside_the_folder() {
         let mut with = packed("ebury-check");
         with.tree.insert("RELEASE.md".into(), "h".into());
-        let ps = vec![with, packed("bare")];
+        let mut also = packed("cwpdoor-2-clean");
+        also.tree.insert("RELEASE.md".into(), "h".into());
+        let ps = vec![packed("bare"), with, also];
         let nix = readme(Path::new("."), &ps, "remedy", &[], true, false);
-        // 리눅스 판은 줄 끝이 LF 다.
+        // 리눅스 판은 줄 끝이 LF 다. 예는 RELEASE.md 가 든 첫 룰 하나 — 룰마다의 목록은 없다.
         assert!(
-            nix.contains("  ./plugins/ebury-check/RELEASE.md\n"),
+            nix.contains("있습니다(예: ./plugins/ebury-check/RELEASE.md).\n"),
             "{nix}"
         );
+        assert_eq!(nix.matches("RELEASE.md").count(), 2, "{nix}");
         assert!(!nix.contains("plugins/bare/RELEASE.md"), "{nix}");
+        assert!(!nix.contains("plugins/cwpdoor-2-clean/RELEASE.md"), "{nix}");
+        assert!(
+            nix.contains("찾은 항목 아래에\n그 일을 보여 드립니다.\n"),
+            "{nix}"
+        );
         let win = readme(Path::new("."), &ps, "remedy.exe", &[], true, false);
         assert!(
             win.contains(&format!(
-                "  .{BSLASH}plugins{BSLASH}ebury-check{BSLASH}RELEASE.md{CR}\n"
+                "있습니다(예: .{BSLASH}plugins{BSLASH}ebury-check{BSLASH}RELEASE.md).{CR}\n"
             )),
             "{win}"
         );
-        // 든 것이 없으면 그 줄도 없다 — 없는 파일을 가리키지 않는다.
-        assert!(!make(1, true).contains("인터넷이 막힌 곳이면"));
+        // 든 것이 없으면 그 줄도 없다 — 없는 파일을 가리키지 않는다. 꼭 할 일 줄은 그래도 있다.
+        let none = make(1, true);
+        assert!(!none.contains("인터넷이 막힌 곳이면"), "{none}");
+        assert!(none.contains("그 일을 보여 드립니다."), "{none}");
     }
 
     /// Windows 판은 전과 같은 말을 한다 — **분기가 한쪽을 바꾸지 않았다.**
