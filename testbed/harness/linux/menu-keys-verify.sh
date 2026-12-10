@@ -1,5 +1,5 @@
 #!/bin/bash
-# 하네스 표: WSL · docker(네트워크 없는 컨테이너 · `script` 의 pty) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기
+# 하네스 표: WSL · docker(네트워크 없는 컨테이너 · `script` 의 pty) | 메뉴의 고르는 화면이 정한 창(기본 80칸 × 24줄)에서 방향키 화면으로 뜨는가 — 룰 고르기 · 동작 고르기 · 돌아온 룰 고르기 · 첫 화면의 배너 첫 줄이 창 안에 남는가(엔진 1.35.1 부터)
 # 메뉴의 **고르는 화면이 방향키 화면인가**를 진짜 터미널(pty)의 정한 창 크기에서 잰다 — 목표
 # remedy_첫인상_README_메뉴_배너 기준 F1.
 #
@@ -85,6 +85,35 @@ for i in 0 1 2; do
     [ "${m[$i]:-없음}" = 방향키 ] && a=1 || a=0
     check "${names[$i]}" "$a" "창 ${COLS}x${ROWS} · ${m[$i]:-표지 없음}"
 done
+
+# **배너 첫 줄이 창 안에 남는가**(2026-12-10) — 첫 화면은 메뉴 위에 배너(판 다섯 줄 · 좁으면 한 줄)를 낸다. 메뉴는 창
+# 높이 − 2 안에서 넘겨 보이는데 그 셈에 배너가 없어, 배너 + 메뉴가 창보다 높으면 배너 윗줄이 위로 밀려 올라갔다(80x24 ·
+# 80x30 모두). 첫 화면을 다 그린 자리 — 첫 키로 다시 그리는 `ESC[<n>A` 앞 — 까지 엔진이 쓴 줄바꿈이 창 줄 수 − 1 을 넘지
+# 않아야 배너 첫 줄이 남는다(빈 창의 맨 윗줄에서 시작해도, 바닥에서 시작해 밀려 올라가도 같다). 기록의 첫 줄은 `script`
+# 의 머리 줄('Script started on …')이라 세지 않는다. 배너는 판 바탕색(`ESC[48;5;234m`)으로 알아본다.
+# 고친 엔진(BANNER_SINCE 이상)만 센다 — 룰만 바뀐 출시가 싣는 옛 Latest 는 재지 않고 그렇게 적는다(합에 들지 않는다).
+BANNER_SINCE=1.35.1
+ver=$("$PKG/remedy" --version 2>/dev/null | grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+')
+redraw=$(LC_ALL=C grep -a -b -o -E $'\x1b\\[[0-9]+A' "$OUT/$ts" | head -n 1 | cut -d: -f1)
+if [ -z "$ver" ]; then
+    check "배너 첫 줄이 보인다(첫 화면)" 0 "꾸러미 엔진의 버전 줄을 읽지 못했다"
+elif [ "$(printf '%s\n' "$BANNER_SINCE" "$ver" | sort -V | head -n 1)" != "$BANNER_SINCE" ]; then
+    printf '  해당 없음 %-34s %s\n' "배너 첫 줄이 보인다(첫 화면)" "엔진 $ver 은 고치기 전($BANNER_SINCE 아래) — 재지 않는다"
+elif [ -z "$redraw" ]; then
+    check "배너 첫 줄이 보인다(첫 화면)" 0 "창 ${COLS}x${ROWS} · 첫 화면을 다시 그린 자리(ESC[nA)를 찾지 못했다"
+else
+    lf=$(head -c "$redraw" "$OUT/$ts" | tr -cd '\n' | wc -c)
+    if head -n 1 "$OUT/$ts" | LC_ALL=C grep -a -q '^Script started on'; then lf=$((lf - 1)); fi
+    banner=$(head -c "$redraw" "$OUT/$ts" | LC_ALL=C grep -a -c $'\x1b\\[48;5;234m')
+    keep=$((ROWS - 1))
+    if [ "$banner" -eq 0 ]; then
+        check "배너 첫 줄이 보인다(첫 화면)" 0 "창 ${COLS}x${ROWS} · 첫 화면에 배너가 없다"
+    elif [ "$lf" -le "$keep" ]; then
+        check "배너 첫 줄이 보인다(첫 화면)" 1 "창 ${COLS}x${ROWS} · 첫 화면 줄바꿈 $lf ≤ $keep"
+    else
+        check "배너 첫 줄이 보인다(첫 화면)" 0 "창 ${COLS}x${ROWS} · 첫 화면 줄바꿈 $lf > $keep — 맨 윗줄 $((lf - keep))줄이 밀려 올라간다"
+    fi
+fi
 
 pass=$(awk -F'\t' '$2 == 1' "$OUT/checks.tsv" | wc -l)
 total=$(wc -l <"$OUT/checks.tsv")
