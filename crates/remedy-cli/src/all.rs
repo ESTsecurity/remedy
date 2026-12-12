@@ -148,12 +148,6 @@ pub(super) fn scan_all(
                 outln!("{l}");
             }
         }
-        // 룰이 많으면 룰마다의 화면이 접혀 있으므로 남긴 결과 폴더를 그 줄 밑에 적는다(찾은 것의 근거가 거기 있다).
-        if many {
-            if let Some(o) = &row.out {
-                outln!("    {} : {}", lang.t("결과 폴더", "Output   "), o.display());
-            }
-        }
     }
     let not_here = done.iter().filter(|r| r.absent).count();
     let clean = done.iter().filter(quiet).count() - not_here;
@@ -178,6 +172,18 @@ pub(super) fn scan_all(
             d.dash(),
             skip_note(why, lang)
         );
+    }
+    // 룰이 많으면 룰마다의 화면이 접혀 있으므로 남긴 결과 폴더를 적는다(찾은 것의 근거가 거기 있다) — 항목마다 한
+    // 줄이 아니라 그 폴더들이 든 위 폴더 한 줄이다. 항목마다 적으면 요약이 줄로 선 항목 수의 두 배로 길어졌다(합성
+    // 300개 Windows 104줄 · 2026-12-13). 어느 항목이 어느 폴더인지는 회차 로그의 그 항목 화면에 남는다.
+    if many {
+        if let Some(root) = done
+            .iter()
+            .find_map(|r| r.out.as_deref())
+            .and_then(|o| o.parent())
+        {
+            outln!("{}", out_root_line(root, lang));
+        }
     }
     // **같은 제품의 발견을 묶는다**(목표 remedy_기본검사_룰관리 결정 ③④) — 요약 밑에 빈 줄을 두고 따로 선다. 판정은
     // 룰마다 위 줄 그대로이고, 이 묶음은 '어디까지 올리면 모두 해결되는가' 를 한 번 적을 뿐이다. 룰이 선언한 확인
@@ -244,6 +250,21 @@ pub(super) fn summary_title(
         format!("found {found} · needs review {review} · no changes"),
     );
     format!("{head} · {counts}")
+}
+
+/// 룰이 많을 때 요약 끝의 결과 폴더 한 줄 — 항목마다의 결과 폴더(`menu_out` 의 시각 이름)가 든 위 폴더다. 줄로 선
+/// 항목의 꼴(`이름 — 결과`)이 아니다 — 시험대 하네스가 그 꼴의 줄을 항목으로 센다.
+pub(super) fn out_root_line(root: &std::path::Path, lang: remedy_sdk::i18n::Lang) -> String {
+    lang.pick(
+        format!(
+            "  결과 폴더 : {} (항목마다 시각 이름의 하위 폴더)",
+            root.display()
+        ),
+        format!(
+            "  Output    : {} (one timestamped subfolder per item)",
+            root.display()
+        ),
+    )
 }
 
 /// 모두 검사 요약의 끝 수 줄 — 깨끗한 룰 · 해당 없는 룰. 위에 줄로 선 룰이 없으면(`alone`) *나머지* 가 아니라 *항목* 이다.

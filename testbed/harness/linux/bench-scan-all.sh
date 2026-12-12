@@ -38,7 +38,7 @@
 #
 # 회차는 차례대로 돈다 — 새 러너에서 처음 도는 빠른 검사(`quick-1`)가 그 러너의 첫 회차다. 판정은 **'끝까지 돌았는가'**
 # 다 — 검사가 모두 0 · 2 · 6 으로 끝나고, 요약 머리줄의 항목 수가 고르는 화면의 그 검사 줄 수와 같으며, 요약이 그 항목
-# 전부를 덮는다. 시간 · 줄 수의 한도는 잰 값을 보고 목표 파일이 정한다.
+# 전부를 덮고, 찾기가 마지막 항목을 골랐다. 시간 · 줄 수의 한도는 잰 값을 보고 목표 파일이 정한다.
 #
 # # 자리
 #
@@ -231,7 +231,8 @@ run_menu() {
 }
 
 # 검사 한 회차 — 이름 · 입력. 요약이 덮는 항목 수 = 줄로 적힌 룰 + 수 줄('나머지 N개' · '항목 N개')의 N. '빼 둔 항목 N개'
-# 는 돌리지 않은 룰이라 세지 않는다. 룰 줄은 두 칸 들임만 센다 — 그 밑 네 칸 줄(결과 폴더 · 꼭 할 일)은 룰 줄이 아니다.
+# 는 돌리지 않은 룰이라 세지 않는다. 룰 줄은 두 칸 들임 + 줄표(` — `)만 센다 — 그 밑 네 칸 줄(꼭 할 일)과 룰이 많을 때
+# 요약 끝의 두 칸 줄 `결과 폴더 : …`(줄표가 없다)은 룰 줄이 아니다.
 # 요약 + 다음 할 일 줄 = 머리줄부터 `0. 메뉴로 돌아가기` 줄까지(그 줄이 없으면 다시 선 고르는 화면 앞까지)에서 물음 줄
 # (`번호를 고르십시오` · `Enter 를 누르면` — stderr)을 뺀 수다. 물음을 빼야 stdout 만 따로 받는 Windows 짝과 같은 값이 된다.
 scan_run() {
@@ -260,38 +261,55 @@ scan_run() {
 }
 
 # 찾기 — 묶음 · 찾기 화면이면 낱말로 찾아 결과의 마지막 항목을, 목록 화면이면 마지막 번호를 고른다. 넣은 키 수 = 친 글자 +
-# Enter. 결과는 쪽마다 20개이고 앞쪽들은 꽉 차 '다음 쪽 보기' 가 21 번이다(guided.rs 의 pick_from · MANY_RULES).
+# Enter. 찾기 결과는 쪽 없이 한 목록이다(머리줄 '찾은 항목 — m개' · guided.rs 의 pick_from). 머리줄이 '… m개 가운데 a~b'
+# 이면(쪽을 넘기는 옛 엔진) 쪽마다 20개이고 앞쪽들은 꽉 차 '다음 쪽 보기' 가 21 번이다. find_ok 는 고른 화면의 이름이
+# 마지막 목록의 마지막 항목과 같아야(한 목록이면 항목 수도 m 이어야) 1 이다 — 아무 동작 화면이나 받으면 셈이 틀려도
+# 통과했다. 찾은 수를 읽지 못해도 0 이다.
 find_run() {
-    local s=$1 f="/out/$1-start-1.txt" sno last m pages pos keys input p hit
+    local s=$1 f="/out/$1-start-1.txt" sno last m pages pos keys input p hit head tail_n want got
     sno=$(sed -n -E 's/^ +([0-9]+)\. 이름 · 제품 · CVE 로 찾기.*/\1/p' "$f" | head -n 1)
     if [ -z "$sno" ]; then
         last=$(sed -n -E 's/^ +([0-9]+)\. .*/\1/p' "$f" | grep -v -x 0 | tail -n 1)
         keys=$(( ${#last} + 1 ))
         run_menu "$s-find" "${last}\n0\n0\n" 600 >/dev/null
         echo "${s}_find_screen=list"
-    else
-        run_menu "$s-find-probe" "${sno}\n${QUERY}\n0\n0\n" 600 >/dev/null
-        m=$(sed -n -E 's/^ *찾은 항목 — ([0-9]+)개 가운데 .*/\1/p' "/out/$s-find-probe.txt" | head -n 1)
-        if [ -z "$m" ]; then
-            echo "${s}_find_screen=search"
-            echo "${s}_find_ok=0"
-            return
-        fi
-        pages=$(( (m + 19) / 20 ))
-        pos=$(( m - 20 * (pages - 1) ))
-        input="${sno}\n${QUERY}\n"
-        keys=$(( ${#sno} + 1 + ${#QUERY} + 1 ))
-        for ((p = 1; p < pages; p++)); do input+="21\n"; keys=$((keys + 3)); done
-        input+="${pos}\n"
-        keys=$((keys + ${#pos} + 1))
-        run_menu "$s-find" "${input}0\n0\n0\n" 600 >/dev/null
-        echo "${s}_find_screen=search"
-        echo "${s}_find_matches=$m"
-        echo "${s}_find_pages=$pages"
+        hit=$(grep -c -E '^ +1\. (검사만 하기|원격 점검하기) ' "/out/$s-find.txt")
+        echo "${s}_find_keys=$keys"
+        echo "${s}_find_ok=$([ "$hit" -gt 0 ] && echo 1 || echo 0)"
+        return
     fi
-    hit=$(grep -c -E '^ +1\. (검사만 하기|원격 점검하기) ' "/out/$s-find.txt")
+    run_menu "$s-find-probe" "${sno}\n${QUERY}\n0\n0\n" 600 >/dev/null
+    head=$(grep -m 1 -E '^ *찾은 항목 — [0-9]+개' "/out/$s-find-probe.txt")
+    m=$(printf '%s\n' "$head" | sed -n -E 's/^ *찾은 항목 — ([0-9]+)개.*/\1/p')
+    if [ -z "$m" ]; then
+        echo "${s}_find_screen=search"
+        echo "${s}_find_ok=0"
+        return
+    fi
+    pages=1
+    case "$head" in *' 가운데 '*) pages=$(( (m + 19) / 20 )) ;; esac
+    pos=$(( m - 20 * (pages - 1) ))
+    input="${sno}\n${QUERY}\n"
+    keys=$(( ${#sno} + 1 + ${#QUERY} + 1 ))
+    for ((p = 1; p < pages; p++)); do input+="21\n"; keys=$((keys + 3)); done
+    input+="${pos}\n"
+    keys=$((keys + ${#pos} + 1))
+    run_menu "$s-find" "${input}0\n0\n0\n" 600 >/dev/null
+    echo "${s}_find_screen=search"
+    echo "${s}_find_matches=$m"
+    echo "${s}_find_pages=$pages"
     echo "${s}_find_keys=$keys"
-    echo "${s}_find_ok=$([ "$hit" -gt 0 ] && echo 1 || echo 0)"
+    # 마지막 머리줄 뒤의 항목 줄(다음 쪽 · 돌아가기 줄 빼고) — 그 수와 마지막 줄. 고른 화면 머리에는 꼬리표([네트워크
+    # 사용] 등)가 없어 '같거나 그 이름 + 꼬리표' 로 견준다(앞머리만 보면 #28 이 #286 과 맞는다).
+    tail_n=$(awk '/^ *찾은 항목 — [0-9]+개/ { n = 0 } /무엇을 할까요\?$/ { exit }
+        /^ +[0-9]+\. / && !/^ +[0-9]+\. (다음 쪽 보기|돌아가기)$/ { n++; a = $0 } END { print n "\t" a }' "/out/$s-find.txt")
+    want=$(printf '%s\n' "${tail_n#*$'\t'}" | sed -E 's/^ +[0-9]+\. //')
+    got=$(sed -n -E 's/^(.*) — 무엇을 할까요\?$/\1/p' "/out/$s-find.txt" | head -n 1)
+    hit=0
+    if [ -n "$got" ] && [ "$pages" -gt 1 -o "${tail_n%%$'\t'*}" = "$m" ]; then
+        case "$want" in "$got" | "$got ["*) hit=1 ;; esac
+    fi
+    echo "${s}_find_ok=$hit"
 }
 
 inside_measure() {
@@ -383,7 +401,8 @@ v() { sed -n "s/^$1=//p" "$OUT/metrics.txt" | head -n 1; }
 # 가운데 값 — 수 여럿에서.
 median() { tr ' ' '\n' | grep -v '^$' | sort -n | awk '{ a[NR] = $1 } END { if (NR) print a[int((NR + 1) / 2)]; else print "-" }'; }
 # 끝까지 돌았는가 — 검사가 모두 0 · 2 · 6 으로 끝나고, 요약 머리줄의 항목 수가 고르는 화면의 그 검사 줄 수와 같으며(0 이
-# 아니다 — 머리줄을 못 찾으면 실패), 요약이 그 항목 전부를 덮는다.
+# 아니다 — 머리줄을 못 찾으면 실패), 요약이 그 항목 전부를 덮고, 찾기가 마지막 항목을 골랐다(find_run — 셈이 화면과
+# 어긋나면 찾기 키가 틀린 값이 된다).
 ok=1
 echo "크기 | 룰 | 꾸러미 MB | 첫 화면 s | 빠른 1회 s | 빠른 2회~ s | 정밀 1회 s | 정밀 2회~ s | 요약 줄 | 요약+다음 줄 | 찾기 키 | 방향키 · 배너" \
     | tee "$OUT/table.txt"
@@ -399,6 +418,7 @@ for s in $SIZES; do
             [ "$(v "$s-$kind-${r}_covered")" = "$items" ] || ok=0
         done
     done
+    [ "$(v "${s}_find_ok")" = 1 ] || ok=0
     starts=$(for ((r = 1; r <= RUNS; r++)); do v "$s-start-${r}_secs"; done | tr '\n' ' ')
     warm_q=$(for ((r = 2; r <= RUNS; r++)); do v "$s-quick-${r}_secs"; done | tr '\n' ' ')
     warm_f=$(for ((r = 2; r <= RUNS; r++)); do v "$s-full-${r}_secs"; done | tr '\n' ' ')

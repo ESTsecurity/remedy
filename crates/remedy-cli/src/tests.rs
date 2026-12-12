@@ -194,6 +194,27 @@ fn the_scan_all_title_counts_each_result_within_80_columns() {
     }
 }
 
+/// S4 — 룰이 많을 때 남긴 결과 폴더는 요약 끝에 위 폴더 한 줄이다(항목마다 한 줄이면 요약이 줄로 선 항목 수의 두
+/// 배였다). 그 줄은 줄로 선 항목의 꼴(`이름 — 결과`)이 아니어야 시험대 하네스가 항목으로 세지 않는다.
+#[test]
+fn the_output_root_is_one_line_that_is_not_an_item() {
+    use remedy_sdk::i18n::Lang;
+    let root = std::path::Path::new("C:\\remedy\\out");
+    assert_eq!(
+        out_root_line(root, Lang::Ko),
+        "  결과 폴더 : C:\\remedy\\out (항목마다 시각 이름의 하위 폴더)"
+    );
+    assert_eq!(
+        out_root_line(root, Lang::En),
+        "  Output    : C:\\remedy\\out (one timestamped subfolder per item)"
+    );
+    for lang in [Lang::Ko, Lang::En] {
+        let l = out_root_line(root, lang);
+        assert!(!l.contains(" — ") && !l.contains(" - "), "{l}");
+        assert_eq!(has_hangul(&l), matches!(lang, Lang::Ko), "{l}");
+    }
+}
+
 /// 기준 5 — *찾은 것 모두 치료하기* 의 끝 코드는 **새 코드를 만들지 않는다**(불변식 I3). 마치지
 /// 못한 룰(4 · 5 · 7 중 큰 것)이 먼저, 그다음 일부 실패 · 치료하지 않은 발견 · 치료 · 다 보지 못함.
 #[test]
