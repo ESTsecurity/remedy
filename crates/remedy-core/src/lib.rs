@@ -20,10 +20,13 @@ pub mod config;
 pub mod lock;
 pub mod pipeline;
 pub mod restore;
+mod scan_memo;
 
 pub use config::{Config, ConfigError};
 pub use lock::{LockError, RunLock};
 pub use restore::RestoreError;
+/// 룰 여럿을 잇달아 검사하는 고리가 만들어 `pipeline::scan_with_rules` 에 빌려 주는 걷기 기억.
+pub use scan_memo::{ScanMemo, MEMO_CAP_ENTRIES};
 
 /// CLI 가 쓰라고 내보내는 것들. **CLI 는 하위 크레이트를 직접 의존하지 않는다**
 /// — 인자 파싱과 출력만 하고 조립은 여기가 맡는다 (설계-04 §1).

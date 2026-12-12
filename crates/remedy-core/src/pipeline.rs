@@ -416,6 +416,17 @@ pub fn collect_declared(
     meta: &RunMeta,
     refs: RefPolicy,
 ) -> Result<(ArtifactsEnvelope, Vec<remedy_collect::extra::Unresolved>), PipelineError> {
+    collect_declared_in(manifest, meta, refs, None)
+}
+
+/// [`collect_declared`] 에 검사 동안의 걷기 기억을 더한 것 — `memo` 가 있으면 같은 걷기를 그 기억에서 꺼낸다
+/// ([`crate::ScanMemo`]).
+fn collect_declared_in(
+    manifest: &PluginManifest,
+    meta: &RunMeta,
+    refs: RefPolicy,
+    memo: Option<&crate::ScanMemo>,
+) -> Result<(ArtifactsEnvelope, Vec<remedy_collect::extra::Unresolved>), PipelineError> {
     let backend = remedy_platform::live().ok_or(PipelineError::NoBackend)?;
     let (scope, notes) = {
         use remedy_platform::read::ExpandRoots;
@@ -423,7 +434,16 @@ pub fn collect_declared(
             backend.expand_roots(s, manifest.allow_removable)
         })?
     };
-    let (env, mut unresolved) = collect_with_extra(backend, &scope, meta, Some(manifest), refs)?;
+    let (env, mut unresolved) = match memo {
+        Some(memo) => collect_with_extra(
+            crate::scan_memo::Memoized::new(backend, memo),
+            &scope,
+            meta,
+            Some(manifest),
+            refs,
+        )?,
+        None => collect_with_extra(backend, &scope, meta, Some(manifest), refs)?,
+    };
     // 토큰이 아무것도 되지 못한 사실과 이 플랫폼에서 수집기가 없는 subject 는
     // `collect_extra` 미해소와 **같은 자리**에서 보고한다 — 셋 다 "선언한 것을 못
     // 봤다" 이고, 사람이 볼 곳은 하나여야 한다.
@@ -675,7 +695,7 @@ pub fn scan(
     manifest: &PluginManifest,
     meta: &RunMeta,
 ) -> Result<(ArtifactsEnvelope, ScanEnvelope), PipelineError> {
-    scan_with_rules(manifest, meta, &[]).map(|(a, s, _)| (a, s))
+    scan_with_rules(manifest, meta, &[], None).map(|(a, s, _)| (a, s))
 }
 
 /// 수집 + 평가. 플러그인의 YARA 룰과 미해소 `collect_extra` 를 함께 다룬다.
@@ -692,10 +712,15 @@ pub fn scan(
 ///
 /// **한 번만 더 돈다.** 재평가가 만든 증거로 또 풀면 패스 수가 데이터에
 /// 좌우되고, 그러면 이 실행이 무엇을 읽는지 미리 말할 수 없다.
+///
+/// `memo` 는 룰 여럿을 잇달아 검사하는 고리(메뉴의 빠른 · 정밀 검사)만 넘긴다 — 같은 걷기를 그 고리 안에서
+/// 한 번만 한다([`crate::ScanMemo`]). 치료 앞의 계획 · 치료 뒤 다시 검사 · `verify` 는 `None` 을 넘겨 늘 새로
+/// 읽는다(기억이 남은 채로 치료 뒤를 읽으면 지운 위협이 그대로 보인다).
 pub fn scan_with_rules(
     manifest: &PluginManifest,
     meta: &RunMeta,
     rules: &[(String, String)],
+    memo: Option<&crate::ScanMemo>,
 ) -> Result<
     (
         ArtifactsEnvelope,
@@ -714,7 +739,7 @@ pub fn scan_with_rules(
         RefPolicy::ReportNow
     };
 
-    let (mut artifacts, mut unresolved) = collect_declared(manifest, meta, policy)?;
+    let (mut artifacts, mut unresolved) = collect_declared_in(manifest, meta, policy, memo)?;
     remedy_platform::progress::set_stage("evaluate");
     let mut s = evaluate_with_rules(&artifacts, manifest, rules)?;
 
@@ -814,7 +839,8 @@ pub fn verify(
     ),
     PipelineError,
 > {
-    let (artifacts, scan, unresolved) = scan_with_rules(manifest, meta, rules)?;
+    // 치료 뒤를 읽는 자리라 걷기 기억을 넘기지 않는다(`scan_with_rules` 의 `memo`).
+    let (artifacts, scan, unresolved) = scan_with_rules(manifest, meta, rules, None)?;
     let outcome = classify(&scan, baseline);
     Ok((artifacts, scan, unresolved, outcome))
 }
