@@ -109,6 +109,13 @@ param(
     [int] $BenchRuns = 1,
     # 벤치의 찾기 키 수를 재는 낱말(제품 이름 — 받은 사람이 치는 꼴).
     [string] $BenchQuery = "php",
+    # 벤치의 진단 칸(목표 remedy_룰규모_장기운영 차례 2 — 첫 회차와 룰마다의 시간이 어디로 가는가). 기계의 처음 상태
+    # (가동 시간 · 디스크 · Defender), 검사 회차마다 기계 전체의 물리 디스크 읽기 · MsMpEng CPU 의 차를 더하고, 끝에 꾸러미
+    # 룰의 걷는 루트를 다른 프로세스로 데운 채 다시 걸어 엔진의 걷기와 견준다.
+    [switch] $BenchDiag,
+    # 첫 회차 전에 꾸러미 룰의 걷는 루트(`scan_roots` · 디스크 전체 빼고)를 다른 프로세스로 먼저 걷는다 — 첫 회차의
+    # 걷기가 엔진 탓인지 OS · 디스크가 차가운 탓인지 가른다(진단 칸과 함께 쓴다).
+    [switch] $BenchPrewalk,
     [string] $TaskName = "Locust",
     [string] $TaskPath = "\Microsoft\Windows\",
     [string] $RunName  = "SystemSoftwareUpdater"
@@ -281,13 +288,17 @@ function Invoke-MenuRun {
         if (-not $NoSettle) { Start-Sleep -Milliseconds 120 }
     }
     $peakWs = 0
+    $cpuSecs = $null
     if ($Peak) {
         $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
         while ((-not $p.HasExited) -and ((Get-Date) -lt $deadline)) {
             try { $p.Refresh(); if ($p.PeakWorkingSet64 -gt $peakWs) { $peakWs = $p.PeakWorkingSet64 } } catch { }
+            # CPU 시간(사용자 + 커널) — 끝난 뒤에 못 읽으면 마지막으로 읽은 값이 남는다(벤치의 진단 칸이 벽시계와 견준다).
+            try { $cpuSecs = $p.TotalProcessorTime.TotalSeconds } catch { }
             [void]$p.WaitForExit(200)
         }
         $done = $p.HasExited
+        try { $cpuSecs = $p.TotalProcessorTime.TotalSeconds } catch { }
     } else {
         $done = $p.WaitForExit($TimeoutMs)
     }
@@ -299,6 +310,7 @@ function Invoke-MenuRun {
         timed_out = (-not $done)
         exit      = $p.ExitCode
         peak_ws   = $peakWs
+        cpu_s     = $cpuSecs
         text      = ($o.Result + $e.Result)
     }
 }
@@ -487,7 +499,7 @@ if ($rc -ne 0) {
 if ($Bench) {
     # **`$bench` 로 쓰지 않는다** — PowerShell 변수는 대소문자를 가리지 않아 [switch] 매개변수 `$Bench` 와 같은
     # 변수가 되고, 사전을 넣는 순간 형 변환에 실패한다(2026-11-16 첫 회차가 거기서 죽었다).
-    $benchOut = [ordered]@{ runs = $BenchRuns; query = $BenchQuery }
+    $benchOut = [ordered]@{ runs = $BenchRuns; query = $BenchQuery; diag_on = [bool]$BenchDiag; prewalk_on = [bool]$BenchPrewalk }
     $home0 = Split-Path -Parent $Bin
     $headRe = '^(빠른 검사 결과|정밀 검사 결과|모두 검사한 결과) — 항목 (\d+)개'
 
@@ -496,25 +508,257 @@ if ($Bench) {
         [pscustomobject]@{ bytes = [long](($f | Measure-Object -Property Length -Sum).Sum); files = $f.Count }
     }
 
-    # 한 번 띄운다 — 시간 · 종료 코드 · 최대 작업 집합 · 화면 줄 · 그 회차가 남긴 결과 파일. 화면은 전사에 싣는다.
+    # 룰마다 검사 시간의 내역 — 회차 로그(`state\logs` · 룰마다 하나)의 '검사 시간' 줄과 5초마다의 심장박동 줄. 걷기 ·
+    # 읽기 · 해시 · 서명은 그 프로세스 안에서 쌓이는 계수라(`progress.rs`) 앞 룰과의 차가 그 룰의 몫이고, '그 밖' 은 검사
+    # 시간에서 네 몫을 뺀 것(레지스트리 · 프로세스 · 서비스 · 내용 수집 · 평가)이다. 회차(프로세스 하나)마다 그 회차가 새로 연
+    # 로그만 읽는다 — 앞 회차의 로그와 섞이지 않고, 룰이 많아도 앞의 몇 개로 잘리지 않는다.
+    $timeRe = '검사 시간 ([\d.]+)초 · 걷기 ([\d.]+)초 · 읽기 ([\d.]+)초 \(([\d.]+) (B|KB|MB|GB) · (\d+)개\) · 해시 ([\d.]+)초 · 서명 ([\d.]+)초 \((\d+)개\)'
+    # 심장박동은 단계 이름만 센다 — 그 줄의 폴더 · 항목 수는 프로세스 안에서 쌓이는 5초 표본이라 룰마다 가를 수 없다(앞
+    # 룰의 꼬리와 다음 룰의 머리가 섞이고, 5초 안에 끝난 룰들의 항목이 다음 룰에 얹힌다). 걷는 나무의 크기는 진단의 다른
+    # 프로세스 걷기가 정확히 센다.
+    $beatRe = '검사 중 · (.+?) · 폴더 \d+개'
+    $timingRows = New-Object System.Collections.Generic.List[string]
+    # 칸은 엔진이 0.1초 · 0.1 MB 로 반올림한 누적의 차다 — 룰마다 ±0.1초, 누적이 1 GiB 를 넘은 뒤의 read_mb 는 빈다.
+    $timingRows.Add("run`trule`ttotal_s`twalk_s`tread_s`tread_mb`tread_files`thash_s`tsign_s`tother_s`tbeats")
+
+    function Get-LogNames {
+        @(Get-ChildItem -LiteralPath (Join-Path $home0 "state\logs") -Filter *.log -ErrorAction SilentlyContinue |
+          ForEach-Object { $_.Name })
+    }
+
+    function Get-RunTiming {
+        param([string] $Label, [string[]] $Before)
+        $newLogs = @(Get-ChildItem -LiteralPath (Join-Path $home0 "state\logs") -Filter *.log -ErrorAction SilentlyContinue |
+                     Where-Object { $Before -notcontains $_.Name } | Sort-Object CreationTimeUtc, Name)
+        $rows = @()
+        $prevCum = $null
+        foreach ($lf in $newLogs) {
+            $ruleId = ""
+            $tm = $null
+            $beats = [ordered]@{}
+            foreach ($x in [System.IO.File]::ReadAllLines($lf.FullName, [System.Text.Encoding]::UTF8)) {
+                if (-not $ruleId -and $x -match '\(([a-z0-9-]+) [0-9]+\.[0-9]+\.[0-9]+\)') { $ruleId = $Matches[1] }
+                if ($x -match $timeRe) {
+                    $mbOf = switch ($Matches[5]) { "GB" { 1024.0 } "MB" { 1.0 } "KB" { 1.0 / 1024 } default { 1.0 / 1048576 } }
+                    $tm = [ordered]@{ total = [double]$Matches[1]; walk = [double]$Matches[2]; read = [double]$Matches[3]
+                                      mb = [double]$Matches[4] * $mbOf; files = [int]$Matches[6]; hash = [double]$Matches[7]
+                                      sign = [double]$Matches[8]; unit = $Matches[5] }
+                } elseif ($x -match $beatRe) {
+                    $st = $Matches[1]
+                    $beats[$st] = 1 + $(if ($beats.Contains($st)) { $beats[$st] } else { 0 })
+                }
+            }
+            if (-not $tm) { continue }
+            $d = [ordered]@{ rule = $ruleId; total = $tm.total }
+            foreach ($k in @("walk", "read", "mb", "files", "hash", "sign")) {
+                $d[$k] = $tm[$k] - $(if ($prevCum) { $prevCum[$k] } else { 0 })
+            }
+            # 엔진은 읽은 양이 1 GiB 를 넘으면 `x.x GB`(한 칸 102.4 MB)로 적는다 — 그 구간의 룰마다 MB 는 비운다(회차 합은
+            # 마지막 누적이라 그대로 맞는다 · 파일 수는 늘 정확하다).
+            if ($tm.unit -eq "GB" -or ($prevCum -and $prevCum.unit -eq "GB")) { $d.mb = $null }
+            # 첫 인자를 0.0 으로 — 5.1 은 `Max(0, 4.4)` 에 정수판을 골라 4 로 반올림한다.
+            $d.other = [math]::Max(0.0, $d.total - $d.walk - $d.read - $d.hash - $d.sign)
+            $d.beats = (@($beats.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ", ")
+            $rows += [pscustomobject]$d
+            $prevCum = $tm
+        }
+        $agg = [ordered]@{ t_rules = $rows.Count }
+        foreach ($k in @("total", "walk", "read", "hash", "sign")) {
+            $agg["t_$k"] = [math]::Round([double](($rows | Measure-Object -Property $k -Sum).Sum), 1)
+        }
+        # 회차 합 — 누적의 차는 앞뒤가 상쇄되므로 마지막 누적 값이다(룰마다 칸을 비운 MB 도 여기서는 맞다). 그 밖은 룰마다
+        # 0 아래를 잘라 더하지 않고 검사 시간 합에서 네 몫의 합을 뺀다(0.1초 반올림이 한쪽으로 쌓이지 않게).
+        $agg.t_mb = $(if ($prevCum) { [math]::Round($prevCum.mb, 1) } else { 0 })
+        $agg.t_other = [math]::Round([math]::Max(0.0, $agg.t_total - $agg.t_walk - $agg.t_read - $agg.t_hash - $agg.t_sign), 1)
+        # 룰 종류(합성 룰의 머리 `b0001-` 를 뗀 id)마다 합한 시간 — 큰 셋.
+        $byType = @{}
+        foreach ($rw in $rows) {
+            $ty = $rw.rule -replace '^b\d{4}-', ''
+            if (-not $byType.ContainsKey($ty)) { $byType[$ty] = @{ n = 0; total = 0.0; walk = 0.0 } }
+            $byType[$ty].n++
+            $byType[$ty].total += $rw.total
+            $byType[$ty].walk += $rw.walk
+        }
+        $agg.t_top = (@($byType.GetEnumerator() | Sort-Object { - $_.Value.total } | Select-Object -First 3 | ForEach-Object {
+            "{0} x{1} {2:F1}s (walk {3:F1})" -f $_.Key, $_.Value.n, $_.Value.total, $_.Value.walk }) -join "; ")
+        $slowest = @($rows | Sort-Object { - $_.total } | Select-Object -First 1)
+        $agg.t_slow = $(if ($slowest.Count) {
+            "{0} {1:F1}s (walk {2:F1} · read {3:F1} · other {4:F1} · beats {5})" -f $slowest[0].rule,
+                $slowest[0].total, $slowest[0].walk, $slowest[0].read, $slowest[0].other, $slowest[0].beats
+        } else { "" })
+        # 룰마다의 줄 — 진단이면 모두, 아니면 회차마다 앞의 40개(룰 1,000개의 회차 여섯이면 6천 줄이다).
+        $cap = $(if ($BenchDiag) { $rows.Count } else { 40 })
+        foreach ($rw in @($rows | Select-Object -First $cap)) {
+            $timingRows.Add(("{0}`t{1}`t{2:F1}`t{3:F1}`t{4:F1}`t{5:F1}`t{6}`t{7:F1}`t{8:F1}`t{9:F1}`t{10}" -f $Label,
+                $rw.rule, $rw.total, $rw.walk, $rw.read, $rw.mb, $rw.files, $rw.hash, $rw.sign, $rw.other, $rw.beats))
+        }
+        $agg
+    }
+
+    # 진단 칸의 기계 계수 — 기계 전체의 물리 디스크 읽은 바이트 · 읽기 수(부팅부터 쌓인 원시 계수)와 Defender 엔진
+    # (MsMpEng)의 CPU 초. CIM 이 보호 프로세스의 시간도 읽는다(.NET 의 Process 는 열지 못한다). 못 읽은 칸은 빈다.
+    function Get-DiagCounters {
+        $c = [ordered]@{ disk_read = $null; disk_reads = $null; mp_cpu = $null }
+        try {
+            $pd = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction Stop
+            $c.disk_read = [double]$pd.DiskReadBytesPersec
+            $c.disk_reads = [double]$pd.DiskReadsPersec
+        } catch { }
+        try {
+            $mpCpu = 0.0
+            foreach ($mpp in @(Get-CimInstance Win32_Process -Filter "Name='MsMpEng.exe'" -ErrorAction Stop)) {
+                $mpCpu += ([double]$mpp.KernelModeTime + [double]$mpp.UserModeTime) / 1e7
+            }
+            $c.mp_cpu = $mpCpu
+        } catch { }
+        $c
+    }
+
+    function Add-DiagDelta {
+        param($One, $C0, $C1)
+        if ($null -ne $C0.disk_read -and $null -ne $C1.disk_read) {
+            $One.disk_read_mb = [math]::Round(($C1.disk_read - $C0.disk_read) / 1MB, 1)
+            $One.disk_reads = [long]($C1.disk_reads - $C0.disk_reads)
+        }
+        if ($null -ne $C0.mp_cpu -and $null -ne $C1.mp_cpu) { $One.mp_cpu_s = [math]::Round($C1.mp_cpu - $C0.mp_cpu, 1) }
+    }
+
+    # 한 번 띄운다 — 시간 · 종료 코드 · 최대 작업 집합 · CPU · 화면 줄 · 그 회차가 남긴 결과 파일 · 룰마다 시간 내역(진단이면
+    # 기계 계수의 차까지). 화면은 전사에 싣는다.
     function Invoke-BenchRun {
         param([string] $Label, [string[]] $Typed, [int] $LimitMs)
         $before = Get-OutSize
+        $logsBefore = Get-LogNames
+        $c0 = $(if ($BenchDiag) { Get-DiagCounters } else { $null })
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $br = Invoke-MenuRun -Lines $Typed -TimeoutMs $LimitMs -Peak -NoSettle
         $sw.Stop()
+        $c1 = $(if ($BenchDiag) { Get-DiagCounters } else { $null })
         $after = Get-OutSize
         $screen = @($br.text -split "`r?`n")
         $tr.Add("=== bench $Label ===")
         $tr.Add($br.text.TrimEnd())
-        [pscustomobject]@{
-            one    = [ordered]@{
-                secs = [math]::Round($sw.Elapsed.TotalSeconds, 1); exit = $br.exit; timed_out = $br.timed_out
-                peak_ws_kib = [math]::Round($br.peak_ws / 1KB); lines = $screen.Count
-                out_bytes = $after.bytes - $before.bytes; out_files = $after.files - $before.files
-            }
-            screen = $screen
+        $one = [ordered]@{
+            secs = [math]::Round($sw.Elapsed.TotalSeconds, 1); exit = $br.exit; timed_out = $br.timed_out
+            peak_ws_kib = [math]::Round($br.peak_ws / 1KB); lines = $screen.Count
+            out_bytes = $after.bytes - $before.bytes; out_files = $after.files - $before.files
+            cpu_s = $(if ($null -ne $br.cpu_s) { [math]::Round($br.cpu_s, 1) } else { $null })
         }
+        if ($BenchDiag) { Add-DiagDelta -One $one -C0 $c0 -C1 $c1 }
+        $rt = Get-RunTiming -Label $Label -Before $logsBefore
+        foreach ($k in $rt.Keys) { $one[$k] = $rt[$k] }
+        [pscustomobject]@{ one = $one; screen = $screen }
+    }
+
+    # 꾸러미 룰이 걷는 루트(`scan_roots` · 디스크 전체 · 레지스트리 · 별표 루트 빼고) — `%ALLUSERPROFILES%` 는 C:\Users 아래
+    # 폴더마다로 편다. 있는 폴더만 · 다른 루트 안에 든 것은 뺀다(미리 걷기로는 이미 데워진다).
+    function Get-WalkRoots {
+        $profileDirs = @(Get-ChildItem -LiteralPath "C:\Users" -Directory -Force -ErrorAction SilentlyContinue |
+                         Where-Object { -not ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) } |
+                         ForEach-Object { $_.FullName })
+        $found = New-Object System.Collections.Generic.List[string]
+        foreach ($py in @(Get-ChildItem -LiteralPath (Join-Path $home0 "plugins") -Directory -ErrorAction SilentlyContinue |
+                          ForEach-Object { Join-Path $_.FullName "plugin.yaml" } | Where-Object { Test-Path -LiteralPath $_ })) {
+            $inRoots = $false
+            foreach ($yl in [System.IO.File]::ReadAllLines($py, [System.Text.Encoding]::UTF8)) {
+                if ($yl -match '^scan_roots:\s*(#.*)?$') { $inRoots = $true; continue }
+                if (-not $inRoots) { continue }
+                if ($yl -match '^[A-Za-z_]') { break }
+                $rootText = $null
+                if ($yl -match "^\s+-\s+'([^']+)'") { $rootText = $Matches[1] }
+                # 큰따옴표 YAML 은 `\\` 가 역슬래시 하나다 — 풀지 않으면 같은 폴더가 다른 루트로 선다.
+                elseif ($yl -match '^\s+-\s+"([^"]+)"') { $rootText = $Matches[1] -replace '\\\\', '\' }
+                elseif ($yl -match '^\s+-\s+([^\s#]+)') { $rootText = $Matches[1] }
+                if (-not $rootText -or $rootText -match '%FIXED_DISKS%|^HK|[*?]') { continue }
+                $expanded = @()
+                if ($rootText -match '%ALLUSERPROFILES%') {
+                    foreach ($pdir in $profileDirs) { $expanded += $rootText.Replace('%ALLUSERPROFILES%', $pdir) }
+                } else {
+                    $expanded += [Environment]::ExpandEnvironmentVariables($rootText)
+                }
+                foreach ($ex in $expanded) {
+                    if ($ex -notmatch '%' -and (Test-Path -LiteralPath $ex -PathType Container)) { $found.Add($ex.TrimEnd('\')) }
+                }
+            }
+        }
+        $kept = New-Object System.Collections.Generic.List[string]
+        foreach ($u in @($found | Sort-Object -Unique | Sort-Object Length)) {
+            $inside = $false
+            foreach ($kr in $kept) { if ($u.StartsWith($kr + '\', [System.StringComparison]::OrdinalIgnoreCase)) { $inside = $true; break } }
+            if (-not $inside) { $kept.Add($u) }
+        }
+        @($kept)
+    }
+
+    # 다른 프로세스(이 셸)로 루트를 걷는다 — 폴더를 하나씩 열어 항목을 세고 재파스 지점(정션 · 링크)은 따라가지 않는다(엔진의
+    # 걷기와 같은 꼴). 열지 못한 폴더는 따로 센다. 시간과 그동안의 기계 계수 차를 남긴다.
+    function Measure-NativeWalk {
+        param([string[]] $Roots)
+        if (-not ("RemedyLab.Walk" -as [type])) {
+            Add-Type -TypeDefinition @'
+namespace RemedyLab {
+    public static class Walk {
+        public static long[] Count(string root) {
+            long entries = 0, dirs = 0, denied = 0;
+            var todo = new System.Collections.Generic.Stack<string>();
+            todo.Push(root);
+            while (todo.Count > 0) {
+                string d = todo.Pop();
+                dirs++;
+                try {
+                    foreach (var fi in new System.IO.DirectoryInfo(d).EnumerateFileSystemInfos()) {
+                        entries++;
+                        var a = fi.Attributes;
+                        if ((a & System.IO.FileAttributes.Directory) != 0 && (a & System.IO.FileAttributes.ReparsePoint) == 0) {
+                            todo.Push(fi.FullName);
+                        }
+                    }
+                } catch (System.Exception) { denied++; }
+            }
+            return new long[] { entries, dirs, denied };
+        }
+    }
+}
+'@
+        }
+        $c0 = $(if ($BenchDiag) { Get-DiagCounters } else { $null })
+        $sum = @(0L, 0L, 0L)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        foreach ($rt in $Roots) {
+            $cnt = [RemedyLab.Walk]::Count($rt)
+            for ($i = 0; $i -lt 3; $i++) { $sum[$i] += $cnt[$i] }
+        }
+        $sw.Stop()
+        $w = [ordered]@{ secs = [math]::Round($sw.Elapsed.TotalSeconds, 1); entries = $sum[0]; dirs = $sum[1]
+                         denied = $sum[2]; roots = @($Roots).Count }
+        if ($BenchDiag) { Add-DiagDelta -One $w -C0 $c0 -C1 (Get-DiagCounters) }
+        $w
+    }
+
+    # 진단 — 기계의 처음 상태(이 회차들보다 앞) · 걷는 루트 · 미리 걷기.
+    $walkRoots = @()
+    if ($BenchDiag -or $BenchPrewalk) {
+        $machine = [ordered]@{}
+        try {
+            $osInfo = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+            $machine.uptime_s = [int]((Get-Date) - $osInfo.LastBootUpTime).TotalSeconds
+            $machine.ram_gb = [math]::Round([double]$osInfo.TotalVisibleMemorySize / 1MB, 1)
+        } catch { }
+        try { $machine.cpus = [int](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).NumberOfLogicalProcessors } catch { }
+        try {
+            $cDisk = Get-Disk -Number (Get-Partition -DriveLetter C -ErrorAction Stop).DiskNumber -ErrorAction Stop
+            $machine.disk = "{0} {1} {2}GB" -f $cDisk.FriendlyName, $cDisk.BusType, [math]::Round($cDisk.Size / 1GB)
+        } catch { }
+        try {
+            $mpStatus = Get-MpComputerStatus -ErrorAction Stop
+            $machine.mp_realtime = [bool]$mpStatus.RealTimeProtectionEnabled
+            $machine.mp_mode = "$($mpStatus.AMRunningMode)"
+        } catch { $machine.mp_realtime = "unknown" }
+        try { $machine.mp_exclusions = (@((Get-MpPreference -ErrorAction Stop).ExclusionPath) -join ";") } catch { }
+        $benchOut.machine = $machine
+        $walkRoots = Get-WalkRoots
+        $benchOut.walk_roots = ($walkRoots -join ";")
+        if ($BenchPrewalk) { $benchOut.prewalk = Measure-NativeWalk -Roots $walkRoots }
     }
 
     # 검사 회차의 요약 칸 — 머리줄의 항목 수 · 덮는 항목 수 · 줄로 적힌 룰 · 요약 줄 · 요약 + 다음 할 일 줄.
@@ -619,23 +863,13 @@ if ($Bench) {
         $benchOut["${d}_bytes"] = [long](($files | Measure-Object -Property Length -Sum).Sum)
     }
     $benchOut.out_dirs = @(Get-ChildItem -LiteralPath (Join-Path $home0 "out") -Directory -ErrorAction SilentlyContinue).Count
-    # 룰마다 검사 시간의 내역 — 회차 로그(`state\logs`)의 '검사 시간' 줄(걷기 · 읽기 · 해시 · 서명 · 그 밖). VM 을 되돌린
-    # 직후의 첫 회차가 왜 느린지(같은 룰 5개가 데워진 뒤에는 9초 · 첫 회차는 160 ~ 173초)를 룰 · 단계로 가른다(목표
-    # remedy_기본검사_룰관리 기준 3). 룰이 많으면 앞의 40개만.
-    $timing = New-Object System.Collections.Generic.List[string]
-    $runLogs = @(Get-ChildItem -LiteralPath (Join-Path $home0 "state\logs") -Filter *.log -ErrorAction SilentlyContinue |
-                 Sort-Object LastWriteTime | Select-Object -First 40)
-    foreach ($runLog in $runLogs) {
-        $logLines = [System.IO.File]::ReadAllLines($runLog.FullName, [System.Text.Encoding]::UTF8)
-        $ruleId = $runLog.BaseName
-        foreach ($x in $logLines) {
-            if ($x -match '\(([a-z0-9-]+) [0-9]+\.[0-9]+\.[0-9]+\)') { $ruleId = $Matches[1]; break }
-        }
-        foreach ($x in $logLines) { if ($x -match '검사 시간|scan time') { $timing.Add("$ruleId  $($x.Trim())") } }
-    }
-    $benchOut.timing = @($timing)
+    # 진단 — 같은 루트를 다른 프로세스로 데운 채 다시 걷는다(엔진의 데워진 걷기와 견준다).
+    if ($BenchDiag) { $benchOut.postwalk = Measure-NativeWalk -Roots $walkRoots }
+    # 룰마다 검사 시간의 내역(회차마다 `Get-RunTiming` 이 모은 줄 · 탭으로 가른 표). VM 을 되돌린 직후나 새 러너의 첫 회차가
+    # 왜 느린지를 룰 · 단계로 가른다(목표 remedy_기본검사_룰관리 기준 3 · remedy_룰규모_장기운영 차례 2).
+    $benchOut.timing = @($timingRows)
     $tr.Add("=== bench timing ===")
-    foreach ($x in $timing) { $tr.Add($x) }
+    foreach ($x in $timingRows) { $tr.Add($x) }
     $report.bench = $benchOut
     # 끝까지 돌았는가 — 검사 회차가 모두 시한 안에 0 · 2 · 6 으로 끝나고, 요약 머리줄의 항목 수가 고르는 화면의 그 검사
     # 줄 수와 같으며(0 이 아니다 — 머리줄을 못 찾으면 실패), 요약이 그 항목 전부를 덮는다.
