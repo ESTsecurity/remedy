@@ -1,6 +1,12 @@
 # 룰 규모 시험대 — 합성 룰 N 개 꾸러미로 두 OS 의 메뉴 첫 화면 · 찾기 · 빠른/정밀 검사 · 요약 · 결과 파일 · 꾸러미 크기 ·
 # 서명 확인 시간을 잰다(목표 remedy_룰규모_장기운영 기준 S1 · S3 의 '러너 첫 회차'). 손으로 부른다:
 #   gh workflow run scale.yml --ref main [-f sizes='current 50 200 500 1000'] [-f current_runners=3] [-f runs=3]
+#   gh workflow run scale.yml --ref main -f sizes='current 200' -f diag=true     # 진단(차례 2)
+#
+# 진단(diag)은 첫 회차와 룰마다의 시간이 어디로 가는지 가른다 — 게스트가 룰마다 시간 내역을 모두 싣고, 기계의 처음 상태
+# (가동 시간 · 디스크 · Defender) · 회차마다 물리 디스크 읽기 · MsMpEng CPU 의 차 · 끝에 다른 프로세스로 데운 걷기를 더한다.
+# 꾸러미마다 러너 current_runners 대, 지금 꾸러미는 첫 회차 전에 루트를 다른 프로세스로 먼저 걷는 짝(seat p1 …)도 그 수만큼
+# 잰다. 첫 회차는 Windows 의 물음이라 리눅스는 짓지도 재지도 않는다.
 #
 # OS 마다 짓는 잡 하나가 꾸러미를 모두 짓고(`bench-scan-all.sh --build-only` · `Invoke-ScanAllBench.ps1 -BuildOnly`), 재는 잡이
 # 꾸러미 하나씩을 **새 러너**에서 잰다 — 그 잡의 첫 빠른 검사가 그 러너의 첫 회차다. 짓기를 나누는 까닭: 같은 러너에서
@@ -15,7 +21,7 @@
 #
 # Windows 잡의 PowerShell `run:` 안은 ASCII 만 쓴다(checks.yml 머리 — 러너가 스크립트를 BOM 없는 UTF-8 로 적는다).
 name: scale
-run-name: ${{ format('규모 시험대 {0}', inputs.sizes || 'pr') }}
+run-name: ${{ format('규모 시험대 {0}{1}', inputs.sizes || 'pr', inputs.diag && ' 진단' || '') }}
 
 on:
   workflow_dispatch:
@@ -29,6 +35,10 @@ on:
       runs:
         description: 꾸러미마다 첫 화면 · 빠른 검사 · 정밀 검사를 띄우는 회수
         default: '3'
+      diag:
+        description: 진단 — 모든 꾸러미를 current_runners 대씩 · 지금 꾸러미는 미리 걷기 짝까지 · 리눅스는 재지 않는다
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/scale.yml
@@ -53,37 +63,49 @@ jobs:
       sizes: ${{ steps.p.outputs.sizes }}
       runs: ${{ steps.p.outputs.runs }}
       matrix: ${{ steps.p.outputs.matrix }}
+      diag: ${{ steps.p.outputs.diag }}
     steps:
       - id: p
         env:
           SIZES: ${{ inputs.sizes }}
           CURRENT_RUNNERS: ${{ inputs.current_runners }}
           RUNS: ${{ inputs.runs }}
+          DIAG: ${{ inputs.diag }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then SIZES="current 50"; CURRENT_RUNNERS=1; RUNS=1; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then SIZES="current 50"; CURRENT_RUNNERS=1; RUNS=1; DIAG=false; fi
+          [ "$DIAG" = true ] || DIAG=false
           for s in $SIZES; do
             case "$s" in current) ;; '' | *[!0-9]*) echo "크기는 current 나 수다: $s" >&2; exit 2 ;; esac
           done
           case "$CURRENT_RUNNERS" in '' | *[!0-9]* | 0) echo "current_runners 는 1 이상의 수다" >&2; exit 2 ;; esac
           case "$RUNS" in '' | *[!0-9]* | 0) echo "runs 는 1 이상의 수다" >&2; exit 2 ;; esac
-          # 큰 꾸러미부터 — 가장 오래 걸리는 잡이 먼저 선다. 지금 꾸러미는 current_runners 대.
+          # 큰 꾸러미부터 — 가장 오래 걸리는 잡이 먼저 선다. 지금 꾸러미는 current_runners 대 · 합성 N 은 한 대(진단이면
+          # N 도 current_runners 대이고, 지금 꾸러미는 미리 걷기 짝 p1 … 이 그 수만큼 더 선다).
+          seats=1
+          [ "$DIAG" = false ] || seats=$CURRENT_RUNNERS
           items=""
           for s in $(printf '%s\n' $SIZES | grep -v -x current | sort -n -r -u); do
-            items+="{\"size\":\"$s\",\"seat\":1},"
+            for ((i = 1; i <= seats; i++)); do items+="{\"size\":\"$s\",\"seat\":\"$i\",\"prewalk\":false},"; done
           done
           if printf '%s\n' $SIZES | grep -q -x current; then
-            for ((i = 1; i <= CURRENT_RUNNERS; i++)); do items+="{\"size\":\"current\",\"seat\":$i},"; done
+            for ((i = 1; i <= CURRENT_RUNNERS; i++)); do items+="{\"size\":\"current\",\"seat\":\"$i\",\"prewalk\":false},"; done
+            if [ "$DIAG" = true ]; then
+              for ((i = 1; i <= CURRENT_RUNNERS; i++)); do items+="{\"size\":\"current\",\"seat\":\"p$i\",\"prewalk\":true},"; done
+            fi
           fi
           [ -n "$items" ] || { echo "잴 꾸러미가 없다" >&2; exit 2; }
           {
             echo "sizes=$(printf '%s\n' $SIZES | sort -u | tr '\n' ' ' | sed 's/ $//')"
             echo "runs=$RUNS"
+            echo "diag=$DIAG"
             echo "matrix={\"include\":[${items%,}]}"
           } | tee -a "$GITHUB_OUTPUT"
 
   build-linux:
     needs: plan
+    # 진단은 Windows 첫 회차의 물음이라 리눅스는 짓지 않는다(재는 잡도 따라서 건너뛴다).
+    if: ${{ needs.plan.outputs.diag != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -146,21 +168,23 @@ jobs:
         with:
           name: scale-pkgs-linux
           path: ${{ runner.temp }}/dl
+      # 결과는 산출물 안에서도 잡 이름의 폴더에 둔다 — 요약 잡이 산출물 수와 상관없이 같은 자리에서 읽는다(아래 summary).
       - name: measure
         env:
           SIZE: ${{ matrix.size }}
+          SEAT: ${{ matrix.seat }}
           RUNS: ${{ needs.plan.outputs.runs }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pkgs"
           tar -C "$RUNNER_TEMP/pkgs" -xf "$RUNNER_TEMP/dl/pkgs-$SIZE.tar"
           bash testbed/harness/linux/bench-scan-all.sh --pkgs "$RUNNER_TEMP/pkgs" --sizes "$SIZE" --runs "$RUNS" \
-            --out "$RUNNER_TEMP/scale"
+            --out "$RUNNER_TEMP/up/scale-linux-$SIZE-$SEAT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: scale-linux-${{ matrix.size }}-${{ matrix.seat }}
-          path: ${{ runner.temp }}/scale
+          path: ${{ runner.temp }}/up
           if-no-files-found: warn
           retention-days: 14
 
@@ -192,15 +216,22 @@ jobs:
       - name: measure
         env:
           SIZE: ${{ matrix.size }}
+          SEAT: ${{ matrix.seat }}
           RUNS: ${{ needs.plan.outputs.runs }}
+          DIAG: ${{ needs.plan.outputs.diag }}
+          PREWALK: ${{ matrix.prewalk }}
         run: |
-          & .\testbed\harness\host\Invoke-ScanAllBench.ps1 -Packages (Join-Path $env:RUNNER_TEMP 'pkgs') -Sizes $env:SIZE -Runs ([int]$env:RUNS) -Runner -Out (Join-Path $env:RUNNER_TEMP 'scale')
+          $more = @{}
+          if ($env:DIAG -eq 'true') { $more.Diag = $true }
+          if ($env:PREWALK -eq 'true') { $more.Prewalk = $true }
+          $dest = Join-Path $env:RUNNER_TEMP ('up\scale-windows-' + $env:SIZE + '-' + $env:SEAT)
+          & .\testbed\harness\host\Invoke-ScanAllBench.ps1 -Packages (Join-Path $env:RUNNER_TEMP 'pkgs') -Sizes $env:SIZE -Runs ([int]$env:RUNS) -Runner -Out $dest @more
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: scale-windows-${{ matrix.size }}-${{ matrix.seat }}
-          path: ${{ runner.temp }}/scale
+          path: ${{ runner.temp }}/up
           if-no-files-found: warn
           retention-days: 14
 
@@ -213,19 +244,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # 산출물마다 잡 이름의 폴더가 한 겹 들어 있다 — 합쳐 풀면 늘 r/scale-<os>-<크기>-<seat>/ 다(산출물이 하나뿐이면
+      # download-artifact 가 하위 폴더 없이 풀어 그 잡이 '표 없음' 으로 빠지던 자리).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: scale-linux-*
           path: r
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: scale-windows-*
           path: r
+          merge-multiple: true
       - name: table
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
+          DIAG: ${{ needs.plan.outputs.diag }}
         run: |
-          for os in linux windows; do
+          oses="linux windows"
+          [ "$DIAG" != true ] || oses="windows"
+          for os in $oses; do
             echo "### $os"
             echo
             head=""
@@ -244,4 +282,12 @@ jobs:
             echo "--- | $head" | sed -E 's/[^|]+/---/g'
             printf '%s' "$rows"
             echo
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+          # 진단 표(-Diag 의 <크기>-diag.txt) — 잡마다 그대로 싣는다.
+          for f in r/scale-windows-*/*-diag.txt; do
+            [ -f "$f" ] || continue
+            d=$(dirname "$f")
+            printf '### 진단 %s\n\n```\n' "${d#r/scale-}"
+            cat "$f"
+            printf '```\n\n'
           done | tee -a "$GITHUB_STEP_SUMMARY"

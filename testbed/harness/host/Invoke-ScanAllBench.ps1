@@ -21,7 +21,14 @@
     잰다 — 꾸러미마다(metrics.txt 의 `<크기>_<칸>` · 회차는 `<크기>-<검사>-<회>_<칸>` · 칸의 뜻은 리눅스 짝과 같다):
       게스트(`guest\Verify-Menu.ps1 -Bench`) — 첫 화면까지(서명 확인 N 개 · 화면 그리기) · 빠른 검사 · 정밀 검사(검사 줄이
       둘일 때)를 각각 -Runs 번 차례로(첫 빠른 검사가 그 기계의 첫 회차다) · 요약 줄 · 요약 + 다음 할 일 줄 · 덮는 항목 수 ·
-      그 회차의 결과 파일 · 찾기 키 수(묶음 · 찾기 화면이면 `php` 결과의 마지막 항목) · 룰마다 검사 시간 내역(앞의 40개).
+      그 회차의 결과 파일 · 찾기 키 수(묶음 · 찾기 화면이면 `php` 결과의 마지막 항목) · 엔진 CPU 초 · 룰마다 검사 시간
+      내역(회차 로그의 걷기 · 읽기 · 해시 · 서명 · 그 밖을 앞 룰과의 차로 — 회차 합 · 가장 느린 룰 · 룰 종류마다의 합은
+      metrics.txt 에, 룰마다의 줄은 `<크기>-timing.txt` 에 회차마다 앞의 40개).
+      -Diag 면(목표 remedy_룰규모_장기운영 차례 2) 기계의 처음 상태(가동 시간 · 디스크 · Defender) · 회차마다 기계 전체의
+      물리 디스크 읽기 · MsMpEng CPU 의 차 · 끝에 꾸러미 룰의 루트를 다른 프로세스로 데운 채 걷기를 더하고 timing 은 모든
+      룰을 싣는다. -Prewalk 면 첫 회차 전에 그 루트를 다른 프로세스로 먼저 걷는다 — 첫 회차의 걷기가 엔진 탓인지 OS ·
+      디스크가 차가운 탓인지 가른다. 둘 중 하나라도 주면 회차마다 한 줄인 `<크기>-diag.txt` 를 남긴다(디스크 읽기 ·
+      MsMpEng 칸은 -Diag 일 때만 찬다).
       호스트(`host\Invoke-MenuKeysVerify.ps1` — 가상 콘솔 80x24) — 첫 화면 방향키 · 배너 첫 줄 칸. 이 스크립트를 부른 셸이
       관리자가 아니면 첫 화면이 권한 묻기라 배너 칸이 그 화면을 잰다 — `<크기>_menu_keys_admin` 에 남기고 표에 적는다
       (러너는 관리자다).
@@ -61,7 +68,11 @@ param(
     [string] $Snapshot,
     [string] $Vmx,
     # 되돌리지 않고 지금 켜진 VM 에서 잰다.
-    [switch] $NoRevert
+    [switch] $NoRevert,
+    # 진단 칸을 더한다(위 설명 · 게스트의 -BenchDiag).
+    [switch] $Diag,
+    # 첫 회차 전에 꾸러미 룰의 루트를 다른 프로세스로 먼저 걷는다(게스트의 -BenchPrewalk).
+    [switch] $Prewalk
 )
 
 $ErrorActionPreference = "Stop"
@@ -285,10 +296,13 @@ function Measure-BenchPackage {
         [System.IO.Compression.ZipFile]::ExtractToDirectory("$lab\bench\$n.zip", "$lab\bench\$n")
         Remove-Item "$lab\bench\$n.zip" -Force
     }
-    $rc = Invoke-GuestScript -Session $session -Root $LabRoot -ScriptName "Verify-Menu.ps1" -Arguments @(
+    $guestArgs = @(
         "-Bin", "$LabRoot\bench\$Name\remedy.exe", "-PayloadDir", "$LabRoot\bench\no-payload",
         "-OutFile", "$LabRoot\bench\$Name-result.json", "-TranscriptFile", "$LabRoot\bench\$Name-screens.txt",
-        "-Bench", "-BenchRuns", "$Runs", "-BenchQuery", $query) -PassThruExitCode
+        "-Bench", "-BenchRuns", "$Runs", "-BenchQuery", $query)
+    if ($Diag) { $guestArgs += "-BenchDiag" }
+    if ($Prewalk) { $guestArgs += "-BenchPrewalk" }
+    $rc = Invoke-GuestScript -Session $session -Root $LabRoot -ScriptName "Verify-Menu.ps1" -Arguments $guestArgs -PassThruExitCode
     # 벤치 갈래의 게스트는 결과를 다 쓴 뒤에만 0 으로 끝난다 — 0 이 아니면 그 꾸러미는 실패다.
     if ($rc -ne 0) { Write-Bad "게스트 스크립트 종료 $rc" }
     foreach ($f in @("$Name-result.json", "$Name-screens.txt")) {
@@ -303,14 +317,44 @@ function Measure-BenchPackage {
         foreach ($one in @($b.$kind | Where-Object { $_ })) {
             $r++
             foreach ($k in @("secs", "exit", "timed_out", "peak_ws_kib", "lines", "items", "covered", "listed",
-                             "summary_lines", "after_lines", "out_bytes", "out_files")) {
-                $metrics["$Name-$kind-${r}_$k"] = $one.$k
+                             "summary_lines", "after_lines", "out_bytes", "out_files", "cpu_s",
+                             "t_rules", "t_total", "t_walk", "t_read", "t_mb", "t_hash", "t_sign", "t_other", "t_top", "t_slow",
+                             "disk_read_mb", "disk_reads", "mp_cpu_s")) {
+                if ($null -ne $one.$k) { $metrics["$Name-$kind-${r}_$k"] = $one.$k }
             }
         }
     }
     foreach ($k in @("screen", "keys", "ok", "matches", "pages")) { $metrics["${Name}_find_$k"] = $b.find.$k }
     [System.IO.File]::WriteAllText((Join-Path $hostOut "$Name-timing.txt"), ((@($b.timing) -join "`n") + "`n"),
                                    (New-Object System.Text.UTF8Encoding($false)))
+    # 진단 — 기계의 처음 상태 · 미리 걷기 · 데운 걷기를 칸으로 옮기고, 회차마다 한 줄인 표를 따로 남긴다.
+    if ($Diag -or $Prewalk) {
+        foreach ($part in @("machine", "prewalk", "postwalk")) {
+            if ($null -eq $b.$part) { continue }
+            foreach ($prop in $b.$part.PSObject.Properties) { $metrics["${Name}_${part}_$($prop.Name)"] = $prop.Value }
+        }
+        $metrics["${Name}_walk_roots"] = $b.walk_roots
+        $diagLines = New-Object System.Collections.Generic.List[string]
+        $diagLines.Add("$Name — 기계: " + (@($b.machine.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" }) -join " · "))
+        $diagLines.Add("$Name — 걷는 루트 $(@($b.walk_roots -split ';' | Where-Object { $_ }).Count)개: $($b.walk_roots)")
+        foreach ($part in @("prewalk", "postwalk")) {
+            if ($null -eq $b.$part) { continue }
+            $diagLines.Add("$Name — $(if ($part -eq 'prewalk') { '미리 걷기(다른 프로세스 · 첫 회차 전)' } else { '데운 걷기(다른 프로세스 · 끝)' }): " +
+                           (@($b.$part.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" }) -join " · "))
+        }
+        $diagLines.Add("회차 | 벽 s | CPU s | 디스크 읽기 MB | MsMpEng CPU s | 룰 | 걷기 s | 읽기 s | 읽은 MB | 서명 s | 그 밖 s | 가장 느린 룰 | 큰 종류")
+        foreach ($kind in @("quick", "full")) {
+            $r = 0
+            foreach ($one in @($b.$kind | Where-Object { $_ })) {
+                $r++
+                $diagLines.Add(("{0}-{1} | {2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} | {10} | {11} | {12} | {13}" -f $kind, $r,
+                    $one.secs, $one.cpu_s, $one.disk_read_mb, $one.mp_cpu_s, $one.t_rules, $one.t_walk, $one.t_read, $one.t_mb,
+                    $one.t_sign, $one.t_other, $one.t_slow, $one.t_top))
+            }
+        }
+        [System.IO.File]::WriteAllText((Join-Path $hostOut "$Name-diag.txt"), (($diagLines -join "`n") + "`n"),
+                                       (New-Object System.Text.UTF8Encoding($false)))
+    }
 
     # 첫 화면 꼴 — 메뉴 키 하네스를 그대로 부르고 첫 화면의 두 칸만 옮긴다(묶음 · 찾기 화면에서는 그 하네스의 `3` 이 찾기
     # 줄로 들어가 뒤 칸의 뜻이 달라진다). 이 기계의 셸이 관리자가 아니면 첫 화면은 권한 묻기다.
@@ -341,6 +385,8 @@ function Measure-BenchPackage {
 }
 
 $metrics = [ordered]@{ sizes = ($sizeList -join " "); runs = $Runs }
+# 러너 이미지의 판(GitHub 호스팅 러너가 주는 환경 변수) — 진단의 기계 칸과 함께 읽는다.
+if ($env:ImageVersion) { $metrics.image = "$env:ImageOS $env:ImageVersion" }
 $ok = $true
 try {
     # ── 1. 꾸러미 — 지은 압축을 받거나, VM 을 켜기 전에 짓는다 ─────────────
