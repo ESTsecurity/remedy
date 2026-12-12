@@ -1,0 +1,247 @@
+# 룰 규모 시험대 — 합성 룰 N 개 꾸러미로 두 OS 의 메뉴 첫 화면 · 찾기 · 빠른/정밀 검사 · 요약 · 결과 파일 · 꾸러미 크기 ·
+# 서명 확인 시간을 잰다(목표 remedy_룰규모_장기운영 기준 S1 · S3 의 '러너 첫 회차'). 손으로 부른다:
+#   gh workflow run scale.yml --ref main [-f sizes='current 50 200 500 1000'] [-f current_runners=3] [-f runs=3]
+#
+# OS 마다 짓는 잡 하나가 꾸러미를 모두 짓고(`bench-scan-all.sh --build-only` · `Invoke-ScanAllBench.ps1 -BuildOnly`), 재는 잡이
+# 꾸러미 하나씩을 **새 러너**에서 잰다 — 그 잡의 첫 빠른 검사가 그 러너의 첫 회차다. 짓기를 나누는 까닭: 같은 러너에서
+# 지으면 Windows 는 MSVC 링커 · Visual Studio 폴더를 먼저 읽어 첫 회차가 데워진다. 지금 꾸러미(current)는 러너
+# current_runners 대에서 따로 재어 첫 회차의 흔들림 폭을 본다(합성 N 은 N 마다 한 대 · 2026-12-12 결정). 끝의 요약 잡이
+# 잡마다의 표(table.txt — N 마다 한 줄)를 모아 실행 요약에 싣는다.
+#
+# 합성 룰은 측정용이다 — 실제 룰을 복제해 일회용 키로 서명한 것이라 릴리스 · plugins/ 에 넣지 않는다. 꾸러미는 잡 사이에
+# 넘기려고 하루만 남는 산출물로 둔다(그 키는 이 개발 빌드 밖에서 아무것도 증명하지 않고, 개인키는 짓고 나서 지운다). 잰 값 ·
+# 화면 글자는 14일 남는다. 비밀 · 배포 환경을 쓰지 않는다. 조직의 동시 실행 자리를 여러 부서가 함께 쓰므로 OS 마다 동시
+# 3잡이고 큰 꾸러미부터 선다. PR 에서는(이 파일 · 벤치 스크립트 셋을 고친 PR) 지금 꾸러미와 N = 50 을 한 번씩만 잰다.
+#
+# Windows 잡의 PowerShell `run:` 안은 ASCII 만 쓴다(checks.yml 머리 — 러너가 스크립트를 BOM 없는 UTF-8 로 적는다).
+name: scale
+run-name: ${{ format('규모 시험대 {0}', inputs.sizes || 'pr') }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: 잴 꾸러미(current 와 룰 수 · 빈칸으로 가른다)
+        default: current 50 200 500 1000
+      current_runners:
+        description: 지금 꾸러미를 잴 러너 수(첫 회차 표본)
+        default: '3'
+      runs:
+        description: 꾸러미마다 첫 화면 · 빠른 검사 · 정밀 검사를 띄우는 회수
+        default: '3'
+  pull_request:
+    paths:
+      - .github/workflows/scale.yml
+      - testbed/harness/linux/bench-scan-all.sh
+      - testbed/harness/host/Invoke-ScanAllBench.ps1
+      # 벤치 갈래(-Bench)의 게스트 — 그 결과 JSON 의 칸을 호스트가 읽는다.
+      - testbed/harness/guest/Verify-Menu.ps1
+
+permissions:
+  contents: read
+
+# 같은 PR 에 이어 민 커밋은 앞 실행을 끊는다(동시 실행 자리를 아낀다). 손으로 부른 실행은 끊지 않는다.
+concurrency:
+  group: scale-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sizes: ${{ steps.p.outputs.sizes }}
+      runs: ${{ steps.p.outputs.runs }}
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - id: p
+        env:
+          SIZES: ${{ inputs.sizes }}
+          CURRENT_RUNNERS: ${{ inputs.current_runners }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then SIZES="current 50"; CURRENT_RUNNERS=1; RUNS=1; fi
+          for s in $SIZES; do
+            case "$s" in current) ;; '' | *[!0-9]*) echo "크기는 current 나 수다: $s" >&2; exit 2 ;; esac
+          done
+          case "$CURRENT_RUNNERS" in '' | *[!0-9]* | 0) echo "current_runners 는 1 이상의 수다" >&2; exit 2 ;; esac
+          case "$RUNS" in '' | *[!0-9]* | 0) echo "runs 는 1 이상의 수다" >&2; exit 2 ;; esac
+          # 큰 꾸러미부터 — 가장 오래 걸리는 잡이 먼저 선다. 지금 꾸러미는 current_runners 대.
+          items=""
+          for s in $(printf '%s\n' $SIZES | grep -v -x current | sort -n -r -u); do
+            items+="{\"size\":\"$s\",\"seat\":1},"
+          done
+          if printf '%s\n' $SIZES | grep -q -x current; then
+            for ((i = 1; i <= CURRENT_RUNNERS; i++)); do items+="{\"size\":\"current\",\"seat\":$i},"; done
+          fi
+          [ -n "$items" ] || { echo "잴 꾸러미가 없다" >&2; exit 2; }
+          {
+            echo "sizes=$(printf '%s\n' $SIZES | sort -u | tr '\n' ' ' | sed 's/ $//')"
+            echo "runs=$RUNS"
+            echo "matrix={\"include\":[${items%,}]}"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  build-linux:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 짓는 컨테이너(rust:1.96-bookworm)가 꾸러미를 짓는다. 산출물은 실행 권한을 지우므로 크기마다 tar 로 묶어 넘긴다.
+      - name: build
+        env:
+          SIZES: ${{ needs.plan.outputs.sizes }}
+        run: |
+          set -euo pipefail
+          bash testbed/harness/linux/bench-scan-all.sh --build-only --runner --sizes "$SIZES" --out "$RUNNER_TEMP/scale"
+          mkdir -p "$RUNNER_TEMP/tars"
+          for s in $SIZES; do sudo tar -C "$RUNNER_TEMP/scale/pkgs" -cf "$RUNNER_TEMP/tars/pkgs-$s.tar" "$s"; done
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/tars"
+          ls -l "$RUNNER_TEMP/tars"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scale-pkgs-linux
+          path: ${{ runner.temp }}/tars
+          retention-days: 1
+
+  build-windows:
+    needs: plan
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build
+        env:
+          SIZES: ${{ needs.plan.outputs.sizes }}
+        run: |
+          & .\testbed\harness\host\Invoke-ScanAllBench.ps1 -BuildOnly -Sizes $env:SIZES -Out (Join-Path $env:RUNNER_TEMP 'scale')
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scale-pkgs-windows
+          path: ${{ runner.temp }}/scale/pkgs
+          retention-days: 1
+
+  measure-linux:
+    needs: [plan, build-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scale-pkgs-linux
+          path: ${{ runner.temp }}/dl
+      - name: measure
+        env:
+          SIZE: ${{ matrix.size }}
+          RUNS: ${{ needs.plan.outputs.runs }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkgs"
+          tar -C "$RUNNER_TEMP/pkgs" -xf "$RUNNER_TEMP/dl/pkgs-$SIZE.tar"
+          bash testbed/harness/linux/bench-scan-all.sh --pkgs "$RUNNER_TEMP/pkgs" --sizes "$SIZE" --runs "$RUNS" \
+            --out "$RUNNER_TEMP/scale"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: scale-linux-${{ matrix.size }}-${{ matrix.seat }}
+          path: ${{ runner.temp }}/scale
+          if-no-files-found: warn
+          retention-days: 14
+
+  measure-windows:
+    needs: [plan, build-windows]
+    runs-on: windows-2025
+    # N = 1,000 의 잡을 2 ~ 3시간으로 본다(미측정) — 러너 잡의 상한 6시간 안에서 넉넉히.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scale-pkgs-windows
+          path: ${{ runner.temp }}/pkgs
+      # The runner becomes the lab (guarded: GitHub-hosted Windows runner only), like the screens workflow.
+      - name: runner lab
+        run: |
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File testbed\harness\host\Initialize-RunnerLab.ps1
+          exit $LASTEXITCODE
+      - name: measure
+        env:
+          SIZE: ${{ matrix.size }}
+          RUNS: ${{ needs.plan.outputs.runs }}
+        run: |
+          & .\testbed\harness\host\Invoke-ScanAllBench.ps1 -Packages (Join-Path $env:RUNNER_TEMP 'pkgs') -Sizes $env:SIZE -Runs ([int]$env:RUNS) -Runner -Out (Join-Path $env:RUNNER_TEMP 'scale')
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: scale-windows-${{ matrix.size }}-${{ matrix.seat }}
+          path: ${{ runner.temp }}/scale
+          if-no-files-found: warn
+          retention-days: 14
+
+  # 잡마다의 표를 모은다 — OS 마다 머리줄 하나 · 계획한 잡(크기 · 러너 번호)마다 한 줄. 표를 남기지 못한 잡도 그 줄에
+  # '표 없음' 으로 선다(계획의 matrix 와 견준다). 재는 잡의 이름은 필수 검사(linux · windows)와 겹치지 않게 measure-* 다 —
+  # 같은 이름이면 짓는 잡이 실패해 건너뛴 잡이 그 이름의 '건너뜀' 체크로 남아 필수 검사를 채운다.
+  summary:
+    needs: [plan, measure-linux, measure-windows]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: scale-linux-*
+          path: r
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: scale-windows-*
+          path: r
+      - name: table
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          for os in linux windows; do
+            echo "### $os"
+            echo
+            head=""
+            rows=""
+            while read -r size seat; do
+              d="r/scale-$os-$size-$seat"
+              if [ -f "$d/table.txt" ]; then
+                [ -n "$head" ] || head=$(head -n 1 "$d/table.txt")
+                rows+="$(tail -n +2 "$d/table.txt" | sed "s|^|$os-$size-$seat \| |")"$'\n'
+              else
+                rows+="$os-$size-$seat | 표 없음 — 잡 결과를 볼 것"$'\n'
+              fi
+            done < <(jq -r '.include[] | "\(.size) \(.seat)"' <<<"$MATRIX")
+            [ -n "$head" ] || head="크기 | …"
+            echo "잡 | $head"
+            echo "--- | $head" | sed -E 's/[^|]+/---/g'
+            printf '%s' "$rows"
+            echo
+          done | tee -a "$GITHUB_STEP_SUMMARY"
