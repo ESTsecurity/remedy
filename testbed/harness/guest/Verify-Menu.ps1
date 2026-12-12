@@ -513,10 +513,13 @@ if ($Bench) {
     # 시간에서 네 몫을 뺀 것(레지스트리 · 프로세스 · 서비스 · 내용 수집 · 평가)이다. 회차(프로세스 하나)마다 그 회차가 새로 연
     # 로그만 읽는다 — 앞 회차의 로그와 섞이지 않고, 룰이 많아도 앞의 몇 개로 잘리지 않는다.
     $timeRe = '검사 시간 ([\d.]+)초 · 걷기 ([\d.]+)초 · 읽기 ([\d.]+)초 \(([\d.]+) (B|KB|MB|GB) · (\d+)개\) · 해시 ([\d.]+)초 · 서명 ([\d.]+)초 \((\d+)개\)'
-    $beatRe = '검사 중 · (.+?) · 폴더 (\d+)개 · 항목 (\d+)개'
+    # 심장박동은 단계 이름만 센다 — 그 줄의 폴더 · 항목 수는 프로세스 안에서 쌓이는 5초 표본이라 룰마다 가를 수 없다(앞
+    # 룰의 꼬리와 다음 룰의 머리가 섞이고, 5초 안에 끝난 룰들의 항목이 다음 룰에 얹힌다). 걷는 나무의 크기는 진단의 다른
+    # 프로세스 걷기가 정확히 센다.
+    $beatRe = '검사 중 · (.+?) · 폴더 \d+개'
     $timingRows = New-Object System.Collections.Generic.List[string]
     # 칸은 엔진이 0.1초 · 0.1 MB 로 반올림한 누적의 차다 — 룰마다 ±0.1초, 누적이 1 GiB 를 넘은 뒤의 read_mb 는 빈다.
-    $timingRows.Add("run`trule`ttotal_s`twalk_s`tread_s`tread_mb`tread_files`thash_s`tsign_s`tother_s`tentries`tbeats")
+    $timingRows.Add("run`trule`ttotal_s`twalk_s`tread_s`tread_mb`tread_files`thash_s`tsign_s`tother_s`tbeats")
 
     function Get-LogNames {
         @(Get-ChildItem -LiteralPath (Join-Path $home0 "state\logs") -Filter *.log -ErrorAction SilentlyContinue |
@@ -529,13 +532,9 @@ if ($Bench) {
                      Where-Object { $Before -notcontains $_.Name } | Sort-Object CreationTimeUtc, Name)
         $rows = @()
         $prevCum = $null
-        # 심장박동의 폴더 · 항목 수도 프로세스 안에서 쌓인다 — 앞에서 마지막으로 본 누적과의 차를 그 룰이 걸은 항목으로 본다
-        # (5초 안에 끝나 심장박동이 없던 앞 룰의 항목은 다음에 심장박동이 선 룰에 얹힌다).
-        $seenEntries = 0
         foreach ($lf in $newLogs) {
             $ruleId = ""
             $tm = $null
-            $maxEntries = 0
             $beats = [ordered]@{}
             foreach ($x in [System.IO.File]::ReadAllLines($lf.FullName, [System.Text.Encoding]::UTF8)) {
                 if (-not $ruleId -and $x -match '\(([a-z0-9-]+) [0-9]+\.[0-9]+\.[0-9]+\)') { $ruleId = $Matches[1] }
@@ -547,7 +546,6 @@ if ($Bench) {
                 } elseif ($x -match $beatRe) {
                     $st = $Matches[1]
                     $beats[$st] = 1 + $(if ($beats.Contains($st)) { $beats[$st] } else { 0 })
-                    if ([int]$Matches[3] -gt $maxEntries) { $maxEntries = [int]$Matches[3] }
                 }
             }
             if (-not $tm) { continue }
@@ -560,8 +558,6 @@ if ($Bench) {
             if ($tm.unit -eq "GB" -or ($prevCum -and $prevCum.unit -eq "GB")) { $d.mb = $null }
             # 첫 인자를 0.0 으로 — 5.1 은 `Max(0, 4.4)` 에 정수판을 골라 4 로 반올림한다.
             $d.other = [math]::Max(0.0, $d.total - $d.walk - $d.read - $d.hash - $d.sign)
-            $d.entries = [math]::Max(0, $maxEntries - $seenEntries)
-            if ($maxEntries -gt $seenEntries) { $seenEntries = $maxEntries }
             $d.beats = (@($beats.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ", ")
             $rows += [pscustomobject]$d
             $prevCum = $tm
@@ -587,14 +583,14 @@ if ($Bench) {
             "{0} x{1} {2:F1}s (walk {3:F1})" -f $_.Key, $_.Value.n, $_.Value.total, $_.Value.walk }) -join "; ")
         $slowest = @($rows | Sort-Object { - $_.total } | Select-Object -First 1)
         $agg.t_slow = $(if ($slowest.Count) {
-            "{0} {1:F1}s (walk {2:F1} · read {3:F1} · other {4:F1} · entries {5} · beats {6})" -f $slowest[0].rule,
-                $slowest[0].total, $slowest[0].walk, $slowest[0].read, $slowest[0].other, $slowest[0].entries, $slowest[0].beats
+            "{0} {1:F1}s (walk {2:F1} · read {3:F1} · other {4:F1} · beats {5})" -f $slowest[0].rule,
+                $slowest[0].total, $slowest[0].walk, $slowest[0].read, $slowest[0].other, $slowest[0].beats
         } else { "" })
         # 룰마다의 줄 — 진단이면 모두, 아니면 회차마다 앞의 40개(룰 1,000개의 회차 여섯이면 6천 줄이다).
         $cap = $(if ($BenchDiag) { $rows.Count } else { 40 })
         foreach ($rw in @($rows | Select-Object -First $cap)) {
-            $timingRows.Add(("{0}`t{1}`t{2:F1}`t{3:F1}`t{4:F1}`t{5:F1}`t{6}`t{7:F1}`t{8:F1}`t{9:F1}`t{10}`t{11}" -f $Label,
-                $rw.rule, $rw.total, $rw.walk, $rw.read, $rw.mb, $rw.files, $rw.hash, $rw.sign, $rw.other, $rw.entries, $rw.beats))
+            $timingRows.Add(("{0}`t{1}`t{2:F1}`t{3:F1}`t{4:F1}`t{5:F1}`t{6}`t{7:F1}`t{8:F1}`t{9:F1}`t{10}" -f $Label,
+                $rw.rule, $rw.total, $rw.walk, $rw.read, $rw.mb, $rw.files, $rw.hash, $rw.sign, $rw.other, $rw.beats))
         }
         $agg
     }
