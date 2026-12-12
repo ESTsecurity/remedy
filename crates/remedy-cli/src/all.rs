@@ -53,6 +53,10 @@ pub(super) fn scan_all(
     let mut done: Vec<ScanAllRow> = Vec::new();
     let mut treat_found: Vec<(String, std::path::PathBuf)> = Vec::new();
     let mut other_found: Vec<String> = Vec::new();
+    // 이 고리 동안만 같은 걷기를 한 번만 한다 — 같은 뿌리를 걷는 룰이 여럿이면 그 걷기가 룰 수만큼 되풀이됐다(합성
+    // 200개의 따뜻한 회차에서 룰 시간 합의 68 ~ 71% · 2026-12-12). 고리가 끝나면 버려져, 치료(treat_all)와 그 뒤의
+    // 다시 검사는 늘 새로 읽는다.
+    let memo = remedy_core::ScanMemo::new();
     for (i, (label, path)) in list.iter().enumerate() {
         if i > 0 {
             // 룰마다 결과 폴더와 회차 로그를 따로 둔다 — 한 폴더면 뒤 룰의 `scan.json` 이 앞
@@ -81,7 +85,7 @@ pub(super) fn scan_all(
             menu_state().to_string_lossy().to_string(),
         ];
         // 결과 파일은 찾은 룰 · 확인 필요 룰의 것만 남긴다(D11) — 깨끗한 룰 · 해당 없는 룰은 요약과 회차 로그에만.
-        let one = scan_one(&args, Keep::Findings);
+        let one = scan_one(&args, Keep::Findings, Some(&memo));
         tee::quiet(false);
         let (code, voice, absent, review, kept, product, fixes) = match one {
             Ok(s) => (

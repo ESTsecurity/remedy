@@ -1596,7 +1596,8 @@ fn report_plan(
 }
 
 fn cmd_scan(raw: &[String]) -> Result<Code, Failure> {
-    scan_one(raw, Keep::Always).map(|s| s.code)
+    // 혼자 도는 검사 · 치료 뒤 다시 검사(`all.rs` 의 treat_all) — 걷기 기억 없이 새로 읽는다.
+    scan_one(raw, Keep::Always, None).map(|s| s.code)
 }
 
 /// 결과 파일(`artifacts.json` · `scan.json` · `plan.json`)을 남기는 규칙.
@@ -1630,7 +1631,13 @@ struct ScanOne {
 
 /// [`cmd_scan`] 의 몸통. 화면과 차례는 `keep` 과 상관없이 같고, 다른 것은 결과 파일을 쓰는가와 그 폴더를 적는
 /// 줄뿐이다 — 남기지 않으면 그 줄도 적지 않는다(없는 폴더를 가리키지 않게). 만들어 둔 빈 폴더는 치운다.
-fn scan_one(raw: &[String], keep: Keep) -> Result<ScanOne, Failure> {
+/// `memo` 는 메뉴의 빠른 · 정밀 검사 고리(`all.rs` 의 scan_all)만 넘긴다 — 그 고리 안에서 같은 걷기를 한 번만
+/// 한다(`remedy_core::ScanMemo`). 혼자 도는 검사 · 치료 뒤 다시 검사는 `None` 이다.
+fn scan_one(
+    raw: &[String],
+    keep: Keep,
+    memo: Option<&remedy_core::ScanMemo>,
+) -> Result<ScanOne, Failure> {
     let a = parse_args(raw)?;
     // 설정 검증을 **가장 먼저** 한다. 수집을 다 끝낸 뒤 설정이 틀렸다고
     // 말하면 그 시간이 통째로 버려진다.
@@ -1657,7 +1664,7 @@ fn scan_one(raw: &[String], keep: Keep) -> Result<ScanOne, Failure> {
     let rules = rule.rules()?;
     scan_started();
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
-        remedy_core::pipeline::scan_with_rules(m, &meta, &rules)
+        remedy_core::pipeline::scan_with_rules(m, &meta, &rules, memo)
     })?;
     warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     let allow = load_allowed(
@@ -2158,8 +2165,9 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     revocation_gate(&a, m)?;
     let rules = rule.rules()?;
     scan_started();
+    // 치료 앞의 계획 — 걷기 기억 없이 새로 읽는다(`scan_with_rules` 의 `memo`).
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
-        remedy_core::pipeline::scan_with_rules(m, &meta, &rules)
+        remedy_core::pipeline::scan_with_rules(m, &meta, &rules, None)
     })?;
     warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     let allow = load_allowed(
