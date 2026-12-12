@@ -101,10 +101,14 @@ param(
     # ①②). 주면 실험 룰과 같은 단계 동안 함께 둔다 — 고르는 화면 맨 위가 둘(1 빠른 검사 · 2 정밀 검사)이 되고 룰은 3번부터다.
     # 빠른 검사가 그 룰을 빼고 요약 · 다음 할 일에 적는지, 정밀 검사(`정밀 검사` 단계)가 그 룰까지 끝까지 도는지를 잰다.
     [string] $Disk = "",
-    # 벤치만 돈다(룰이 늘어도 버티는가 — 목표 remedy_전체검사_운영기반 기준 6). 고르는 화면에서 그만두기와
-    # 모두 검사만 두 번만 띄워 시간 · 최대 메모리 · 화면 줄 수 · 결과 폴더 크기를 재고 끝낸다. 호스트는
-    # `host\Invoke-ScanAllBench.ps1` 이다 — 합성 룰 꾸러미를 지어 넘긴다.
+    # 벤치만 돈다(룰 규모 시험대 — 목표 remedy_룰규모_장기운영 기준 S1). 첫 화면에서 그만두기 · 빠른 검사 · 정밀
+    # 검사를 차례로 띄우고 찾기 키 수를 재 끝낸다(아래 '벤치' 절). 호스트는 `host\Invoke-ScanAllBench.ps1` 이다 —
+    # 합성 룰 꾸러미를 지어 넘긴다.
     [switch] $Bench,
+    # 벤치의 회수 — 첫 화면 · 빠른 검사 · 정밀 검사를 각각 몇 번 띄우나(차례대로 · 첫 빠른 검사가 그 기계의 첫 회차다).
+    [int] $BenchRuns = 1,
+    # 벤치의 찾기 키 수를 재는 낱말(제품 이름 — 받은 사람이 치는 꼴).
+    [string] $BenchQuery = "php",
     [string] $TaskName = "Locust",
     [string] $TaskPath = "\Microsoft\Windows\",
     [string] $RunName  = "SystemSoftwareUpdater"
@@ -259,8 +263,10 @@ function Start-WithRealConsole {
 # 넣지 않으면 창을 붙잡는 자리에서 멈춘다.
 function Invoke-MenuRun {
     # `-Peak` 는 도는 동안 0.2초마다 최대 작업 집합(PeakWorkingSet64)을 읽는다 — 끝난 프로세스에서는 그 값을
-    # 읽을 수 없다. 리눅스 벤치의 VmHWM 과 같은 뜻이다.
-    param([string[]] $Lines, [int] $TimeoutMs = 180000, [switch] $Peak)
+    # 읽을 수 없다. 리눅스 벤치의 VmHWM 과 같은 뜻이다. 끝은 `WaitForExit(200)` 으로 곧바로 알아챈다(벤치의 시간이
+    # 폴링 간격에 묶이지 않게). `-NoSettle` 은 키를 넣기 전 · 사이의 기다림을 건너뛴다 — 벤치가 첫 화면까지의 시간을
+    # 재므로(기다림이 그 시간의 바닥이 되지 않게). 넣은 줄은 콘솔 입력 버퍼에 남아 차례로 읽힌다.
+    param([string[]] $Lines, [int] $TimeoutMs = 180000, [switch] $Peak, [switch] $NoSettle)
     # **앞 회차의 잔재를 먼저 버린다** — 까닭은 `FlushInput` 의 주석에 있다.
     $flushed = [RemedyLab.Menu]::FlushInput()
     $p = Start-WithRealConsole
@@ -268,18 +274,18 @@ function Invoke-MenuRun {
     $e = $p.StandardError.ReadToEndAsync()
     # 메뉴가 화면에 다 뜬 뒤에 넣는다. 타이밍이 틀려도 버퍼에 남으므로 판정이
     # 흔들리지는 않지만, 전사에 메뉴가 먼저 찍혀 있어야 사람이 읽을 수 있다.
-    Start-Sleep -Milliseconds 1200
+    if (-not $NoSettle) { Start-Sleep -Milliseconds 1200 }
     $typed = @()
     foreach ($l in $Lines) {
         $typed += [RemedyLab.Menu]::TypeLine($l)
-        Start-Sleep -Milliseconds 120
+        if (-not $NoSettle) { Start-Sleep -Milliseconds 120 }
     }
     $peakWs = 0
     if ($Peak) {
         $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
         while ((-not $p.HasExited) -and ((Get-Date) -lt $deadline)) {
             try { $p.Refresh(); if ($p.PeakWorkingSet64 -gt $peakWs) { $peakWs = $p.PeakWorkingSet64 } } catch { }
-            Start-Sleep -Milliseconds 200
+            [void]$p.WaitForExit(200)
         }
         $done = $p.HasExited
     } else {
@@ -470,50 +476,144 @@ if ($rc -ne 0) {
     exit 1
 }
 
-# ── 벤치 — 룰이 늘어도 버티는가 (`-Bench` · 기준 6) ─────────────────────────
+# ── 벤치 — 룰 규모 시험대 (`-Bench` · 목표 remedy_룰규모_장기운영 기준 S1) ─────────────
 #
-# 두 번만 띄운다: 고르는 화면에서 그만두기(서명 확인 N 개 · 화면 그리기까지)와 모두 검사만. 요약 줄은 '모두 검사한
-# 결과' 머리에서 첫 빈 줄까지의 `  이름 — 결과` 줄과 끝 수 줄이다(그 뒤의 제품마다 묶음 · 작업 뒤 화면을 세지 않는다).
+# 차례대로 띄운다 — 첫 화면에서 그만두기(서명 확인 N 개 · 화면 그리기) × 회수 · 빠른 검사 × 회수 · 정밀 검사 × 회수(검사
+# 줄이 둘일 때) · 찾기. 화면은 파일로 받아 고르는 화면이 줄 입력 꼴이다(첫 화면 꼴은 호스트가 가상 콘솔로 잰다). 첫 빠른
+# 검사가 이 기계의 첫 회차다. 칸의 뜻은 리눅스 짝(`linux/bench-scan-all.sh`)과 같다 — 요약 줄은 머리줄부터 첫 빈 줄까지 ·
+# 요약 + 다음 할 일은 머리줄부터 `0. 메뉴로 돌아가기` 줄까지(없으면 다시 선 고르는 화면 앞까지 · 물음 줄은 stderr 라 세지
+# 않는다) · 덮는 항목 수는 줄로 적힌 룰 + 수 줄('나머지 N개' · '항목 N개')의 N('빼 둔 항목 N개' 는 돌리지 않은 룰이라 세지
+# 않는다 · 룰 줄은 두 칸 들임만 — 그 밑 네 칸 줄은 결과 폴더 · 꼭 할 일이다). 키는 기다리지 않고 넣는다(`-NoSettle`).
 if ($Bench) {
     # **`$bench` 로 쓰지 않는다** — PowerShell 변수는 대소문자를 가리지 않아 [switch] 매개변수 `$Bench` 와 같은
     # 변수가 되고, 사전을 넣는 순간 형 변환에 실패한다(2026-11-16 첫 회차가 거기서 죽었다).
-    $benchOut = [ordered]@{}
-    foreach ($b in @(
-            [ordered]@{ name = "start"; lines = @("0"); timeout = 600000 },
-            [ordered]@{ name = "scan_all"; lines = @("1", "", "0"); timeout = 7200000 })) {
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        $br = Invoke-MenuRun -Lines $b.lines -TimeoutMs $b.timeout -Peak
-        $sw.Stop()
-        $all = @($br.text -split "`r?`n")
-        $one = [ordered]@{
-            secs = [math]::Round($sw.Elapsed.TotalSeconds, 1); exit = $br.exit; timed_out = $br.timed_out
-            peak_ws_kib = [math]::Round($br.peak_ws / 1KB); lines = $all.Count
-            chooser_lines = @($all | Where-Object { $_ -match '^\s+\d+\.\s' }).Count
-            summary = 0
-            listed = 0
-        }
-        $at = [array]::IndexOf($all, ($all | Where-Object { $_ -match '^모두 검사한 결과' } | Select-Object -First 1))
-        if ($at -ge 0) {
-            # 요약이 덮는 룰 수 — 줄로 적힌 룰 + 끝 수 줄의 k(깨끗한 룰 · 해당 없는 룰). 전에는 룰이 한 화면을 넘을 때만 깨끗한
-            # 룰을 '나머지 N개' 로 접었고(D10), 이제는 룰 수와 무관하게 결과별로 모은다 — 위에 줄로 선 룰이 없으면 그 줄은
-            # '항목 k개 — 찾은 것 없음 …' 이다. '빼 둔 항목 N개 — ' 는 돌리지 않은 룰이라 세지 않는다. 룰 줄은 두 칸 들임만 —
-            # 그 밑 네 칸 줄(결과 폴더 · 꼭 할 일)은 세지 않는다. 요약은 첫 빈 줄에서 끝난다(목표 remedy_언어통일_콘솔안내 L6).
-            $n = 0
-            $rest = 0
-            for ($k = $at + 1; $k -lt $all.Count; $k++) {
-                if ($all[$k] -match '^\s*$' -or $all[$k] -match '^[─\-]{10,}') { break }
-                if ($all[$k] -match '^\s\s빼 둔 항목 \d+개 (—|-) ') { continue }
-                if ($all[$k] -match '^\s\s(나머지|항목) (\d+)개 (—|-) 찾은 것 없음 ') { $rest = [int]$Matches[2]; continue }
-                if ($all[$k] -match '^\s\s\S.* (—|-) ') { $n++ }
-            }
-            $one.summary = $n + $rest
-            $one.listed = $n
-        }
-        $benchOut[$b.name] = $one
-        $tr.Add("=== bench $($b.name) ===")
-        $tr.Add($br.text.TrimEnd())
-    }
+    $benchOut = [ordered]@{ runs = $BenchRuns; query = $BenchQuery }
     $home0 = Split-Path -Parent $Bin
+    $headRe = '^(빠른 검사 결과|정밀 검사 결과|모두 검사한 결과) — 항목 (\d+)개'
+
+    function Get-OutSize {
+        $f = @(Get-ChildItem -LiteralPath (Join-Path $home0 "out") -Recurse -File -ErrorAction SilentlyContinue)
+        [pscustomobject]@{ bytes = [long](($f | Measure-Object -Property Length -Sum).Sum); files = $f.Count }
+    }
+
+    # 한 번 띄운다 — 시간 · 종료 코드 · 최대 작업 집합 · 화면 줄 · 그 회차가 남긴 결과 파일. 화면은 전사에 싣는다.
+    function Invoke-BenchRun {
+        param([string] $Label, [string[]] $Typed, [int] $LimitMs)
+        $before = Get-OutSize
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $br = Invoke-MenuRun -Lines $Typed -TimeoutMs $LimitMs -Peak -NoSettle
+        $sw.Stop()
+        $after = Get-OutSize
+        $screen = @($br.text -split "`r?`n")
+        $tr.Add("=== bench $Label ===")
+        $tr.Add($br.text.TrimEnd())
+        [pscustomobject]@{
+            one    = [ordered]@{
+                secs = [math]::Round($sw.Elapsed.TotalSeconds, 1); exit = $br.exit; timed_out = $br.timed_out
+                peak_ws_kib = [math]::Round($br.peak_ws / 1KB); lines = $screen.Count
+                out_bytes = $after.bytes - $before.bytes; out_files = $after.files - $before.files
+            }
+            screen = $screen
+        }
+    }
+
+    # 검사 회차의 요약 칸 — 머리줄의 항목 수 · 덮는 항목 수 · 줄로 적힌 룰 · 요약 줄 · 요약 + 다음 할 일 줄.
+    function Add-ScanStats {
+        param($One, [string[]] $Screen)
+        foreach ($k in @("items", "covered", "listed", "summary_lines", "after_lines")) { $One[$k] = 0 }
+        $at = -1
+        for ($i = 0; $i -lt $Screen.Count; $i++) { if ($Screen[$i] -match $headRe) { $at = $i; break } }
+        if ($at -lt 0) { return }
+        $One.items = [int]([regex]::Match($Screen[$at], $headRe).Groups[2].Value)
+        $n = 0
+        $rest = 0
+        $sumLines = 1
+        for ($i = $at + 1; $i -lt $Screen.Count; $i++) {
+            if ($Screen[$i] -match '^\s*$') { break }
+            $sumLines++
+            if ($Screen[$i] -match '^\s\s빼 둔 항목 \d+개 (—|-) ') { continue }
+            if ($Screen[$i] -match '^\s\s(나머지|항목) (\d+)개 (—|-) ') { $rest = [int]$Matches[2]; continue }
+            if ($Screen[$i] -match '^\s\s\S.* (—|-) ') { $n++ }
+        }
+        $One.covered = $n + $rest
+        $One.listed = $n
+        $One.summary_lines = $sumLines
+        # 화면은 stdout 다음에 stderr 를 이어 붙인 글자다 — 끝을 stdout 에 있는 표지로 잡는다(물음 줄은 stderr).
+        $c = 0
+        for ($i = $at; $i -lt $Screen.Count; $i++) {
+            if ($c -gt 0 -and $Screen[$i] -match '^(ESTsecurity |무엇을 검사할까요)') { break }
+            if ($Screen[$i] -match '번호를 고르십시오|Enter 를 누르면') { continue }
+            $c++
+            if ($Screen[$i] -match '^\s+0\. 메뉴로 돌아가기') { break }
+        }
+        $One.after_lines = $c
+    }
+
+    # 0 = 고르는 화면에서 그만두기 — 서명 확인 N 개 · 화면 그리기까지의 시간이다.
+    $starts = @()
+    $first = @()
+    for ($r = 1; $r -le $BenchRuns; $r++) {
+        $x = Invoke-BenchRun -Label "start-$r" -Typed @("0") -LimitMs 600000
+        $starts += $x.one
+        if ($r -eq 1) { $first = $x.screen }
+    }
+    $benchOut.start = $starts
+    $two = @($first | Where-Object { $_ -match '^\s+2\. 정밀 검사 ' }).Count -gt 0
+    $benchOut.scan_lines = $(if ($two) { 2 } else { 1 })
+    $benchOut.menu_rows = @($first | Where-Object { $_ -match '^\s+\d+\.\s' }).Count
+    # 검사마다 기대하는 항목 수 — 고르는 화면의 그 검사 줄에 적힌 수(판정이 요약 머리줄의 수와 견준다).
+    $benchOut.expect_quick = 0
+    $benchOut.expect_full = 0
+    foreach ($l in $first) {
+        if ($l -match '^\s+1\. (빠른 검사 \(권장 · 항목 (\d+)개|(\d+)개 모두 검사만 하기)') {
+            $benchOut.expect_quick = [int]("$($Matches[2])$($Matches[3])")
+        }
+        if ($l -match '^\s+2\. 정밀 검사 \(항목 (\d+)개') { $benchOut.expect_full = [int]$Matches[1] }
+    }
+    # 1 = 빠른 검사(검사 줄이 하나면 모두 검사만) · 2 = 정밀 검사 · 빈 줄 = 작업 뒤 화면에서 돌아가기 · 0 = 그만두기.
+    foreach ($kind in @([pscustomobject]@{ name = "quick"; key = "1" }, [pscustomobject]@{ name = "full"; key = "2" })) {
+        if ($kind.name -eq "full" -and -not $two) { continue }
+        $list = @()
+        for ($r = 1; $r -le $BenchRuns; $r++) {
+            $x = Invoke-BenchRun -Label "$($kind.name)-$r" -Typed @($kind.key, "", "0") -LimitMs 7200000
+            Add-ScanStats -One $x.one -Screen $x.screen
+            $list += $x.one
+        }
+        $benchOut[$kind.name] = $list
+    }
+
+    # 찾기 — 묶음 · 찾기 화면이면 낱말로 찾아 결과의 마지막 항목을, 목록 화면이면 마지막 번호를 고른다. 키 수 = 친 글자 +
+    # Enter. 결과는 쪽마다 20개이고 앞쪽들은 꽉 차 '다음 쪽 보기' 가 21 번이다(guided.rs 의 pick_from · MANY_RULES).
+    $find = [ordered]@{ screen = "list"; keys = 0; ok = $false; matches = $null; pages = $null }
+    $sno = ""
+    foreach ($l in $first) { if ($l -match '^\s+(\d+)\. 이름 · 제품 · CVE 로 찾기') { $sno = $Matches[1]; break } }
+    $x = $null
+    if (-not $sno) {
+        $last = ""
+        foreach ($l in $first) { if ($l -match '^\s+(\d+)\.\s' -and $Matches[1] -ne "0") { $last = $Matches[1] } }
+        $find.keys = $last.Length + 1
+        $x = Invoke-BenchRun -Label "find" -Typed @($last, "0", "0") -LimitMs 600000
+    } else {
+        $find.screen = "search"
+        $probe = Invoke-BenchRun -Label "find-probe" -Typed @($sno, $BenchQuery, "0", "0") -LimitMs 600000
+        $m = 0
+        foreach ($l in $probe.screen) { if ($l -match '^\s*찾은 항목 — (\d+)개 가운데 ') { $m = [int]$Matches[1]; break } }
+        $find.matches = $m
+        if ($m -gt 0) {
+            $pages = [int][math]::Floor(($m + 19) / 20)
+            $pos = $m - 20 * ($pages - 1)
+            $seq = @($sno, $BenchQuery)
+            $keyCount = $sno.Length + 1 + $BenchQuery.Length + 1
+            for ($p = 1; $p -lt $pages; $p++) { $seq += "21"; $keyCount += 3 }
+            $seq += "$pos"
+            $keyCount += ("$pos").Length + 1
+            $find.pages = $pages
+            $find.keys = $keyCount
+            $x = Invoke-BenchRun -Label "find" -Typed ($seq + @("0", "0", "0")) -LimitMs 600000
+        }
+    }
+    if ($x) { $find.ok = @($x.screen | Where-Object { $_ -match '^\s+1\. (검사만 하기|원격 점검하기) ' }).Count -gt 0 }
+    $benchOut.find = $find
     foreach ($d in @("out", "state")) {
         $files = @(Get-ChildItem -LiteralPath (Join-Path $home0 $d) -Recurse -File -ErrorAction SilentlyContinue)
         $benchOut["${d}_bytes"] = [long](($files | Measure-Object -Property Length -Sum).Sum)
@@ -537,7 +637,17 @@ if ($Bench) {
     $tr.Add("=== bench timing ===")
     foreach ($x in $timing) { $tr.Add($x) }
     $report.bench = $benchOut
-    $report.verdict = (-not $benchOut.scan_all.timed_out) -and (@(0, 2, 6) -contains $benchOut.scan_all.exit)
+    # 끝까지 돌았는가 — 검사 회차가 모두 시한 안에 0 · 2 · 6 으로 끝나고, 요약 머리줄의 항목 수가 고르는 화면의 그 검사
+    # 줄 수와 같으며(0 이 아니다 — 머리줄을 못 찾으면 실패), 요약이 그 항목 전부를 덮는다.
+    $allDone = @($benchOut.quick | Where-Object { $_ }).Count -gt 0
+    foreach ($kind in @("quick", "full")) {
+        $want = $benchOut["expect_$kind"]
+        foreach ($one in @($benchOut[$kind] | Where-Object { $_ })) {
+            if ($one.timed_out -or -not (@(0, 2, 6) -contains [int]$one.exit) -or $one.items -le 0 -or
+                $one.items -ne $want -or $one.covered -ne $one.items) { $allDone = $false }
+        }
+    }
+    $report.verdict = $allDone
     $dir = Split-Path -Parent $OutFile
     if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     [System.IO.File]::WriteAllText($OutFile, ($report | ConvertTo-Json -Depth 8),
