@@ -1123,8 +1123,9 @@ fn group_label(lang: remedy_sdk::i18n::Lang, group: u8) -> &'static str {
 /// 룰이 한 화면([`MANY_RULES`])을 넘을 때의 고르는 화면 — **하는 일 묶음과 찾기**(목표 remedy_전체검사_운영기반
 /// D10). 맨 위 검사 줄(`base` 의 끝 · 1 또는 1 · 2)은 그대로이고, 새로 추가된 항목이 있으면 그 바로 아래에 번호 줄로
 /// 서며(코어 1.25.0), 그다음이 찾기(룰 이름 · 폴더 이름에서 — 이름에 제품 · CVE 가 든다), 그 뒤가 묶음마다 한 줄(그
-/// 묶음의 룰 수)이다. 묶음 · 찾기는 룰을 [`MANY_RULES`] 개씩 넘겨 보인다. 룰을 고른 뒤의 화면은 지금과 같다. 이 화면의
-/// 룰은 고른 자리마다 번호가 달라 다음 할 일은 먼저 고를 룰을 이름으로 적는다.
+/// 묶음의 룰 수)이다. 묶음은 룰을 [`MANY_RULES`] 개씩 넘겨 보이고, 찾기 결과는 쪽 없이 한 목록이다([`pick_from`]).
+/// 룰을 고른 뒤의 화면은 지금과 같다. 이 화면의 룰은 고른 자리마다 번호가 달라 다음 할 일은 먼저 고를 룰을 이름으로
+/// 적는다.
 fn choose_grouped(
     base: Vec<crate::term::Row>,
     all: &[Chosen],
@@ -1190,16 +1191,20 @@ fn choose_grouped(
                 let s = scans.swap_remove(k - 1);
                 return Some(Choice::All(s.run, s.skipped, s.kind));
             }
-            k if k < search && folded => pick_from(recent_title(lang), &recent, shown),
+            k if k < search && folded => {
+                pick_from(recent_title(lang), &recent, Some(MANY_RULES), shown)
+            }
             k if k < search => Picked::Got(recent[k - lines - 1].clone()),
+            // 찾기 결과는 쪽 없이 한 목록이다 — 쪽을 넘기면 찾은 수만큼 키가 늘었다(합성 300개 · 'php' 를 찾은 100개의
+            // 마지막을 고르는 데 21키 · 한 목록이면 10키 · 2026-12-13). 방향키 화면은 창 높이만큼 넘겨 보인다.
             k if k == search => match search_rules(all) {
-                Some(hits) => pick_from(lang.t("찾은 항목", "Matches"), &hits, shown),
+                Some(hits) => pick_from(lang.t("찾은 항목", "Matches"), &hits, None, shown),
                 None => Picked::Back,
             },
             k if k <= rows_before => {
                 let (g, _) = groups[k - search - 1];
                 let members: Vec<&Chosen> = all.iter().filter(|c| c.group == g).collect();
-                pick_from(group_label(lang, g), &members, shown)
+                pick_from(group_label(lang, g), &members, Some(MANY_RULES), shown)
             }
             k if Some(k) == treat_all_number(rows_before, treat.len()) => {
                 return Some(Choice::TreatAll(treat, other));
@@ -1225,23 +1230,21 @@ enum Picked {
     End,
 }
 
-/// 룰 목록을 [`MANY_RULES`] 개씩 넘겨 보이고 하나를 고르게 한다. `0` 은 돌아가기, 마지막 번호는 다음 쪽이다.
-/// **되묻지 않는다** — 읽지 못하면 돌아간다(불변식 I7 과 같은 까닭).
-fn pick_from(title: &str, members: &[&Chosen], shown: &dyn Fn(&Chosen) -> String) -> Picked {
+/// 룰 목록을 보이고 하나를 고르게 한다 — `page` 개씩 넘겨 보이거나(마지막 번호가 다음 쪽), `None` 이면 쪽 없이 한
+/// 목록이다. `0` 은 돌아가기다. **되묻지 않는다** — 읽지 못하면 돌아간다(불변식 I7 과 같은 까닭).
+fn pick_from(
+    title: &str,
+    members: &[&Chosen],
+    page: Option<usize>,
+    shown: &dyn Fn(&Chosen) -> String,
+) -> Picked {
     use crate::term::{Answer, Row};
     let lang = ui().lang;
     let mut start = 0;
     loop {
-        let end = (start + MANY_RULES).min(members.len());
-        let mut rows = vec![
-            Row::Blank,
-            Row::Text(lang.pick(
-                format!("{title} — {}개 가운데 {}~{}", members.len(), start + 1, end),
-                format!("{title} — {}–{} of {}", start + 1, end, members.len()),
-            )),
-        ];
+        let (head, end, more) = page_head(lang, title, members.len(), start, page);
+        let mut rows = vec![Row::Blank, Row::Text(head)];
         rows.extend(members[start..end].iter().map(|c| Row::Item(shown(c))));
-        let more = end < members.len();
         if more {
             rows.push(Row::Item(lang.t("다음 쪽 보기", "Next page").to_string()));
         }
@@ -1254,6 +1257,25 @@ fn pick_from(title: &str, members: &[&Chosen], shown: &dyn Fn(&Chosen) -> String
             _ => return Picked::Back,
         }
     }
+}
+
+/// [`pick_from`] 의 한 쪽 — (머리줄, 그 쪽의 끝, 다음 쪽이 있나). `page` 가 `None` 이면 쪽 없이 한 목록이다.
+fn page_head(
+    lang: remedy_sdk::i18n::Lang,
+    title: &str,
+    total: usize,
+    start: usize,
+    page: Option<usize>,
+) -> (String, usize, bool) {
+    let end = page.map_or(total, |p| (start + p).min(total));
+    let head = match page {
+        None => lang.pick(format!("{title} — {total}개"), format!("{title} — {total}")),
+        Some(_) => lang.pick(
+            format!("{title} — {total}개 가운데 {}~{end}", start + 1),
+            format!("{title} — {}–{end} of {total}", start + 1),
+        ),
+    };
+    (head, end, end < total)
 }
 
 /// 찾을 낱말을 받아 룰 이름 · 폴더 이름에 그 낱말이 든 룰을 돌려준다(대소문자를 가리지 않는다). 비우거나
@@ -1442,6 +1464,38 @@ mod tests {
         assert_eq!(names("점검").len(), 2);
         assert!(names("   ").is_empty());
         assert!(names("없는 낱말").is_empty());
+    }
+
+    /// 찾기 결과는 쪽 없이 한 목록이다 — 찾은 수가 늘어도 다음 쪽 줄이 없어 고르는 키는 번호 자릿수만 는다. 묶음은
+    /// [`MANY_RULES`] 개씩 넘기고 꽉 찬 쪽 뒤에만 다음 쪽이 있다. 머리줄은 시험대 하네스가 찾은 수를 읽는 자리다.
+    #[test]
+    fn search_results_are_one_list_and_groups_turn_pages() {
+        use remedy_sdk::i18n::Lang;
+        let head = |lang, title, total, start, page| page_head(lang, title, total, start, page);
+        assert_eq!(
+            head(Lang::Ko, "찾은 항목", 100, 0, None),
+            ("찾은 항목 — 100개".to_string(), 100, false)
+        );
+        assert_eq!(
+            head(Lang::En, "Matches", 1000, 0, None),
+            ("Matches — 1000".to_string(), 1000, false)
+        );
+        assert_eq!(
+            head(Lang::Ko, "취약점 점검", 45, 0, Some(MANY_RULES)),
+            ("취약점 점검 — 45개 가운데 1~20".to_string(), 20, true)
+        );
+        assert_eq!(
+            head(Lang::En, "Remote checks", 45, 20, Some(MANY_RULES)),
+            ("Remote checks — 21–40 of 45".to_string(), 40, true)
+        );
+        assert_eq!(
+            head(Lang::Ko, "취약점 점검", 45, 40, Some(MANY_RULES)),
+            ("취약점 점검 — 45개 가운데 41~45".to_string(), 45, false)
+        );
+        assert_eq!(
+            head(Lang::Ko, "취약점 점검", 20, 0, Some(MANY_RULES)),
+            ("취약점 점검 — 20개 가운데 1~20".to_string(), 20, false)
+        );
     }
 
     /// 묶음의 이름은 `이름 — 까닭` 꼴이 아니다(고를 수 없는 줄의 꼴) — 수는 괄호로 붙는다.

@@ -827,8 +827,11 @@ namespace RemedyLab {
     }
 
     # 찾기 — 묶음 · 찾기 화면이면 낱말로 찾아 결과의 마지막 항목을, 목록 화면이면 마지막 번호를 고른다. 키 수 = 친 글자 +
-    # Enter. 결과는 쪽마다 20개이고 앞쪽들은 꽉 차 '다음 쪽 보기' 가 21 번이다(guided.rs 의 pick_from · MANY_RULES).
-    $find = [ordered]@{ screen = "list"; keys = 0; ok = $false; matches = $null; pages = $null }
+    # Enter. 찾기 결과는 쪽 없이 한 목록이다(머리줄 '찾은 항목 — m개' · guided.rs 의 pick_from). 머리줄이 '… m개 가운데
+    # a~b' 이면(쪽을 넘기는 옛 엔진) 쪽마다 20개이고 앞쪽들은 꽉 차 '다음 쪽 보기' 가 21 번이다. ok 는 고른 화면의 이름이
+    # 마지막 목록의 마지막 항목과 같아야(한 목록이면 항목 수도 m 이어야) 참이다 — 아무 동작 화면이나 받으면 셈이 틀려도
+    # 통과했다. 찾은 수를 읽지 못하면 키 수를 적지 않고(전에는 0 이 남아 통과처럼 보였다) 거짓이며, 판정도 실패한다.
+    $find = [ordered]@{ screen = "list"; keys = $null; ok = $false; matches = $null; pages = $null }
     $sno = ""
     foreach ($l in $first) { if ($l -match '^\s+(\d+)\. 이름 · 제품 · CVE 로 찾기') { $sno = $Matches[1]; break } }
     $x = $null
@@ -841,10 +844,13 @@ namespace RemedyLab {
         $find.screen = "search"
         $probe = Invoke-BenchRun -Label "find-probe" -Typed @($sno, $BenchQuery, "0", "0") -LimitMs 600000
         $m = 0
-        foreach ($l in $probe.screen) { if ($l -match '^\s*찾은 항목 — (\d+)개 가운데 ') { $m = [int]$Matches[1]; break } }
+        $paged = $false
+        foreach ($l in $probe.screen) {
+            if ($l -match '^\s*찾은 항목 — (\d+)개') { $m = [int]$Matches[1]; $paged = $l -match ' 가운데 '; break }
+        }
         $find.matches = $m
         if ($m -gt 0) {
-            $pages = [int][math]::Floor(($m + 19) / 20)
+            $pages = $(if ($paged) { [int][math]::Floor(($m + 19) / 20) } else { 1 })
             $pos = $m - 20 * ($pages - 1)
             $seq = @($sno, $BenchQuery)
             $keyCount = $sno.Length + 1 + $BenchQuery.Length + 1
@@ -856,7 +862,21 @@ namespace RemedyLab {
             $x = Invoke-BenchRun -Label "find" -Typed ($seq + @("0", "0", "0")) -LimitMs 600000
         }
     }
-    if ($x) { $find.ok = @($x.screen | Where-Object { $_ -match '^\s+1\. (검사만 하기|원격 점검하기) ' }).Count -gt 0 }
+    if ($x -and $find.screen -eq "search") {
+        # 마지막 머리줄 뒤의 항목 줄(다음 쪽 · 돌아가기 줄 빼고) — 그 수와 마지막 줄. 고른 화면 머리에는 꼬리표([네트워크
+        # 사용] 등)가 없어 '같거나 그 이름 + 꼬리표' 로 견준다(앞머리만 보면 #28 이 #286 과 맞는다).
+        $n = 0
+        $want = ""
+        $got = ""
+        foreach ($l in $x.screen) {
+            if ($l -match '^\s*찾은 항목 — \d+개') { $n = 0; continue }
+            if ($l -match '^(.*) — 무엇을 할까요\?$') { $got = $Matches[1]; break }
+            if ($l -notmatch '^\s+\d+\. (다음 쪽 보기|돌아가기)$' -and $l -match '^\s+\d+\. (.*)$') { $n++; $want = $Matches[1] }
+        }
+        $find.ok = [bool]$got -and ($pages -gt 1 -or $n -eq $m) -and ($want -eq $got -or $want.StartsWith("$got ["))
+    } elseif ($x) {
+        $find.ok = @($x.screen | Where-Object { $_ -match '^\s+1\. (검사만 하기|원격 점검하기) ' }).Count -gt 0
+    }
     $benchOut.find = $find
     foreach ($d in @("out", "state")) {
         $files = @(Get-ChildItem -LiteralPath (Join-Path $home0 $d) -Recurse -File -ErrorAction SilentlyContinue)
@@ -872,8 +892,9 @@ namespace RemedyLab {
     foreach ($x in $timingRows) { $tr.Add($x) }
     $report.bench = $benchOut
     # 끝까지 돌았는가 — 검사 회차가 모두 시한 안에 0 · 2 · 6 으로 끝나고, 요약 머리줄의 항목 수가 고르는 화면의 그 검사
-    # 줄 수와 같으며(0 이 아니다 — 머리줄을 못 찾으면 실패), 요약이 그 항목 전부를 덮는다.
-    $allDone = @($benchOut.quick | Where-Object { $_ }).Count -gt 0
+    # 줄 수와 같으며(0 이 아니다 — 머리줄을 못 찾으면 실패), 요약이 그 항목 전부를 덮고, 찾기가 마지막 항목을 골랐다(위
+    # find — 셈이 화면과 어긋나면 찾기 키가 틀린 값이 된다).
+    $allDone = (@($benchOut.quick | Where-Object { $_ }).Count -gt 0) -and [bool]$find.ok
     foreach ($kind in @("quick", "full")) {
         $want = $benchOut["expect_$kind"]
         foreach ($one in @($benchOut[$kind] | Where-Object { $_ })) {
