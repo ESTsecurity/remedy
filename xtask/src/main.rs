@@ -11,6 +11,7 @@ mod codesign;
 mod console;
 mod console_en;
 mod console_pairs;
+mod contract;
 mod corpus;
 mod docs;
 mod exam;
@@ -64,6 +65,12 @@ fn main() -> ExitCode {
         Some("arch") => arch::run(&root).and_then(|()| arch::forbid_unsafe(&root)),
         Some("trace") => trace::run(&root),
         Some("schema") => schema::run(&root, write),
+        // 연동 계약(docs/연동-계약.md) — 문서가 코드와 맞고, 바탕과 견줘 깨는 변경이면 엔진 메이저를 올렸는가(2026-12-13 ·
+        // `all` 에도 있다).
+        Some("contract") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            contract::run(&root, &args)
+        }
         // `static` 은 `all` 에 넣지 않는다. 빌드 산출물이 있어야 하는데, 없을 때
         // 조용히 넘어가게 만들면 "검사했다" 와 "검사할 것이 없었다" 가 같아진다.
         Some("static") => {
@@ -157,6 +164,9 @@ fn main() -> ExitCode {
             .and_then(|()| arch::forbid_unsafe(&root))
             .and_then(|()| trace::run(&root))
             .and_then(|()| schema::run(&root, false))
+            // 연동 계약 — 외부 엔진이 기대는 종료 코드 · 결과 파일 · 룰 목록 · 스키마. schema 뒤라 낡은 생성물은 그 단계가
+            // 먼저 알린다.
+            .and_then(|()| contract::run(&root, &[]))
             .and_then(|()| guide::run(&root))
             // 문서가 인용한 화면이 기준선에 실제로 있는가. 커밋된 파일 둘을
             // 읽을 뿐이라 아무 데서나 돈다 — **캡처**만 실기기가 필요하다.
@@ -284,6 +294,7 @@ fn main() -> ExitCode {
             "사용법: cargo xtask <arch|trace|schema|guide|snapshots|exam-apply|net-criteria|\
              ps1-vars|threats|all> [--write]\n  \
              cargo xtask threats [--check | --write | --print [--lang ko|en] | --dirs <windows|linux>]\n  \
+             cargo xtask contract [--base <ref>]\n  \
              cargo xtask plugin-lock [--base <ref>]\n  \
              cargo xtask lifecycle [--base <ref>]\n  \
              cargo xtask fragments [--base <ref>]\n  \

@@ -13,7 +13,8 @@ use remedy_sdk::generate;
 use std::fs;
 use std::path::Path;
 
-pub fn run(root: &Path, write: bool) -> Result<(), String> {
+/// 생성물 — (저장소 기준 경로, 글). `contract` 도 이 목록으로 계약이 가리키는 스키마가 생성물인지 본다.
+pub(crate) fn items() -> Vec<(String, String)> {
     let mut items: Vec<(String, String)> = generate::all()
         .into_iter()
         .map(|g| (format!("{}/{}", generate::OUT_DIR, g.path), g.content))
@@ -24,6 +25,11 @@ pub fn run(root: &Path, write: bool) -> Result<(), String> {
             g.content,
         )
     }));
+    items
+}
+
+pub fn run(root: &Path, write: bool) -> Result<(), String> {
+    let items = items();
 
     let mut stale = Vec::new();
     for (rel, content) in &items {

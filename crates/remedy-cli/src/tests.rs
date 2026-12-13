@@ -953,6 +953,156 @@ fn repeated_key_is_a_list_and_last_wins_for_single() {
     assert_eq!(a.list("없는키"), Vec::<String>::new());
 }
 
+/// **`--plugin` 은 한 번만**(종료 4) — 전에는 마지막 룰 하나만 조용히 돌아, 부른 쪽은 둘 다 돌았다고 읽었다(연동 계약 ·
+/// 2026-12-13). 같은 값을 두 번 줘도 거절한다.
+#[test]
+fn parse_args_refuses_a_second_plugin() {
+    for words in [
+        &["--plugin", "a", "--plugin", "b"][..],
+        &["--plugin", "a", "--out-dir", "o", "--plugin", "a"][..],
+    ] {
+        let e = parse_args(&args(words))
+            .err()
+            .unwrap_or_else(|| panic!("{words:?} 를 받았다"));
+        assert!(e.contains("--plugin"), "{words:?}: {e}");
+    }
+    assert!(parse_args(&args(&["--plugin", "a", "--out-dir", "o"])).is_ok());
+}
+
+/// 목록으로 받는 옵션(`--root` · `--url` · `--entry`)은 `--plugin` 의 거절과 상관없이 두 번 주면 둘 다 받는다.
+#[test]
+fn parse_args_keeps_repeated_list_options() {
+    let a = parse_args(&args(&[
+        "--root", "a", "--root", "b", "--url", "u1", "--url", "u2", "--entry", "e1", "--entry",
+        "e2",
+    ]))
+    .unwrap();
+    assert_eq!(a.list("root"), vec!["a", "b"]);
+    assert_eq!(a.list("url"), vec!["u1", "u2"]);
+    assert_eq!(a.list("entry"), vec!["e1", "e2"]);
+}
+
+/// 갈림길은 `--plugin` 이 둘이면 어느 룰인지 고르지 않고 사용법 오류(4)로 거절한다 — 관리자 문(5)보다 앞이라 권한이
+/// 모자란 호출도 4 다. 하나일 때 네트워크 점검으로 가는 것을 먼저 보여, 둘일 때의 거절이 룰을 못 읽어서가 아님을 잰다.
+#[test]
+fn route_is_refused_when_plugin_is_given_twice() {
+    const NETWORK_RULE: &str =
+        "schema_version: 1\nid: demo-net\nversion: 1.0.0\nmin_core: '1.4.0'\n\
+        platforms: [windows, linux]\nname: { ko: '원격 점검', en: 'remote check' }\n\
+        kind: check\nnetwork: url\nscan_roots: []\nsubjects: []\ndetect: []\n";
+    let dir = std::env::temp_dir().join("remedy-cli-route-twice");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("작업 디렉터리");
+    let rule = dir.join("plugin.yaml");
+    std::fs::write(&rule, NETWORK_RULE).expect("plugin.yaml");
+    let p = rule.to_string_lossy().to_string();
+    let one = discover::route(&args(&["--plugin", &p, "--url", "u"]), None);
+    let two = discover::route(&args(&["--plugin", &p, "--plugin", &p]), None);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        matches!(one, Route::Net),
+        "하나뿐인 네트워크 점검 룰이 Net 으로 가지 않았다"
+    );
+    match two {
+        Route::Refused(f) => {
+            assert_eq!(f.code, Code::UsageError, "--plugin 둘의 종료 코드");
+            assert_eq!(
+                f.message,
+                parse_args(&args(&["--plugin", &p, "--plugin", &p]))
+                    .err()
+                    .expect("해석이 --plugin 둘을 받았다"),
+                "갈림길과 해석의 문장이 다르다"
+            );
+        }
+        Route::Net => panic!("--plugin 둘이 Net 으로 갔다"),
+        Route::Local => panic!("--plugin 둘이 Local 로 갔다 — 권한 문(5)이 4 를 가린다"),
+    }
+}
+
+/// **`restore` 는 `--dry-run` 을 받지 않는다**(종료 4) — 전에는 읽지 않고 지나가 `restore --run X --dry-run --yes` 가
+/// 실제로 복원했다(연동 계약 · 2026-12-13). 목록과 함께여도 거절하고, 무엇을 읽기 전에 거절한다.
+#[test]
+fn restore_refuses_dry_run_before_reading_anything() {
+    let state = std::env::temp_dir().join("remedy-cli-restore-dry-run-absent");
+    let state = state.to_string_lossy().to_string();
+    for words in [
+        &["--run", "20261213-000000-abcd", "--dry-run", "--yes"][..],
+        &["--list", "--dry-run"][..],
+    ] {
+        let mut words = args(words);
+        words.extend(["--state-dir".to_string(), state.clone()]);
+        match cmd_restore(&words) {
+            Err(f) => {
+                assert_eq!(f.code, Code::UsageError, "{words:?}");
+                assert!(f.message.contains("--dry-run"), "{words:?}: {}", f.message);
+            }
+            Ok(c) => panic!("{words:?} 가 {c:?} 로 끝났다"),
+        }
+    }
+}
+
+/// 계약 문서(`docs/연동-계약.md`)의 `contract:<이름>` 블록 — 표의 몸 줄을 칸으로 나눈다(머리줄 · 구분줄은 뺀다).
+/// 문서나 블록이 없으면 시험이 실패한다 — 건너뛰지 않는다.
+fn contract_rows(name: &str) -> Vec<Vec<String>> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/연동-계약.md");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let (begin, end) = (
+        format!("<!-- contract:{name}:begin -->"),
+        format!("<!-- contract:{name}:end -->"),
+    );
+    let body = text
+        .split_once(begin.as_str())
+        .and_then(|(_, rest)| rest.split_once(end.as_str()))
+        .map(|(body, _)| body)
+        .unwrap_or_else(|| panic!("계약 문서에 {name} 블록이 없다"));
+    body.lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with('|'))
+        .skip(2)
+        .map(|l| {
+            l.trim_matches('|')
+                .split(" | ")
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+/// 계약 문서의 `options` 블록이 해석기와 같은가 — (a) 적힌 옵션을 해석기가 안다(`KNOWN_OPTIONS`) (b) 꼴이
+/// '스위치' 인 것과 `SWITCHES` 가 같다 (c) '값 여럿' 은 목록으로 읽는 셋(`--url` · `--root` · `--entry`)뿐이다.
+#[test]
+fn contract_options_match_known_options() {
+    const MULTI: &[&str] = &["entry", "root", "url"];
+    let rows = contract_rows("options");
+    assert!(!rows.is_empty(), "options 블록에 몸 줄이 없다");
+    for row in &rows {
+        let name = row
+            .first()
+            .and_then(|c| c.strip_prefix("`--"))
+            .and_then(|c| c.strip_suffix('`'))
+            .unwrap_or_else(|| panic!("옵션 칸이 `--이름` 꼴이 아니다: {row:?}"));
+        let form = row.get(1).map(String::as_str).unwrap_or_default();
+        assert!(
+            ["값", "스위치", "값 여럿"].contains(&form),
+            "--{name} 의 꼴 '{form}' 은 값 · 스위치 · 값 여럿 가운데 하나가 아니다"
+        );
+        assert!(
+            KNOWN_OPTIONS.contains(&name),
+            "문서의 --{name} 을 해석기가 모른다"
+        );
+        assert_eq!(
+            form == "스위치",
+            SWITCHES.contains(&name),
+            "--{name} 의 꼴 '{form}' 이 SWITCHES 와 다르다"
+        );
+        assert_eq!(
+            form == "값 여럿",
+            MULTI.contains(&name),
+            "--{name} 의 꼴 '{form}' — 값 여럿은 --url · --root · --entry 뿐이다"
+        );
+    }
+}
+
 #[test]
 fn missing_value_and_bare_word_are_rejected() {
     // 조용히 넘어가면 `--out` 없이 부른 실행이 어디에 썼는지 모르게 된다.

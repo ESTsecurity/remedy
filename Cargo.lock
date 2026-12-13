@@ -4117,6 +4117,7 @@ dependencies = [
  "remedy-testkit",
  "remedy-trust",
  "remedy-yara",
+ "schemars",
  "serde",
  "serde_json",
  "serde_yaml_ng",

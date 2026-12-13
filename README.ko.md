@@ -205,6 +205,9 @@ sudo ./remedy run --plugin ./plugins/cwpdoor-2-clean/plugin.yaml --yes
 | 6 | 관측 불완전 — '위협 없음' 을 말할 수 없음 (*점검* 항목은 *확인 필요*) |
 | 7 | 내부 오류 |
 
+프로그램에서 부를 때의 약속(명령마다의 종료 코드 · 결과 파일 · `--events` · 버전 사이에 바뀌는 것)은
+[연동 계약](docs/연동-계약.md)에 있습니다.
+
 Windows 는 치료 뒤 다시 시작해 관리자 계정으로 로그온하면 자동으로 한 번 더 검사합니다. 되돌리기 · 재검사 · 신고 · 룰의 서명
 확인(`plugin verify`) · 사내 룰은 [운영자 가이드](docs/operator.md)에 있습니다.
 

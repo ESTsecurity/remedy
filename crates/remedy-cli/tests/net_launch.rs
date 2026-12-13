@@ -253,7 +253,7 @@ fn what_the_operator_typed_reaches_the_companion_untouched() {
 
 #[test]
 fn a_typo_in_a_network_check_is_a_usage_error_not_an_admin_refusal() {
-    // 인자가 틀려도 룰이 네트워크 점검인 것은 안다(마지막 `--plugin`) — 그래서 권한 없는 실행이 관리자 문(5)이
+    // 인자가 틀려도 룰이 네트워크 점검인 것은 안다(하나뿐인 `--plugin`) — 그래서 권한 없는 실행이 관리자 문(5)이
     // 아니라 고칠 것을 말하는 해석 오류(4)로 끝난다. 전에는 해석에 실패하면(여기서는 맨 낱말 `extra`) 로컬 검사로
     // 보아 관리자 문에서 5 였다.
     let lab = lab("typo");

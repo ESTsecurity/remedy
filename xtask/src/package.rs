@@ -40,7 +40,9 @@
 //! 고르게 한다"*(2026-09-08 결정 · `discover`). 그래서 코어는 한 줄도 바뀌지
 //! 않는다.
 
-use remedy_sdk::manifest::NetworkCheck;
+use remedy_sdk::catalog::Platform;
+use remedy_sdk::manifest::{LocalizedText, NetworkCheck, PluginKind, PluginManifest};
+use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -73,6 +75,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     // **붓기 전에 전부 확인한다.** 하나씩 확인하며 부으면 두 번째가 미서명일 때
     // 첫 번째만 담긴 꾸러미가 남는다 — 반쯤 만들어진 꾸러미가 가장 나쁘다.
     let mut plugins = Vec::new();
+    let mut index = Vec::new();
     for dir in &plugin_dirs {
         let (id, version, tree) = verified_identity(dir, &pubkey)?;
         let name = dir
@@ -83,8 +86,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         let yaml = dir.join("plugin.yaml");
         let text =
             std::fs::read_to_string(&yaml).map_err(|e| format!("{}: {e}", yaml.display()))?;
-        let m: remedy_sdk::manifest::PluginManifest =
+        let m: PluginManifest =
             serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", yaml.display()))?;
+        index.push(IndexRule::of(&name, &id, &version, &m));
         plugins.push(Packed {
             dir: dir.clone(),
             name,
@@ -219,6 +223,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("{} 를 쓰지 못했다: {e}", rel.display()))?;
         files.push(rel.to_string_lossy().to_string());
     }
+
+    // 기계가 읽는 룰 목록도 같은 자리에 둔다 — 외부 엔진이 고를 룰을 찾는 곳이다(docs/연동-계약.md). 룰 버전처럼 어느 룰의
+    // 서명에도 들지 않고 엔진은 읽지 않는다(룰 폴더의 서명은 엔진이 실행 때 확인한다).
+    let rel = PathBuf::from("plugins").join(INDEX_FILE);
+    std::fs::write(out.join(&rel), index_json(rules.as_deref(), &index)?)
+        .map_err(|e| format!("{} 를 쓰지 못했다: {e}", rel.display()))?;
+    files.push(rel.to_string_lossy().to_string());
 
     // 동반 프로그램도 **검증이 쓴 그 목록**으로 붓는다 — 룰과 같은 까닭이다.
     if let Some(c) = &companion {
@@ -384,6 +395,132 @@ fn rules_version(root: &Path) -> Result<Option<String>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{}: {e}", p.display())),
     }
+}
+
+// ─────────────────────────────────────────────────────────────── 기계가 읽는 룰 목록
+
+/// 꾸러미의 기계가 읽는 룰 목록 — `plugins/INDEX.json`(2026-12-13). 외부 엔진이 고를 룰을 찾는 자리다(docs/연동-계약.md).
+/// 고르는 열쇠는 룰 id(영구 — 거둔 id 는 docs/거둔-룰.md 의 묘비)이고, 실행은 `--plugin <path>` 다.
+pub(crate) const INDEX_FILE: &str = "INDEX.json";
+/// 목록의 꼴 번호 — `INDEX.json` 꼴의 판이다(엔진 메이저가 아니다 · 룰만 바뀐 출시는 옛 엔진을 실어 나간다). 칸을 빼거나
+/// 형을 바꾸면 올린다 — `cargo xtask contract` 가 바탕 커밋의 이 줄(꼴 그대로 한 줄)과 견준다.
+pub(crate) const INDEX_VERSION: u32 = 1;
+
+/// `INDEX.json` 의 글 전체.
+#[derive(Serialize)]
+struct Index<'a> {
+    index_version: u32,
+    /// 꾸러미의 룰 버전(`plugins/RULES-VERSION`) — 없으면 null.
+    rules_version: Option<&'a str>,
+    /// 이 꾸러미에 든 룰 — id 순.
+    rules: Vec<&'a IndexRule>,
+}
+
+/// `INDEX.json` 의 룰 한 줄 — 칸 값은 매니페스트의 값 그대로다.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct IndexRule {
+    id: String,
+    version: String,
+    /// 꾸러미 뿌리 기준 `plugins/<폴더>/plugin.yaml`(`/` 구분) — `--plugin` 에 그대로 준다.
+    path: String,
+    name: LocalizedText,
+    platforms: Vec<Platform>,
+    /// 없으면 null(치료 · 탐지 룰) · `check` · `data`.
+    kind: Option<PluginKind>,
+    /// 없으면 null · `url` · `kex`.
+    network: Option<NetworkCheck>,
+    /// 치료 단계(`remediate`)가 있는가.
+    remediates: bool,
+    min_core: String,
+    references: Vec<String>,
+}
+
+impl IndexRule {
+    /// 서명이 묶은 id · version 과 매니페스트의 나머지 칸으로.
+    fn of(folder: &str, id: &str, version: &str, m: &PluginManifest) -> Self {
+        IndexRule {
+            id: id.to_string(),
+            version: version.to_string(),
+            path: format!("plugins/{folder}/plugin.yaml"),
+            name: m.name.clone(),
+            platforms: m.platforms.clone(),
+            kind: m.kind,
+            network: m.network,
+            remediates: m.remediate.is_some(),
+            min_core: m.min_core.clone(),
+            references: m.references.clone(),
+        }
+    }
+}
+
+/// `INDEX.json` 의 글 — id 순 · 들여 쓴 JSON · 끝 개행 하나(LF · BOM 없음).
+fn index_json(rules_version: Option<&str>, rules: &[IndexRule]) -> Result<String, String> {
+    let mut sorted: Vec<&IndexRule> = rules.iter().collect();
+    sorted.sort_by(|a, b| a.id.cmp(&b.id));
+    index_text(&Index {
+        index_version: INDEX_VERSION,
+        rules_version,
+        rules: sorted,
+    })
+}
+
+/// 목록 하나를 글로 — [`index_json`] 과 견본([`index_samples`])이 같은 길로 직렬화한다.
+fn index_text(index: &Index) -> Result<String, String> {
+    serde_json::to_string_pretty(index)
+        .map(|t| t + "\n")
+        .map_err(|e| format!("{INDEX_FILE}: {e}"))
+}
+
+/// 칸을 재 보는 견본 둘 — 고를 수 있는 칸을 모두 채운 것과 모두 비운 것(룰은 하나씩). `cargo xtask contract` 가 이 둘을
+/// 직렬화한 칸과 값의 종류로 계약 문서의 index 블록(칸 · 형)을 견준다 — 문서의 칸은 두 견본 모두에 있어야 하고(값으로
+/// 빼는 `skip_serializing_if` 를 붙이면 비운 견본에서 빠져 걸린다), 형은 두 견본 값 종류의 합이다('문자열 또는 null' 은
+/// 두 견본에 문자열과 null 이 함께 나와야 그 형이다 · 칸을 `Option` 으로 넓히면 비운 견본이 null 을 내 문서와 어긋난다).
+/// 두 견본 모두 칸마다 손으로 적는다(`..` 로 물려받지 않는다) — 구조체에 칸을 더하면 여기서 컴파일이 멈추고, 비운 견본이
+/// 그 칸의 빈 값을 스스로 고르게 된다.
+pub(crate) fn index_samples() -> Result<Vec<serde_json::Value>, String> {
+    let full = IndexRule {
+        id: "a-check".into(),
+        version: "1.0.0".into(),
+        path: "plugins/a-check/plugin.yaml".into(),
+        name: [("en".to_string(), "A".to_string())].into(),
+        platforms: vec![Platform::Windows, Platform::Linux],
+        kind: Some(PluginKind::Check),
+        network: Some(NetworkCheck::Kex),
+        remediates: true,
+        min_core: "1.0.0".into(),
+        references: vec!["https://example.com/a".into()],
+    };
+    let empty = IndexRule {
+        id: String::new(),
+        version: String::new(),
+        path: String::new(),
+        name: LocalizedText::new(),
+        platforms: Vec::new(),
+        kind: None,
+        network: None,
+        remediates: false,
+        min_core: String::new(),
+        references: Vec::new(),
+    };
+    let indexes = [
+        Index {
+            index_version: INDEX_VERSION,
+            rules_version: Some("2026.12.13"),
+            rules: vec![&full],
+        },
+        Index {
+            index_version: INDEX_VERSION,
+            rules_version: None,
+            rules: vec![&empty],
+        },
+    ];
+    indexes
+        .iter()
+        .map(|index| {
+            let text = index_text(index)?;
+            serde_json::from_str(&text).map_err(|e| format!("{INDEX_FILE} 견본: {e}"))
+        })
+        .collect()
 }
 
 /// 서명을 확인하고 (id, version, 확인된 파일 목록) 을 돌려준다.
@@ -1055,6 +1192,114 @@ mod tests {
     /// 리눅스 판. **`--bin` 의 이름이 플랫폼을 말한다** — 호스트가 아니다.
     fn make_nix(plugins: usize, anchored: bool) -> String {
         make_for(plugins, anchored, "remedy")
+    }
+
+    /// 저장소의 룰 하나를 임시 폴더에 옮겨(매니페스트만) 암호 없는 키로 서명한다.
+    fn signed_copy(repo: &Path, id: &str, to: &Path, sk: &minisign::SecretKey) -> PluginManifest {
+        std::fs::create_dir_all(to).expect("룰 폴더");
+        let text = std::fs::read_to_string(repo.join("plugins").join(id).join("plugin.yaml"))
+            .expect("plugin.yaml");
+        std::fs::write(to.join("plugin.yaml"), &text).expect("복사");
+        let m: PluginManifest = serde_yaml_ng::from_str(&text).expect("매니페스트");
+        crate::sign::sign_tree_with(to, &m.id, &m.version, sk, "2026-12-13T00:00:00Z")
+            .expect("서명");
+        m
+    }
+
+    /// INDEX.json 의 룰 한 줄이 매니페스트 그대로인가 — 칸 수도 모두 채운 견본([`index_samples`])의 룰 줄과 같다(비운
+    /// 칸이 빠지지 않는다).
+    fn assert_index_row(r: &serde_json::Value, m: &PluginManifest) {
+        let json = |v: serde_json::Result<serde_json::Value>| v.expect("직렬화");
+        assert_eq!(r["id"], m.id.as_str());
+        assert_eq!(r["version"], m.version.as_str());
+        assert_eq!(r["path"], format!("plugins/{}/plugin.yaml", m.id).as_str());
+        assert_eq!(r["name"], json(serde_json::to_value(&m.name)));
+        assert_eq!(r["platforms"], json(serde_json::to_value(&m.platforms)));
+        assert_eq!(r["kind"], json(serde_json::to_value(m.kind)));
+        assert_eq!(r["network"], json(serde_json::to_value(m.network)));
+        assert_eq!(r["remediates"], m.remediate.is_some());
+        assert_eq!(r["min_core"], m.min_core.as_str());
+        assert_eq!(r["references"], json(serde_json::to_value(&m.references)));
+        let samples = index_samples().expect("견본");
+        let cols = samples[0]["rules"][0].as_object().map(|o| o.len());
+        assert_eq!(r.as_object().map(|o| o.len()), cols, "{r}");
+    }
+
+    /// 꾸러미에 `plugins/INDEX.json` 이 선다 — 준 룰만 id 순으로(준 차례가 아니다), 칸 값은 매니페스트 그대로, 끝 개행
+    /// 하나 · LF · BOM 없음. 룰 폴더 밖(`plugins/` 바로 아래)이라 꾸러미 안 룰의 서명 확인은 그대로 지나고, 담은 것 목록에
+    /// 든다. 치료 룰(kind 없음) · 점검 룰 · 데이터 룰 세 갈래를 싣는다.
+    #[test]
+    fn the_package_carries_an_index_of_its_rules_in_id_order() {
+        let repo = crate::workspace_root();
+        let tmp = std::env::temp_dir().join(format!("xtask-index-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let root = tmp.join("root");
+        std::fs::create_dir_all(root.join("plugins")).expect("폴더");
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace.package]\nversion = \"1.35.1\"\n",
+        )
+        .expect("Cargo.toml");
+        std::fs::write(root.join("plugins/RULES-VERSION"), "2026.12.13\n").expect("룰 버전");
+        let kp = minisign::KeyPair::generate_unencrypted_keypair().expect("키쌍");
+        let pubkey = tmp.join("test.pub");
+        let key_box = kp.pk.to_box().expect("공개키 상자").into_string();
+        std::fs::write(&pubkey, key_box).expect("공개키");
+        let bin = tmp.join("remedy.exe");
+        std::fs::write(&bin, b"MZ").expect("실행 파일");
+        let given = ["log4j-check", "evilai-locust", "remedy-net-criteria"];
+        let mut args = Vec::new();
+        let mut manifests = BTreeMap::new();
+        for id in given {
+            let dir = tmp.join("src").join(id);
+            manifests.insert(id, signed_copy(&repo, id, &dir, &kp.sk));
+            args.extend(["--plugin".to_string(), dir.display().to_string()]);
+        }
+        let out = tmp.join("pkg");
+        for (k, v) in [("--bin", &bin), ("--out", &out), ("--public-key", &pubkey)] {
+            args.extend([k.to_string(), v.display().to_string()]);
+        }
+        run(&root, &args).expect("꾸러미");
+
+        let text = std::fs::read_to_string(out.join("plugins").join(INDEX_FILE)).expect("INDEX");
+        assert!(
+            !text.starts_with('\u{feff}') && !text.contains('\r'),
+            "{text:?}"
+        );
+        assert!(text.ends_with("}\n") && !text.ends_with("\n\n"), "{text:?}");
+        let v: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(v["index_version"], 1);
+        assert_eq!(v["rules_version"], "2026.12.13");
+        assert_eq!(v.as_object().map(|o| o.len()), Some(3), "{v}");
+        let rules = v["rules"].as_array().expect("rules");
+        let ids: Vec<&str> = rules.iter().filter_map(|r| r["id"].as_str()).collect();
+        assert_eq!(ids, ["evilai-locust", "log4j-check", "remedy-net-criteria"]);
+        for r in rules {
+            assert_index_row(r, &manifests[r["id"].as_str().expect("id")]);
+        }
+        let kinds: Vec<serde_json::Value> = rules.iter().map(|r| r["kind"].clone()).collect();
+        assert_eq!(
+            kinds,
+            [serde_json::Value::Null, "check".into(), "data".into()]
+        );
+        assert_eq!(rules[0]["remediates"], true);
+
+        let readme = std::fs::read_to_string(out.join("README.txt")).expect("README");
+        assert!(readme.contains("  plugins\\INDEX.json\r\n"), "{readme}");
+        for id in given {
+            verified_identity(&out.join("plugins").join(id), &pubkey).expect("꾸러미 안의 서명");
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// 룰 버전이 없는 뿌리(저장소 · 시험)에서는 `rules_version` 이 null 이다 — 칸을 빼지 않는다.
+    #[test]
+    fn an_index_without_a_rules_version_says_null() {
+        let samples = index_samples().expect("견본");
+        assert_eq!(samples[0]["rules_version"], "2026.12.13");
+        assert_eq!(samples[1]["rules_version"], serde_json::Value::Null);
+        assert_eq!(samples[1]["rules"][0]["kind"], serde_json::Value::Null);
+        assert_eq!(samples[1]["rules"][0]["network"], serde_json::Value::Null);
     }
 
     /// 룰 버전 — 뿌리의 `plugins/RULES-VERSION` 을 '프로그램' 줄 바로 아래 같은 칸에 적는다. 파일이 없으면 줄도

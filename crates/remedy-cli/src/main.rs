@@ -204,7 +204,7 @@ fn main() -> ExitCode {
             Route::Refused(f) => Err(f),
         },
         Some("restore") => admin_gate().and_then(|()| cmd_restore(rest)),
-        Some("apply") => admin_gate()
+        Some("apply") => admin_gate_for(rest)
             .and_then(|()| integrity_gate(&integrity))
             .and_then(|()| cmd_apply(rest, &integrity)),
         // 점검 룰의 `run` 은 점검이다 — 네트워크 점검 룰도 같은 자리로 간다(`scan` 과 같다).
@@ -215,8 +215,8 @@ fn main() -> ExitCode {
                 .and_then(|()| cmd_run(rest, &integrity)),
             Route::Refused(f) => Err(f),
         },
-        Some("verify") => admin_gate().and_then(|()| cmd_verify(rest)),
-        Some("resume") => admin_gate()
+        Some("verify") => admin_gate_for(rest).and_then(|()| cmd_verify(rest)),
+        Some("resume") => admin_gate_for(rest)
             .and_then(|()| integrity_gate(&integrity))
             .and_then(|()| cmd_resume(rest, &integrity)),
         // 신고 첨부물 (설계-04 §6). **파괴가 아니므로 자기무결성 문을 지나지
@@ -1025,6 +1025,14 @@ fn admin_gate() -> Result<(), Failure> {
     }
 }
 
+/// `--plugin` 을 받는 명령(`verify` · `resume` · `apply`)의 관리자 문 — **`--plugin` 을 두 번 준 호출은 권한이 모자라도
+/// 사용법 오류(4)다**(연동 계약 §1). 고칠 것을 말하는 거절을 권한 문(5)이 가리지 않게 한다 — `scan` · `run` 은 갈림길
+/// ([`discover::route`])이 같은 일을 한다. 관리자의 길은 그대로다: 명령의 해석이 같은 문장으로 거절하고, `verify` 는
+/// 그 전에 재평가 예약을 지운다.
+fn admin_gate_for(rest: &[String]) -> Result<(), Failure> {
+    admin_gate().or_else(|denied| discover::plugin_once(rest).and(Err(denied)))
+}
+
 /// 권한을 재지 못했을 때 [`admin_gate`] 가 멈추며 하는 말. 시험이 두 언어를 함께 보려고 따로 뺐다 — 그 갈래는
 /// 실행 파일로는 닿지 않는다(되돌림 `REMEDY_ELEVATION` 은 예 · 아니오만 준다).
 fn privilege_unknown(lang: remedy_sdk::i18n::Lang) -> &'static str {
@@ -1094,8 +1102,9 @@ const SWITCHES: &[&str] = &["dry-run", "list", "yes"];
 
 /// 명령줄 규칙 — **낱말은 모두 `--이름` 이고, 스위치는 홀로, 그 밖의 옵션은 띄어 쓴 값 하나를 받는다.** 값이
 /// 없거나 `--` 로 시작하거나 비어 있으면 그 자리에서 거절한다(종료 4). 같은 옵션을 두 번 주면 목록(`list`)에는
-/// 둘 다, 하나만 읽는 자리(`get` · `need`)에는 마지막 값이 간다. 거절 문장은 받은 낱말을 [`shown`] 으로 줄여
-/// 되풀이한다.
+/// 둘 다, 하나만 읽는 자리(`get` · `need`)에는 마지막 값이 간다 — **`--plugin` 만은 두 번째에서 거절한다**(종료 4):
+/// 전에는 마지막 룰 하나만 조용히 돌아, 부른 쪽은 둘 다 돌았다고 읽었다(연동 계약 · 2026-12-13). 거절 문장은 받은
+/// 낱말을 [`shown`] 으로 줄여 되풀이한다.
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut single = std::collections::BTreeMap::new();
     let mut multi: std::collections::BTreeMap<String, Vec<String>> =
@@ -1121,6 +1130,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 format!("unknown option: {} (see remedy --help-all)", shown(&raw[i])),
             ));
         }
+        if k == "plugin" && multi.contains_key(k) {
+            return Err(plugin_twice());
+        }
         let v = if SWITCHES.contains(&k) {
             i += 1;
             String::new()
@@ -1137,6 +1149,17 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         single.insert(k.to_string(), v);
     }
     Ok(Args { single, multi })
+}
+
+/// `--plugin` 을 두 번 준 호출 — 해석([`parse_args`])과 `scan` · `run` 의 갈림길([`discover::route`]) · 권한 문
+/// ([`admin_gate_for`])이 같은 문장을 낸다.
+fn plugin_twice() -> String {
+    ui().lang
+        .t(
+            "--plugin 은 한 번만 줄 수 있습니다 — 룰마다 따로 부르십시오",
+            "--plugin can be given only once — run each rule separately",
+        )
+        .to_string()
 }
 
 /// 값이 빠진 옵션 — 해석 단계와 [`Args::need`] 가 같은 문장을 낸다.
