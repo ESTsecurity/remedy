@@ -7,7 +7,8 @@
 #
 # 룰 PR 은 `plugins/` 를 고친 PR 이다. 그 PR 이 고칠 수 있는 자리(docs/개발-안내.md '새 룰을 더할 때'):
 #   - `plugins/` · `docs/changes/` · `docs/위협별-안내.md` · 같은 제품의 찾는 조건 원본 `products/`(2026-11-23 — 원본을 고치면
-#     그 제품의 룰을 함께 채운다 · `cargo xtask products`)
+#     그 제품의 룰을 함께 채운다 · `cargo xtask products`) · 거둔 룰의 묘비 표 `docs/거둔-룰.md`(2026-12-13 — 룰을 거두는 PR 이
+#     폴더를 지우며 한 줄을 더한다 · docs/개발-안내.md '룰을 거둘 때' · `cargo xtask lifecycle`)
 #   - 룰 하네스 — `testbed/harness/{linux,host}/` 바로 아래의 파일 가운데 머리 10줄에 `# 룰:` 줄이 있는 것(지운 것은 바탕에서
 #     본다) · 하네스 픽스처(`testbed/harness/**/fixtures/`) · AI 시험 위협(`testbed/ai-exam/threats/`)
 #   - 조건에 따라 더하는 자리 — 판정 기준 대조(`xtask/src/netcriteria.rs` — 룰 id 가 박혀 있다) · AI 시험의 정답 목록
@@ -34,7 +35,7 @@ rule_harness_at() {
 allowed() {
     local base=$1 head=$2 f=$3 e
     case "$f" in
-        plugins/* | products/* | docs/changes/* | docs/위협별-안내.md | testbed/ai-exam/threats/*) return 0 ;;
+        plugins/* | products/* | docs/changes/* | docs/위협별-안내.md | docs/거둔-룰.md | testbed/ai-exam/threats/*) return 0 ;;
         testbed/harness/*/fixtures/* | testbed/harness/*/*/fixtures/*) return 0 ;;
     esac
     for e in "${EXTRA[@]}"; do [ "$f" = "$e" ] && return 0; done
@@ -112,6 +113,14 @@ selftest() {
         printf '#!/bin/bash\n# 도구\n' >testbed/harness/host/New-Tool.ps1
         printf 'id: a2\n' >plugins/a/plugin.yaml
         git add -A && git -c user.email=t@t -c user.name=t commit -qm plain
+        # 룰 거두기 — 룰 폴더와 그 하네스를 지우고 묘비 표 · 알리는 조각을 더한다(docs/개발-안내.md '룰을 거둘 때').
+        git switch -q -c rule-retire base
+        git rm -q -r plugins/a testbed/harness/linux/a-verify.sh
+        mkdir -p docs/changes
+        printf '| a | 0.1.0 | 2027-01-05 | 오탐 | — |\n' >docs/거둔-룰.md
+        printf -- '---\nsection: 그 밖\n---\n* a\n' >docs/changes/retire-a.md
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm retire
+        case_commit rule-and-other-doc plugins/a/plugin.yaml docs/개발-안내.md
     ) >/dev/null 2>&1
     r() { (cd "$d" && check base "$1") >/dev/null 2>&1; echo $?; }
     t "룰 · 조각 · 룰 하네스 · 위협별 안내 · 제품 원본만 — 지난다" "$(r rule-only)" 0
@@ -122,6 +131,8 @@ selftest() {
     t "룰 + 정상 설치 게이트의 시험 픽스처 — 멈춘다" "$(r rule-and-fixture)" 1
     t "룰 + 새 룰 하네스(# 룰:) — 지난다" "$(r rule-and-new-harness)" 0
     t "룰 + 새 하네스 바탕 스크립트(# 룰: 없음) — 멈춘다" "$(r rule-and-plain-new)" 1
+    t "룰 거두기 — 룰 폴더 · 그 하네스 지움 · 묘비 표 · 조각 — 지난다" "$(r rule-retire)" 0
+    t "룰 + 묘비 표 밖의 문서(개발 안내) — 멈춘다" "$(r rule-and-other-doc)" 1
     t "멈출 때 어긋난 파일을 적는다" "$( (cd "$d" && check base rule-and-ci) 2>&1 >/dev/null | grep -c '^  ci/batch.sh$')" 1
     rm -rf "$d"
     echo "--- 통과 $pass · 실패 $bad"

@@ -26,7 +26,8 @@ fn git(root: &Path, args: &[&str]) -> Result<std::process::Output, String> {
         .map_err(|e| format!("git {}: {e}", args.join(" ")))
 }
 
-fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
+/// git 을 불러 표준 출력(앞뒤 빈칸을 뗀 것)을 받는다 — 실패하면 그 stderr 와 함께 멈춘다.
+pub fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
     let out = git(root, args)?;
     if !out.status.success() {
         return Err(format!(

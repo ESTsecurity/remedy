@@ -8,9 +8,11 @@
 # 서식 · 누출 · 의존 검사는 OS 와 상관없어 리눅스에서만 본다. Windows 는
 # `cfg(windows)` 코드를 컴파일하는 유일한 자리라 린트와 시험을 다시 돈다.
 #
-# **룰 · 문서 · 하네스만 바뀐 PR 은 가벼운 길로 간다**(`scope` 걸음 · 2026-11-21) — 바뀐 것이 `plugins/` · `docs/` ·
-# `README*.md`(네 언어) · `testbed/harness/` 안뿐이면 입력이 그대로인 걸음(서식 · 린트 · Windows 의 시험 · 버전 검사 시험)을
-# 건너뛴다. 그 걸음들의 입력은 `crates/` · `xtask/` · `ci/` 와 의존 목록이라 결과가 바탕과 같다 — 입력이 허용 목록 안에도
+# **룰 · 문서 · 하네스만 바뀐 PR 은 가벼운 길로 간다**(`scope` 걸음 · 2026-11-21) — 바뀐 것이 `plugins/` · `products/` ·
+# `docs/` · `README*.md`(네 언어) · `testbed/harness/` 안뿐이면 입력이 그대로인 걸음(서식 · 린트 · Windows 의 시험 · 버전 검사
+# 시험)을 건너뛴다. `products/`(2026-12-13)는 룰 PR 이 룰과 함께 고치는 자료(같은 제품의 찾는 조건 원본 · 제품 이름 목록)라
+# `plugins/` 처럼 남는 `xtask all` 과 리눅스의 `cargo test` 만 읽는다 — 새 제품의 첫 룰 · 제품의 마지막 룰을 거두는 PR 이 무거운
+# 길로 가지 않게 허용 목록에 넣었다. 그 걸음들의 입력은 `crates/` · `xtask/` · `ci/` 와 의존 목록이라 결과가 바탕과 같다 — 입력이 허용 목록 안에도
 # 있는 걸음은 그 파일을 고친 PR 에서 돈다(공개 확인 시험 — 익명 확인 스크립트 · `scope` 의 `anon`). 의존 검사(deny)는
 # 입력에 시간에 따라 바뀌는 권고 DB 가 있어 돌되 막지 않는다(그 걸음). 룰을 읽는 검사(`leaks` · `xtask all` · 릴리스
 # 본문 시험)와 리눅스의 `cargo test` 는 남는다 — 판정 코드에 OS 갈래가 없어 자료를 읽는 시험은 리눅스 한 곳에서 돈다.
@@ -117,7 +119,7 @@ jobs:
             anon=false
           fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-             git diff --quiet HEAD^1 HEAD -- . ':!plugins' ':!docs' ':!README*.md' ':!testbed/harness'; then
+             git diff --quiet HEAD^1 HEAD -- . ':!plugins' ':!products' ':!docs' ':!README*.md' ':!testbed/harness'; then
             light=true
             # 옮기기 · 이름 바꾸기도 옛 자리를 센다(--no-renames) · 경로는 따옴표 없이 그대로(quotePath) · 이름에 공백이
             # 있어도 줄 단위로 읽는다. 바탕에 있던 `plugins/<폴더>` 안의 파일이 하나라도 바뀌었으면 rescore=true 다.
@@ -432,7 +434,7 @@ jobs:
           light=false
           clean=false
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-             git diff --quiet HEAD^1 HEAD -- . ':!plugins' ':!docs' ':!README*.md' ':!testbed/harness'; then
+             git diff --quiet HEAD^1 HEAD -- . ':!plugins' ':!products' ':!docs' ':!README*.md' ':!testbed/harness'; then
             light=true
           fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
