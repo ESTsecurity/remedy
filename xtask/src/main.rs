@@ -22,6 +22,7 @@ mod g1;
 mod gitbase;
 mod guide;
 mod leaks;
+mod lifecycle;
 mod metrics;
 mod netcriteria;
 mod package;
@@ -97,6 +98,11 @@ fn main() -> ExitCode {
         // 채점 5(실기기 치료)의 **오프라인 짝**. 실기기에서 돌리는 것은 여기서
         // 못 하지만, 재었다는 증거가 지금 자료와 맞는지는 여기서 본다.
         Some("exam-apply") => examapply::run(&root),
+        // 룰의 생애 — 이름 넷 · 제품 이름 목록 · 고아 짝 자리 · 묘비(docs/거둔-룰.md) · 나이 알림(2026-12-13 · `all` 에도 있다).
+        Some("lifecycle") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            lifecycle::run(&root, &args)
+        }
         // **룰을 고치면 플러그인 버전을 올린다** (2026-09-06). 린트는 한 파일만
         // 보므로 "전과 달라졌는가" 는 저장소 게이트가 본다 — 견주는 상대는 git 의 바탕이다(2026-11-21).
         Some("plugin-lock") => {
@@ -167,10 +173,14 @@ fn main() -> ExitCode {
             // 그 빈 자리였다. 커밋된 소스만 읽으므로 아무 데서나 돈다.
             .and_then(|()| screens::run(&root))
             .and_then(|()| snapshots::run(&root))
-            .and_then(|()| examapply::run(&root))
             // 같은 제품 룰의 찾는 조건이 원본과 같은가 — 울타리 사이를 손으로 고치면 여기서 걸린다(plugin-lock 보다 먼저 —
-            // 원본을 고치고 채우지 않은 것을 버전 올림 요구보다 먼저 말한다).
+            // 원본을 고치고 채우지 않은 것을 버전 올림 요구보다 먼저 말한다 · lifecycle 보다 먼저 — 울타리 이름 꼴의 오류를
+            // 그 까닭으로 알린다. lifecycle 은 꼴이 틀린 울타리를 세지 않아 '쓰는 룰이 없는 칸' 으로만 보인다).
             .and_then(|()| products::run(&root, &[]))
+            // 룰의 생애 — 이름 넷 · 제품 이름 목록 · 고아 짝 자리 · 묘비. exam-apply 앞이라 지운 룰이 다른 단계의 경로
+            // 오류보다 이 단계의 '거둘 때의 절차' 문구로 먼저 걸린다. 나이(added 뒤 24개월)는 알림만 한다.
+            .and_then(|()| lifecycle::run(&root, &[]))
+            .and_then(|()| examapply::run(&root))
             .and_then(|()| pluginlock::run(&root, &[]))
             // 룰 매니페스트로 *다루는 위협* 표를 지을 수 있는가 — README 의 표는 하루 한 번 views 가 갈아 끼운다.
             .and_then(|()| threats::run(&root, &[]))
@@ -275,6 +285,7 @@ fn main() -> ExitCode {
              ps1-vars|threats|all> [--write]\n  \
              cargo xtask threats [--check | --write | --print [--lang ko|en] | --dirs <windows|linux>]\n  \
              cargo xtask plugin-lock [--base <ref>]\n  \
+             cargo xtask lifecycle [--base <ref>]\n  \
              cargo xtask fragments [--base <ref>]\n  \
              cargo xtask changes --since <ref> [--head <ref>] [--lang ko|en]\n  \
              cargo xtask views <--check|--write> [--releases <파일>]\n  \

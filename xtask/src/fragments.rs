@@ -551,7 +551,10 @@ pub(crate) const REMOVED: &[&str] = &[
 ];
 
 /// 작업 트리의 조각 전부 — 읽은 조각을 돌려주고, 꼴이 틀리거나 영어 칸이 없는 조각의 까닭은 `errors` 에 더한다.
-fn working_fragments(root: &Path, errors: &mut Vec<String>) -> Result<Vec<Fragment>, String> {
+pub(crate) fn working_fragments(
+    root: &Path,
+    errors: &mut Vec<String>,
+) -> Result<Vec<Fragment>, String> {
     let dir = root.join(DIR);
     let mut frags = Vec::new();
     if !dir.is_dir() {
@@ -585,6 +588,17 @@ fn working_fragments(root: &Path, errors: &mut Vec<String>) -> Result<Vec<Fragme
     Ok(frags)
 }
 
+/// 바탕 뒤에 더한 조각 — `frags` 가운데 이름이 바탕(`base`)의 트리에 없는 것(아래 `check` 의 2 · `crate::lifecycle` 의 묘비
+/// 알림이 함께 쓴다).
+pub(crate) fn after_base<'a>(
+    root: &Path,
+    base: &str,
+    frags: &'a [Fragment],
+) -> Result<Vec<&'a Fragment>, String> {
+    let before: BTreeSet<String> = gitbase::ls(root, base, DIR)?.into_iter().collect();
+    Ok(frags.iter().filter(|f| !before.contains(&f.path)).collect())
+}
+
 pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
     let base = gitbase::resolve(root, args)?;
     let mut errors = Vec::new();
@@ -612,10 +626,8 @@ pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
     }
 
     // 2 바탕보다 version 이 바뀐 룰마다 바탕 뒤에 더한 조각이 그 룰을 적었는가.
-    let before: BTreeSet<String> = gitbase::ls(root, &base, DIR)?.into_iter().collect();
-    let covered: BTreeSet<&str> = frags
-        .iter()
-        .filter(|f| !before.contains(&f.path))
+    let covered: BTreeSet<&str> = after_base(root, &base, &frags)?
+        .into_iter()
         .flat_map(|f| f.rules.iter().map(String::as_str))
         .collect();
     let mut bumped = 0;

@@ -25,7 +25,7 @@ const CLOSE: &str = "# <<< 제품 ";
 const BLOCK: &str = "# === ";
 
 /// (제품, 칸) → 칸의 줄(들여쓰기 없이 · 끝의 빈 줄은 뗀다).
-type Sources = BTreeMap<(String, String), Vec<String>>;
+pub(crate) type Sources = BTreeMap<(String, String), Vec<String>>;
 
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let write = match args {
@@ -83,7 +83,8 @@ fn rule_dirs(root: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// `products/*.yaml` 의 칸 전부 · 원본 파일 수. 폴더가 없으면 빈 것이다(울타리가 있으면 그 룰에서 걸린다).
-fn load_sources(root: &Path) -> Result<(Sources, usize), String> {
+/// `crate::lifecycle` 도 이것으로 원본의 칸을 읽는다(쓰는 룰이 없는 칸을 찾는다).
+pub(crate) fn load_sources(root: &Path) -> Result<(Sources, usize), String> {
     let mut out = Sources::new();
     let Ok(rd) = std::fs::read_dir(root.join("products")) else {
         return Ok((out, 0));
@@ -153,14 +154,10 @@ fn fill(text: &str, sources: &Sources) -> Result<(String, usize), String> {
         if body.starts_with(CLOSE) {
             return Err(format!("여는 줄 없는 닫는 울타리: '{}'", body.trim_end()));
         }
-        let Some(name) = body.strip_prefix(OPEN) else {
+        let Some(name) = open_fence(body) else {
             continue;
         };
-        let name = name.trim_end();
-        let (product, block) = name
-            .split_once(' ')
-            .filter(|(p, b)| !p.is_empty() && !b.is_empty() && !b.contains(' '))
-            .ok_or_else(|| format!("울타리 이름은 '<제품> <칸>' 이다: '{}'", body.trim_end()))?;
+        let (product, block) = name?;
         let src = sources
             .get(&(product.to_string(), block.to_string()))
             .ok_or_else(|| format!("원본에 없는 칸이다: products/{product}.yaml 의 '{block}'"))?;
@@ -192,6 +189,25 @@ fn fill(text: &str, sources: &Sources) -> Result<(String, usize), String> {
         n += 1;
     }
     Ok((out.join("\n"), n))
+}
+
+/// 여는 울타리 줄(들여쓰기를 뗀 것)의 이름 `(제품, 칸)` — 여는 줄이 아니면 `None`, 이름 꼴이 틀리면 그 까닭.
+fn open_fence(body: &str) -> Option<Result<(&str, &str), String>> {
+    let name = body.strip_prefix(OPEN)?.trim_end();
+    Some(
+        name.split_once(' ')
+            .filter(|(p, b)| !p.is_empty() && !b.is_empty() && !b.contains(' '))
+            .ok_or_else(|| format!("울타리 이름은 '<제품> <칸>' 이다: '{}'", body.trim_end())),
+    )
+}
+
+/// 룰 글의 울타리가 받는 칸 — 여는 줄마다 `(제품, 칸)`. [`fill`] 과 같은 꼴로 읽는다(`crate::lifecycle` 이 쓰는 룰이 없는
+/// 원본 칸을 찾는다). 이름 꼴이 틀린 울타리는 세지 않는다 — 그것은 [`fill`] 이 `cargo xtask products` 에서 막는다.
+pub(crate) fn fences(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| open_fence(l.trim_start())?.ok())
+        .map(|(p, b)| (p.to_string(), b.to_string()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -271,6 +287,20 @@ mod tests {
             let e = fill(rule, &s).unwrap_err();
             assert!(e.contains(want), "{rule:?} → {e}");
         }
+    }
+
+    /// 울타리가 받는 칸 — 여는 줄마다 하나, 들여쓰기와 상관없이. 이름 꼴이 틀린 줄은 세지 않는다(`fill` 이 막는다).
+    #[test]
+    fn fences_name_the_blocks_a_rule_takes() {
+        let rule = "x:\n  # >>> 제품 php-linux detect\n  # <<< 제품 php-linux detect\n# >>> 제품 php-linux roots\n# <<< 제품 php-linux roots\n  # >>> 제품 php-linux\n";
+        assert_eq!(
+            fences(rule),
+            [
+                ("php-linux".to_string(), "detect".to_string()),
+                ("php-linux".to_string(), "roots".to_string())
+            ]
+        );
+        assert!(fences("id: a\n# 제품 php-linux 를 말하는 주석\n").is_empty());
     }
 
     #[test]
