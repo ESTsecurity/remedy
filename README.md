@@ -222,6 +222,9 @@ sudo ./remedy run --plugin ./plugins/cwpdoor-2-clean/plugin.yaml --yes
 | 6 | Incomplete observation — cannot declare "no threat" (*review needed* for check items) |
 | 7 | Internal error |
 
+For programs that call remedy, what each command's exit codes mean, the result files, `--events` and what may change
+between versions are in the [integration contract](docs/연동-계약.md) (Korean).
+
 On Windows, after a treatment, restarting and signing in with an administrator account runs one more scan
 automatically. Undo · rescan · reporting · checking a rule's signature (`plugin verify`) · in-house rules are in the
 [operator guide](docs/operator.md) (Korean).

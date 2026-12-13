@@ -9,6 +9,9 @@ publish = false
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
+# 연동 계약(`contract`) — `ExitCode` 의 변형을 타입의 스키마에서 세어 `ExitCode::ALL` 과 견준다(손 목록에서 빠진
+# 변형을 잡는다). SDK 가 쓰는 것과 같은 판이다.
+schemars = { workspace = true }
 remedy-sdk = { path = "../crates/remedy-sdk" }
 remedy-quarantine = { path = "../crates/remedy-quarantine" }
 # 퍼징 대상 파서들. **제품 바이너리가 아니라 검사기가 의존한다** — `arch` 는

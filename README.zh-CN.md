@@ -192,6 +192,8 @@ sudo ./remedy run --plugin ./plugins/cwpdoor-2-clean/plugin.yaml --yes
 | 6 | 观测不完整 — 无法断定“无威胁”（检查项目为*需要确认*） |
 | 7 | 内部错误 |
 
+从程序调用时的约定（各命令的退出代码 · 结果文件 · `--events` · 版本之间会变化的内容）见[集成约定](docs/연동-계약.md)（韩语）。
+
 在 Windows 上，清除后重启并以管理员帐户登录时，会自动再扫描一次。撤销 · 重新扫描 · 报告 · 规则签名验证（`plugin verify`）· 内部规则见[运维指南](docs/operator.md)（韩语）。
 
 </details>

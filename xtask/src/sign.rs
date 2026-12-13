@@ -172,8 +172,8 @@ fn open_secret_key(sk_path: &Path) -> Result<minisign::SecretKey, String> {
         .map_err(|e| format!("{} 를 열지 못했다: {e}", sk_path.display()))
 }
 
-/// [`sign_tree`] 의 몸통 — 연 키로 서명한다.
-fn sign_tree_with(
+/// [`sign_tree`] 의 몸통 — 연 키로 서명한다(꾸러미 시험이 암호 없는 키로 부른다).
+pub(crate) fn sign_tree_with(
     dir: &Path,
     id: &str,
     version: &str,

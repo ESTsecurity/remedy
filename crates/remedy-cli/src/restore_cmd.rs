@@ -160,6 +160,19 @@ pub(super) fn state_hint(dir: &std::path::Path) -> Option<String> {
 
 pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
+    // **`--dry-run` 은 받지 않는다**(종료 4) — 전에는 읽지 않고 지나가 `restore --run X --dry-run --yes` 가 실제로
+    // 복원했다(연동 계약 · 2026-12-13). 미리 보기는 `--yes` 없이 부르는 것이다. 목록(`--list`)과 함께여도 거절한다.
+    if a.has("dry-run") {
+        return Err(ui()
+            .lang
+            .t(
+                "restore 는 --dry-run 을 받지 않습니다. \
+                 --yes 없이 부르면 아무것도 쓰지 않고 되돌릴 목록만 보입니다",
+                "restore does not take --dry-run. \
+                 Without --yes it writes nothing and only lists what would be restored",
+            )
+            .into());
+    }
     // **목록은 기계를 만지지 않는다.** 회차 로그를 열지 않는 이유가 그것이다 —
     // 읽기만 하는 명령이 로그를 남기면 무엇이 실제로 기계를 고쳤는지가 흐려진다.
     // **`get` 이 아니라 `has` 다.** `get` 은 빈 값을 걸러내므로 값 없는 스위치는
