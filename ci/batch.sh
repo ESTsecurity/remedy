@@ -9,8 +9,9 @@
 #   bash ci/batch.sh publish <태그> [--local]  이미 올라온 초안을 이어 낸다 — 필수 점검 → 승인 → 공개
 #   bash ci/batch.sh approve <태그>      승인 대기(종료 3)에서 잇는다 — 점검한 그 파일로 공개(카드로 받은 승인 뒤 · 어느 PC 든)
 #   bash ci/batch.sh clean <태그>        실패한 초안을 지운다(태그는 남는다 — 다음 묶음은 다음 룰 버전을 쓴다)
-#   bash ci/batch.sh views               생성물(README 두 표 · 업데이트 내역 · 하네스 표 · 화면)을 PR 하나로 갈아 끼운다 — 공개한 셸이
-#                                        공개 뒤에 스스로 부른다(아래 *공개 뒤 생성물*) · 그 걸음이 실패했을 때 손으로
+#   bash ci/batch.sh views               생성물(README 두 표 · 전체 목록 쪽 · 업데이트 내역 두 쪽 · 하네스 표 · 화면)을 PR 하나로
+#                                        갈아 끼운다 — 공개한 셸이 공개 뒤에 스스로 부른다(아래 *공개 뒤 생성물*) · 그 걸음이
+#                                        실패했을 때 손으로
 #   bash ci/batch.sh engine-tag <v태그>  엔진 출시의 주석 태그(메시지 'Program <엔진> · Rules <룰 버전>')를 짓고 민다
 #   bash ci/batch.sh harnesses <지난 공개본 | all> <커밋> <linux | windows>
 #                                        바뀐 룰의 하네스(필수 점검 ①) — 점검 잡(checks.yml)이 스스로 셈한다
@@ -1616,8 +1617,9 @@ cmd_clean() {
 }
 
 # ── 생성물(views) ────────────────────────────────────────────────────────────────────────────────────
-# README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표를 origin/main 과 공개한 출시 목록으로 다시 지어 PR 하나로 병합한다(`cargo
-# xtask views --write` · 룰 폴더를 건드리지 않아 CI 는 가벼운 길). 2026-11-21 부터 하루 한 번 손으로 불렀는데 공개 → 그 공개가 든
+# README 두 표 · 전체 목록 쪽(docs/threats*.md) · 업데이트 내역의 생성 구간 · 지난 쪽(12개월이 지난 칸을 옮긴다) · 하네스 표를
+# origin/main 과 공개한 출시 목록으로 다시 지어 PR 하나로 병합한다(`cargo xtask views --write` · 룰 폴더를 건드리지 않아 CI 는
+# 가벼운 길). 2026-11-21 부터 하루 한 번 손으로 불렀는데 공개 → 그 공개가 든
 # 생성물 병합이 v1.29.0 에서 7시간 54분 걸려, 2026-12-02 부터 공개한 셸이 공개 뒤에 스스로 부른다(아래 views_after_publish — 사람의
 # gh 로그인으로 연 PR 이라 CI 가 돌고 조직 설정을 바꾸지 않는다). 손으로는 그 걸음이 실패했을 때 부른다. views/ 가지는 이 명령만 짓는다.
 
@@ -1789,12 +1791,12 @@ cmd_views() {
     # 생성기가 쓰는 자리는 그 셋(README 는 네 언어)뿐이다 — 밖이 바뀌었으면 PR 에 싣지 않고 멈춘다(가지를 떠나며 버린다).
     left=$(git status --porcelain | grep -v '^[MADRC] ' || true)
     [ -z "$left" ] || die "생성물 자리 밖이 바뀌었다 — $(tr '\n' ' ' <<<"$left")"
-    git commit -q -m "생성물을 갈아 끼운다 — README 두 표 · 업데이트 내역 · 하네스 표 · 화면(cargo xtask views --write · shots)${tag:+ · $tag 공개 뒤}" ||
+    git commit -q -m "생성물을 갈아 끼운다 — README 두 표 · 전체 목록 쪽 · 업데이트 내역 두 쪽 · 하네스 표 · 화면(cargo xtask views --write · shots)${tag:+ · $tag 공개 뒤}" ||
         die "생성물을 커밋하지 못했다"
     head=$(git rev-parse HEAD) || die "생성물 커밋을 읽지 못했다"
     git push -q origin "$br" || die "생성물 가지 $br 를 밀지 못했다(PR 은 열지 않았다)"
     if ! url=$(gh pr create --base main --head "$br" --title "생성물 — $(date -u -d '+9 hours' +%Y-%m-%d)${tag:+ · $tag 공개 뒤}" \
-        --body "cargo xtask views --write 가 지은 생성물이다(README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표). README 화면은 그 공개본으로 러너가 받은 화면을 cargo xtask shots 가 그렸다(받지 못했으면 지난 그림 그대로). 공개한 조각은 업데이트 내역에 옮겨 지웠다.${tag:+ $tag 를 공개한 셸이 공개 뒤에 지었다(bash ci/batch.sh).}"); then
+        --body "cargo xtask views --write 가 지은 생성물이다(README 두 표 · 전체 목록 쪽 docs/threats*.md · 업데이트 내역의 생성 구간 · 12개월이 지난 칸을 옮긴 지난 쪽 · 하네스 표). README 화면은 그 공개본으로 러너가 받은 화면을 cargo xtask shots 가 그렸다(받지 못했으면 지난 그림 그대로). 공개한 조각은 업데이트 내역에 옮겨 지웠다.${tag:+ $tag 를 공개한 셸이 공개 뒤에 지었다(bash ci/batch.sh).}"); then
         # PR 없는 가지는 갈음할 PR 이 없어 다음 생성물 걸음이 지우지 않는다 — 그 자리에서 지운다.
         gone="origin 에 남았다 — git push origin --delete $br"
         if git push -q origin --delete "$br" 2>/dev/null; then gone="origin 에서 지웠다"; fi

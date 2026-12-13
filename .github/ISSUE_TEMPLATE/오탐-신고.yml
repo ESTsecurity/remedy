@@ -58,7 +58,7 @@ body:
     id: rule
     attributes:
       label: "Item that flagged it / 잡은 항목"
-      description: "The item name shown on screen, or the rule name and version (the *Threats covered* table in the README). / 화면에 보인 항목 이름이나 룰 이름 · 버전입니다(README 의 *다루는 위협* 표)."
+      description: "The item name shown on screen, or the rule name and version (the *Threats covered* table in the README — if the table is grouped because there are many rules, the full list below it). / 화면에 보인 항목 이름이나 룰 이름 · 버전입니다(README 의 *다루는 위협* 표 — 룰이 많아 표가 묶여 있으면 표 아래 전체 목록)."
       placeholder: "e.g. EvilAI (Locust) Removal — evilai-locust 0.2.0"
     validations:
       required: true
