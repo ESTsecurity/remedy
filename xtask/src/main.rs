@@ -113,7 +113,7 @@ fn main() -> ExitCode {
             let args: Vec<String> = std::env::args().skip(2).collect();
             fragments::changes(&root, &args)
         }
-        // 하루 한 번 갈아 끼우는 생성물(README 두 표 · 업데이트 내역의 생성 구간 · 하네스 표). `all` 에 넣지 않는다 —
+        // 공개 뒤 갈아 끼우는 생성물(README 두 표 · 전체 목록 쪽 · 업데이트 내역 두 쪽 · 하네스 표). `all` 에 넣지 않는다 —
         // 생성물은 하루 늦을 수 있는 것이 설계다(출시는 태그 나무와 git 만 읽는다).
         Some("views") => {
             let args: Vec<String> = std::env::args().skip(2).collect();

@@ -37,10 +37,19 @@
 #                            서로 다른 것을 견줬다
 #   {{TABLE}}                위협 표를 본문의 꼴로 — 정렬 표시와 '하는 일' 칸을 '방식'(영어 'Type') 칸으로(머리 · 값). Windows ·
 #                            Linux 칸의 차례가 다르거나 모르는 '하는 일' 문구면 멈춘다(아래 job_name — 그 문구는
-#                            xtask/src/threats.rs 가 짓는다). 영어 표의 줄 · 룰은 한국어 표와 같은 차례여야 한다
+#                            xtask/src/threats.rs 가 짓는다). 영어 표의 줄 · 룰은 한국어 표와 같은 차례여야 한다.
+#                            한국어 표의 몸 줄(머리 두 줄 빼고)이 LIMIT(25)을 넘으면 묶음 꼴(목표 S5 — 룰이 늘어도 표가 길어지지
+#                            않게) — 전체 목록 쪽(main 의 docs/threats.ko.md · 영어는 docs/threats.md · 절대 주소)으로 가는 링크 한
+#                            줄 · 빈 줄 · 제품 · 종류로 묶은 표(칸은 OS 마다의 룰 수 — 룰마다 센다 · 묶음 줄이 LIMIT 을 넘으면
+#                            '그 밖 N개' 로 접는다 · 아래 grouped_out)이고, 그 접기의 제목도 '제품 · 종류별 룰 수'(영어 'Rule counts
+#                            by product · kind')로 바꿔 넣는다(틀은 그대로 · 아래 FOLD_*). 종류 여섯 · 열쇠 · 줄 차례 · 접기는
+#                            xtask/src/threats.rs 의 README 묶음 표와 같다. 줄마다의 확인은 두 꼴 모두 같고, 줄에 선 룰마다
+#                            매니페스트의 product 꼴(아래 product_of)도 두 꼴 모두 본다. LIMIT 이하면 그 전과 바이트까지 같다
 #   {{SUMMARY}}              그 표의 줄마다 룰 매니페스트로 가른 묶음 — 악성코드 치료(remediate) · 악성코드 검사(그 밖) ·
 #                            취약한 버전 · 설정 검사(kind: check) · 보안 설정 적용 점검(terms: adoption) · 네트워크 기반 점검
-#                            (network: url) · 서버 키 교환 원격 점검(network: kex). 묶음 안에서는 OS 로 다시 묶는다
+#                            (network: url) · 서버 키 교환 원격 점검(network: kex). 묶음 안에서는 OS 로 다시 묶는다(룰 이름을
+#                            잇는다). 묶음 꼴에서는 묶음마다 한 줄 '<머리> — Windows N개 · Linux M개'(영어 'Windows N · Linux M' ·
+#                            0 인 OS 는 뺀다 · 이름을 잇지 않는다 · 룰마다 그 룰의 매니페스트로 가려 센다)
 #   {{REPO_URL}} · {{HISTORY_URL}}(릴리스 목록 — 업데이트 내역 파일은 하루 한 번 갈아 끼워 하루 늦을 수 있다)
 #
 # 다 채운 뒤 채우지 못한 자리 · 닫히지 않은 코드 블록 · 짝이 맞지 않는 <details> · 상대 링크가 있으면 멈춘다 — 2026-11-18
@@ -391,6 +400,15 @@ since="($(pair 프로그램 "$prev_engine" "$engine" 그대로) · $(pair 룰 "$
 since_en="($(pair Program "$prev_engine" "$engine" unchanged) · $(pair Rules "$prev_rules" "$rules" unchanged))"
 
 # ── 위협 표와 묶음 — 태그 나무의 매니페스트 ──────────────────────────────────────────────────────────
+# 본문 표가 넘지 않는 몸 줄 수(머리 두 줄 빼고 · 목표 S5) — xtask/src/threats.rs 의 LIMIT 과 같은 수다. 한국어 표의 몸 줄이 이 수
+# 이하면 룰마다의 표, 넘으면 묶음 꼴(아래 group_add · grouped_out). 묶음 꼴은 그 파일의 README 묶음 표(groups · grouped_table ·
+# fold)와 같은 규칙이다 — 종류 여섯(c1 ~ c6 · 판정 차례는 아래 class_of = KindRow::of) · 열쇠(product 가 있으면 소문자 product,
+# 없으면 종류) · 셈은 룰마다(두 OS 의 룰은 양쪽에) · 제품 줄의 표시 이름은 폴더 이름순 처음 룰의 product · 줄 차례(종류 줄 c 차례
+# 먼저, 제품 줄은 소문자 이름의 바이트 차례 · 같으면 폴더 이름순 처음 나온 차례) · 접기(LIMIT - 1 줄 + '그 밖 N개'). 다른 것은
+# 하나다 — 열쇠의 둘째 칸이 xtask 는 하는 일(Does), 여기는 본문 표의 '방식'(종류 줄도 종류 + 방식)이라 한 제품이 kex · url 원격
+# 점검을 다 가지면 여기서만 두 줄이다(지금 그런 룰은 없다). 한쪽을 바꾸면 다른 쪽도 같은 PR 에서 고친다.
+LIMIT=25
+repo_url="${GITHUB_SERVER_URL:-https://github.com}/$repo"
 # README 의 '하는 일'(그 말의 문장 · xtask threats 가 짓는다) → 본문 표의 '방식'(이름 · 이슈 #120). $1 은 말(ko · en).
 job_name() {
     case "$1|$2" in
@@ -403,10 +421,12 @@ job_name() {
         *) return 1 ;;
     esac
 }
-# 그 말의 낱말 — 표 머리의 '방식' 칸 · 서버 키 교환 룰의 방식(README 표의 '하는 일' 은 url 과 같은 문구라 매니페스트로 가른다).
+# 그 말의 낱말 — 표 머리의 '방식' 칸 · 서버 키 교환 룰의 방식(README 표의 '하는 일' 은 url 과 같은 문구라 매니페스트로 가른다) ·
+# 묶음 꼴의 표 머리.
 declare -A word=(
     [ko.type]='방식' [en.type]='Type'
     [ko.kex]='서버 키 교환(PQC) 원격 점검' [en.kex]='Server key exchange (PQC) remote check'
+    [ko.head]='| 제품 · 종류 | 방식 | Windows | Linux |' [en.head]='| Product · kind | Type | Windows | Linux |'
 )
 # 묶음의 머리 — 차례(c)마다. 낱말은 README 영어 · 화면의 영어 메뉴와 같게(scan · treat · check).
 titles_ko=(
@@ -427,6 +447,11 @@ titles_en=(
     '**Remote checks of a web server address** (uses the network)'
     '**Server key exchange (PQC) remote check** (uses the network · checks only whether it is applied)'
 )
+# 묶음 꼴의 표에서 product 를 적지 않은 룰이 서는 줄의 이름 — 묶음(c)마다(차례는 titles 와 같다).
+short_ko=('' '악성코드 치료' '악성코드 검사' '취약한 버전 · 설정 검사' '보안 설정 적용 점검'
+    '웹서버 주소 대상 네트워크 기반 점검' '서버 키 교환(PQC) 원격 점검')
+short_en=('' 'Malware treatment' 'Malware detection' 'Vulnerable version · setting checks' 'Security setting checks'
+    'Remote checks of a web server address' 'Server key exchange (PQC) remote check')
 trim() {
     local s=$1
     s=${s#"${s%%[![:space:]]*}"}
@@ -434,13 +459,235 @@ trim() {
     printf '%s' "$s"
 }
 
+# 룰 폴더마다 한 번만 읽는다(두 말의 표가 같은 룰을 다시 부른다) — product 값(rule_seen) · 묶음 c(class_of).
+declare -A r_p=() r_c=()
+
+# 룰 폴더($1)의 묶음 c(1 ~ 6)를 REPLY 에 — 판정 차례는 xtask/src/threats.rs 의 KindRow::of 와 같다(network 가 먼저 · 서버 키 교환
+# 룰은 terms: adoption 도 적으므로 이 차례라야 c6). $2 는 그 룰이 선 줄의 이름(멈출 때의 안내). 매니페스트가 있는지는 부르는 쪽이
+# 먼저 본다.
+# 서버 키 교환(network: kex)은 웹서버만이 아니라 SSH 서버도 본다 — README 표의 '하는 일' 은 url 과 같은 문구라(xtask/src/threats.rs
+# 가 network 룰에 한 문구를 적는다) 방식 · 묶음을 매니페스트로 가른다. 적용 · 미적용으로 말하는 점검(terms: adoption)은 '취약'
+# 묶음에 두지 않는다(공개 글의 문체 — docs/이슈-처리.md). 값은 따옴표를 쳐도 · 뒤에 주석이 붙어도 읽는다. 모르는 network 값은
+# url 묶음으로 조용히 넣지 않고 멈춘다(job_name 과 같은 꼴).
+class_of() {
+    local y="plugins/$1/plugin.yaml"
+    if [ -n "${r_c[$1]+set}" ]; then
+        REPLY=${r_c[$1]}
+        return 0
+    fi
+    if grep -q '^network:' "$y"; then
+        if grep -qE "^network:[[:space:]]*[\"']?kex([\"'[:space:]#]|$)" "$y"; then REPLY=6
+        elif grep -qE "^network:[[:space:]]*[\"']?url([\"'[:space:]#]|$)" "$y"; then REPLY=5
+        else
+            echo "::error::위협 표 '$2' 줄의 룰($1)이 모르는 network 값을 적었다 — ci/release-notes.sh 의 묶음(titles)에 더한다" >&2
+            exit 1
+        fi
+    elif grep -qE "^terms:[[:space:]]*[\"']?adoption([\"'[:space:]#]|$)" "$y"; then REPLY=4
+    elif grep -q '^remediate:' "$y"; then REPLY=1
+    elif grep -qE '^kind:[[:space:]]*check' "$y"; then REPLY=3
+    else REPLY=2
+    fi
+    r_c[$1]=$REPLY
+}
+
+# 매니페스트($1)의 product 값을 REPLY 에(없거나 비거나 YAML 의 null 이면 빈 값). 읽는 꼴은 최상위 키 한 줄의 셋뿐이다 —
+# 'product: 값' · 'product: "값"' · "product: '값'"(앞뒤 공백 · 뒤 주석 · CRLF 는 된다 · 따옴표 안의 ' #' 는 값이다). 그 밖의 꼴
+# (콜론 앞 공백 · 따옴표 친 키 · 콜론 뒤 공백 없음 · 블록 표지 | > · 흐름 · 앵커 · 별칭 · 태그 표지 · 작은따옴표 안의 '' · 큰따옴표
+# 안의 역슬래시 · 값 안의 탭 · 다음 줄로 이어지는 값 · 닫는 따옴표 뒤의 글 · 빈 따옴표 · 최상위 product 둘)은 YAML 이 다르게 읽을 수
+# 있어 묶음 꼴의 열쇠 · 표시 이름이 xtask 와 갈린다 — 그 매니페스트 경로와 함께 멈춘다. 들여 쓴 product 는 다른 키 아래의 것이라
+# 보지 않는다. 룰마다의 표(LIMIT 이하)에서도 부른다 — 꼴이 이상한 product 가 묶음 꼴로 넘어간 뒤의 태그에서 처음 걸리지 않고 PR 의
+# `bash ci/release-notes-test.sh` 에서 걸리게.
+product_of() {
+    local y=$1 l v rest why='' i at=-1
+    local -a ml
+    local re_spaced='^product[[:space:]]+:' re_quoted=$'^["\']product["\']' re_blank='^[[:space:]]*(#.*)?$'
+    local re_tail='^([[:space:]]*|[[:space:]]+#.*)$' re_qval=$'^product:[[:space:]]*["\']'
+    mapfile -t ml <"$y"
+    # 최상위 줄(들이지 않은 줄) 가운데 product 키 — 바른 꼴은 처음 것의 자리(at), 그 밖의 꼴은 까닭(why · 처음 것).
+    for ((i = 0; i < ${#ml[@]}; i++)); do
+        case ${ml[i]} in
+            p* | \"* | \'*) ;;
+            *) continue ;;
+        esac
+        l=${ml[i]%$'\r'}
+        if [[ $l == product:* ]]; then
+            if [ "$at" -lt 0 ]; then at=$i; elif [ -z "$why" ]; then why='최상위 product 가 둘'; fi
+        elif [ -z "$why" ] && [[ $l =~ $re_spaced ]]; then
+            why='콜론 앞의 공백'
+        elif [ -z "$why" ] && [[ $l =~ $re_quoted ]]; then
+            why='따옴표 친 키'
+        fi
+    done
+    v=''
+    if [ -z "$why" ] && [ "$at" -ge 0 ]; then
+        l=${ml[at]%$'\r'}
+        v=${l#product:}
+        [[ -z $v || $v == [[:space:]]* ]] || why='콜론 뒤에 공백이 없다'
+        v=${v#"${v%%[![:space:]]*}"}
+        rest=''
+        case $v in
+            '' | '#'*) v='' ;;
+            '"'*)
+                v=${v:1}
+                if [[ $v != *'"'* ]]; then
+                    why='닫는 큰따옴표가 없다'
+                else
+                    rest=${v#*'"'} v=${v%%'"'*}
+                    if [[ $v == *\\* ]]; then why='큰따옴표 안의 역슬래시'; fi
+                fi
+                ;;
+            "'"*)
+                v=${v:1}
+                if [[ $v != *"'"* ]]; then
+                    why='닫는 작은따옴표가 없다'
+                else
+                    rest=${v#*"'"} v=${v%%"'"*}
+                    if [[ $rest == "'"* ]]; then why="작은따옴표 안의 ''"; fi
+                fi
+                ;;
+            [\|\>]*) why='블록 표지(| · >)' ;;
+            [\[\]\{\}\&\*\!\%\@\`,]* | [-?:] | [-?:][[:space:]]*) why='흐름 · 앵커 · 별칭 · 태그 표지' ;;
+            *)
+                v=${v%%[[:space:]]#*}
+                v=${v%"${v##*[![:space:]]}"}
+                if [[ $v == *': '* || $v == *: ]]; then why="값 안의 ': '"; fi
+                case $v in '~' | null | Null | NULL) v='' ;; esac
+                ;;
+        esac
+        if [ -n "$why" ]; then :
+        elif [[ $l =~ $re_qval ]] && [[ $v != *[![:space:]]* ]]; then why='빈 따옴표'
+        elif ! [[ $rest =~ $re_tail ]]; then why='닫는 따옴표 뒤의 글'
+        elif [[ $v == *$'\t'* ]]; then why='값 안의 탭'
+        fi
+        # 다음 줄(빈 줄 · 주석 줄은 건너뛴다)이 들여 쓴 줄이면 값이 그 줄로 이어진다(여러 줄 값 · 아래 키).
+        for ((i = at + 1; i < ${#ml[@]}; i++)); do
+            l=${ml[i]%$'\r'}
+            [[ $l =~ $re_blank ]] && continue
+            if [ -z "$why" ] && [[ $l == [[:space:]]* ]]; then why='다음 줄로 이어지는 값'; fi
+            break
+        done
+    fi
+    if [ -n "$why" ]; then
+        echo "::error::$y 의 product 를 읽지 못한다($why) — 최상위 키 한 줄의 'product: 값' · 'product: \"값\"' · \"product: '값'\" 꼴로 적는다(ci/release-notes.sh 의 product_of)" >&2
+        exit 1
+    fi
+    REPLY=$v
+}
+
+# 줄에 선 룰 폴더($1)를 처음 볼 때 — 매니페스트가 있는지와 product 꼴을 보고 product 값을 r_p 에 둔다(두 꼴 모두 · 줄의 모든 룰).
+# $2 는 그 줄의 이름(멈출 때의 안내).
+rule_seen() {
+    local y="plugins/$1/plugin.yaml"
+    [ -z "${r_p[$1]+set}" ] || return 0
+    if [ -z "$1" ] || [ ! -f "$y" ]; then
+        echo "::error::위협 표 '$2' 줄의 룰 매니페스트가 없다: $y" >&2
+        exit 1
+    fi
+    product_of "$y"
+    r_p[$1]=$REPLY
+}
+
+# 묶음 꼴 — 룰 하나를 그 열쇠의 줄과 묶음(c)의 셈에 더한다(build 의 g_* · c_* 에 · grouped_out 이 폴더 이름순으로 부른다).
+# $1 폴더 · $2 묶음 c · $3 방식 · $4 칸(W · L — 두 OS 의 룰은 칸마다 한 번씩 온다). 열쇠는 product 가 있으면 (product 소문자,
+# 방식) · 없으면 (c, 방식). 줄은 그 열쇠로 처음 온 룰(폴더 이름순 처음)이 세우고, 표시 이름은 그 룰의 product 그대로(종류 줄은 c 의
+# 짧은 이름)다.
+group_add() {
+    local p=${r_p[$1]} key i
+    local -n g_short=short_$lang
+    if [ -n "$p" ]; then key="p|${p,,}|$3"; else key="c|$2|$3"; fi
+    if [ -z "${g_at[$key]+set}" ]; then
+        g_at[$key]=${#g_name[@]}
+        if [ -n "$p" ]; then
+            g_name+=("$p") g_sort+=("1"$'\t'"${p,,}")
+        else
+            g_name+=("${g_short[$2]}") g_sort+=("0"$'\t'"$2")
+        fi
+        g_job+=("$3") g_w+=(0) g_l+=(0)
+    fi
+    i=${g_at[$key]}
+    if [ "$4" = W ]; then
+        g_w[i]=$((g_w[i] + 1)) c_w[$2]=$((c_w[$2] + 1))
+    else
+        g_l[i]=$((g_l[i] + 1)) c_l[$2]=$((c_l[$2] + 1))
+    fi
+}
+
+# 묶음 꼴의 표 · 묶음(build 의 table · summary 를 바꾼다) — $1 은 말(ko · en). build 가 모은 룰(g_ent — 폴더 · c · 방식 · 칸)을
+# 폴더 이름의 바이트 차례로 group_add 에 넣어 센다(xtask 가 룰을 폴더 이름순으로 읽는 것과 같은 차례 — 표시 이름과 '처음 나온
+# 차례' 가 그 차례다). 표는 전체 목록 쪽으로 가는 링크 한 줄 · 빈 줄 · 묶음 표다. 링크는 main 의 docs/threats*.md 절대 주소 — 그
+# 쪽은 cargo xtask views 가 늘 짓지만 공개 뒤에 갈아 끼워 태그 나무의 것은 한 출시 늦다(main 의 쪽은 지우지 않아 지난 본문의
+# 링크도 열린다). 줄 차례는 종류 줄(c 차례) 먼저,
+# 그다음 제품 줄을 표시 이름의 소문자 차례로 — 바이트 차례(LC_ALL=C · UTF-8 의 바이트 차례는 코드 포인트 차례다)이고 같으면 처음
+# 나온 차례(sort -s). 줄이 LIMIT 을 넘으면 룰 수 합(두 OS)이 큰 LIMIT - 1 줄(같으면 앞 차례)을 그 차례대로 두고 나머지를 '그 밖
+# N개'(영어 'N more') 한 줄로 접는다 — xtask/src/threats.rs 의 grouped_table · fold 와 같은 규칙. 칸의 0 은 '—'. 묶음은 c 마다
+# 한 줄(룰 이름을 잇지 않는다).
+grouped_out() {
+    local lang=$1 i j c w l s got rf rc rj side more=0 mw=0 ml=0 unit=''
+    local -n g_titles=titles_$lang
+    local -a order=() kept=()
+    got=$(printf '%s\n' "${g_ent[@]}" | LC_ALL=C sort -s -t $'\t' -k1,1)
+    while IFS=$'\t' read -r rf rc rj side; do group_add "$rf" "$rc" "$rj" "$side"; done <<<"$got"
+    got=$(for ((i = 0; i < ${#g_name[@]}; i++)); do printf '%s\t%s\n' "${g_sort[i]}" "$i"; done |
+        LC_ALL=C sort -s -t $'\t' -k1,1 -k2,2 | cut -f3)
+    mapfile -t order <<<"$got"
+    if [ "${#order[@]}" != "${#g_name[@]}" ]; then
+        echo "::error::묶음 표($lang)의 줄 차례를 짓지 못했다 — 묶음 ${#g_name[@]}개 · 차례 ${#order[@]}개" >&2
+        exit 1
+    fi
+    if [ "${#order[@]}" -gt "$LIMIT" ]; then
+        got=$(for ((i = 0; i < ${#order[@]}; i++)); do
+            j=${order[i]}
+            printf '%s\t%s\n' "$((g_w[j] + g_l[j]))" "$i"
+        done | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2n | sed -n "1,$((LIMIT - 1))p" | cut -f2)
+        while IFS= read -r i; do kept[i]=1; done <<<"$got"
+    else
+        for ((i = 0; i < ${#order[@]}; i++)); do kept[i]=1; done
+    fi
+    if [ "$lang" = en ]; then
+        table="Each rule's version and reference link are in the [full list]($repo_url/blob/main/docs/threats.md)."
+    else
+        table="룰마다 버전과 참고 링크는 [전체 목록]($repo_url/blob/main/docs/threats.ko.md)에 있습니다."
+        unit='개'
+    fi
+    table+=$'\n\n'"${word[$lang.head]}"$'\n''| :--- | :--- | :--- | :--- |'
+    for ((i = 0; i < ${#order[@]}; i++)); do
+        j=${order[i]}
+        if [ -n "${kept[i]-}" ]; then
+            w=${g_w[j]} l=${g_l[j]}
+            [ "$w" != 0 ] || w='—'
+            [ "$l" != 0 ] || l='—'
+            table+=$'\n'"| ${g_name[j]} | ${g_job[j]} | $w | $l |"
+        else
+            more=$((more + 1)) mw=$((mw + g_w[j])) ml=$((ml + g_l[j]))
+        fi
+    done
+    if [ "$more" -gt 0 ]; then
+        [ "$mw" != 0 ] || mw='—'
+        [ "$ml" != 0 ] || ml='—'
+        if [ "$lang" = en ]; then s="$more more"; else s="그 밖 ${more}개"; fi
+        table+=$'\n'"| $s | — | $mw | $ml |"
+    fi
+    summary=""
+    for c in 1 2 3 4 5 6; do
+        s=''
+        [ "${c_w[c]}" = 0 ] || s="Windows ${c_w[c]}$unit"
+        [ "${c_l[c]}" = 0 ] || s="${s:+$s · }Linux ${c_l[c]}$unit"
+        [ -z "$s" ] || summary+="* ${g_titles[$c]} — $s"$'\n'
+    done
+    summary=${summary%$'\n'}
+}
+
 # 위협 표 하나를 본문의 표(table)와 묶음(summary)으로 — $1 은 말(ko · en), $2 는 그 말의 표(`cargo xtask threats --print
 # [--lang en]` 의 꼴). 줄마다의 룰 id 는 ids_ko 에 두고, 영어 표는 그 차례와 견준다(같은 함수가 짓는 두 표라 줄 · 차례가 같다 —
 # 다르면 두 말의 3절이 다른 룰을 말한다).
 build() {
-    local lang=$1 rows line n=0 h_name h_win h_lin h_ref name job win lin ref job2 id y c os k shown
+    local lang=$1 rows line n=0 h_name h_win h_lin h_ref name job win lin ref job2 jobb id y c os k shown side s rf
     local -n titles=titles_$lang
     local -A items=()
+    # 묶음 꼴(grouped=1)의 셈 — 줄의 룰마다 g_ent 에 모으고(폴더 · c · 방식 · 칸 W · L), grouped_out 이 group_add 로 센다.
+    # 열쇠마다의 차례(g_at) · 표시 이름 · 차례 열쇠 · 방식 · OS 별 룰 수, 묶음(c = 1 ~ 6)마다의 OS 별 룰 수.
+    local -A g_at=()
+    local -a g_ent=() g_name=() g_sort=() g_job=() g_w=() g_l=() c_w=(0 0 0 0 0 0 0) c_l=(0 0 0 0 0 0 0)
     rows=$(sed '/^[[:space:]]*$/d' <<<"$2")
     if [ -z "$rows" ]; then
         if [ "$lang" = en ]; then
@@ -475,6 +722,7 @@ build() {
             echo "::error::README 위협 표($lang)의 '하는 일' 이 모르는 문구다: '$job' — ci/release-notes.sh 의 job_name 에 본문 표의 '방식' 이름을 더한다" >&2
             exit 1
         fi
+        jobb=$job2
         # 그 줄의 룰 — 두 OS 칸 가운데 먼저 적힌 것. 두 OS 의 룰은 하는 일이 같다.
         id=$(printf '%s %s' "$win" "$lin" | sed -n 's/^[^`]*`\([^`]*\)`.*/\1/p')
         if [ "$lang" = ko ]; then
@@ -488,22 +736,10 @@ build() {
             echo "::error::위협 표 '$name' 줄의 룰 매니페스트가 없다: $y" >&2
             exit 1
         fi
-        # 서버 키 교환(network: kex)은 웹서버만이 아니라 SSH 서버도 본다 — README 표의 '하는 일' 은 url 과 같은 문구라
-        # (xtask/src/threats.rs 가 network 룰에 한 문구를 적는다) 방식 · 묶음을 매니페스트로 가른다. 적용 · 미적용으로 말하는
-        # 점검(terms: adoption)은 '취약' 묶음에 두지 않는다(공개 글의 문체 — docs/이슈-처리.md).
-        # 값은 따옴표를 쳐도 · 뒤에 주석이 붙어도 읽는다. 모르는 network 값은 url 묶음으로 조용히 넣지 않고 멈춘다(job_name 과 같은 꼴).
-        if grep -q '^network:' "$y"; then
-            if grep -qE "^network:[[:space:]]*[\"']?kex([\"'[:space:]#]|$)" "$y"; then c=6 job2=${word[$lang.kex]}
-            elif grep -qE "^network:[[:space:]]*[\"']?url([\"'[:space:]#]|$)" "$y"; then c=5
-            else
-                echo "::error::위협 표 '$name' 줄의 룰($id)이 모르는 network 값을 적었다 — ci/release-notes.sh 의 묶음(titles)에 더한다" >&2
-                exit 1
-            fi
-        elif grep -qE "^terms:[[:space:]]*[\"']?adoption([\"'[:space:]#]|$)" "$y"; then c=4
-        elif grep -q '^remediate:' "$y"; then c=1
-        elif grep -qE '^kind:[[:space:]]*check' "$y"; then c=3
-        else c=2
-        fi
+        # 룰마다의 표 · 묶음은 줄의 묶음과 방식을 그 줄의 룰(먼저 적힌 것)로 가른다(아래 class_of — 서버 키 교환은 방식도).
+        class_of "$id" "$name"
+        c=$REPLY
+        [ "$c" != 6 ] || job2=${word[$lang.kex]}
         table+="| $name | $job2 | $win | $lin | $ref |"$'\n'
         if [ "$win" != "—" ] && [ "$lin" != "—" ]; then os='Windows · Linux'
         elif [ "$win" != "—" ]; then os=Windows
@@ -511,6 +747,24 @@ build() {
         fi
         k="$c|$os"
         items["$k"]="${items["$k"]:+${items["$k"]} · }$name"
+        # 줄에 선 룰마다(두 칸의 백틱 폴더 — 두 OS 의 룰은 칸마다 한 번) — 매니페스트와 product 꼴은 두 꼴 모두 보고, 묶음 꼴이면
+        # 그 룰의 묶음 c · 방식(서버 키 교환이면 그 방식)으로 모은다.
+        for side in W L; do
+            if [ "$side" = W ]; then s=$win; else s=$lin; fi
+            while [[ $s == *'`'*'`'* ]]; do
+                s=${s#*'`'}
+                rf=${s%%'`'*}
+                s=${s#*'`'}
+                rule_seen "$rf" "$name"
+                [ "$grouped" = 1 ] || continue
+                class_of "$rf" "$name"
+                if [ "$REPLY" = 6 ]; then
+                    g_ent+=("$rf"$'\t'"$REPLY"$'\t'"${word[$lang.kex]}"$'\t'"$side")
+                else
+                    g_ent+=("$rf"$'\t'"$REPLY"$'\t'"$jobb"$'\t'"$side")
+                fi
+            done
+        done
     done <<<"$rows"
     table=${table%$'\n'}
     if [ "$lang" = en ] && [ "$((n - 2))" != "${#ids_ko[@]}" ]; then
@@ -528,6 +782,7 @@ build() {
         done
     done
     summary=${summary%$'\n'}
+    if [ "$grouped" = 1 ]; then grouped_out "$lang"; fi
 }
 
 if [ -n "$table_file" ]; then
@@ -537,6 +792,10 @@ else
     table_src=$(cargo xtask threats --print 2>/dev/null | tr -d '\r') || table_src=""
     table_en_src=$(cargo xtask threats --print --lang en 2>/dev/null | tr -d '\r') || table_en_src=""
 fi
+# 묶음 꼴인가 — 한국어 표의 몸 줄(빈 줄 · 머리 두 줄 빼고)이 LIMIT 을 넘는가. 영어 표도 같은 꼴로 짓는다(두 표의 줄 수가 다르면
+# build 가 멈춘다).
+grouped=0
+[ $(($(sed '/^[[:space:]]*$/d' <<<"$table_src" | wc -l) - 2)) -le "$LIMIT" ] || grouped=1
 ids_ko=()
 build ko "$table_src"
 table_ko=$table summary_ko=$summary
@@ -544,12 +803,20 @@ build en "$table_en_src"
 table_en=$table summary_en=$summary
 
 # ── 틀 채우기 ────────────────────────────────────────────────────────────────────────────────────
-repo_url="${GITHUB_SERVER_URL:-https://github.com}/$repo"
+# repo_url 은 위(위협 표 앞 — 묶음 꼴의 링크가 쓴다).
 # 지난 버전의 변경 내용 — 릴리스 목록(늘 최신이다). 업데이트 내역 파일은 하루 한 번 갈아 끼워 하루 늦을 수 있다.
 history_url="$repo_url/releases"
-# 틀 하나($1)를 그 말의 값(바뀐 내용 · 묶음 · 표 · 버전 줄 — $2 ~ $5)으로 채워 filled 에 둔다.
+# 3절 접기의 제목 — 틀의 그 줄(두 말 · 틀 그대로)과 묶음 꼴의 제목. 묶음 꼴의 표는 룰마다의 버전 · 참고 링크가 아니라 제품 ·
+# 종류마다의 룰 수라 묶음 꼴일 때만 fill 이 그 줄을 바꿔 넣는다(LIMIT 이하는 그 전과 바이트까지 같다). 틀의 그 줄이 바뀌어 찾지
+# 못하면 멈춘다 — 틀을 고치면 여기도 같은 PR 에서.
+FOLD_TITLE_KO='<summary><b>운영체제별 룰 버전과 참고 링크</b></summary>'
+FOLD_TITLE_EN='<summary><b>Rule versions and reference links by operating system</b></summary>'
+FOLD_GROUPED_KO='<summary><b>제품 · 종류별 룰 수</b></summary>'
+FOLD_GROUPED_EN='<summary><b>Rule counts by product · kind</b></summary>'
+# 틀 하나($1)를 그 말의 값(바뀐 내용 · 묶음 · 표 · 버전 줄 — $2 ~ $5)으로 채워 filled 에 둔다. $6 · $7 을 주면 틀에서 꼭 한 번
+# 나오는 줄 $6 을 $7 로 바꾼다(묶음 꼴의 3절 접기 제목).
 fill() {
-    local tpl=$1 changes=$2 summary=$3 table=$4 since=$5 line first=1 skip=0
+    local tpl=$1 changes=$2 summary=$3 table=$4 since=$5 from=${6-} to=${7-} hits=0 line first=1 skip=0
     filled=""
     while IFS= read -r line || [ -n "$line" ]; do
         line=${line%$'\r'}
@@ -562,6 +829,11 @@ fill() {
             [[ "$line" == *'-->'* ]] && skip=0
             continue
         fi
+        if [ -n "$from" ] && [ "$line" = "$from" ]; then
+            filled+="$to"$'\n'
+            hits=$((hits + 1))
+            continue
+        fi
         case "$line" in
             '{{CHANGES}}') filled+="$changes"$'\n'; continue ;;
             '{{SUMMARY}}') filled+="$summary"$'\n'; continue ;;
@@ -572,10 +844,19 @@ fill() {
         line=${line//'{{HISTORY_URL}}'/"$history_url"}
         filled+="$line"$'\n'
     done <"$tpl"
+    if [ -n "$from" ] && [ "$hits" != 1 ]; then
+        echo "::error::$tpl 에서 묶음 꼴의 3절 접기 제목으로 바꿀 줄 '$from' 이 ${hits}번 나온다 — 한 번이어야 한다(틀의 그 줄을 고쳤으면 ci/release-notes.sh 의 FOLD_TITLE_* 도)" >&2
+        exit 1
+    fi
 }
-fill "$tpl_en" "$changes_en" "$summary_en" "$table_en" "$since_en"
+fold_en=() fold_ko=()
+if [ "$grouped" = 1 ]; then
+    fold_en=("$FOLD_TITLE_EN" "$FOLD_GROUPED_EN")
+    fold_ko=("$FOLD_TITLE_KO" "$FOLD_GROUPED_KO")
+fi
+fill "$tpl_en" "$changes_en" "$summary_en" "$table_en" "$since_en" "${fold_en[@]}"
 out_en=$filled
-fill "$tpl" "$changes" "$summary_ko" "$table_ko" "$since"
+fill "$tpl" "$changes" "$summary_ko" "$table_ko" "$since" "${fold_ko[@]}"
 out_ko=$filled
 # 영어 본문 · 가름줄 · 접어 둔 한국어 본문(그 전의 본문 그대로). 접기의 여는 줄은 시험이 한국어 본문을 떼어 내는 표지다.
 KO_FOLD='<details><summary><b>한국어</b></summary>'

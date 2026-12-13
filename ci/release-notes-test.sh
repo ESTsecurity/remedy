@@ -5,7 +5,8 @@
 #   bash ci/release-notes-test.sh      (저장소 루트에서)
 #
 # 위협 표는 배포 잡과 같은 `cargo xtask threats --print`(지금 트리의 룰 매니페스트 — 표 머리 · '하는 일' 문구가 스크립트의 칸
-# 읽기 · `job_name` 과 어긋나면 여기서 깨진다)를 `--table` 로, 영어 표(`--lang en`)를 `--table-en` 으로 주고, 바뀐 내용은 두
+# 읽기 · `job_name` 과 어긋나면 여기서 깨진다 · 몸 줄이 22줄을 넘으면 그 일부 — 아래 '바탕 표')를 `--table` 로, 영어 표
+# (`--lang en`)를 `--table-en` 으로 주고, 바뀐 내용은 두
 # 종류의 칸 본문을 두 말로 `--changes` · `--changes-en` 으로 준다(배포 잡은 `cargo xtask changes [--lang en]` 으로 짓는다).
 # README 의 표는 하루 한 번 짓는 생성물이라 하루 늦을 수 있어 쓰지 않는다 — 룰 폴더를 지우거나 이름을 바꾼 PR 에서 옛 줄
 # 때문에 잘못 멈췄다(2026-11-21 반박 검토). 버전은 가짜 값(룰 2099.01.01 · 엔진
@@ -21,6 +22,10 @@
 # (3) 영어 본문의 2절 밖(틀 · 지금 위협 표의 영어 이름 · 묶음)에 한글이 없는지 본다. 한국어 본문의 짓기를 일부러 바꾸면 OLD 를 그
 # 커밋으로 옮긴다(옛 스크립트는 git 에서 읽는다 — 얕은 사본이면 멈춘다 · CI 의 리눅스 잡은 역사 전체를 받는다).
 #
+# 룰 표의 묶음 꼴(한국어 표의 몸 줄이 25 를 넘을 때 · 2026-12-13 · 목표 S5)은 지금 룰과 떼어 가짜 매니페스트(zz-*)의 고정 표로
+# 본다 — 맨 아래 '묶음 꼴'(26줄 — 룰마다 셈 · 표시 이름 · 같은 이름 두 줄의 차례 · 접기 제목 / 30가지 접기 / 그 꼴의 멈춤 다섯 /
+# 경계 25줄 / 룰마다의 표에서도 보는 product 꼴). 바탕 표를 자른 날에는 지금 표 전체로도 한 번 지어 꼴만 본다('지금 표 전체로 짓기').
+#
 # 종료 코드: 0 = 모든 경우가 기대대로 · 1 = 하나라도 아니다 · 2 = 저장소 루트에서 부르지 않았다.
 set -u
 export LC_ALL=C.UTF-8
@@ -31,6 +36,9 @@ done
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 BASE="$W/base"
+# 멈춤 장치(guard)가 옮기는 사본의 바탕 — 묶음 꼴의 멈춤만 잠시 그 바탕으로 바꾼다. 여기서 정해 두어야 부른 셸의 환경 변수 SRC 가
+# 바탕이 되지 않는다.
+SRC=$BASE
 mkdir -p "$BASE/ci" "$BASE/.github"
 cp ci/release-notes.sh "$BASE/ci/"
 if ! git show "$OLD:ci/release-notes.sh" >"$BASE/ci/release-notes.old.sh" 2>/dev/null || [ ! -s "$BASE/ci/release-notes.old.sh" ]; then
@@ -47,6 +55,24 @@ fi
 if ! cargo xtask threats --print --lang en 2>/dev/null | tr -d '\r' | sed '/^$/d' >"$BASE/table-en.md" || [ ! -s "$BASE/table-en.md" ]; then
     echo "영어 위협 표를 짓지 못했다 — cargo xtask threats --print --lang en" >&2
     exit 2
+fi
+# 바탕 표 — 지금 표 둘에서 몸 줄(머리 두 줄 빼고)을 LIMIT - 3(22)줄까지만 쓴다. 아래 경우들은 룰마다의 표 길(몸 줄 LIMIT 이하
+# — 옛 스크립트와 바이트로 견준다)을 보는데, kinds(+3) · kinds-form(+2)가 줄을 더해도 LIMIT 을 넘지 않아야 한다. 지금 표를 그대로
+# 쓰면 룰이 늘어 몸 줄이 23줄이 되는 날 그 경우들이 묶음 꼴로 넘어가 옛 본문과 달라진다(2026-12-13 — 그날 20줄). 그 수를
+# 넘으면 '하는 일' 문구마다 처음 나온 줄을 반드시 두고(job_name 이 지금 문구를 다 아는지가 지금 표를 쓰는 까닭이다) 나머지는
+# 앞에서부터 채운다 — 줄의 차례는 그대로 · 영어 표는 같은 줄. 잘린 줄의 영어 이름에 한글이 없는지는 아래 '지금 표 전체' 가
+# 본다. LIMIT 은 ci/release-notes.sh 의 그 수(xtask/src/threats.rs 의 LIMIT)와 같다.
+LIMIT=25
+cp "$BASE/table.md" "$W/table-full.md"
+cp "$BASE/table-en.md" "$W/table-en-full.md"
+if [ $(($(wc -l <"$W/table-full.md") - 2)) -gt $((LIMIT - 3)) ]; then
+    awk -F'|' -v max=$((LIMIT - 3)) '
+        NR <= 2 { next }
+        { j = $3; gsub(/^ +| +$/, "", j); if (!(j in seen)) { seen[j] = 1; must[NR] = 1; m++ } last = NR }
+        END { left = max - m; for (i = 3; i <= last; i++) if (i in must) print i; else if (left-- > 0) print i }
+    ' "$W/table-full.md" >"$W/keep.txt"
+    awk 'NR == FNR { k[$1]; next } FNR <= 2 || (FNR in k)' "$W/keep.txt" "$W/table-full.md" >"$BASE/table.md"
+    awk 'NR == FNR { k[$1]; next } FNR <= 2 || (FNR in k)' "$W/keep.txt" "$W/table-en-full.md" >"$BASE/table-en.md"
 fi
 
 # 두 종류의 칸 본문 — 엔진(위협 소제목 · 프로그램 · 접는 블록 둘)과 룰만(위협 소제목 · 그 밖). 줄 끝의 \ 는 칸 규칙의 항목 안
@@ -1188,6 +1214,15 @@ layout_ok() {
 }
 HANGUL='[가-힣ㄱ-ㅎㅏ-ㅣ]'
 
+# 지금 표 전체 — 바탕 표가 잘려도(위) 지금 영어 표의 모든 줄과, 묶음 꼴의 영어 본문에 드는 매니페스트의 product(따옴표 · 뒤
+# 주석은 뗀다)에 한글이 없는지. 지금 표 전체로 본문을 짓지는 않는다 — 룰이 늘면 한 번에 몇 분이 걸린다.
+if grep -q "$HANGUL" "$W/table-en-full.md" ||
+    sed -n 's/^product:[[:space:]]*//p' plugins/*/plugin.yaml | sed 's/[[:space:]]#.*//' | grep -q "$HANGUL"; then
+    ng "지금 영어 위협 표 전체 · 매니페스트 product — 한글이 있다"
+else
+    ok "지금 영어 위협 표 전체($(($(wc -l <"$W/table-en-full.md") - 2))줄) · 매니페스트 product 에 한글 없음"
+fi
+
 # 두 종류 태그(rc 꼬리 포함) 모두 종료 0 · 본문의 뼈대 · 한국어 본문 = 옛 스크립트의 본문(바이트) · 두 말마다 버전 줄 · 소제목 ·
 # 2절 본문 · 방식 칸 · 항목 안 줄바꿈(줄 끝의 \ 하나 — 접기 안의 원문에 칸마다 둘 · 첫 화면의 제목 줄은 뗀다 · 틀과 표에는 없다) ·
 # 릴리스 목록 주소 · 남은 자리 없음 · 영어 본문의 2절 밖에 한글 없음.
@@ -1275,12 +1310,13 @@ vtag new 'Program 9.9.9 · Rules 2099.01.01' '^## 2\. 변경 내용 \(프로그�
 vtag old '프로그램 9.9.9 · 룰 2099.01.01' '^## 2\. 변경 내용 \(프로그램 1\.25\.3 → 9\.9\.9 · 룰 2026\.11\.21 → 2099\.01\.01\)$'
 vtag mixed 'Program 9.9.9 · 룰 2099.01.01' stop
 
-# 멈춤 장치 — 사본을 하나씩 깨뜨려 종료 1(값이 모자라면 2)과 그 까닭이 나오는지.
+# 멈춤 장치 — 사본을 하나씩 깨뜨려 종료 1(값이 모자라면 2)과 그 까닭이 나오는지. 사본의 바탕은 SRC(위에서 BASE — 묶음 꼴의
+# 멈춤은 아래 묶음 꼴의 바탕).
 guard() { # 이름 · 기대 종료 코드 · 기대 낱말 · 사본을 고치는 셸 · 스크립트 인자…
     local name=$1 want_code=$2 want=$3 edit=$4 d="$W/$1" out code
     shift 4
     rm -rf "$d"
-    cp -r "$BASE" "$d"
+    cp -r "$SRC" "$d"
     (cd "$d" && eval "$edit") || { ng "$name — 준비 실패"; return; }
     out=$(cd "$d" && bash ci/release-notes.sh "$@" 2>&1 >/dev/null)
     code=$?
@@ -1292,6 +1328,41 @@ C=(--changes rules.md --changes-en rules.en.md)
 add_line() { printf '\n%s\n' "$1" >>rules.md; }
 add_line_en() { printf '\n%s\n' "$1" >>rules.en.md; }
 FENCE='```'
+
+# 지금 표 전체로 짓기 — 바탕 표를 자른 날(지금 표의 몸 줄 > LIMIT - 3)에만 돈다. 자른 줄의 룰도 배포 잡에서는 본문에 들므로(줄마다의
+# 확인 · product 꼴 · 몸 줄이 LIMIT 을 넘었으면 묶음 꼴) 한 번 지어 종료 0 과 꼴(남은 자리 · 말마다 <details> 짝 · 상대 링크 · 영어
+# 본문의 2절 밖 한글)만 본다 — 옛 스크립트와는 견주지 않는다(묶음 꼴이면 옛 스크립트에 그 꼴이 없다). 자르지 않은 날은 바탕 표가
+# 곧 지금 표 전체라 위 경우들이 이미 본다.
+full_n=$(($(wc -l <"$W/table-full.md") - 2))
+if [ "$full_n" -gt $((LIMIT - 3)) ]; then
+    d="$W/full"
+    rm -rf "$d"
+    cp -r "$BASE" "$d"
+    cp "$W/table-full.md" "$d/table.md"
+    cp "$W/table-en-full.md" "$d/table-en.md"
+    f="$W/full.md"
+    (cd "$d" && bash ci/release-notes.sh "${R[@]}" "${C[@]}" >"$f" 2>"$W/full.err")
+    code=$?
+    ko=$(ko_part "$f")
+    en=$(en_part "$f")
+    why=""
+    [ "$code" = 0 ] || why+=" 종료 $code"
+    ! grep -q '{{' "$f" || why+=" 남은 자리"
+    for part in "$ko" "$en"; do
+        [ "$(grep -c '<details>' <<<"$part")" = "$(grep -c '</details>' <<<"$part")" ] || why+=" <details> 짝"
+    done
+    [ -z "$(grep -oE '\]\([^)]*\)' "$f" | grep -vE '^\]\((https?://|#)')" ] || why+=" 상대 링크"
+    ! sed '/^## 2\. /,/^Changes in earlier versions are in /d' <<<"$en" | grep -q "$HANGUL" || why+=" 영어 본문에 한글"
+    if [ -z "$why" ]; then
+        ok "지금 표 전체(몸 줄 $full_n)로 짓기 — 종료 0 · 남은 자리 · <details> 짝 · 상대 링크 · 영어 본문 한글 없음"
+    else
+        ng "지금 표 전체(몸 줄 $full_n)로 짓기 —$why · $(grep -m1 '::error::' "$W/full.err" | cut -c1-150)"
+    fi
+    rm -rf "$d"
+else
+    echo "  SKIP 지금 표 전체로 짓기 — 몸 줄 $full_n 이 $((LIMIT - 3)) 이하라 바탕 표가 곧 지금 표 전체다"
+fi
+
 guard no-changes 1 "조각이 없다" ": > rules.md" "${R[@]}" "${C[@]}"
 guard unknown-job 1 "모르는 문구" "sed -i '0,/| 찾기만 합니다 |/s//| 찾습니다 |/' table.md" "${R[@]}" "${C[@]}"
 guard head-swapped 1 "위협 표의 머리가" "sed -i 's/^| 룰 | 하는 일 | Windows | Linux | \(.*\)|\$/| 룰 | 하는 일 | Linux | Windows | \1|/' table.md" "${R[@]}" "${C[@]}"
@@ -1426,6 +1497,327 @@ if [ "$code" != 0 ] && grep -qF "줄의 룰(zz-net-unknown)이 모르는 network
 else
     ng "값의 꼴 — 모르는 network 값 · 종료 $code"
 fi
+
+# 묶음 꼴(한국어 표의 몸 줄이 LIMIT 을 넘을 때 · 목표 S5) — 저장소 밖 사본에 가짜 매니페스트(zz-*)와 고정 표를 둔다(지금 룰과
+# 떼어 · 몸 줄 26 · 30 — 300줄은 Git Bash 에서 한 번에 2분이라 쓰지 않는다). 옛 스크립트와는 견주지 않는다(옛 스크립트에는 묶음
+# 꼴이 없다 — 경계의 25줄만 견준다). 표 머리 두 줄은 지금 표의 것이다.
+zz_rule() { # 사본 · 폴더 · 매니페스트 줄…
+    local root=$1 dir=$2
+    shift 2
+    mkdir -p "$root/plugins/$dir"
+    printf '%s\n' "$@" >"$root/plugins/$dir/plugin.yaml"
+}
+zz_row() { # 사본 · 이름 · 영어 이름 · 하는 일(clean · net · find) · Windows 칸 · Linux 칸 — 두 말의 표에 같은 차례로
+    local job job_en
+    case $4 in
+        clean) job='찾아서 치료합니다 (복원할 수 있습니다)' job_en='Finds and removes it (can be restored)' ;;
+        net) job=$NET job_en=$NET_EN ;;
+        *) job='찾기만 합니다' job_en='Finds only' ;;
+    esac
+    printf '| %s | %s | %s | %s | — |\n' "$2" "$job" "$5" "$6" >>"$1/table.md"
+    printf '| %s | %s | %s | %s | — |\n' "$3" "$job_en" "$5" "$6" >>"$1/table-en.md"
+}
+zz_base() { # 사본 — BASE 를 옮기고 두 표는 머리 두 줄만 남긴다
+    rm -rf "$1"
+    cp -r "$BASE" "$1"
+    head -2 "$BASE/table.md" >"$1/table.md"
+    head -2 "$BASE/table-en.md" >"$1/table-en.md"
+}
+# 한 말의 3절 — 머리 줄 다음부터 첫 </details>(룰 표의 접기를 닫는 줄)까지.
+sec3() { awk '/^## 3\. / { on = 1; next } on { print } on && /^<\/details>$/ { exit }'; }
+# 3절 표의 몸 줄 수(머리 두 줄 빼고).
+body3() { grep -c '^| ' | awk '{ print $1 - 2 }'; }
+# 3절의 수 — 표 칸의 합(Windows · Linux · '—' 는 0)과 묶음 줄의 수 합(Windows · Linux).
+sums3() {
+    awk '/^\| / { split($0, f, "|"); tw += f[4]; tl += f[5] }
+        /^\* / { if (match($0, /Windows [0-9]+/)) sw += substr($0, RSTART + 8, RLENGTH - 8)
+                 if (match($0, /Linux [0-9]+/)) sl += substr($0, RSTART + 6, RLENGTH - 6) }
+        END { print tw + 0, tl + 0, sw + 0, sl + 0 }'
+}
+# 넣은 표의 룰 수 — OS 칸마다 백틱 폴더 수(두 OS 를 선언한 룰은 양쪽에 든다).
+rules_in() { awk -F'|' 'NR > 2 { w += gsub(/`/, "&", $4) / 2; l += gsub(/`/, "&", $5) / 2 } END { print w + 0, l + 0 }' "$1"; }
+
+# (가) 몸 줄 26 → 묶음 14줄 — 종류 줄(c 차례)이 먼저 · 제품 줄은 표시 이름의 소문자 차례 · 열쇠는 (product 소문자, 방식)이라
+# 한 제품의 치료 · 검사는 두 줄(같은 이름이면 폴더 이름순 처음 나온 차례 — 그 둘은 묶음 차례 2 · 12 라, 정렬이 안정(sort -s)이
+# 아니면 '12' 가 '2' 앞에 와 차례가 뒤집힌다) · 칸 하나에 룰 둘이면 2 · product 값의 따옴표 · 뒤 주석 · 앞뒤 공백 · CRLF 를 걷고
+# 따옴표 안의 ' #' 는 값이다. 넣은 표의 차례는 일부러 섞었다. (라) product 대소문자만 다른 두 룰(Acme · Tools · ACME · TOOLS)은
+# 한 줄 · 이름은 폴더 이름순 처음 룰(zz-acme-l — 표에서는 뒤 줄)의 것. (마) 셈은 룰마다 — 한 줄에 선 Windows 룰(product Foo)과
+# Linux 룰(product 없음 · terms: adoption)은 Foo 줄과 보안 설정 적용 점검 줄에 따로 들고, 묶음 줄도 룰마다 그 룰의 c 로 센다.
+G="$W/grouped"
+zz_base "$G"
+CK='kind: check'
+zz_rule "$G" zz-zeta-w "$CK" 'product: Zeta'
+zz_rule "$G" zz-zeta-l "$CK" 'product: Zeta'
+sed -i 's/$/\r/' "$G/plugins/zz-zeta-l/plugin.yaml"
+zz_row "$G" '시험 제타' 'Test zeta' find '`zz-zeta-w` 0.1.0' '`zz-zeta-l` 0.1.0'
+zz_rule "$G" zz-clean-a 'remediate:'
+zz_row "$G" '시험 치료 A' 'Test removal A' clean '`zz-clean-a` 0.1.0' '—'
+zz_rule "$G" zz-beta-clean 'product:   Beta Server  ' 'remediate:'
+zz_row "$G" '시험 베타 제거' 'Test beta removal' clean '`zz-beta-clean` 0.1.0' '—'
+zz_rule "$G" zz-acme-w "$CK" 'product: "Acme · Tools"   # 주석'
+zz_row "$G" '시험 에이크미' 'Test acme' find '`zz-acme-w` 0.1.0' '—'
+zz_rule "$G" zz-mal 'platforms: [windows, linux]'
+zz_row "$G" '시험 악성 검사' 'Test malware scan' find '`zz-mal` 0.1.0' '`zz-mal` 0.1.0'
+for r in zz-multi-1 zz-multi-2 zz-multi-3; do zz_rule "$G" "$r" "$CK" 'product: Multi'; done
+zz_row "$G" '시험 여럿' 'Test multi' find '`zz-multi-1` 0.1.0 · `zz-multi-2` 0.1.0' '`zz-multi-3` 0.1.0'
+zz_rule "$G" zz-xbeta-w "$CK" 'product: Beta Server'
+zz_row "$G" '시험 베타 점검' 'Test beta check' find '`zz-xbeta-w` 0.1.0' '—'
+zz_rule "$G" zz-vuln "$CK"
+zz_row "$G" '시험 취약 점검' 'Test vulnerable check' find '—' '`zz-vuln` 0.1.0'
+zz_rule "$G" zz-acme-l "$CK" 'product: ACME · TOOLS'
+zz_row "$G" '시험 에이크미 리눅스' 'Test acme linux' find '—' '`zz-acme-l` 0.1.0'
+zz_rule "$G" zz-foo-w "$CK" 'product: Foo'
+zz_rule "$G" zz-ado "$CK" 'terms: adoption'
+zz_row "$G" '시험 적용 점검' 'Test adoption check' find '`zz-foo-w` 0.1.0' '`zz-ado` 0.1.0'
+zz_rule "$G" zz-gamma "$CK" "product: 'gamma # 2'  # 주석"
+zz_row "$G" '시험 감마' 'Test gamma' find '—' '`zz-gamma` 0.1.0'
+zz_rule "$G" zz-url "$CK" 'network: url'
+zz_row "$G" '시험 웹 원격' 'Test web remote' net '`zz-url` 0.1.0' '`zz-url` 0.1.0'
+zz_rule "$G" zz-kex "$CK" 'network: kex' 'terms: adoption'
+zz_row "$G" '시험 키 교환 원격' 'Test kex remote' net '`zz-kex` 0.1.0' '`zz-kex` 0.1.0'
+zz_rule "$G" zz-clean-b 'remediate:'
+zz_row "$G" '시험 치료 B' 'Test removal B' clean '—' '`zz-clean-b` 0.1.0'
+for i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    zz_rule "$G" "zz-omega-$i" "$CK" 'product: Omega'
+    if [ $((10#$i % 2)) = 1 ]; then
+        zz_row "$G" "시험 오메가 $i" "Test omega $i" find "\`zz-omega-$i\` 0.1.0" '—'
+    else
+        zz_row "$G" "시험 오메가 $i" "Test omega $i" find '—' "\`zz-omega-$i\` 0.1.0"
+    fi
+done
+printf '%s\n' \
+    '' \
+    '* **악성코드 치료 항목** (치료하기 전 원본을 보관해서 복원 가능) — Windows 2개 · Linux 1개' \
+    '* **악성코드 검사 항목** (치료가 아닌 탐지만 진행) — Windows 1개 · Linux 1개' \
+    '* **취약한 버전 · 설정 검사** (취약한 버전 · 설정 탐지만 진행) — Windows 12개 · Linux 11개' \
+    '* **보안 설정 적용 점검** (적용 · 미적용 확인만 진행) — Linux 1개' \
+    '* **웹서버 주소 대상 네트워크 기반 점검** (네트워크 사용) — Windows 1개 · Linux 1개' \
+    '* **서버 키 교환(PQC) 원격 점검** (네트워크 사용 · 적용 · 미적용 확인) — Windows 1개 · Linux 1개' \
+    '' \
+    '<details>' \
+    '<summary><b>제품 · 종류별 룰 수</b></summary>' \
+    '' \
+    '룰마다 버전과 참고 링크는 [전체 목록](https://github.com/ESTsecurity/remedy/blob/main/docs/threats.ko.md)에 있습니다.' \
+    '' \
+    '| 제품 · 종류 | 방식 | Windows | Linux |' \
+    '| :--- | :--- | :--- | :--- |' \
+    '| 악성코드 치료 | 악성코드 치료 | 1 | 1 |' \
+    '| 악성코드 검사 | 검사 | 1 | 1 |' \
+    '| 취약한 버전 · 설정 검사 | 검사 | — | 1 |' \
+    '| 보안 설정 적용 점검 | 검사 | — | 1 |' \
+    '| 웹서버 주소 대상 네트워크 기반 점검 | 웹서버 주소 대상 네트워크 기반 점검 | 1 | 1 |' \
+    '| 서버 키 교환(PQC) 원격 점검 | 서버 키 교환(PQC) 원격 점검 | 1 | 1 |' \
+    '| ACME · TOOLS | 검사 | 1 | 1 |' \
+    '| Beta Server | 악성코드 치료 | 1 | — |' \
+    '| Beta Server | 검사 | 1 | — |' \
+    '| Foo | 검사 | 1 | — |' \
+    '| gamma # 2 | 검사 | — | 1 |' \
+    '| Multi | 검사 | 2 | 1 |' \
+    '| Omega | 검사 | 6 | 6 |' \
+    '| Zeta | 검사 | 1 | 1 |' \
+    '' \
+    '</details>' >"$W/grouped.exp"
+printf '%s\n' \
+    '' \
+    '* **Malware treatment** (the original is kept before treatment, so it can be restored) — Windows 2 · Linux 1' \
+    '* **Malware detection** (detects only, does not treat) — Windows 1 · Linux 1' \
+    '* **Vulnerable version · setting checks** (detects vulnerable versions · settings only) — Windows 12 · Linux 11' \
+    '* **Security setting checks** (checks only whether it is applied) — Linux 1' \
+    '* **Remote checks of a web server address** (uses the network) — Windows 1 · Linux 1' \
+    '* **Server key exchange (PQC) remote check** (uses the network · checks only whether it is applied) — Windows 1 · Linux 1' \
+    '' \
+    '<details>' \
+    '<summary><b>Rule counts by product · kind</b></summary>' \
+    '' \
+    "Each rule's version and reference link are in the [full list](https://github.com/ESTsecurity/remedy/blob/main/docs/threats.md)." \
+    '' \
+    '| Product · kind | Type | Windows | Linux |' \
+    '| :--- | :--- | :--- | :--- |' \
+    '| Malware treatment | Malware treatment | 1 | 1 |' \
+    '| Malware detection | Scan | 1 | 1 |' \
+    '| Vulnerable version · setting checks | Scan | — | 1 |' \
+    '| Security setting checks | Scan | — | 1 |' \
+    '| Remote checks of a web server address | Remote check of a web server address | 1 | 1 |' \
+    '| Server key exchange (PQC) remote check | Server key exchange (PQC) remote check | 1 | 1 |' \
+    '| ACME · TOOLS | Scan | 1 | 1 |' \
+    '| Beta Server | Malware treatment | 1 | — |' \
+    '| Beta Server | Scan | 1 | — |' \
+    '| Foo | Scan | 1 | — |' \
+    '| gamma # 2 | Scan | — | 1 |' \
+    '| Multi | Scan | 2 | 1 |' \
+    '| Omega | Scan | 6 | 6 |' \
+    '| Zeta | Scan | 1 | 1 |' \
+    '' \
+    '</details>' >"$W/grouped.en.exp"
+f="$W/grouped.md"
+(cd "$G" && bash ci/release-notes.sh "${R[@]}" "${C[@]}" >"$f" 2>"$W/grouped.err")
+code=$?
+ko=$(ko_part "$f")
+en=$(en_part "$f")
+n_rules=$(rules_in "$G/table.md")
+why=""
+[ "$code" = 0 ] || why+=" 종료 $code"
+[ "$(($(wc -l <"$G/table.md") - 2))" = 26 ] || why+=" 넣은 표가 26줄이 아니다"
+layout_ok "$f" || why+=" 뼈대"
+[ "$(sec3 <<<"$ko")" = "$(cat "$W/grouped.exp")" ] || why+=" 한국어 3절"
+[ "$(sec3 <<<"$en")" = "$(cat "$W/grouped.en.exp")" ] || why+=" 영어 3절"
+for part in "$ko" "$en"; do
+    [ "$(sec3 <<<"$part" | body3)" -le "$LIMIT" ] || why+=" 몸 줄"
+    [ "$(sec3 <<<"$part" | sums3)" = "$n_rules $n_rules" ] || why+=" 칸 합"
+    ! sec3 <<<"$part" | grep -qE '^  \* \*\*(Windows|Linux)' || why+=" 이름 나열"
+done
+! grep -q '{{' "$f" || why+=" 남은 자리"
+! sed '/^## 2\. /,/^Changes in earlier versions are in /d' <<<"$en" | grep -q "$HANGUL" || why+=" 영어 본문에 한글"
+if [ -z "$why" ]; then
+    ok "묶음 꼴 — 몸 줄 26 → 묶음 $(sec3 <<<"$ko" | body3)줄 · 두 말의 머리 · 절대 주소 링크 · 묶음마다 OS 별 룰 수 · 칸 합 = 룰 수($n_rules) · 영어 본문에 한글 없음"
+else
+    ng "묶음 꼴 —$why · $(grep -m1 '::error::' "$W/grouped.err" | cut -c1-150)"
+    diff <(sec3 <<<"$ko") "$W/grouped.exp" | head -8 | sed 's/^/       ko /'
+    diff <(sec3 <<<"$en") "$W/grouped.en.exp" | head -8 | sed 's/^/       en /'
+fi
+if [ "$code" = 0 ] && [ "$(grep -cF '| ACME · TOOLS | 검사 | 1 | 1 |' <<<"$ko")" = 1 ] &&
+    [ "$(grep -cF '| ACME · TOOLS | Scan | 1 | 1 |' <<<"$en")" = 1 ] && ! grep -qF '| Acme · Tools |' "$f"; then
+    ok "묶음 꼴 — product 대소문자만 다른 두 룰이 한 줄(ACME · TOOLS — 폴더 이름순 처음 룰의 이름 · 표에서는 뒤 줄)"
+else
+    ng "묶음 꼴 — product 대소문자 · 종료 $code"
+fi
+# 같은 product 의 두 줄 — 폴더 이름순 처음 나온 차례(치료 zz-beta-clean → 검사 zz-xbeta-w · 묶음 차례 2 · 12).
+if [ "$code" = 0 ] &&
+    [ "$(sec3 <<<"$ko" | grep -F '| Beta Server |' | cut -d'|' -f3 | tr '\n' '/')" = ' 악성코드 치료 / 검사 /' ] &&
+    [ "$(sec3 <<<"$en" | grep -F '| Beta Server |' | cut -d'|' -f3 | tr '\n' '/')" = ' Malware treatment / Scan /' ]; then
+    ok "묶음 꼴 — 같은 product 의 두 줄은 처음 나온 차례(치료 → 검사 · 묶음 차례 2 · 12 — 안정 정렬)"
+else
+    ng "묶음 꼴 — 같은 product 의 두 줄 차례 · 종료 $code · $(sec3 <<<"$ko" | grep -F '| Beta Server |' | tr '\n' ' ')"
+fi
+# (마) 룰마다 셈 — 한 줄(시험 적용 점검)의 Windows 룰 zz-foo-w(product Foo · kind: check)는 Foo 줄과 취약 묶음에, Linux 룰
+# zz-ado(product 없음 · terms: adoption)는 보안 설정 적용 점검 줄과 그 묶음에 든다(줄마다 처음 룰로 가르면 'Foo | 1 | 1' 이다).
+if [ "$code" = 0 ] && grep -qxF '| Foo | 검사 | 1 | — |' <<<"$ko" && grep -qxF '| Foo | Scan | 1 | — |' <<<"$en" &&
+    grep -qxF '| 보안 설정 적용 점검 | 검사 | — | 1 |' <<<"$ko" &&
+    grep -qxF '| Security setting checks | Scan | — | 1 |' <<<"$en" &&
+    grep -qxF '* **보안 설정 적용 점검** (적용 · 미적용 확인만 진행) — Linux 1개' <<<"$ko"; then
+    ok "묶음 꼴 — 룰마다 셈(한 줄의 Windows 룰 Foo 는 'Foo | 1 | —' · Linux 룰은 그 룰의 종류 줄 '보안 설정 적용 점검 | — | 1')"
+else
+    ng "묶음 꼴 — 룰마다 셈 · 종료 $code · $(sec3 <<<"$ko" | grep -F -e '| Foo |' -e '| 보안 설정 적용 점검 |' | tr '\n' ' ')"
+fi
+# 3절 접기의 제목 — 묶음 꼴은 두 말 모두 바꿔 넣고(틀의 옛 제목은 남지 않는다), LIMIT 이하는 틀 그대로(아래 경계).
+T_KO='<summary><b>운영체제별 룰 버전과 참고 링크</b></summary>'
+T_EN='<summary><b>Rule versions and reference links by operating system</b></summary>'
+TG_KO='<summary><b>제품 · 종류별 룰 수</b></summary>'
+TG_EN='<summary><b>Rule counts by product · kind</b></summary>'
+if [ "$code" = 0 ] && [ "$(grep -cxF "$TG_KO" <<<"$ko")" = 1 ] && [ "$(grep -cxF "$TG_EN" <<<"$en")" = 1 ] &&
+    ! grep -qxF -e "$T_KO" -e "$T_EN" "$f"; then
+    ok "묶음 꼴 — 3절 접기 제목 '제품 · 종류별 룰 수' · 'Rule counts by product · kind'"
+else
+    ng "묶음 꼴 — 3절 접기 제목 · 종료 $code · $(grep -F '<summary>' "$f" | tr '\n' ' ' | cut -c1-200)"
+fi
+
+# (나) product 30가지 → 접기 — 몸 줄이 꼭 LIMIT · 룰 수 합(두 OS)이 큰 24줄을 차례대로 두고 끝에 '그 밖 6개'. Windows 하나뿐인
+# 7줄(04 · 08 · … · 28)은 룰 수가 같아 앞 차례인 04 만 남는다.
+F="$W/folded"
+zz_base "$F"
+for ((i = 1; i <= 30; i++)); do
+    printf -v n '%02d' "$i"
+    if [ $((i % 4)) = 0 ]; then
+        zz_rule "$F" "zz-f$n" "$CK" "product: Fold $n" 'platforms: [windows]'
+        zz_row "$F" "시험 접기 $n" "Test fold $n" find "\`zz-f$n\` 0.1.0" '—'
+    else
+        zz_rule "$F" "zz-f$n" "$CK" "product: Fold $n" 'platforms: [windows, linux]'
+        zz_row "$F" "시험 접기 $n" "Test fold $n" find "\`zz-f$n\` 0.1.0" "\`zz-f$n\` 0.1.0"
+    fi
+done
+f="$W/folded.md"
+(cd "$F" && bash ci/release-notes.sh "${R[@]}" "${C[@]}" >"$f" 2>"$W/folded.err")
+code=$?
+ko=$(ko_part "$f")
+en=$(en_part "$f")
+n_rules=$(rules_in "$F/table.md")
+why=""
+[ "$code" = 0 ] || why+=" 종료 $code"
+for part in "$ko" "$en"; do
+    [ "$(sec3 <<<"$part" | body3)" = "$LIMIT" ] || why+=" 몸 줄"
+    [ "$(sec3 <<<"$part" | sums3)" = "$n_rules $n_rules" ] || why+=" 칸 합"
+done
+[ "$(sec3 <<<"$ko" | grep '^| ' | tail -1)" = '| 그 밖 6개 | — | 6 | — |' ] || why+=" 한국어 접기 줄"
+[ "$(sec3 <<<"$en" | grep '^| ' | tail -1)" = '| 6 more | — | 6 | — |' ] || why+=" 영어 접기 줄"
+[ "$(sec3 <<<"$ko" | grep '^| ' | sed -n 3p)" = '| Fold 01 | 검사 | 1 | 1 |' ] || why+=" 차례"
+grep -qxF '| Fold 04 | 검사 | 1 | — |' <<<"$ko" && ! grep -qF '| Fold 08 |' <<<"$ko" || why+=" 남긴 줄"
+if [ -z "$why" ]; then
+    ok "묶음 꼴 접기 — product 30가지 → 몸 줄 $LIMIT · 끝 줄 '그 밖 6개' · '6 more' · 칸 합 = 룰 수($n_rules)"
+else
+    ng "묶음 꼴 접기 —$why · $(grep -m1 '::error::' "$W/folded.err" | cut -c1-150)"
+    sec3 <<<"$ko" | grep '^| ' | tail -3 | sed 's/^/       /'
+fi
+
+# (다) 묶음 꼴에서도 줄마다의 확인이 돈다 — 모르는 '하는 일' 문구 · 영어 표의 차례 · 영어 표의 줄 수. 틀의 3절 접기 제목이 바뀌어
+# 바꿔 넣을 줄을 찾지 못하면 멈춘다(두 말).
+SRC=$G
+guard grouped-unknown-job 1 "모르는 문구" "sed -i '0,/| 찾기만 합니다 |/s//| 찾습니다 |/' table.md" "${R[@]}" "${C[@]}"
+guard grouped-table-order-en 1 "와 다르다 — 두 표는 같은 룰에서 같은 차례로" "sed -i '3{h;d};4G' table-en.md" "${R[@]}" "${C[@]}"
+guard grouped-table-short-en 1 "영어 위협 표의 줄이" "sed -i '\$d' table-en.md" "${R[@]}" "${C[@]}"
+guard grouped-fold-title 1 "묶음 꼴의 3절 접기 제목으로 바꿀 줄" "sed -i 's|운영체제별 룰 버전과 참고 링크|운영체제별 룰 버전|' .github/release-notes.md" "${R[@]}" "${C[@]}"
+guard grouped-fold-title-en 1 "묶음 꼴의 3절 접기 제목으로 바꿀 줄" "sed -i 's|Rule versions and reference links by operating system|Rule versions|' .github/release-notes.en.md" "${R[@]}" "${C[@]}"
+SRC=$BASE
+
+# 경계 — 몸 줄이 꼭 LIMIT 이면 룰마다의 표 그대로다(한국어 본문이 옛 스크립트의 본문과 바이트까지 같다 · 묶음 꼴의 링크가 없다).
+B="$W/boundary"
+rm -rf "$B"
+cp -r "$G" "$B"
+sed -i '$d' "$B/table.md" "$B/table-en.md"
+f="$W/boundary.md"
+why=""
+(cd "$B" && bash ci/release-notes.sh "${R[@]}" "${C[@]}" >"$f" 2>"$W/boundary.err")
+code=$?
+(cd "$B" && bash ci/release-notes.old.sh rules-2099.01.01 --prev rules-2026.11.21 --prev-name "$P" --engine 1.25.3 \
+    --table table.md --changes rules.md >"$W/boundary-old.md" 2>/dev/null) || why+=" 옛 스크립트 실패"
+[ "$code" = 0 ] || why+=" 종료 $code"
+[ "$(($(wc -l <"$B/table.md") - 2))" = "$LIMIT" ] || why+=" 넣은 표가 $LIMIT 줄이 아니다"
+cmp -s <(ko_part "$f") "$W/boundary-old.md" || why+=" 한국어 본문이 옛 본문과 다르다"
+[ "$(grep -c '^| Test ' "$f")" = "$LIMIT" ] || why+=" 영어 룰 표"
+! grep -qF -e '[전체 목록]' -e '[full list]' "$f" || why+=" 묶음 꼴"
+[ "$(ko_part "$f" | grep -cxF "$T_KO")" = 1 ] && [ "$(en_part "$f" | grep -cxF "$T_EN")" = 1 ] &&
+    ! grep -qxF -e "$TG_KO" -e "$TG_EN" "$f" || why+=" 3절 접기 제목"
+if [ -z "$why" ]; then
+    ok "경계 — 몸 줄 $LIMIT 은 룰마다의 표 그대로 · 한국어 = 옛 본문 · 3절 접기 제목은 틀 그대로(두 말)"
+else
+    ng "경계 —$why · $(grep -m1 '::error::' "$W/boundary.err" | cut -c1-150)"
+fi
+
+# (바) product 꼴 — 룰마다의 표(LIMIT 이하)에서도 줄에 선 모든 룰(줄의 처음 룰이 아닌 것도)의 product 를 본다(묶음 꼴로 넘어간
+# 뒤의 태그에서 처음 걸리지 않게). 바탕 표에 두 줄을 더한 사본 — 셋째 룰 zz-p-bad 는 그 줄의 둘째(Linux) 룰이다. 지원하는 꼴
+# (따옴표 · 뒤 주석 · 따옴표 안의 ' #' · CRLF · 빈 값 · 다른 키 아래 들여 쓴 product)은 종료 0, 그 밖은 종료 1 과 그 매니페스트 경로.
+PF="$W/pform"
+rm -rf "$PF"
+cp -r "$BASE" "$PF"
+zz_row "$PF" '시험 꼴 하나' 'Test form one' find '`zz-p-ok` 0.1.0' '`zz-p-bad` 0.1.0'
+zz_row "$PF" '시험 꼴 둘' 'Test form two' find '`zz-p-ok2` 0.1.0' '`zz-p-ok3` 0.1.0'
+zz_rule "$PF" zz-p-ok "$CK" 'product: "A # b"   # 주석'
+zz_rule "$PF" zz-p-ok2 "$CK" 'product:   C  # 주석' 'labels:' '  product: "들여 쓴 \ 값"'
+zz_rule "$PF" zz-p-ok3 "$CK" 'product:'
+zz_rule "$PF" zz-p-bad "$CK"
+pform() { # 이름 · 기대(ok · 멈춤의 까닭) · zz-p-bad 의 매니페스트 줄…
+    local name=$1 want=$2 out code
+    shift 2
+    printf '%s\n' "$@" >"$PF/plugins/zz-p-bad/plugin.yaml"
+    out=$(cd "$PF" && bash ci/release-notes.sh "${R[@]}" "${C[@]}" 2>&1 >/dev/null)
+    code=$?
+    if [ "$want" = ok ]; then
+        if [ "$code" = 0 ]; then ok "product 꼴 $name — 종료 0"; else ng "product 꼴 $name — 종료 $code · $(cut -c1-150 <<<"$out")"; fi
+    elif [ "$code" = 1 ] && grep -qF "plugins/zz-p-bad/plugin.yaml 의 product 를 읽지 못한다($want)" <<<"$out"; then
+        ok "product 꼴 $name — 종료 1 · $want"
+    else
+        ng "product 꼴 $name — 종료 $code · $(cut -c1-150 <<<"$out")"
+    fi
+}
+pform '지원 꼴(큰따옴표 · 작은따옴표 · 주석 · 따옴표 안의 # · CRLF · 빈 값 · 들여 쓴 키)' ok "$CK"$'\r' "product: 'B'  # 주석"$'\r'
+pform '콜론 앞 공백' '콜론 앞의 공백' "$CK" 'product : X'
+pform '블록 표지 >' '블록 표지(| · >)' "$CK" 'product: >' '  X'
+pform '블록 표지 |' '블록 표지(| · >)' "$CK" 'product: |' '  X'
+pform "작은따옴표 안 ''" "작은따옴표 안의 ''" "$CK" "product: 'a''b'"
+pform '큰따옴표 안 역슬래시' '큰따옴표 안의 역슬래시' "$CK" 'product: "a\"b"'
+pform '값 안 탭' '값 안의 탭' "$CK" $'product: a\tb'
+pform '따옴표 친 키' '따옴표 친 키' "$CK" '"product": X'
+pform '다음 줄로 이어지는 값' '다음 줄로 이어지는 값' "$CK" 'product: X' '  Y'
+rm -rf "$PF"
 
 echo "합: 통과 $pass · 실패 $fail"
 [ "$fail" = 0 ]
