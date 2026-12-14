@@ -41,12 +41,14 @@ impl ArtifactKind {
     }
 
     /// 이 봉투를 만들어 내는 CLI 단계.
+    ///
+    /// 결과 봉투는 `run --out-dir` 이 치료를 마친 실행(종료 1 · 3)에만 쓴다 — `apply` · `resume` 은 쓰지 않는다.
     pub const fn stage(self) -> &'static str {
         match self {
             ArtifactKind::Artifacts => "collect",
             ArtifactKind::Scan => "evaluate",
             ArtifactKind::Plan => "plan",
-            ArtifactKind::Result => "apply",
+            ArtifactKind::Result => "run",
         }
     }
 }
@@ -57,6 +59,7 @@ impl ArtifactKind {
 pub struct HostInfo {
     pub hostname: String,
     pub os: String,
+    /// 사람이 읽는 OS 버전 글(예 `10.0.26100.2605` · `debian 12`). 꼴은 약속하지 않고, 읽지 못하면 빈 문자열이다.
     pub version: String,
     pub arch: String,
 }
@@ -67,11 +70,17 @@ pub struct CoreInfo {
     pub build: String,
 }
 
+/// 그 결과를 낸 룰의 신원.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PluginRef {
+    /// 그 룰 `plugin.yaml` 의 `id`.
     pub id: String,
+    /// 그 룰 `plugin.yaml` 의 `version`.
     pub version: String,
+    /// `sha256:` + 소문자 hex 64자리. 공식 배포본은 서명을 확인한 그 룰 폴더 `MANIFEST` 의 SHA-256 이고, 서명하지 않은
+    /// 개발 빌드는 읽은 룰 파일과 `rules/*.yar` 로 같은 꼴의 목록을 지어 낸 값이다(같은 룰의 공식 값과 다르다).
     pub digest: String,
+    /// 서명 키의 minisign key id(16자리 대문자 hex). 서명을 확인하지 않은 개발 빌드는 칸이 없다.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer: Option<String>,
 }
@@ -91,6 +100,9 @@ pub struct Envelope<T> {
     pub created: String,
     pub host: HostInfo,
     pub core: CoreInfo,
+    /// 그 결과를 낸 룰 — 룰을 연 명령(`scan` · `run` · `verify` · `evaluate`)이 쓴 파일은 그 룰 하나(`[0]`)이고, `plan`
+    /// 은 입력 `scan.json` 의 것을 옮긴다. 룰 없이 모은 파일(`collect`)과 1.37.0 까지의 파일은 빈 배열이고, 받는 쪽은
+    /// 그것을 '모름' 으로 읽는다.
     #[serde(default)]
     pub plugins: Vec<PluginRef>,
     #[serde(flatten)]
@@ -1271,6 +1283,13 @@ pub struct ActionResult {
     pub outcome: ActionOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// 바꾸기 전에 격리물에 담은 바이트(복원이 되돌릴 바이트)의 SHA-256 — 소문자 hex 64자리. 담은 바이트가 파일
+    /// 하나의 전체인 항목(파일 · 대체 스트림 · 예약 작업 파일 · systemd 유닛 파일 · 파일인 인증서)에만 있다. 줄 ·
+    /// 레지스트리 · 서비스 정의 · 디렉터리 · 구성 설정 파일 · 백업이 없는 Op(`process.kill` · `service.stop`) · 앞
+    /// 시도에서 이어받은 항목은 이 칸이 없다. 지운 순간의 바이트라고 약속하지 않고, 고쳐 쓰는 Op 은 남는 파일의
+    /// 바꾸기 전 해시다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 /// 실행 결과.
@@ -1286,11 +1305,14 @@ pub struct ResultBody {
     pub quarantine: Option<String>,
     #[serde(default)]
     pub reboot_required: bool,
+    /// 이 실행의 종료 코드 이름 — 실패한 항목이 없으면 `remediated`(1), 있으면 `partial_failure`(3). 프로세스 종료
+    /// 코드와 같은 값이다.
+    pub exit_code: ExitCode,
 }
 
 // ─────────────────────────────────────────────────────────── 종료 코드
 
-/// 종료 코드 7종 (설계-02 §8).
+/// 종료 코드 8종(0 ~ 7) — 이름과 뜻은 연동 계약 §4 의 표와 같다.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]

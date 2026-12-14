@@ -1016,7 +1016,7 @@ fn all_four_envelopes_round_trip() {
 
     let mut r = header(ArtifactKind::Result);
     r.as_object_mut().unwrap().extend(
-        serde_json::json!({ "results": [], "reboot_required": false })
+        serde_json::json!({ "results": [], "reboot_required": false, "exit_code": "remediated" })
             .as_object()
             .unwrap()
             .clone(),

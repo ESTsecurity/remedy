@@ -311,6 +311,36 @@ fn 서명한_폴더는_확인한_바이트를_그대로_돌려준다() {
     assert_eq!(s.file(remedy_trust::SIGNATURE_NAME), None);
 }
 
+/// 확인한 폴더의 신원 재료 — 결과 파일의 `plugins[0]` 이 쓴다. `MANIFEST` 의 sha256 은 디스크의 그 파일을 잰 값과
+/// 같고(`sha256sum` 으로 다시 잰다), 연 뒤에 파일이 바뀌어도 확인한 바이트의 값이다. key id 는 그 공개키의 minisign
+/// key id 다 — 기대값은 `minisign` 이 `.pub` 첫 줄 주석에 적는 글에서 읽는다(이 크레이트의 풀기와 따로).
+#[test]
+fn 서명한_폴더는_확인한_목록의_해시와_키_번호를_낸다() {
+    let kp = keypair();
+    let (d, anchor) = signed_folder("identity", &kp);
+    let s = SignedDir::open(&anchor, &d).expect("서명한 폴더");
+    let on_disk = std::fs::read(d.join(remedy_trust::MANIFEST_NAME)).expect("목록");
+    assert_eq!(s.manifest_sha256(), remedy_trust::sha256_hex(&on_disk));
+    std::fs::write(d.join(remedy_trust::MANIFEST_NAME), "# changed\n").expect("고쳐 쓰기");
+    assert_eq!(s.manifest_sha256(), remedy_trust::sha256_hex(&on_disk));
+
+    let pk = kp.pk.to_box().expect("공개키 상자").to_string();
+    let want = pk
+        .lines()
+        .next()
+        .and_then(|l| l.rsplit(' ').next())
+        .expect("공개키 주석의 key id");
+    assert!(
+        want.len() == 16 && want.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{pk}"
+    );
+    assert_eq!(s.key_id(), Some(want));
+    assert_eq!(anchor.key_id(), Some(want));
+    // 배포 빌드가 박는 꼴(base64 한 줄)로 읽은 앵커도 같은 값이다.
+    let b64 = pk.lines().nth(1).expect("공개키 줄");
+    assert_eq!(Anchor::from_base64(b64).expect("앵커").key_id(), Some(want));
+}
+
 #[test]
 fn 연_뒤에_디스크가_바뀌어도_돌려준_바이트는_그대로다() {
     // 확인한 뒤에는 다시 읽지 않는다 — 쓰는 바이트가 곧 확인한 바이트다.

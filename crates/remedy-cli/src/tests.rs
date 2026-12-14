@@ -2291,6 +2291,36 @@ fn hand_plan(actions: serde_json::Value) -> remedy_sdk::artifact::PlanEnvelope {
     .expect("손 계획")
 }
 
+/// **결과 파일을 다 쓰지 못하면 남기지 않는다** — 만든 뒤 본문 쓰기가 실패한 파일(디스크 가득)이 남으면 읽는 쪽이
+/// '없음' 대신 깨진 JSON 을 받는다(연동 계약 §3 읽는 규칙 — *1 · 3 이어도 없을 수 있다*). 리눅스의 `/dev/full` 은 쓰기마다 ENOSPC 를 내므로
+/// 그 자리를 가리키는 링크로 '만들기는 되고 쓰기는 실패' 를 만든다.
+#[cfg(target_os = "linux")]
+#[test]
+fn result_file_that_could_not_be_written_is_not_left_behind() {
+    let d = std::env::temp_dir().join(format!(
+        "remedy-cli-unit-result-full-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("폴더");
+    let path = d.join(RESULT_FILE);
+    std::os::unix::fs::symlink("/dev/full", &path).expect("링크");
+    let body = remedy_sdk::artifact::ResultBody {
+        results: Vec::new(),
+        quarantine: None,
+        reboot_required: false,
+        exit_code: remedy_sdk::artifact::ExitCode::Remediated,
+    };
+    write_result_file(
+        &d.to_string_lossy(),
+        &hand_plan(serde_json::json!([])),
+        body,
+    );
+    let left = std::fs::symlink_metadata(&path).is_ok();
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(!left, "쓰지 못한 결과 파일이 남았다");
+}
+
 /// 무인 승인이 거절한 까닭 — 승인되면 실패다. 시험은 화면 언어를 정하지 않아 영어로 돈다(`ui` 의 기본값).
 fn refused_unattended(plan: &remedy_sdk::artifact::PlanEnvelope) -> Failure {
     let yes = parse_args(&args(&["--yes"])).expect("--yes");
@@ -2382,4 +2412,76 @@ fn the_privilege_check_failure_speaks_the_screen_language() {
             .is_some_and(|l| l.starts_with("  ") && !l.starts_with("   ")),
         "{en}"
     );
+}
+
+/// **`evaluate` 는 결과 머리의 룰 신원을 연 룰로 갈아 끼운다** — 스냅샷이 단 신원(다른 룰로 모은 것일 수 있다)을
+/// 옮기면 빈 값이 틀린 값이 된다. `collect` 는 신원을 싣지 않는다(평가하지 않은 스냅샷 — 빈 배열). 개발 빌드의
+/// digest 는 읽은 룰 파일의 **부른 이름**(기본 `plugin.yaml` 이 아닌 이름도 그대로)으로 지은 목록의 해시다 — 기대 글은 여기서 직접 짓는다.
+#[test]
+fn evaluate_names_the_rule_it_opened_and_collect_names_none() {
+    let d = std::env::temp_dir()
+        .join("remedy-cli-unit")
+        .join("evaluate-identity");
+    let _ = std::fs::remove_dir_all(&d);
+    let tree = d.join("tree");
+    std::fs::create_dir_all(&tree).expect("트리");
+    std::fs::write(tree.join("readme.txt"), b"nothing to see\n").expect("파일");
+    let yaml = format!(
+        "schema_version: 1\nid: other-rule\nversion: 2.0.0\nmin_core: '1.0.0'\nplatforms: [windows, linux]\n\
+         name: {{ ko: 'x', en: 'x' }}\nscan_roots: ['{}']\nsubjects: [file]\ndetect:\n  - id: j\n    subject: file\n    \
+         where:\n      - {{ field: path, op: ends_with, value: '.evil' }}\nverdict:\n  require: 'j'\n",
+        tree.to_string_lossy().replace('\'', "''")
+    );
+    let rule = d.join("other.yaml");
+    std::fs::write(&rule, &yaml).expect("룰");
+    let s = |p: &std::path::Path| p.to_string_lossy().to_string();
+    let (rule, snap, out) = (s(&rule), s(&d.join("snap.json")), s(&d.join("scan.json")));
+    let read = |p: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(p).expect("읽기")).expect("JSON")
+    };
+
+    let done = |what: &str, r: Result<Code, Failure>| {
+        if let Err(f) = r {
+            panic!("{what}: {}", f.message);
+        }
+    };
+    done(
+        "collect",
+        cmd_collect(&args(&["--plugin", &rule, "--out", &snap])),
+    );
+    let mut snapshot = read(&snap);
+    assert_eq!(
+        snapshot["plugins"],
+        serde_json::json!([]),
+        "collect 가 룰 신원을 실었다"
+    );
+    snapshot["plugins"] = serde_json::json!([
+        { "id": "collected-by", "version": "9.9.9", "digest": "sha256:00", "signer": "0123456789ABCDEF" }
+    ]);
+    std::fs::write(&snap, serde_json::to_string(&snapshot).expect("직렬화")).expect("쓰기");
+
+    done(
+        "evaluate",
+        cmd_evaluate(&args(&[
+            "--artifacts",
+            &snap,
+            "--plugin",
+            &rule,
+            "--out",
+            &out,
+        ])),
+    );
+    let list = format!(
+        "# remedy plugin manifest v1\n{}  other.yaml\n",
+        remedy_trust::sha256_hex(yaml.as_bytes())
+    );
+    assert_eq!(
+        read(&out)["plugins"],
+        serde_json::json!([{
+            "id": "other-rule",
+            "version": "2.0.0",
+            "digest": format!("sha256:{}", remedy_trust::sha256_hex(list.as_bytes())),
+        }])
+    );
+    let _ = std::fs::remove_dir_all(&d);
 }

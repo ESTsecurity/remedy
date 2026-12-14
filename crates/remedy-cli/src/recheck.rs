@@ -92,7 +92,9 @@ fn verify_once(raw: &[String]) -> Result<Code, Failure> {
         None => Vec::new(),
     };
 
-    let meta = RunMeta::now();
+    let mut meta = RunMeta::now();
+    // `--out` 파일 머리의 룰 신원 — 수집 봉투가 싣고 평가가 옮긴다.
+    meta.plugins = vec![rule.identity(&rules)];
     scan_started();
     let (_artifacts, scan, unresolved, outcome) =
         tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
@@ -377,6 +379,7 @@ pub(super) fn cmd_resume(
             std::time::Instant::now(),
             Voice::Threat,
             false,
+            None,
         )?;
         if code.code() > worst.code() {
             worst = code;

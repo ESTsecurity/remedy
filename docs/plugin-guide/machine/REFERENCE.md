@@ -195,7 +195,7 @@
 | `remedy.artifacts` | `collect` |
 | `remedy.scan` | `evaluate` |
 | `remedy.plan` | `plan` |
-| `remedy.result` | `apply` |
+| `remedy.result` | `run` |
 
 ## 종료 코드
 

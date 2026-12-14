@@ -11,7 +11,9 @@ use remedy_platform::write::{
     FileMeta, FsRestore, PlatformWrite, RegistryValueBackup, RestoreReport,
 };
 use remedy_platform::PlatformError;
-use remedy_sdk::artifact::{Action, CoreInfo, Envelope, HostInfo, PlanBody, PlanEnvelope};
+use remedy_sdk::artifact::{
+    Action, ActionOutcome, CoreInfo, Envelope, ExitCode, HostInfo, PlanBody, PlanEnvelope,
+};
 use remedy_sdk::catalog::{Op, Risk};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -124,6 +126,28 @@ impl PlatformWrite for Lab {
             .borrow_mut()
             .insert(target.to_string(), value.clone());
         Ok(())
+    }
+    fn registry_delete(&self, target: &str) -> Result<(), PlatformError> {
+        self.reg
+            .borrow_mut()
+            .remove(target)
+            .map(|_| ())
+            .ok_or(PlatformError::Unsupported("그런 값이 없다"))
+    }
+    // 줄 · 구성 설정은 진짜 파일로 다룬다.
+    fn text_line_read(&self, path: &str, line_no: u32) -> Result<String, PlatformError> {
+        FsRestore.text_line_read(path, line_no)
+    }
+    fn text_line_remove(
+        &self,
+        path: &str,
+        line_no: u32,
+        expect: &str,
+    ) -> Result<(), PlatformError> {
+        FsRestore.text_line_remove(path, line_no, expect)
+    }
+    fn structured_remove_key(&self, path: &str, key_path: &str) -> Result<(), PlatformError> {
+        FsRestore.structured_remove_key(path, key_path)
     }
 
     fn schedule_delete_on_reboot(&self, path: &str) -> Result<(), PlatformError> {
@@ -426,4 +450,117 @@ fn a_shortcut_edit_backs_up_the_whole_file() {
     assert_eq!(e.kind, remedy_sdk::EntryKind::File, "파일 전체가 아니다");
     let body = opened.read(&e.id, &ck).expect("본문");
     assert_eq!(body.content, b"lnk-with-args");
+}
+
+// ───────────────────────────────────────────── 결과 항목의 해시 · 종료 코드
+
+/// 결과 항목이 싣는 값과 같은 꼴 — SHA-256 소문자 hex.
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+const RUN_VALUE: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\evil";
+
+#[test]
+fn result_items_carry_the_sha256_of_whole_files_only() {
+    // 결과 항목의 `sha256` 은 **담은 바이트가 파일 하나의 전체인 항목**에만 있다. 파일 둘은 본문이 달라야 한
+    // 칸 밀린 이음(다른 항목의 해시)이 드러난다. 레지스트리 값 · 줄 · 구성 설정 파일은 담기는 하지만 칸이 없고,
+    // 백업이 없는 `process.kill` 도 없다. 직렬화에도 열쇠가 없어야 한다(받는 쪽은 없음과 null 을 가르지 않는다).
+    let lab = Lab::new("itemsha");
+    let first: &[u8] = b"first payload";
+    let second: &[u8] = b"second, a different payload";
+    let a = lab.file("a.exe", first);
+    let b = lab.file("b.dll", second);
+    let hosts = lab.file("hosts.txt", b"127.0.0.1 localhost\n0.0.0.0 evil.example\n");
+    let prefs = lab.file("prefs.json", br#"{"evil": 1, "good": 2}"#);
+    lab.reg.borrow_mut().insert(
+        RUN_VALUE.into(),
+        RegistryValueBackup::from_string(1, r"C:\evil.exe"),
+    );
+    let kill = Action {
+        target: None,
+        ..act_matching(
+            1,
+            Op::ProcessKill,
+            "",
+            serde_json::json!({ "cmdline_contains": "evil" }),
+        )
+    };
+    let rep = run(
+        &lab,
+        "itemsha",
+        vec![
+            kill,
+            act(2, Op::FileDelete, &a),
+            act(3, Op::FileDelete, &b),
+            act(4, Op::RegistryDeleteValue, RUN_VALUE),
+            act_matching(
+                5,
+                Op::TextConfigRemoveLine,
+                &hosts,
+                serde_json::json!({ "line_no": 2, "line": "0.0.0.0 evil.example" }),
+            ),
+            act_matching(
+                6,
+                Op::StructuredConfigRemoveKey,
+                &prefs,
+                serde_json::json!({ "key_path": "evil" }),
+            ),
+        ],
+    );
+    let of = |seq: u32| {
+        rep.body
+            .results
+            .iter()
+            .find(|r| r.seq == seq)
+            .unwrap_or_else(|| panic!("seq {seq} 의 결과가 없다: {:?}", rep.body.results))
+    };
+    // 이 백엔드는 프로세스를 찾지 않으므로 종료만 실패하고 나머지는 끝난다.
+    for seq in 2..=6 {
+        assert_eq!(
+            of(seq).outcome,
+            ActionOutcome::Done,
+            "seq {seq}: {:?}",
+            of(seq)
+        );
+    }
+    assert_eq!(of(1).outcome, ActionOutcome::Failed, "{:?}", of(1));
+
+    let (h1, h2) = (sha256_hex(first), sha256_hex(second));
+    assert_ne!(h1, h2, "시험의 두 본문이 같다");
+    assert_eq!(of(2).sha256.as_deref(), Some(h1.as_str()), "첫 파일의 해시");
+    assert_eq!(
+        of(3).sha256.as_deref(),
+        Some(h2.as_str()),
+        "둘째 파일의 해시"
+    );
+    for (seq, what) in [
+        (1, "프로세스"),
+        (4, "레지스트리 값"),
+        (5, "줄"),
+        (6, "구성 설정"),
+    ] {
+        let r = of(seq);
+        assert_eq!(r.sha256, None, "{what} 항목에 해시가 실렸다: {r:?}");
+        let v = serde_json::to_value(r).expect("직렬화");
+        assert!(
+            v.get("sha256").is_none(),
+            "{what} 항목에 sha256 열쇠가 있다: {v}"
+        );
+    }
+    // 실패한 항목이 있으면 결과의 종료 코드는 부분 실패(3)다 — 부르는 쪽(CLI)은 이 값을 그대로 쓴다.
+    assert_eq!(rep.body.exit_code, ExitCode::PartialFailure);
+}
+
+#[test]
+fn a_run_with_no_failure_says_remediated() {
+    let lab = Lab::new("remediated");
+    let p = lab.file("evil.exe", b"payload");
+    let rep = run(&lab, "remediated", vec![act(1, Op::FileDelete, &p)]);
+    assert_eq!((rep.done(), rep.failed()), (1, 0), "{:?}", rep.body.results);
+    assert_eq!(rep.body.exit_code, ExitCode::Remediated);
 }

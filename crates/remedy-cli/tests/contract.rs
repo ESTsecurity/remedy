@@ -975,8 +975,12 @@ fn clean_scan_is_zero_and_writes_result_files() {
     );
     assert_eq!(o.code, 0, "{}", o.text);
 
-    let files = contract_rows("files");
-    assert!(!files.is_empty(), "files 블록에 몸 줄이 없다");
+    // `scan` 이 쓰는 줄만 본다 — `run` 만 쓰는 파일(`result.json`)은 검사가 쓰지 않는다.
+    let files: Vec<Vec<String>> = contract_rows("files")
+        .into_iter()
+        .filter(|row| row_written_by(row, "scan"))
+        .collect();
+    assert!(!files.is_empty(), "files 블록에 scan 이 쓰는 줄이 없다");
     let mut run_ids = Vec::new();
     for row in &files {
         let (name, kind) = (&row[0], &row[1]);
@@ -995,6 +999,298 @@ fn clean_scan_is_zero_and_writes_result_files() {
     let first = &run_ids[0].1;
     for (name, id) in &run_ids {
         assert_eq!(id, first, "{name} 의 run_id 가 {} 과 다르다", run_ids[0].0);
+    }
+}
+
+/// files 블록 줄 하나의 `쓰는 명령` 칸에 `cmd` 가 드는가.
+fn row_written_by(row: &[String], cmd: &str) -> bool {
+    row.get(2).is_some_and(|w| {
+        w.split('·')
+            .any(|c| c.trim().trim_matches('`').trim() == cmd)
+    })
+}
+
+/// files 블록에서 `쓰는 명령` 칸에 `cmd` 가 든 줄의 파일 이름.
+fn files_written_by(cmd: &str) -> Vec<String> {
+    let rows = contract_rows("files");
+    assert!(!rows.is_empty(), "files 블록에 몸 줄이 없다");
+    rows.iter()
+        .filter(|row| row_written_by(row, cmd))
+        .map(|row| row[0].clone())
+        .collect()
+}
+
+/// 결과 파일 머리의 룰 신원 — `plugins` 가 그 룰 하나(id · version · `digest`)이고 개발 빌드라 `signer` 칸이 없다.
+/// `host.version` 은 빈 글이 아니다(Windows 레지스트리 · 리눅스 os-release — CI 의 두 대상 모두 읽힌다).
+fn assert_rule_identity(p: &Path, digest: &str) {
+    let v = json(p);
+    let what = p.display();
+    let plugins = v["plugins"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{what}: plugins 가 배열이 아니다: {v}"));
+    assert_eq!(plugins.len(), 1, "{what}: plugins 가 룰 하나가 아니다: {v}");
+    let p0 = &plugins[0];
+    assert_eq!(p0["id"].as_str(), Some("contract-test"), "{what}: id");
+    assert_eq!(p0["version"].as_str(), Some("1.0.0"), "{what}: version");
+    assert_eq!(p0["digest"].as_str(), Some(digest), "{what}: digest");
+    assert!(
+        p0.get("signer").is_none(),
+        "{what}: 개발 빌드인데 signer 칸이 있다: {p0}"
+    );
+    let host = v["host"]["version"].as_str().unwrap_or_default();
+    assert!(
+        !host.trim().is_empty(),
+        "{what}: host.version 이 비었다: {v}"
+    );
+}
+
+#[test]
+fn result_files_carry_the_rule_identity() {
+    // 결과 파일 머리의 `plugins[0]` 이 그 결과를 낸 룰이다 — `scan` · `run --out-dir` 의 세 파일과 `verify --out` 의 파일.
+    // 개발 빌드의 digest 는 읽은 룰 파일 · `rules/*.yar` 로 `MANIFEST` 와 같은 꼴의 목록을 지은 sha256 이다 — 기대 글은
+    // 여기서 직접 짓는다(엔진의 목록 짓기를 부르지 않는다). 참조하지 않는 `.yar` 하나를 두어 그 파일도 든 것을 본다.
+    let lab = Lab::new("result_files_carry_the_rule_identity");
+    lab.clean_tree();
+    let rule = lab.rule();
+    let yar: &[u8] = b"rule a { condition: false }\n";
+    std::fs::create_dir_all(lab.path("rules")).expect("rules 폴더");
+    std::fs::write(lab.path("rules").join("a.yar"), yar).expect("yar");
+    let yaml = std::fs::read(&rule).expect("룰");
+    let sha = remedy_trust::sha256_hex;
+    let list = format!(
+        "# remedy plugin manifest v1\n{}  plugin.yaml\n{}  rules/a.yar\n",
+        sha(&yaml),
+        sha(yar)
+    );
+    let digest = format!("sha256:{}", sha(list.as_bytes()));
+    let mark = lab.clear_mark().to_string_lossy().to_string();
+    let env = [
+        ("REMEDY_ELEVATION", "yes"),
+        ("REMEDY_TEST_CLEAR_MARK", mark.as_str()),
+    ];
+
+    // 세 파일 — files 블록에서 `scan` 이 쓰는 줄(`run --out-dir` 도 같은 셋을 쓴다).
+    let three = files_written_by("scan");
+    for name in ["artifacts.json", "scan.json", "plan.json"] {
+        assert!(
+            three.iter().any(|n| n == name),
+            "files 블록에서 scan 이 쓰는 줄에 {name} 가 없다: {three:?}"
+        );
+    }
+    let o = remedy(
+        "ko",
+        &[
+            "scan",
+            "--plugin",
+            &rule,
+            "--out-dir",
+            &lab.s("out"),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 0, "scan: {}", o.text);
+    for name in &three {
+        assert_rule_identity(&lab.path("out").join(name), &digest);
+    }
+
+    let target = lab.infected_tree();
+    let run_id = lab.treat_into(&rule, &target, "treat-out");
+    let by_run = files_written_by("run");
+    for name in &three {
+        assert!(
+            by_run.contains(name),
+            "files 블록에서 {name} 를 run 이 쓰지 않는다"
+        );
+        assert_rule_identity(&lab.path("treat-out").join(name), &digest);
+    }
+
+    let again = lab.s("verify.json");
+    let o = remedy_env(
+        &env,
+        "ko",
+        &[
+            "verify",
+            "--run",
+            &run_id,
+            "--plugin",
+            &rule,
+            "--out",
+            &again,
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 0, "verify: {}", o.text);
+    assert_rule_identity(Path::new(&again), &digest);
+}
+
+#[test]
+fn run_writes_result_json_only_for_finished_treatment() {
+    // 결과 파일 `result.json`(`remedy.result`)은 `run --out-dir` 이 수행을 마친 실행(1 · 3)에만 쓴다. `scan` · `run` 은
+    // 세 파일을 쓰기 바로 앞에 같은 폴더의 지난 `result.json` 을 지운다 — 그래서 '없다' 를 볼 때마다 지난 파일이 있는
+    // 상태를 먼저 다시 만든다(앞 단계가 이미 지운 폴더로 재면 그 명령이 지우지 않아도 지난다).
+    let lab = Lab::new("run_writes_result_json_only_for_finished_treatment");
+    let rule = lab.rule();
+    let out = lab.s("out");
+    let state = lab.state();
+    let result = lab.path("out").join("result.json");
+    let plan = lab.path("out").join("plan.json");
+    // 문서의 files 블록이 약속한 줄 — 이름 · kind 와 '`run` 만 쓴다'.
+    let row = contract_rows("files")
+        .into_iter()
+        .find(|row| row[0] == "result.json")
+        .expect("files 블록에 result.json 줄이 없다");
+    let kind = row[1].clone();
+    assert!(
+        row_written_by(&row, "run") && !row_written_by(&row, "scan"),
+        "files 블록의 result.json 줄은 run 만 쓴다고 적어야 한다: {row:?}"
+    );
+    let run = |events: Option<&str>| {
+        let mut args = vec![
+            "run",
+            "--plugin",
+            rule.as_str(),
+            "--yes",
+            "--out-dir",
+            out.as_str(),
+            "--state-dir",
+            state.as_str(),
+        ];
+        if let Some(e) = events {
+            args.extend(["--events", e]);
+        }
+        remedy("ko", &args)
+    };
+
+    // (1) 치료를 마친 run(1) — 같은 회차의 결과 파일이 생긴다.
+    let target = lab.infected_tree();
+    let events = lab.s("events.ndjson");
+    let o = run(Some(&events));
+    assert_eq!(o.code, 1, "치료: {}", o.text);
+    assert!(
+        result.is_file(),
+        "치료를 마쳤는데 result.json 이 없다\n{}",
+        o.text
+    );
+    let (v, p) = (json(&result), json(&plan));
+    assert_eq!(v["kind"].as_str(), Some(kind.as_str()), "kind: {v}");
+    assert_eq!(
+        v["core"]["version"].as_str(),
+        Some(VERSION),
+        "core.version: {v}"
+    );
+    let first = run_id_of(&result);
+    assert_eq!(
+        first,
+        run_id_of(&plan),
+        "result.json 의 run_id 가 plan.json 과 다르다"
+    );
+    let text = std::fs::read_to_string(&events).expect("이벤트 파일");
+    let started: serde_json::Value =
+        serde_json::from_str(text.lines().next().unwrap_or_default()).expect("첫 이벤트 줄");
+    assert_eq!(started["event"], "started", "첫 줄: {text}");
+    assert_eq!(
+        started["run_id"].as_str(),
+        Some(first.as_str()),
+        "result.json 의 run_id 가 started 줄과 다르다: {text}"
+    );
+    assert_eq!(v["host"], p["host"], "머리의 host 가 plan.json 과 다르다");
+    assert_eq!(
+        v["plugins"], p["plugins"],
+        "머리의 plugins 가 plan.json 과 다르다"
+    );
+    assert_eq!(
+        v["exit_code"].as_str(),
+        Some("remediated"),
+        "exit_code: {v}"
+    );
+    let results = v["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("results 가 배열이 아니다: {v}"));
+    assert!(!results.is_empty(), "results 가 비었다: {v}");
+    for r in results {
+        assert_eq!(r["outcome"].as_str(), Some("done"), "항목: {r}");
+    }
+
+    // (2) 지난 result.json 이 있는 폴더에 scan(0) — 지운다.
+    assert!(!target.exists(), "치료했는데 대상이 남았다");
+    let o = remedy(
+        "ko",
+        &[
+            "scan",
+            "--plugin",
+            &rule,
+            "--out-dir",
+            &out,
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_eq!(o.code, 0, "scan: {}", o.text);
+    assert!(
+        !result.exists(),
+        "scan 뒤에 지난 result.json 이 남았다\n{}",
+        o.text
+    );
+    assert_ne!(
+        run_id_of(&plan),
+        first,
+        "scan 이 plan.json 을 새로 쓰지 않았다"
+    );
+
+    // (3) 지난 result.json 을 다시 만든다 — 다시 감염시켜 치료(1). 새 회차의 것으로 바뀐다.
+    std::fs::write(&target, BODY).expect("다시 감염");
+    let o = run(None);
+    assert_eq!(o.code, 1, "다시 치료: {}", o.text);
+    assert!(
+        result.is_file(),
+        "다시 치료했는데 result.json 이 없다\n{}",
+        o.text
+    );
+    let second = run_id_of(&result);
+    assert_eq!(
+        second,
+        run_id_of(&plan),
+        "새 result.json 의 run_id 가 plan.json 과 다르다"
+    );
+    assert_ne!(second, first, "result.json 이 지난 회차의 것이다");
+
+    // (4) 지난 result.json 이 있는 폴더에 바꿀 것이 없는 run(0) — 세 파일은 새로 쓰고 결과 파일은 지운다.
+    let o = run(None);
+    assert_eq!(o.code, 0, "바꿀 것이 없는 run: {}", o.text);
+    assert!(
+        !result.exists(),
+        "치료하지 않은 run 뒤에 지난 result.json 이 남았다\n{}",
+        o.text
+    );
+    assert_ne!(
+        run_id_of(&plan),
+        second,
+        "run 이 plan.json 을 새로 쓰지 않았다"
+    );
+}
+
+#[test]
+fn run_result_items_carry_the_backed_up_file_sha256() {
+    // 결과 파일의 파일 항목은 바꾸기 전에 담은 그 파일 바이트의 SHA-256(소문자 hex)을 싣는다. 기대 값은 여기서 짓는다
+    // — 64자 해시를 시험에 박지 않는다.
+    let lab = Lab::new("run_result_items_carry_the_backed_up_file_sha256");
+    let target = lab.infected_tree();
+    let rule = lab.rule();
+    lab.treat_into(&rule, &target, "out");
+    let v = json(&lab.path("out").join("result.json"));
+    let results = v["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("results 가 배열이 아니다: {v}"));
+    let files: Vec<&serde_json::Value> = results
+        .iter()
+        .filter(|r| r["op"].as_str().is_some_and(|op| op.starts_with("file.")))
+        .collect();
+    assert!(!files.is_empty(), "파일 항목이 없다: {v}");
+    let want = remedy_trust::sha256_hex(BODY);
+    for r in files {
+        assert_eq!(r["sha256"].as_str(), Some(want.as_str()), "항목: {r}");
     }
 }
 

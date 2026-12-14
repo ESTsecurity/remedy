@@ -9,7 +9,7 @@
 use remedy_artifacts::Scope;
 pub use remedy_collect::extra::RefPolicy;
 use remedy_sdk::artifact::{
-    ArtifactsEnvelope, CoreInfo, Envelope, HostInfo, PlanEnvelope, ScanEnvelope,
+    ArtifactsEnvelope, CoreInfo, Envelope, HostInfo, PlanEnvelope, PluginRef, ScanEnvelope,
 };
 use remedy_sdk::catalog::{Platform, Subject};
 use remedy_sdk::manifest::PluginManifest;
@@ -69,6 +69,10 @@ pub struct RunMeta {
     pub created: String,
     pub host: HostInfo,
     pub core: CoreInfo,
+    /// 결과 봉투 머리의 룰 신원(`plugins`) — 수집 봉투를 짓는 자리([`collect_with_extra`])가 이것을 싣고, 평가 ·
+    /// 계획이 그대로 옮긴다. [`RunMeta::now`] 는 비워 두고, 룰을 연 부르는 쪽(`scan` · `run` · `verify`)이 채운다 —
+    /// 룰 없이 모으는 길(`collect`)은 빈 배열이다.
+    pub plugins: Vec<PluginRef>,
 }
 
 impl RunMeta {
@@ -98,13 +102,15 @@ impl RunMeta {
                 // `HOSTNAME` 은 export 되지 않는 셸 변수다 (설계-09 P12 실측).
                 hostname: remedy_platform::hostname(),
                 os: std::env::consts::OS.to_string(),
-                version: String::new(),
+                // 사람이 읽는 OS 버전 글 — 꼴은 약속하지 않고 못 읽으면 빈 문자열이다. 프로세스에서 한 번만 읽는다.
+                version: remedy_platform::os_version(),
                 arch: std::env::consts::ARCH.to_string(),
             },
             core: CoreInfo {
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 build: env!("REMEDY_TARGET").to_string(),
             },
+            plugins: Vec::new(),
         }
     }
 }
@@ -528,17 +534,17 @@ fn collect_with_extra<P: Backend>(
         _ => Vec::new(),
     };
 
-    Ok((
-        remedy_artifacts::assemble(
-            meta.run_id.clone(),
-            meta.created.clone(),
-            meta.host.clone(),
-            meta.core.clone(),
-            scope,
-            obs,
-        ),
-        unresolved,
-    ))
+    let mut env = remedy_artifacts::assemble(
+        meta.run_id.clone(),
+        meta.created.clone(),
+        meta.host.clone(),
+        meta.core.clone(),
+        scope,
+        obs,
+    );
+    // 룰 신원 — 봉투를 짓는 자리는 여기 하나라, 여기서 실으면 평가 · 계획이 옮겨 세 파일이 함께 찬다.
+    env.plugins = meta.plugins.clone();
+    Ok((env, unresolved))
 }
 
 /// 스냅샷을 뜬 기계의 범위를 봉투에서 되읽는다.
