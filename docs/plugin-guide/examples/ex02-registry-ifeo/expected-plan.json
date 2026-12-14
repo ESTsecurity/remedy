@@ -51,5 +51,9 @@
     "truncated": false,
     "denied_dirs": 0,
     "declared_roots": 2
-  }
+  },
+  "scan_roots": [
+    "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\*",
+    "C:\\Users\\analyst\\AppData\\Local\\Programs"
+  ]
 }

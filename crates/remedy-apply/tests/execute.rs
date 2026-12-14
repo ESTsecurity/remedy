@@ -87,6 +87,7 @@ fn plan(actions: Vec<Action>) -> PlanEnvelope {
             deferred: Vec::new(),
             verify_after_reboot: false,
             submit_hint: None,
+            scan_roots: Vec::new(),
         },
     }
 }
@@ -682,6 +683,86 @@ fn a_finished_run_is_not_applied_twice() {
 
     assert!(matches!(err, ApplyError::AlreadyApplied(_)), "{err:?}");
     assert_eq!(err.exit_code(), remedy_sdk::artifact::ExitCode::GuardStop);
+}
+
+/// 내보낸 이벤트를 모은다 — 거절이 `started` 보다 앞인지 본다.
+#[derive(Default)]
+struct Seen(std::cell::RefCell<Vec<String>>);
+
+impl remedy_apply::Progress for Seen {
+    fn emit(&self, event: &remedy_apply::Event<'_>) {
+        self.0.borrow_mut().push(format!("{event:?}"));
+    }
+}
+
+#[test]
+fn a_run_closed_by_restore_is_refused_before_anything_is_written() {
+    // 파괴 도중에 멈춘 회차를 사람이 `restore` 로 되돌렸다 — 저널 끝에 `End{by:"restore"}` 가 붙는다. 이어받으면
+    // 결과가 남지 않은 Action 부터 다시 파괴하므로(Continue) **되돌린 대상을 또 지운다.** 실행기가 아무것도 쓰기
+    // 전에 거절해야 한다.
+    use remedy_journal::{Journal, Record};
+    let lab = Lab::new("undone");
+    let (a, b) = (lab.file("1.exe", b"one"), lab.file("2.exe", b"two"));
+    let p = plan(vec![action(1, &a), action(2, &b)]);
+
+    crash(
+        &DiesAfterDestroying {
+            done: 0.into(),
+            at: 1,
+        },
+        &lab.state(),
+        &p,
+    );
+    assert!(gone(&a) && !gone(&b), "1번만 지워진 뒤에 죽어야 한다");
+
+    // restore 가 한 일 — 대상을 되돌리고 저널을 닫는다.
+    std::fs::write(&a, b"one").unwrap();
+    let jpath = remedy_journal::journal_path(&lab.state(), &p.run_id);
+    Journal::open(&jpath)
+        .unwrap()
+        .append(&Record::End {
+            run_id: p.run_id.clone(),
+            at: "2026-12-14T00:00:00Z".into(),
+            by: Some(remedy_journal::END_BY_RESTORE.into()),
+        })
+        .unwrap();
+    // 계획 저장도 재려고 첫 시도가 남긴 것을 치운다.
+    std::fs::remove_dir_all(lab.state().join("plan")).unwrap();
+    let container = lab.state().join("quarantine").join("run-test.rq");
+    let (journal_before, container_before) = (
+        std::fs::read(&jpath).unwrap(),
+        std::fs::read(&container).unwrap(),
+    );
+
+    let seen = Seen::default();
+    let err = Executor::new(&FsRestore, lab.state())
+        .with_progress(&seen)
+        .apply(&p)
+        .expect_err("되돌린 회차를 이어받으면 안 된다");
+    assert!(matches!(err, ApplyError::Undone(_)), "{err:?}");
+    assert_eq!(err.exit_code(), remedy_sdk::artifact::ExitCode::GuardStop);
+
+    assert!(
+        std::fs::read(&a).is_ok_and(|x| x == b"one")
+            && std::fs::read(&b).is_ok_and(|x| x == b"two"),
+        "되돌린 대상이 바뀌었다"
+    );
+    assert_eq!(
+        std::fs::read(&jpath).unwrap(),
+        journal_before,
+        "저널에 썼다"
+    );
+    assert_eq!(
+        std::fs::read(&container).unwrap(),
+        container_before,
+        "격리물을 다시 썼다"
+    );
+    assert!(!lab.state().join("plan").exists(), "계획을 저장했다");
+    assert!(
+        seen.0.borrow().is_empty(),
+        "이벤트를 냈다: {:?}",
+        seen.0.borrow()
+    );
 }
 
 #[test]

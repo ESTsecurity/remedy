@@ -68,6 +68,10 @@ pub enum ApplyError {
     /// 이 계획은 이미 끝까지 수행됐다.
     #[error("{msg} (run {0})", msg = remedy_sdk::i18n::t("이미 수행된 계획입니다. 다시 수행하려면 새로 계획하십시오", "this plan was already applied. Plan again to run it once more"))]
     AlreadyApplied(String),
+    /// 사람이 `restore` 로 **치료 전으로 되돌린** 회차다(저널의 `End{by:"restore"}`). 이어받으면 되돌린 대상을 다시
+    /// 지운다.
+    #[error("{msg} (run {0})", msg = remedy_sdk::i18n::t("치료 전으로 되돌린 작업입니다. 이어받지 않습니다. 다시 치료하려면 새로 계획하십시오", "this run was restored to how it was before treatment. Not resuming; plan again to treat it once more"))]
+    Undone(String),
     /// 저널은 백업이 끝났다고 하는데 격리 컨테이너가 없다.
     #[error("{msg} (run {run_id}, {path})", msg = remedy_sdk::i18n::t("격리 컨테이너가 없습니다. 이어서 삭제하면 되돌릴 수 없습니다", "quarantine container is missing. Continuing would be irreversible"))]
     ContainerMissing { run_id: String, path: String },
@@ -88,11 +92,13 @@ impl ApplyError {
             // 백업 전 중단은 가드가 막은 것이다. 파괴는 시작되지 않았다.
             ApplyError::StoppedBeforeDestruction(_) => ExitCode::GuardStop,
             ApplyError::Platform(remedy_platform::PlatformError::NoSpace(_)) => ExitCode::GuardStop,
-            // 셋 다 **막은 것**이지 실패한 것이 아니다. 그대로 진행했다면
+            // 넷 다 **막은 것**이지 실패한 것이 아니다. 그대로 진행했다면
             // 두 번 파괴하거나(AlreadyApplied), 승인받지 않은 것을
-            // 파괴하거나(PlanChanged), 되돌릴 수 없게(ContainerMissing) 됐다.
+            // 파괴하거나(PlanChanged), 되돌릴 수 없게(ContainerMissing) 됐거나,
+            // 사람이 되돌린 것을 다시 파괴했다(Undone).
             ApplyError::PlanChanged(_)
             | ApplyError::AlreadyApplied(_)
+            | ApplyError::Undone(_)
             | ApplyError::ContainerMissing { .. } => ExitCode::GuardStop,
             _ => ExitCode::UsageError,
         }
@@ -519,6 +525,14 @@ impl<'a> Executor<'a> {
         }
         let journal_path = remedy_journal::journal_path(&self.state_dir, &plan.run_id);
         let reading = Journal::read(&journal_path).map_err(ApplyError::Journal)?;
+
+        // **사람이 되돌린 회차는 잇지 않는다.** 맨 앞에서 거절한다 — 저널 · 계획 저장 · 격리물 · 복원 지점 ·
+        // `started` 이벤트 어느 것도 쓰기 전이다. [`where_to_resume`] 은 결과가 남지 않은 Action 이 있으면
+        // `End` 를 보지 않으므로(Continue · Restart) 거기에 맡기면 되돌린 대상을 다시 지운다. 끝까지 돈
+        // 회차를 되돌린 경우는 닫는 기록이 없어 지금처럼 '이미 수행된 계획' 이다.
+        if reading.undone() {
+            return Err(ApplyError::Undone(plan.run_id.clone()));
+        }
         let digest = plan_digest(plan);
 
         // **다른 계획으로 이어받지 않는다.** run_id 가 같아도 내용이 다르면,
@@ -651,6 +665,7 @@ impl<'a> Executor<'a> {
                     .append(&Record::End {
                         run_id: plan.run_id.clone(),
                         at: self.stamp(plan),
+                        by: None,
                     })
                     .map_err(ApplyError::Journal)?;
                 return Err(e);
@@ -786,6 +801,7 @@ impl<'a> Executor<'a> {
             .append(&Record::End {
                 run_id: plan.run_id.clone(),
                 at: self.stamp(plan),
+                by: None,
             })
             .map_err(ApplyError::Journal)?;
 
@@ -2486,6 +2502,7 @@ mod reason_tests {
             ApplyError::StoppedBeforeDestruction("seq 1: blocked".into()),
             ApplyError::PlanChanged("r1".into()),
             ApplyError::AlreadyApplied("r1".into()),
+            ApplyError::Undone("r1".into()),
             ApplyError::ContainerMissing {
                 run_id: "r1".into(),
                 path: "/tmp/x".into(),

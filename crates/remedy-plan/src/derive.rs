@@ -685,6 +685,19 @@ fn file_name_of(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
+/// 이 Op 은 **눈앞의 사람이 승인해야만** 수행한다 — 무인(`--yes`)이면 하지 않는다.
+///
+/// 지금은 `cert_store.remove` 하나다(까닭은 [`gate_needs_a_human`]). 계획기는 무인 계획에서 이 동작을 미루고
+/// (`gate_needs_a_human`), CLI 는 `apply` · `resume` 의 `--yes` 에서 이 동작이 든 계획을 5 로 막는다 — **두 자리가 이
+/// 함수 하나를 본다.** 갈라지면 `run --yes` 는 미루는데 남의 계획을 받는 `apply --plan --yes` 는 수행한다(1.36.0 까지
+/// 그랬다).
+///
+/// 기준은 **Op** 다. 실행기가 인증서를 지우는 갈래는 Op 로 정해지고, `user_impact` 는 계획 파일의 선택 칸이라 고친
+/// 계획에서 빠질 수 있다. 이동식 매체는 여기 없다 — 그것은 Op 이 아니라 대상이 놓인 매체로 가른다.
+pub fn needs_a_human(op: Op) -> bool {
+    op == Op::CertStoreRemove
+}
+
 /// 이유와 함께 `deferred` 로 남긴다.
 ///
 /// # 인증서 제거도 같은 자리다 (P8)
@@ -696,7 +709,7 @@ fn file_name_of(path: &str) -> &str {
 fn gate_needs_a_human(out: &mut Derived, scan: &ScanEnvelope, mode: Mode) {
     let mut kept = Vec::with_capacity(out.actions.len());
     for mut a in std::mem::take(&mut out.actions) {
-        if a.op == Op::CertStoreRemove {
+        if needs_a_human(a.op) {
             match mode {
                 Mode::Unattended => {
                     out.deferred.push(DeferredItem {

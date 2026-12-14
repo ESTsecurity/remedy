@@ -113,6 +113,8 @@ function New-LabPlan {
         host = @{ hostname = $env:COMPUTERNAME; os = "windows"; version = "10"; arch = "amd64" }
         core = @{ version = "0"; build = "d" }; plugins = @()
         actions = $actions; verdicts = @("g0")
+        # 읽기 상한 — 계획기가 싣는 칸이다. 없으면 실행 전 다시 검사가 파일 대상을 막는다(5 · 1.37.0~).
+        scan_roots = @($P6)
     }
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }

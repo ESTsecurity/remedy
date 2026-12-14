@@ -207,6 +207,9 @@ pub fn plan_with(
             // **손으로 올리는 사람이 볼 것**이다 (설계-09 "제출을 제품 밖으로").
             // 계획이 나르므로 `support-bundle` 이 `--run` 만으로 보여 준다.
             submit_hint: manifest.and_then(|m| m.submit_hint.clone()),
+            // 읽기 상한도 계획까지 따라간다 — `apply --plan` · `resume` 이 `--plugin` 없이 불려도 실행 전 다시
+            // 검사가 상한을 댄다.
+            scan_roots: scan.body.scan_roots.clone(),
         },
     })
 }

@@ -42,10 +42,14 @@ pub fn journal_path(state_dir: &Path, run_id: &str) -> PathBuf {
     state_dir.join("journal").join(format!("{run_id}.jsonl"))
 }
 
+/// `End.by` 의 값 — 사람이 `restore` 로 **치료 전으로 되돌리며 닫은** 회차 ([`Reading::undone`]).
+pub const END_BY_RESTORE: &str = "restore";
+
 /// 아직 끝나지 않은 실행의 저널들.
 ///
 /// 재기동한 실행기가 **이어서 수행할 것**을 찾는 자리다. 끝난 실행(`End` 기록이
-/// 있는 것)은 제외한다.
+/// 있는 것)은 제외한다. `restore` 가 되돌리며 닫은 회차(`End{by:"restore"}`)도 마지막 줄이 `End` 이므로
+/// 여기서 빠진다 — 메뉴 · `resume`(`--run` 없음) · 지원 묶음이 그것을 따른다.
 pub fn unfinished(state_dir: &Path) -> std::io::Result<Vec<(String, Reading)>> {
     let dir = state_dir.join("journal");
     let rd = match std::fs::read_dir(&dir) {
@@ -64,7 +68,9 @@ pub fn unfinished(state_dir: &Path) -> std::io::Result<Vec<(String, Reading)>> {
             None => continue,
         };
         let reading = Journal::read(&p)?;
-        if !reading.finished() {
+        // 되돌린 회차는 닫은 뒤에 줄이 붙어(옛 엔진의 이어받기) 마지막 줄이 `End` 가 아니어도 뺀다 — 거절
+        // ([`Reading::undone`])과 같은 기준이어야 목록에 서 놓고 고르면 5 가 되는 줄이 생기지 않는다.
+        if !reading.finished() && !reading.undone() {
             out.push((run_id, reading));
         }
     }
@@ -114,7 +120,19 @@ pub enum Record {
         outcome: Outcome,
     },
     /// 실행이 끝났다.
-    End { run_id: String, at: String },
+    End {
+        run_id: String,
+        at: String,
+        /// **누가 닫았는가.** 실행기가 끝까지 돌아 닫으면 없다. `restore` 가 끝나지 않은 회차를 되돌리며 닫으면
+        /// [`END_BY_RESTORE`] 다 — 그 회차는 이어받지 않는다([`Reading::undone`]).
+        ///
+        /// 닫힌 열거가 아니라 문자열이다. 다음 엔진이 새 값을 적어도 이 엔진은 그 줄을 `End` 로 읽는다 — 열거면
+        /// 파싱에 실패해 잘린 꼬리로 읽히고, 이어받을 때 그 줄을 잘라 지운다. 옛 엔진도 모르는 칸을 무시하므로
+        /// 이 줄을 `End` 로 읽는다 — 그래서 옛 엔진의 목록에서도 빠진다. 다만 **옛 엔진은 이 칸으로 거절하지
+        /// 않는다** — 그 회차를 이름(`resume --run` · 같은 계획의 `apply`)으로 부르면 잇는다(연동 계약 §6).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     /// **크래시 뒤에 이어받았다.** 이 줄 위와 아래는 서로 다른 프로세스가 썼다.
     ///
     /// 없어도 이어서 수행할 수는 있다. 그런데 감사 로그를 읽는 사람이 같은
@@ -243,6 +261,16 @@ impl Reading {
     /// 이 실행이 정상적으로 끝났는가.
     pub fn finished(&self) -> bool {
         matches!(self.records.last(), Some(Record::End { .. }))
+    }
+
+    /// 사람이 `restore` 로 **치료 전으로 되돌린** 회차인가 — 기록 **어디에든** `End{by:"restore"}` 가 있으면 참이다.
+    ///
+    /// 마지막 줄만 보지 않는다. 닫은 뒤에 다른 프로세스(잠금 밖에서 돌던 실행 · 옛 엔진의 이어받기)가 줄을
+    /// 덧붙이면 마지막 줄이 바뀌는데, 되돌렸다는 사실은 그대로다 — 마지막 줄로 세면 그 닫음이 조용히 사라진다.
+    pub fn undone(&self) -> bool {
+        self.records
+            .iter()
+            .any(|r| matches!(r, Record::End { by: Some(by), .. } if by == END_BY_RESTORE))
     }
 }
 
@@ -412,6 +440,7 @@ mod tests {
         let end = Record::End {
             run_id: "r1".into(),
             at: "2026-09-23T00:00:01Z".into(),
+            by: None,
         };
         let p = tmp("autorun");
         {
@@ -460,6 +489,7 @@ mod tests {
             j.append(&Record::End {
                 run_id: "r1".into(),
                 at: "2026-08-21T00:00:01Z".into(),
+                by: None,
             })
             .unwrap();
         }
@@ -481,6 +511,7 @@ mod tests {
             .append(&Record::End {
                 run_id: "r1".into(),
                 at: "t".into(),
+                by: None,
             })
             .unwrap();
         assert_eq!(Journal::read(&p).unwrap().records.len(), 2);
@@ -591,6 +622,7 @@ mod tests {
             j.append(&Record::End {
                 run_id: "run-done".into(),
                 at: "t".into(),
+                by: None,
             })
             .unwrap();
         }
@@ -617,6 +649,139 @@ mod tests {
         assert!(unfinished(&empty).unwrap().is_empty());
 
         std::fs::remove_dir_all(&base).ok();
+    }
+
+    fn end_by(run_id: &str, by: Option<&str>) -> Record {
+        Record::End {
+            run_id: run_id.into(),
+            at: "2026-12-14T00:00:00Z".into(),
+            by: by.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn a_journal_closed_by_restore_is_left_out_of_resume() {
+        // 되돌린 회차를 이어받으면 **되돌린 대상을 다시 지운다.** restore 가 끝나지 않은 저널을 닫으면 이어받기
+        // 목록에서 빠지고, 그 회차가 되돌려졌다는 사실이 남아야 한다.
+        let base = std::env::temp_dir().join("remedy-journal-closed-by-restore");
+        let _ = std::fs::remove_dir_all(&base);
+
+        let closed = journal_path(&base, "run-closed");
+        {
+            let mut j = Journal::open(&closed).unwrap();
+            j.append(&start()).unwrap();
+            j.append(&Record::Intent {
+                seq: 1,
+                op: Op::FileDelete,
+                target: "c:\\x".into(),
+            })
+            .unwrap();
+            j.append(&Record::Backup {
+                seq: 1,
+                entry_id: "e0".into(),
+            })
+            .unwrap();
+            j.append(&end_by("run-closed", Some(END_BY_RESTORE)))
+                .unwrap();
+        }
+        let done = journal_path(&base, "run-done");
+        {
+            let mut j = Journal::open(&done).unwrap();
+            j.append(&start()).unwrap();
+            j.append(&end_by("run-done", None)).unwrap();
+        }
+
+        let r = Journal::read(&closed).unwrap();
+        assert!(r.finished() && r.undone(), "{:?}", r.records);
+        // 끝까지 돌아 닫은 회차는 되돌린 회차가 아니다.
+        assert!(!Journal::read(&done).unwrap().undone());
+        assert!(unfinished(&base).unwrap().is_empty(), "닫은 회차가 남았다");
+
+        // 닫은 뒤에 줄이 붙어(옛 엔진이 이름으로 이어받다 멈춤) 마지막 줄이 `End` 가 아니어도 목록에 다시 서지 않는다 —
+        // 서면 메뉴 줄을 골랐을 때 5 이고, `resume`(`--run` 없음)이 그 5 에서 멈춰 뒤 회차를 잇지 않는다.
+        Journal::open(&closed)
+            .unwrap()
+            .append(&Record::Note { text: "n".into() })
+            .unwrap();
+        let r = Journal::read(&closed).unwrap();
+        assert!(!r.finished() && r.undone(), "{:?}", r.records);
+        assert!(
+            unfinished(&base).unwrap().is_empty(),
+            "닫은 뒤 줄이 붙은 회차가 목록에 다시 섰다"
+        );
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn a_journal_stays_undone_wherever_the_restore_end_sits() {
+        // 마지막 줄만 보면 닫은 뒤에 덧붙은 줄이 그 닫음을 지운다.
+        let reopened = Reading {
+            records: vec![
+                start(),
+                end_by("r1", Some(END_BY_RESTORE)),
+                Record::Resumed {
+                    run_id: "r1".into(),
+                    at: "t".into(),
+                    after_records: 2,
+                },
+                Record::Outcome {
+                    seq: 1,
+                    outcome: Outcome::Done,
+                },
+                end_by("r1", None),
+            ],
+            ..Reading::default()
+        };
+        assert!(reopened.undone());
+
+        let trailing = Reading {
+            records: vec![
+                start(),
+                end_by("r1", Some(END_BY_RESTORE)),
+                Record::Note { text: "n".into() },
+            ],
+            ..Reading::default()
+        };
+        assert!(
+            !trailing.finished(),
+            "End 뒤에 줄이 붙으면 끝나지 않은 회차다"
+        );
+        assert!(trailing.undone(), "되돌렸다는 사실이 사라졌다");
+    }
+
+    #[test]
+    fn an_end_line_of_the_journal_reads_whatever_engine_wrote_it() {
+        // 옛 줄(by 없음) · 이 엔진의 줄 · 다음 엔진의 줄(모르는 값 · 모르는 칸)이 모두 `End` 로 읽혀야 한다.
+        // 파싱에 실패하면 잘린 꼬리로 읽히고, 이어받을 때 그 줄을 잘라 지운다.
+        let old: Record =
+            serde_json::from_str(r#"{"rec":"end","run_id":"r1","at":"2026-12-14T00:00:00Z"}"#)
+                .expect("옛 줄");
+        assert_eq!(old, end_by("r1", None));
+
+        let newer: Record = serde_json::from_str(
+            r#"{"rec":"end","run_id":"r1","at":"t","by":"restore","future":1}"#,
+        )
+        .expect("모르는 칸이 붙은 줄");
+        let Record::End { by, .. } = &newer else {
+            panic!("end 가 아니다: {newer:?}")
+        };
+        assert_eq!(by.as_deref(), Some(END_BY_RESTORE));
+
+        let other: Record =
+            serde_json::from_str(r#"{"rec":"end","run_id":"r1","at":"t","by":"operator"}"#)
+                .expect("모르는 값");
+        let r = Reading {
+            records: vec![start(), other],
+            ..Reading::default()
+        };
+        assert!(r.finished(), "모르는 값의 End 가 끝남으로 읽히지 않는다");
+        assert!(!r.undone(), "모르는 값을 되돌림으로 읽었다");
+
+        // 값이 없으면 줄에 나타나지도 않는다 — 끝까지 돈 회차의 줄은 옛 꼴 그대로다.
+        let plain = serde_json::to_string(&end_by("r1", None)).unwrap();
+        assert!(!plain.contains("\"by\""), "{plain}");
+        let closed = serde_json::to_string(&end_by("r1", Some(END_BY_RESTORE))).unwrap();
+        assert!(closed.contains(r#""by":"restore""#), "{closed}");
     }
 
     #[test]
@@ -646,6 +811,7 @@ mod tests {
         j.append(&Record::End {
             run_id: "r1".into(),
             at: "2026-08-21T00:00:06Z".into(),
+            by: None,
         })
         .unwrap();
 
@@ -823,6 +989,7 @@ mod stamp_tests {
             &Record::End {
                 run_id: "r".into(),
                 at: "2026-01-01T00:00:00Z".into(),
+                by: None,
             },
             "2030-01-01T00:00:00Z",
         )

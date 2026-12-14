@@ -95,14 +95,26 @@
 # FW4 · FW5 는 qemu · OVMF · 커널 · 정적 busybox 를 요구한다. 없으면 컨테이너 안에서만 apt 로 깔고(`--force` 회차는
 # 깔지 않는다), 깔지 못하면 못 잼이다. 가속이 없으면(TCG) 두 갈래에 몇 분 걸린다.
 #
-# 칸 수는 엔진 1.31.0 부터 40 이다(CA 도구가 없는 이미지는 못 잼 C2b · D5b 를 더해 42). 1.28.0 ~ 1.30.0 은 FW1 ~ FW5 를
-# 건너뛰어 35(37)이고, 1.27.0 은 K1 ~ K3 도 건너뛰어 32(34), 그 앞의 엔진은 #172 의 열둘도 건너뛰어 20 이다(CA 도구가
-# 없으면 C2b 를 더해 21).
+# # 무인 apply 와 신뢰 루트 인증서의 칸 (엔진 1.37.0 부터)
+#
+# 1.37.0 부터 `apply` · `resume` 의 `--yes`(무인)는 신뢰 루트 인증서 제거(`cert_store.remove`)가 든 계획을 아무것도
+# 바꾸지 않고 5 로 거절한다 — 계획기가 무인 계획에서 그 Op 을 미루는 것과 같은 기준이다. 그래서 C 는 `--yes` 대신 pty
+# 에서 하네스가 '예' 를 넣는 대화형 승인으로 수행한다(`exam-apply.sh` 와 같다). 그 앞의 엔진도 같은 길로 돈다. 그 앞의
+# 엔진이면 C0 은 `건너뜀 — 엔진 <판> < 1.37.0` 을 적고 판정하지 않고, 공개본에서 결함을 재현하는 `JUDGE_ALL=1` 회차는
+# 판정한다 — 그 엔진은 인증서를 지우고 1(CA 도구가 없으면 3)로 끝나 C0 이 실패한다.
+#
+#   C0  복원(D) 뒤 C 와 같은 scan 계획을 `apply --yes` 로 부으면 5 이고 기계를 바꾸지 않는다 — lab-ca.crt 그대로 ·
+#       capture-state 가 앞뒤로 같다 · 이벤트 파일 · 저널 · 격리소 없음 · 화면에 인증서 거절 줄이 있다
+#
+# 칸 수는 엔진 1.37.0 부터 41 이다(CA 도구가 없는 이미지는 못 잼 C2b · D5b 를 더해 43). 1.31.0 ~ 1.36.0 은 C0 을
+# 건너뛰어 40(42), 1.28.0 ~ 1.30.0 은 FW1 ~ FW5 도 건너뛰어 35(37)이고, 1.27.0 은 K1 ~ K3 도 건너뛰어 32(34), 그 앞의
+# 엔진은 #172 의 열둘도 건너뛰어 20 이다(CA 도구가 없으면 C2b 를 더해 21). `JUDGE_ALL=1` 회차는 #172 의 열둘과 C0 을
+# 판과 상관없이 판정한다.
 #
 # # 쓰는 법 (컨테이너 안)
 #
 #     verify-linux.sh --bin /w/target-linux/release/remedy --out /w/out
-#     JUDGE_ALL=1 verify-linux.sh --bin <공개본 remedy> --out /w/out     # 1.27.0 앞의 판에서 #172 를 재현
+#     JUDGE_ALL=1 verify-linux.sh --bin <공개본 remedy> --out /w/out     # 1.27.0 앞의 판에서 #172 를 재현(C0 도 판정)
 #
 # 호스트에서는 `invoke-linux-verify.sh` 가 컨테이너를 띄워 이것을 부른다.
 
@@ -153,6 +165,16 @@ if [ "$(printf '%s\n%s\n' "$FIRMWARE_SINCE" "$ENGINE" | sort -V | head -1)" = "$
     JUDGE_F=1; JUDGE_F_WHY="판정 — 엔진 $ENGINE ≥ $FIRMWARE_SINCE"
 else
     JUDGE_F=0; JUDGE_F_WHY="건너뜀 — 엔진 $ENGINE < $FIRMWARE_SINCE"
+fi
+# 무인 apply 와 신뢰 루트 인증서의 칸(C0)을 판정하는가(머리말) — 엔진 판이 그 이상이거나, 공개본에서 결함을 재현하는
+# 회차(`JUDGE_ALL=1`)다. 판 게이트가 없으면 main 의 하네스를 지난 공개본(1.36.0 이하)으로 도는 회차가 C0 에서 실패한다.
+CERT_SINCE=1.37.0
+if [ "$(printf '%s\n%s\n' "$CERT_SINCE" "$ENGINE" | sort -V | head -1)" = "$CERT_SINCE" ]; then
+    JUDGE_C0=1; JUDGE_C0_WHY="판정 — 엔진 $ENGINE ≥ $CERT_SINCE"
+elif [ "${JUDGE_ALL:-0}" = 1 ]; then
+    JUDGE_C0=1; JUDGE_C0_WHY="판정 — JUDGE_ALL=1 (엔진 $ENGINE < $CERT_SINCE)"
+else
+    JUDGE_C0=0; JUDGE_C0_WHY="건너뜀 — 엔진 $ENGINE < $CERT_SINCE"
 fi
 
 mkdir -p "$OUT"
@@ -215,6 +237,15 @@ skip_firmware() {
     for n in "$@"; do
         SKIPPED_F=$((SKIPPED_F + 1))
         printf '  건너뜀 %-44s %s\n' "$n" "엔진 $ENGINE < $FIRMWARE_SINCE"
+    done
+}
+# 무인 apply 와 신뢰 루트 인증서의 칸(엔진 1.37.0 부터).
+SKIPPED_C0=0
+skip_cert() {
+    local n
+    for n in "$@"; do
+        SKIPPED_C0=$((SKIPPED_C0 + 1))
+        printf '  건너뜀 %-44s %s\n' "$n" "엔진 $ENGINE < $CERT_SINCE"
     done
 }
 
@@ -321,6 +352,7 @@ echo "  PID 1   $(cat /proc/1/comm 2>/dev/null || echo 불명)"
 echo "  #172 칸 $JUDGE_WHY"
 echo "  kernel 칸 $JUDGE_K_WHY"
 echo "  firmware 칸 $JUDGE_F_WHY"
+echo "  C0 칸 $JUDGE_C0_WHY"
 echo
 
 # ── 픽스처 ──────────────────────────────────────────────────────────
@@ -529,9 +561,21 @@ check "B4 미룬 것이 카탈로그가 선언한 것뿐이다" \
 # ════════════════════════════════════════════════════════════════════
 echo "── C. 치료 ──"
 
-"$BIN" apply --plan "$PLAN" --yes --state-dir "$STATE" \
-    --events "$OUT/apply.ndjson" > "$OUT/apply.log" 2>&1
+# **사람이 승인해 수행한다.** 이 계획은 `--yes` 없이 지은 scan 계획이라 신뢰 루트 인증서 제거(`cert_store.remove`)가
+# 들어 있고, 엔진 1.37.0 부터 `apply --yes`(무인)는 그런 계획을 5 로 거절한다(C0). 그래서 `exam-apply.sh` 처럼 `script`
+# 로 pty 를 만들어 하네스가 '예' 를 넣는다 — 파이프로 답을 밀어 넣으면 코어가 터미널이 아니라고 보고 아무것도 하지
+# 않는다(2). 사람이 승인한 인증서 제거와 그 복원(C2 · D5)이 계속 되는지를 재는 자리다.
+#
+# **명령 안에서 `TERM=dumb NO_COLOR=1` 로 고정한다.** pty 위로 그릴 줄 아는 TERM 이 넘어오면 화면이 줄 앞에 색 표지를
+# 얹어 아래 `^  실패 ` 셈이 0 이 되고, 실패가 있어도 C1 이 조용히 지난다. pty 를 거친 출력의 `\r` 은 지운다.
+printf 'yes\n' | script -qec \
+    "TERM=dumb NO_COLOR=1 '$BIN' apply --plan '$PLAN' --state-dir '$STATE' --events '$OUT/apply.ndjson'" \
+    /dev/null > "$OUT/apply.pty.log" 2>&1
 rc=$?
+tr -d '\r' < "$OUT/apply.pty.log" > "$OUT/apply.log"
+rm -f "$OUT/apply.pty.log"
+# 승인 프롬프트가 떴는가 — 뜨지 않았으면 대화형 길을 재지 못한 것이다(pty 를 만들지 못하면 '승인할 사람이 없습니다').
+asked="$(grep -c '진행하려면' "$OUT/apply.log")"
 # CA 도구가 없는 이미지에서는 `cert_store.remove` 하나가 거부되어 3(부분 실패)
 # 이 정상이다. 그것 말고 실패한 것이 있으면 3 이라도 실패다.
 # `grep -c` 는 0건일 때 "0" 을 찍고 종료 코드 1 을 낸다. `|| echo 0` 을 붙이면
@@ -540,8 +584,8 @@ other_fail="$(grep -c '^  실패 ' "$OUT/apply.log" 2>/dev/null)" || other_fail=
 [ -z "$CA_TOOL" ] && expect_rc=3 || expect_rc=1
 [ -z "$CA_TOOL" ] && expect_fail=1 || expect_fail=0
 check "C1 apply 가 완료한다" \
-    "$([ $rc -eq $expect_rc ] && [ "$other_fail" -le "$expect_fail" ] && echo 1 || echo 0)" \
-    "exit=$rc (기대 $expect_rc) · 실패한 Action ${other_fail}건"
+    "$([ $rc -eq $expect_rc ] && [ "$other_fail" -le "$expect_fail" ] && [ "${asked:-0}" -ge 1 ] && echo 1 || echo 0)" \
+    "exit=$rc (기대 $expect_rc) · 실패한 Action ${other_fail}건 · pty 승인 프롬프트 ${asked:-0}번"
 
 bash "$HERE/capture-state.sh" > "$OUT/after.json"
 
@@ -857,6 +901,48 @@ check "F2 그것이 기능을 막지 않았다" \
        [ "$FAIL_NEW" -gt 0 ] && echo " · #172 칸의 실패 ${FAIL_NEW}건은 따로 센다")"
 
 # ════════════════════════════════════════════════════════════════════
+# C0. 무인 apply 와 신뢰 루트 인증서 (엔진 1.37.0 부터)
+# ════════════════════════════════════════════════════════════════════
+#
+# C 가 사람의 승인으로 수행한 그 계획(`cert_store.remove` 가 든 scan 계획)을 이번에는 `--yes` 로 붓는다 — 인증서를
+# 확인할 사람이 없으므로 아무것도 바꾸지 않고 5 여야 한다. **복원(D) 뒤에 둔다.** lab-ca.crt 가 제자리에 돌아온
+# 기계에서 재야 '그대로' 가 뜻이 있고, 결함 엔진(`JUDGE_ALL=1` 회차)이 여기서 계획을 수행해도 C · D 의 판정을 더럽히지
+# 않는다. F2 뒤인 것은 K · FW 와 같은 까닭이다 — 서명과 상관없는 엔진 동작을 잰다. 상태 폴더 · 이벤트 파일은 따로
+# 둔다(E 의 저널과 섞이지 않게). '바꾸지 않았다' 는 capture-state 의 앞뒤가 캡처 시각 줄(`"captured"` — 초 단위라 두
+# 캡처 사이에 바뀐다)을 뺀 바이트까지 같은 것으로 잰다. 복원 뒤 lab-ca.crt 가 없으면 잴 수 없다(못잼 — D5 가 실패로 센다).
+echo "── C0. 무인 apply 와 신뢰 루트 인증서 ──"
+if [ "$JUDGE_C0" = 1 ]; then
+    C0_STATE="$OUT/c0-state"
+    C0_EV="$OUT/c0.ndjson"
+    rm -rf "$C0_STATE" "$C0_EV"
+    bash "$HERE/capture-state.sh" > "$OUT/c0-before.json"
+    ca_b="$(present "$OUT/c0-before.json" '/usr/local/share/ca-certificates/lab-ca\.crt')"
+    if [ "$ca_b" != true ]; then
+        check "C0 무인 apply 는 인증서 제거를 5 로 거절하고 기계를 바꾸지 않는다" - \
+            "잴 수 없다 — 복원 뒤 lab-ca.crt 가 없다(${ca_b:-캡처에 없음})"
+    else
+        "$BIN" apply --plan "$PLAN" --yes --state-dir "$C0_STATE" --events "$C0_EV" > "$OUT/c0.log" 2>&1
+        rc0=$?
+        bash "$HERE/capture-state.sh" > "$OUT/c0-after.json"
+        ca_a="$(present "$OUT/c0-after.json" '/usr/local/share/ca-certificates/lab-ca\.crt')"
+        same0="$(cmp -s <(grep -v '^  "captured": ' "$OUT/c0-before.json") \
+                        <(grep -v '^  "captured": ' "$OUT/c0-after.json") && echo 예 || echo 아니오)"
+        # 이벤트 파일 · 저널 · 격리소 — 승인 문에서 멈췄으면 하나도 없다(회차 로그는 그 앞에서 쓴다 — 바꿈이 아니다).
+        trace0=""
+        for f in "$C0_EV" "$C0_STATE/journal" "$C0_STATE/quarantine"; do
+            [ -e "$f" ] && trace0="$trace0 $(basename "$f")"
+        done
+        said0="$(grep -c '신뢰 루트 인증서' "$OUT/c0.log")"
+        check "C0 무인 apply 는 인증서 제거를 5 로 거절하고 기계를 바꾸지 않는다" \
+            "$([ "$rc0" -eq 5 ] && [ "$ca_a" = true ] && [ "$same0" = 예 ] && [ -z "$trace0" ] \
+               && [ "${said0:-0}" -ge 1 ] && echo 1 || echo 0)" \
+            "exit=$rc0 (기대 5) · lab-ca.crt $([ "$ca_a" = true ] && echo 그대로 || echo 사라짐) · 기계 그대로 $same0 · 남은 흔적${trace0:- 없음} · 거절 줄 ${said0:-0}"
+    fi
+else
+    skip_cert "C0"
+fi
+
+# ════════════════════════════════════════════════════════════════════
 # K. 지금 도는 커널 (엔진 1.28.0 부터)
 # ════════════════════════════════════════════════════════════════════
 #
@@ -1059,7 +1145,8 @@ echo
 echo "통과 $PASS · 실패 $FAIL · 못잼 $UNMEASURED  (전체 $((PASS + FAIL + UNMEASURED)))$(
      [ "$SKIPPED" -gt 0 ] && echo " · 건너뜀 $SKIPPED — 엔진 $ENGINE < $NEW_SINCE")$(
      [ "$SKIPPED_K" -gt 0 ] && echo " · 건너뜀 $SKIPPED_K — 엔진 $ENGINE < $KERNEL_SINCE")$(
-     [ "$SKIPPED_F" -gt 0 ] && echo " · 건너뜀 $SKIPPED_F — 엔진 $ENGINE < $FIRMWARE_SINCE")"
+     [ "$SKIPPED_F" -gt 0 ] && echo " · 건너뜀 $SKIPPED_F — 엔진 $ENGINE < $FIRMWARE_SINCE")$(
+     [ "$SKIPPED_C0" -gt 0 ] && echo " · 건너뜀 $SKIPPED_C0 — 엔진 $ENGINE < $CERT_SINCE")"
 [ "$UNMEASURED" -gt 0 ] && echo "  ** 못 잰 것은 통과가 아니다. 위 노란 줄이 무엇을 못 봤는지 말한다."
 
 # Windows 쪽과 같은 모양으로 남기되 `ok` 가 셋째 값을 갖는다 — 못 잰 것은

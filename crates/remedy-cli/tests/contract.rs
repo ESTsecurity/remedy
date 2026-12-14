@@ -159,7 +159,12 @@ remediate:
 
     /// 치료를 한 번 돌린다(`run --yes --out-dir`). 종료 1 과 대상이 사라진 것을 확인하고 그 회차 번호를 돌려준다.
     fn treat(&self, rule: &str, target: &Path) -> String {
-        let out = self.s("treat-out");
+        self.treat_into(rule, target, "treat-out")
+    }
+
+    /// [`Lab::treat`] 의 결과 폴더(`out`)를 고른다 — 회차마다 계획 파일을 따로 남긴다.
+    fn treat_into(&self, rule: &str, target: &Path, out: &str) -> String {
+        let out_dir = self.s(out);
         let o = remedy(
             "ko",
             &[
@@ -168,14 +173,30 @@ remediate:
                 rule,
                 "--yes",
                 "--out-dir",
-                &out,
+                &out_dir,
                 "--state-dir",
                 &self.state(),
             ],
         );
         assert_eq!(o.code, 1, "치료가 서지 않았다\n{}", o.text);
         assert!(!target.exists(), "치료했는데 대상이 남았다\n{}", o.text);
-        run_id_of(&self.path("treat-out").join("plan.json"))
+        run_id_of(&self.path(out).join("plan.json"))
+    }
+
+    /// 그 회차의 저널을 마지막 `backup` 줄까지만 남긴다 — 백업을 마치고 파괴를 적기 전에 멈춘 회차다(저널 꼴은
+    /// 계약 밖이라 이 시험이 회차를 만드는 수단으로만 쓴다).
+    fn stop_before_destroying(&self, run_id: &str) {
+        let p = self
+            .path("state")
+            .join("journal")
+            .join(format!("{run_id}.jsonl"));
+        let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+        let lines: Vec<&str> = text.lines().collect();
+        let last = lines
+            .iter()
+            .rposition(|l| l.contains(r#""rec":"backup""#))
+            .unwrap_or_else(|| panic!("백업 줄이 없다: {text}"));
+        std::fs::write(&p, lines[..=last].join("\n") + "\n").expect("저널");
     }
 }
 
@@ -761,6 +782,564 @@ fn restore_unknown_run_is_usage_error() {
     assert!(
         !target.exists(),
         "없는 회차의 restore 가 되돌렸다\n{}",
+        o.text
+    );
+}
+
+#[test]
+fn restored_unfinished_run_is_not_resumed() {
+    // 끝나지 않은 회차를 되돌린 뒤 이어받으면 되돌린 대상을 다시 지운다 — 1.36.0 까지 `resume --run` 이 그렇게 1 을
+    // 냈다. 끝나지 않은 회차 셋을 만든다(백업을 마치고 파괴를 적기 전에 멈춘 꼴): X 는 되돌리고, Z 는 대조(같은
+    // 호출 꼴이 되돌리지 않은 회차는 잇는다), Y 는 인자 없는 resume 이 이을 회차다. 모든 호출에 --plugin 을 준다 —
+    // 읽기 상한을 세우지 못한 5 가 이 시험의 5 를 대신하지 않게.
+    let lab = Lab::new("restored_unfinished_run_is_not_resumed");
+    let rule = lab.rule();
+    let state = lab.state();
+    let x_target = lab.infected_tree();
+    let x = lab.treat_into(&rule, &x_target, "out-x");
+    lab.stop_before_destroying(&x);
+    let app = lab.path("tree").join("app");
+    let (y_target, z_target) = (app.join("y.evil"), app.join("z.evil"));
+    std::fs::write(&y_target, BODY).expect("Y 대상");
+    let y = lab.treat_into(&rule, &y_target, "out-y");
+    lab.stop_before_destroying(&y);
+    std::fs::write(&z_target, BODY).expect("Z 대상");
+    let z = lab.treat_into(&rule, &z_target, "out-z");
+    lab.stop_before_destroying(&z);
+    // Y · Z 는 아직 지우지 않은 상태로 둔다.
+    std::fs::write(&y_target, BODY).expect("Y 대상");
+    std::fs::write(&z_target, BODY).expect("Z 대상");
+
+    let o = remedy(
+        "ko",
+        &["restore", "--run", &x, "--yes", "--state-dir", &state],
+    );
+    assert_eq!(o.code, 0, "restore: {}", o.text);
+    assert!(lab.intact(&x_target), "되돌리지 않았다\n{}", o.text);
+    let x_journal = lab.path("state").join("journal").join(format!("{x}.jsonl"));
+    let closed = std::fs::read(&x_journal).expect("X 저널");
+
+    // 되돌린 회차를 이름으로 이어받지 않는다.
+    let o = remedy(
+        "ko",
+        &[
+            "resume",
+            "--run",
+            &x,
+            "--yes",
+            "--plugin",
+            &rule,
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_eq!(o.code, 5, "resume --run: {}", o.text);
+    assert!(
+        lab.intact(&x_target),
+        "resume --run 이 되돌린 대상을 바꿨다\n{}",
+        o.text
+    );
+    assert_eq!(
+        std::fs::read(&x_journal).expect("X 저널"),
+        closed,
+        "resume --run 이 되돌린 회차의 저널에 썼다\n{}",
+        o.text
+    );
+
+    // 같은 계획으로도 잇지 않는다.
+    let out_x = lab.s("out-x/plan.json");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &out_x,
+            "--yes",
+            "--plugin",
+            &rule,
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_eq!(o.code, 5, "apply --plan: {}", o.text);
+    assert!(
+        lab.intact(&x_target),
+        "apply --plan 이 되돌린 대상을 바꿨다\n{}",
+        o.text
+    );
+    assert_eq!(
+        std::fs::read(&x_journal).expect("X 저널"),
+        closed,
+        "apply --plan 이 되돌린 회차의 저널에 썼다\n{}",
+        o.text
+    );
+
+    // 대조 — 같은 호출 꼴이 되돌리지 않은 회차는 잇는다. 앞의 5 는 '다른 계획' 거절이 아니다.
+    let out_z = lab.s("out-z/plan.json");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &out_z,
+            "--yes",
+            "--plugin",
+            &rule,
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_eq!(o.code, 1, "대조 apply --plan: {}", o.text);
+    assert!(!z_target.exists(), "대조 회차를 잇지 않았다\n{}", o.text);
+
+    // 인자 없는 resume 은 되돌린 회차를 건너뛰고 남은 회차를 잇는다.
+    let o = remedy(
+        "ko",
+        &["resume", "--yes", "--plugin", &rule, "--state-dir", &state],
+    );
+    assert_eq!(o.code, 1, "resume: {}", o.text);
+    assert!(!y_target.exists(), "남은 회차를 잇지 않았다\n{}", o.text);
+    assert!(
+        lab.intact(&x_target),
+        "resume 이 되돌린 대상을 바꿨다\n{}",
+        o.text
+    );
+    assert_eq!(
+        std::fs::read(&x_journal).expect("X 저널"),
+        closed,
+        "resume 이 되돌린 회차의 저널에 썼다\n{}",
+        o.text
+    );
+}
+
+// ─────────────────────────────────────── 실행 전 다시 검사의 읽기 상한
+//
+// `apply --plan` · `resume` 은 파괴 전에 대상이 읽기 상한(`scan_roots`) 안인지 다시 잰다. 상한은 `--plugin` 룰 →
+// 계획에 실린 값 차례로 서고(`resume` 은 저장된 계획이 앞선다), 둘 다 없으면 파일 대상은 5 다. 1.36.0 까지는 상한을
+// 세우지 못하면 대조를 건너뛰어 상한 밖 파일을 격리했다(종료 1).
+
+impl Lab {
+    /// 룰의 읽기 상한(`tree`) 밖에 둔 파일 — 룰이 찾는 모양(`.evil`)이지만 검사가 본 적 없는 자리다.
+    fn outside_victim(&self) -> PathBuf {
+        let dir = self.path("outside");
+        std::fs::create_dir_all(&dir).expect("상한 밖 폴더");
+        let p = dir.join("victim.evil");
+        std::fs::write(&p, BODY).expect("상한 밖 파일");
+        p
+    }
+
+    /// 감염된 트리를 검사해(`scan --out-dir out` · 2) 계획을 짓고 그 계획 파일의 경로를 돌려준다.
+    fn scanned_plan(&self, rule: &str) -> PathBuf {
+        let out = self.s("out");
+        let o = remedy(
+            "ko",
+            &[
+                "scan",
+                "--plugin",
+                rule,
+                "--out-dir",
+                &out,
+                "--state-dir",
+                &self.state(),
+            ],
+        );
+        assert_eq!(o.code, 2, "검사가 찾지 못했다\n{}", o.text);
+        self.path("out").join("plan.json")
+    }
+
+    /// 계획의 첫 동작 대상만 `target` 으로 바꿔 `file` 에 쓴다 — 계획 파일을 고친 꼴이다. `ceiling` 이 거짓이면
+    /// 계획에 실린 읽기 상한 칸(`scan_roots`)도 지운다 — 그 칸이 없던 엔진(1.36.0 이하)이 지은 계획 · 손 계획의 꼴이다.
+    fn retarget(&self, plan: &Path, target: &Path, ceiling: bool, file: &str) -> String {
+        let mut v = json(plan);
+        assert!(
+            v["scan_roots"].as_array().is_some_and(|r| !r.is_empty()),
+            "계획에 읽기 상한 칸이 없다: {v}"
+        );
+        v["actions"][0]["target"] = serde_json::json!(target.to_string_lossy());
+        if !ceiling {
+            v.as_object_mut().expect("봉투").remove("scan_roots");
+        }
+        let p = self.path(file);
+        std::fs::write(&p, serde_json::to_vec_pretty(&v).expect("계획")).expect("계획");
+        p.to_string_lossy().to_string()
+    }
+
+    /// 상태 폴더에 회차의 흔적(격리소 · 저널 · 잠금)이 하나도 없다.
+    fn nothing_written(&self) -> bool {
+        ["quarantine", "journal", "remedy.lock"]
+            .iter()
+            .all(|rel| !self.path("state").join(rel).exists())
+    }
+}
+
+#[test]
+fn apply_outside_read_ceiling_is_five_and_changes_nothing() {
+    // 대상만 상한 밖으로 고친 계획 — 계획에 실린 상한(`tree`)으로 잰다. `--plugin` 은 주지 않는다.
+    let lab = Lab::new("apply_outside_read_ceiling_is_five_and_changes_nothing");
+    let payload = lab.infected_tree();
+    let victim = lab.outside_victim();
+    let rule = lab.rule();
+    let plan = lab.scanned_plan(&rule);
+    let tampered = lab.retarget(&plan, &victim, true, "tampered.json");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &tampered,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(lab.intact(&victim), "상한 밖 파일을 바꿨다\n{}", o.text);
+    assert!(lab.intact(&payload), "다른 대상을 바꿨다\n{}", o.text);
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+
+    // `..` 성분으로 상한 밖을 가리키는 대상도 같다 — 글자로는 상한(`tree`) 안이지만 운영체제는 밖(`outside`)을 연다.
+    let sep = std::path::MAIN_SEPARATOR;
+    let climbing = format!("{}{sep}..{sep}outside{sep}victim.evil", lab.s("tree"));
+    let climbing = lab.retarget(&plan, Path::new(&climbing), true, "climbing.json");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &climbing,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(
+        lab.intact(&victim),
+        "'..' 로 상한 밖 파일을 바꿨다\n{}",
+        o.text
+    );
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+}
+
+#[test]
+fn apply_without_read_ceiling_is_five_and_changes_nothing() {
+    // 계획에 상한 칸이 없고 `--plugin` 도 없다 — 상한을 세우지 못하면 파일 대상은 받지 않는다.
+    let lab = Lab::new("apply_without_read_ceiling_is_five_and_changes_nothing");
+    let payload = lab.infected_tree();
+    let victim = lab.outside_victim();
+    let rule = lab.rule();
+    let plan = lab.scanned_plan(&rule);
+    let bare = lab.retarget(&plan, &victim, false, "bare.json");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &bare,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(lab.intact(&victim), "상한 밖 파일을 바꿨다\n{}", o.text);
+    assert!(lab.intact(&payload), "다른 대상을 바꿨다\n{}", o.text);
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+}
+
+#[test]
+fn apply_with_unopenable_plugin_is_four_and_changes_nothing() {
+    // 준 `--plugin` 을 열지 못하면 그 룰을 `scan` 에 줬을 때와 같은 4 다(`missing_rule_is_usage_error`) — 계획 칸으로
+    // 대신 재지 않는다. 배포본의 서명 갈래(5)는 개발 빌드라 재지 않는다.
+    let lab = Lab::new("apply_with_unopenable_plugin_is_four_and_changes_nothing");
+    let payload = lab.infected_tree();
+    let victim = lab.outside_victim();
+    let rule = lab.rule();
+    let plan = lab.scanned_plan(&rule);
+    let tampered = lab.retarget(&plan, &victim, true, "tampered.json");
+    let absent = lab.s("absent/plugin.yaml");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &tampered,
+            "--plugin",
+            &absent,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 4, "{}", o.text);
+    assert!(lab.intact(&victim), "상한 밖 파일을 바꿨다\n{}", o.text);
+    assert!(lab.intact(&payload), "다른 대상을 바꿨다\n{}", o.text);
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+}
+
+#[test]
+fn resume_without_read_ceiling_is_five_and_changes_nothing() {
+    // 저장된 계획에 상한 칸이 없고(그 칸이 없던 엔진이 남긴 회차 · 손 계획) `--plugin` 도 없다. 저널이 없어 처음
+    // 회차로 이어받는 자리다.
+    let lab = Lab::new("resume_without_read_ceiling_is_five_and_changes_nothing");
+    let victim = lab.outside_victim();
+    let saved = lab.path("state").join("plan");
+    std::fs::create_dir_all(&saved).expect("저장 계획 폴더");
+    let plan = serde_json::json!({
+        "schema_version": 1, "kind": "remedy.plan", "run_id": "run-ceiling",
+        "created": "2026-12-14T00:00:00Z",
+        "host": { "hostname": "h", "os": std::env::consts::OS, "version": "1", "arch": "amd64" },
+        "core": { "version": VERSION, "build": "contract" }, "plugins": [],
+        "actions": [{
+            "seq": 1, "op": "file.quarantine_only", "target": victim.to_string_lossy(),
+            "because": ["junk#0"], "reversible": true, "risk": "low"
+        }],
+        "verdicts": ["junk"]
+    });
+    std::fs::write(
+        saved.join("run-ceiling.json"),
+        serde_json::to_vec_pretty(&plan).expect("계획"),
+    )
+    .expect("저장 계획");
+    let o = remedy(
+        "ko",
+        &[
+            "resume",
+            "--run",
+            "run-ceiling",
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(lab.intact(&victim), "대상을 바꿨다\n{}", o.text);
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+}
+
+#[test]
+fn scanned_plan_applies_without_plugin() {
+    // 문서 꼴 `apply --plan <plan.json>` — 이 엔진이 지은 계획은 읽기 상한을 싣고 있어 `--plugin` 없이도 치료한다.
+    let lab = Lab::new("scanned_plan_applies_without_plugin");
+    let payload = lab.infected_tree();
+    let rule = lab.rule();
+    let plan = lab.scanned_plan(&rule);
+    let v = json(&plan);
+    assert!(
+        v["scan_roots"].as_array().is_some_and(|r| !r.is_empty()),
+        "계획에 읽기 상한 칸이 없다: {v}"
+    );
+    let plan = plan.to_string_lossy().to_string();
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &plan,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 1, "{}", o.text);
+    assert!(!payload.exists(), "치료했는데 대상이 남았다\n{}", o.text);
+}
+
+#[test]
+fn apply_takes_the_rule_ceiling_before_the_plan_ceiling() {
+    // `apply` 의 읽기 상한은 `--plugin` 룰이 계획 칸보다 앞선다.
+    let lab = Lab::new("apply_takes_the_rule_ceiling_before_the_plan_ceiling");
+    let payload = lab.infected_tree();
+    let victim = lab.outside_victim();
+    let rule = lab.rule();
+    let plan = lab.scanned_plan(&rule);
+
+    // (1) 계획 칸이 상한 밖(`outside`)까지 넓어도 룰의 상한(`tree`)으로 재 5 다 — 계획 칸이 앞서면 상한 밖 파일을 바꾼다.
+    // 아무것도 쓰지 않으므로 (2) 가 같은 회차를 처음부터 잇는다.
+    let mut wide = json(&plan);
+    wide["actions"][0]["target"] = serde_json::json!(victim.to_string_lossy());
+    wide["scan_roots"] = serde_json::json!([lab.s("tree"), lab.s("outside")]);
+    let wide_path = lab.path("wide.json");
+    std::fs::write(&wide_path, serde_json::to_vec_pretty(&wide).expect("계획")).expect("계획");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &wide_path.to_string_lossy(),
+            "--plugin",
+            &rule,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(o.text.contains("읽기 상한 밖"), "{}", o.text);
+    assert!(lab.intact(&victim), "상한 밖 파일을 바꿨다\n{}", o.text);
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+
+    // (2) 칸이 없는 계획(1.36.0 이하가 지은 계획 · 손 계획)도 그 계획을 지은 룰을 주면 치료한다 — 거절 문장이 권하는 길이다.
+    let old = lab.retarget(&plan, &payload, false, "old.json");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &old,
+            "--plugin",
+            &rule,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 1, "{}", o.text);
+    assert!(!payload.exists(), "치료했는데 대상이 남았다\n{}", o.text);
+}
+
+#[test]
+fn resume_takes_the_saved_plan_ceiling_before_the_rule() {
+    // `resume` 의 읽기 상한은 저장된 계획 칸이 `--plugin` 룰보다 앞선다(저널이 없어 처음 회차로 잇는 자리).
+    let lab = Lab::new("resume_takes_the_saved_plan_ceiling_before_the_rule");
+    let payload = lab.infected_tree();
+    let rule = lab.rule();
+    let saved = lab.path("state").join("plan");
+    std::fs::create_dir_all(&saved).expect("저장 계획 폴더");
+    let save = |run: &str, roots: Option<serde_json::Value>| {
+        let mut plan = serde_json::json!({
+            "schema_version": 1, "kind": "remedy.plan", "run_id": run,
+            "created": "2026-12-14T00:00:00Z",
+            "host": { "hostname": "h", "os": std::env::consts::OS, "version": "1", "arch": "amd64" },
+            "core": { "version": VERSION, "build": "contract" }, "plugins": [],
+            "actions": [{
+                "seq": 1, "op": "file.quarantine_only", "target": payload.to_string_lossy(),
+                "because": ["junk#0"], "reversible": true, "risk": "low"
+            }],
+            "verdicts": ["junk"]
+        });
+        if let Some(r) = roots {
+            plan["scan_roots"] = r;
+        }
+        std::fs::write(
+            saved.join(format!("{run}.json")),
+            serde_json::to_vec_pretty(&plan).expect("계획"),
+        )
+        .expect("저장 계획");
+    };
+    let resume = |run: &str| {
+        remedy(
+            "ko",
+            &[
+                "resume",
+                "--run",
+                run,
+                "--plugin",
+                &rule,
+                "--yes",
+                "--state-dir",
+                &lab.state(),
+            ],
+        )
+    };
+
+    // (1) 저장된 계획 칸(`outside`)이 대상을 품지 않는다 — 룰의 상한(`tree`)은 품지만 저장된 칸이 앞서 5 다.
+    save("run-narrow", Some(serde_json::json!([lab.s("outside")])));
+    let o = resume("run-narrow");
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(o.text.contains("읽기 상한 밖"), "{}", o.text);
+    assert!(lab.intact(&payload), "대상을 바꿨다\n{}", o.text);
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+
+    // (2) 저장된 계획에 칸이 없으면(그 칸이 없던 엔진이 남긴 회차) `--plugin` 룰로 편 상한으로 잇는다 — 거절 문장이 권하는 길이다.
+    save("run-old", None);
+    let o = resume("run-old");
+    assert_eq!(o.code, 1, "{}", o.text);
+    assert!(!payload.exists(), "이었는데 대상이 남았다\n{}", o.text);
+}
+
+#[test]
+fn unattended_certificate_removal_is_five_and_changes_nothing() {
+    // 손 계획 — 신뢰 루트 인증서 제거(`cert_store.remove`) 하나이고, 사람이 볼 메모(`user_impact`)는 없다(Op 으로 가르므로
+    // 고친 계획도 걸린다). 대상은 이 폴더 안의 없는 파일이다 — 이 기계의 신뢰 저장소를 건드리지 않는다. 고치기 전 엔진도
+    // 없는 대상의 백업이 실패해 5 로 끝날 수 있으므로, 이벤트 파일을 열기 전에 멈췄는지(이벤트 파일 · 저널 · 저장 계획 ·
+    // 봉인 키 · 격리소 없음)를 함께 본다.
+    let lab = Lab::new("unattended_certificate_removal_is_five_and_changes_nothing");
+    let plan = serde_json::json!({
+        "schema_version": 1, "kind": "remedy.plan", "run_id": "run-cert",
+        "created": "2026-12-14T00:00:00Z",
+        "host": { "hostname": "h", "os": std::env::consts::OS, "version": "1", "arch": "amd64" },
+        "core": { "version": VERSION, "build": "contract" }, "plugins": [],
+        "actions": [{
+            "seq": 1, "op": "cert_store.remove", "target": lab.s("absent.crt"),
+            "because": ["cert#0"], "reversible": true, "risk": "high"
+        }],
+        "verdicts": ["cert"]
+    });
+    let bytes = serde_json::to_vec_pretty(&plan).expect("계획");
+    std::fs::write(lab.path("plan.json"), &bytes).expect("계획");
+    let state = lab.path("state");
+
+    let events = lab.s("ev-apply.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &lab.s("plan.json"),
+            "--yes",
+            "--events",
+            &events,
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(
+        !Path::new(&events).exists(),
+        "이벤트 파일을 열었다\n{}",
+        o.text
+    );
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+    for rel in ["plan", "machine.key"] {
+        assert!(!state.join(rel).exists(), "{rel} 를 남겼다\n{}", o.text);
+    }
+
+    // 같은 계획이 저장 계획 자리에 있으면 `resume --yes` 도 같다 — 저널이 없어 처음 회차로 이어받는 자리라, 막지 않으면
+    // 계획 파일 하나를 옮겨 `apply --yes` 의 거절을 비켜 간다.
+    let saved = state.join("plan").join("run-cert.json");
+    std::fs::create_dir_all(state.join("plan")).expect("저장 계획 폴더");
+    std::fs::write(&saved, &bytes).expect("저장 계획");
+    let events = lab.s("ev-resume.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "resume",
+            "--run",
+            "run-cert",
+            "--yes",
+            "--events",
+            &events,
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 5, "{}", o.text);
+    assert!(
+        !Path::new(&events).exists(),
+        "이벤트 파일을 열었다\n{}",
+        o.text
+    );
+    assert!(lab.nothing_written(), "상태 폴더에 썼다\n{}", o.text);
+    assert!(
+        !state.join("machine.key").exists(),
+        "봉인 키를 남겼다\n{}",
+        o.text
+    );
+    assert_eq!(
+        std::fs::read(&saved).expect("저장 계획"),
+        bytes,
+        "저장 계획이 바뀌었다\n{}",
         o.text
     );
 }

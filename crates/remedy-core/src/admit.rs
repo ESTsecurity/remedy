@@ -59,8 +59,8 @@ pub fn run_id_problem(run_id: &str) -> Option<String> {
 pub struct Admission<'a> {
     /// 이 실행의 상한 — 같은 실행이 계획을 만들었으면 그때의 값, 아니면 `--config` 나 기본값.
     pub limits: &'a Limits,
-    /// 읽기 상한 — 같은 실행의 검사 값이나 서명을 확인한 룰에서 다시 만든 값. 없으면 `None`
-    /// 이고, 그때는 상한 대조와 재귀 삭제 조건 5 를 대지 않는다.
+    /// 읽기 상한 — 부르는 쪽이 고른 자리(같은 실행의 검사 · `--plugin` 룰 · 계획에 실린 값)의 값이다. `None` 이나
+    /// 빈 목록이면 **알 수 없는 것**이고, 상한을 대야 하는 동작([`guard::needs_read_ceiling`])마다 G6 로 막는다.
     pub scan_roots: Option<&'a [String]>,
     /// `resume` 이 이어받을 회차 이름. 저장된 계획의 `run_id` 가 이것과 같아야 한다.
     pub expect_run: Option<&'a str>,
@@ -99,20 +99,48 @@ pub fn admit(plan: &PlanEnvelope, a: &Admission) -> Result<(), PipelineError> {
         }
     }
     let protected = crate::restore::default_protected();
+    let platform = remedy_plan::host_platform();
     v.extend(guard::recheck(
         &plan.body.actions,
         &Recheck {
             limits: a.limits,
             protected: &protected,
-            platform: remedy_plan::host_platform(),
+            platform,
             scan_roots: a.scan_roots,
         },
     ));
     if v.is_empty() {
-        Ok(())
-    } else {
-        Err(PipelineError::Admit(v))
+        return Ok(());
     }
+    // 읽기 상한을 세우지 못해 막혔으면 할 일이 길마다 다르다 — 이어받기는 다시 검사해도 그 회차가 남는다.
+    let unknown = a.scan_roots.is_none_or(<[String]>::is_empty)
+        && plan
+            .body
+            .actions
+            .iter()
+            .any(|x| guard::needs_read_ceiling(x, platform));
+    let next = match (unknown, a.expect_run) {
+        (false, _) => NextStep::Rescan,
+        (true, None) => NextStep::RuleOrRescan,
+        (true, Some(run)) => NextStep::RestoreOrResumeWithRule(run.to_string()),
+    };
+    Err(PipelineError::Admit {
+        violations: v,
+        next,
+    })
+}
+
+/// 실행 전 다시 검사가 계획을 받지 않았을 때 할 일 — 거절 글의 끝 줄이다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextStep {
+    /// 이 기계에서 다시 검사해 계획을 새로 만든다.
+    Rescan,
+    /// 읽기 상한을 세우지 못한 `apply --plan` — 그 계획을 만든 룰을 `--plugin` 으로 주거나, 이 엔진으로 다시
+    /// 검사해 상한이 실린 계획을 새로 만든다.
+    RuleOrRescan,
+    /// 읽기 상한을 세우지 못한 이어받기(`resume` · 메뉴 '이어서 하기') — 다시 검사해도 그 회차는 남으므로, 치료
+    /// 전으로 복원하거나 그 회차를 `--plugin` 과 함께 잇는다. 값은 이어받을 회차 이름이다.
+    RestoreOrResumeWithRule(String),
 }
 
 /// 봉투의 모양 — 종류 · `run_id` · `seq`.
@@ -162,21 +190,39 @@ fn seq_problem(plan: &PlanEnvelope) -> Option<String> {
 }
 
 /// 받지 않은 까닭을 화면 한 덩이로 — 머리 · 까닭마다 한 줄 · 할 일.
-pub(crate) fn refused_text(reasons: &[String]) -> String {
-    let mut s = remedy_sdk::i18n::t(
-        "실행 전 다시 검사에서 이 계획을 받지 않았습니다. 아무것도 바꾸지 않았습니다.",
-        "The check before running refused this plan. Nothing was changed.",
-    )
-    .to_string();
+pub(crate) fn refused_text(reasons: &[String], next: &NextStep) -> String {
+    let lang = remedy_sdk::i18n::current();
+    let mut s = lang
+        .t(
+            "실행 전 다시 검사에서 이 계획을 받지 않았습니다. 아무것도 바꾸지 않았습니다.",
+            "The check before running refused this plan. Nothing was changed.",
+        )
+        .to_string();
     for r in reasons {
         s.push_str("\n  ");
         s.push_str(r);
     }
     s.push('\n');
-    s.push_str(remedy_sdk::i18n::t(
-        "이 기계에서 다시 검사해 계획을 새로 만드십시오.",
-        "Scan this machine again and make a new plan.",
-    ));
+    s.push_str(&match next {
+        NextStep::Rescan => lang
+            .t(
+                "이 기계에서 다시 검사해 계획을 새로 만드십시오.",
+                "Scan this machine again and make a new plan.",
+            )
+            .to_string(),
+        NextStep::RuleOrRescan => lang
+            .t(
+                "이 계획을 만든 룰을 --plugin 으로 함께 주거나, 이 엔진으로 다시 검사해 계획을 새로 만드십시오.",
+                "Give the rule that made this plan with --plugin, or scan again with this engine and make a new plan.",
+            )
+            .to_string(),
+        NextStep::RestoreOrResumeWithRule(run) => lang.pick(
+            format!("치료 전으로 복원하거나, remedy resume --run {run} --plugin <룰> 로 이으십시오."),
+            format!(
+                "Restore to how it was before treatment, or continue with remedy resume --run {run} --plugin <rule>."
+            ),
+        ),
+    });
     s
 }
 
@@ -212,6 +258,18 @@ mod tests {
             .to_string()
     }
 
+    /// 이 시험들의 읽기 상한 — 평범한 파일 자리와 보호 디렉터리 하나를 품는다. 각 시험이 **자기 관심사 하나만**
+    /// 보도록 넉넉히 연다 — 상한 자체는 따로 시험한다.
+    fn ceiling() -> Vec<String> {
+        vec![
+            std::env::temp_dir()
+                .join("remedy-core-admit")
+                .to_string_lossy()
+                .to_string(),
+            protected_here(),
+        ]
+    }
+
     /// 이 기계의 보호 디렉터리 하나.
     fn protected_here() -> String {
         if cfg!(windows) {
@@ -223,11 +281,12 @@ mod tests {
     }
 
     fn admit_default(p: &PlanEnvelope) -> Result<(), PipelineError> {
+        let roots = ceiling();
         admit(
             p,
             &Admission {
                 limits: &Limits::default(),
-                scan_roots: None,
+                scan_roots: Some(&roots),
                 expect_run: None,
             },
         )
@@ -259,9 +318,17 @@ mod tests {
         let e = admit_default(&p).expect_err("받으면 안 된다");
         assert_eq!(e.exit_code(), ExitCode::GuardStop, "{e}");
         match &e {
-            PipelineError::Admit(v) => assert!(v.iter().any(|x| x.gate == "G6"), "{v:?}"),
+            PipelineError::Admit { violations, next } => {
+                assert!(violations.iter().any(|x| x.gate == "G6"), "{violations:?}");
+                // 상한을 알았던 거절은 지금처럼 다시 검사하라고 한다.
+                assert_eq!(next, &NextStep::Rescan);
+            }
             other => panic!("{other}"),
         }
+        assert!(
+            reasons(&e).ends_with("Scan this machine again and make a new plan."),
+            "{e}"
+        );
     }
 
     #[test]
@@ -311,9 +378,10 @@ mod tests {
             serde_json::json!([quarantine(1, &ordinary("a"))]),
             std::env::consts::OS,
         );
+        let roots = ceiling();
         let a = Admission {
             limits: &Limits::default(),
-            scan_roots: None,
+            scan_roots: Some(&roots),
             expect_run: Some("run-a"),
         };
         let e = admit(&p, &a).expect_err("받으면 안 된다");
@@ -342,11 +410,12 @@ mod tests {
             recursive_children: 2,
             ..Limits::default()
         };
+        let roots = ceiling();
         let e = admit(
             &p,
             &Admission {
                 limits: &tight,
-                scan_roots: None,
+                scan_roots: Some(&roots),
                 expect_run: None,
             },
         )
@@ -384,5 +453,73 @@ mod tests {
         )
         .expect_err("상한 밖은 막는다");
         assert!(reasons(&e).contains("outside the read ceiling"), "{e}");
+    }
+
+    #[test]
+    fn an_unknown_read_ceiling_refuses_what_needs_it_and_says_what_to_do_per_path() {
+        // 상한을 세우지 못한 실행(`None`)과 빈 상한은 같다 — 1.36.0 까지는 `None` 이면 상한 대조를 건너뛰어 받았다.
+        let p = plan(
+            "run-x",
+            serde_json::json!([quarantine(1, &ordinary("evil.exe"))]),
+            std::env::consts::OS,
+        );
+        let empty: Vec<String> = Vec::new();
+        for unknown in [None, Some(empty.as_slice())] {
+            let apply = Admission {
+                limits: &Limits::default(),
+                scan_roots: unknown,
+                expect_run: None,
+            };
+            let e = admit(&p, &apply).expect_err("상한을 모르면 막는다");
+            assert_eq!(e.exit_code(), ExitCode::GuardStop, "{e}");
+            let text = reasons(&e);
+            assert!(
+                text.contains("read ceiling (scan_roots) is unknown"),
+                "{text}"
+            );
+            // `apply --plan` 은 룰을 주거나 이 엔진으로 다시 검사하면 상한이 선다.
+            assert!(
+                text.ends_with(
+                    "Give the rule that made this plan with --plugin, or scan again with this engine and make a new plan."
+                ),
+                "{text}"
+            );
+
+            // 이어받기는 다시 검사해도 그 회차가 남는다 — 복원하거나 룰과 함께 잇는다.
+            let resume = Admission {
+                expect_run: Some("run-x"),
+                ..apply
+            };
+            let text = reasons(&admit(&p, &resume).expect_err("이어받기도 막는다"));
+            assert!(
+                text.ends_with(
+                    "Restore to how it was before treatment, or continue with remedy resume --run run-x --plugin <rule>."
+                ),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_read_ceiling_does_not_refuse_what_does_not_need_it() {
+        // 대상 없는 동작(술어로 정하는 종료)은 상한을 쓰지 않는다 — 상한을 세우지 못해도 받는다(동작 단위 거절).
+        let kill = serde_json::json!({
+            "seq": 1, "op": "process.kill",
+            "match": { "image_path": ordinary("ghost.exe") },
+            "max_targets": Limits::default().kill_targets,
+            "because": ["g0"], "reversible": false, "risk": "medium"
+        });
+        let p = plan("run-x", serde_json::json!([kill]), std::env::consts::OS);
+        for expect_run in [None, Some("run-x")] {
+            admit(
+                &p,
+                &Admission {
+                    limits: &Limits::default(),
+                    scan_roots: None,
+                    expect_run,
+                },
+            )
+            .expect("상한을 쓰지 않는 동작은 받는다");
+        }
     }
 }

@@ -44,11 +44,18 @@ impl Lab {
                 "seq": 1, "op": "file.quarantine_only", "target": target,
                 "because": ["payload#0"], "reversible": true, "risk": "low"
             }],
-            "verdicts": ["g0"]
+            "verdicts": ["g0"],
+            // 계획기가 싣는 읽기 상한 — 없으면 파일 대상은 실행 전 다시 검사가 막는다(5).
+            "scan_roots": [self.root()]
         });
         let path = self.s("plan.json");
         std::fs::write(&path, serde_json::to_vec_pretty(&plan).unwrap()).unwrap();
         (path, target)
+    }
+
+    /// 이 실험대 폴더 — 견본 계획의 읽기 상한(`scan_roots`)이다.
+    fn root(&self) -> String {
+        self.dir.to_string_lossy().to_string()
     }
 }
 
@@ -359,7 +366,7 @@ impl Lab {
             "created": "2026-08-21T00:00:00Z",
             "host": { "hostname": "h", "os": "windows", "version": "10", "arch": "amd64" },
             "core": { "version": "0", "build": "d" }, "plugins": [],
-            "actions": actions, "verdicts": ["g0"]
+            "actions": actions, "verdicts": ["g0"], "scan_roots": [self.root()]
         });
         let path = self.s("plan.json");
         std::fs::write(&path, serde_json::to_vec(&plan).unwrap()).unwrap();
@@ -613,7 +620,8 @@ fn a_travelling_plan_that_touches_removable_media_is_refused_unattended() {
             "because": ["payload#0"], "reversible": true, "risk": "low",
             "user_impact": { "kind": "removable_media", "note": "이동식 매체 'E:\' 위에 있다" }
         }],
-        "verdicts": ["g0"]
+        "verdicts": ["g0"],
+        "scan_roots": [lab.root()]
     });
     let path = lab.s("plan.json");
     std::fs::write(&path, serde_json::to_vec_pretty(&plan).unwrap()).unwrap();
@@ -927,12 +935,22 @@ fn apply_without_a_plugin_path_does_not_promise_the_automatic_check() {
 impl Lab {
     /// `actions` 로 계획 파일을 쓴다.
     fn plan_of(&self, run_id: &str, actions: serde_json::Value) -> String {
+        self.plan_within(run_id, actions, serde_json::json!([self.root()]))
+    }
+
+    /// [`Lab::plan_of`] 의 읽기 상한(`scan_roots`)을 `roots` 로 고른다.
+    fn plan_within(
+        &self,
+        run_id: &str,
+        actions: serde_json::Value,
+        roots: serde_json::Value,
+    ) -> String {
         let plan = serde_json::json!({
             "schema_version": 1, "kind": "remedy.plan", "run_id": run_id,
             "created": "2026-11-30T00:00:00Z",
             "host": { "hostname": "h", "os": "windows", "version": "10", "arch": "amd64" },
             "core": { "version": "0", "build": "d" }, "plugins": [],
-            "actions": actions, "verdicts": ["g0"]
+            "actions": actions, "verdicts": ["g0"], "scan_roots": roots
         });
         let path = self.s("plan.json");
         std::fs::write(&path, serde_json::to_vec_pretty(&plan).unwrap()).unwrap();
@@ -988,15 +1006,22 @@ fn dry_apply(lab: &Lab, plan: &str, extra: &[&str]) -> (i32, String) {
 
 #[test]
 fn the_recheck_refuses_a_protected_directory_before_the_plan_screen() {
+    // 읽기 상한은 대상을 품는다 — 상한 밖 G6 가 함께 서면 보호 목록 대조를 꺼도 `[G6] Action #1` 이 채워진다.
     let lab = Lab::new("recheck-protected");
-    let plan = lab.plan_of(
+    let plan = lab.plan_within(
         "run-recheck-protected",
         serde_json::json!([quarantine(1, &protected_here())]),
+        serde_json::json!([lab.root(), protected_here()]),
     );
     let (code, out) = dry_apply(&lab, &plan, &[]);
     assert_eq!(code, 5, "가드가 막아야 한다\n{out}");
     assert!(out.contains(REFUSED), "{out}");
     assert!(out.contains("[G6] Action #1"), "{out}");
+    assert!(
+        out.contains("코어 내장 보호 목록"),
+        "보호 목록이 막지 않았다\n{out}"
+    );
+    assert!(!out.contains("읽기 상한"), "읽기 상한이 막았다\n{out}");
     assert!(out.contains("아무것도 바꾸지 않았습니다"), "{out}");
     // 계획 화면 · 드라이런보다 앞이다.
     assert!(!out.contains("건을 수행합니다"), "{out}");

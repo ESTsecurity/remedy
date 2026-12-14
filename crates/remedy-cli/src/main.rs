@@ -1808,6 +1808,16 @@ fn run_mode(a: &Args) -> remedy_core::Mode {
     }
 }
 
+/// 승인 화면이 Action 하나를 가리키는 줄 — `seq <번호> <Op> <대상>`.
+fn action_line(x: &remedy_sdk::artifact::Action) -> String {
+    format!(
+        "seq {} {} {}",
+        x.seq,
+        x.op.info().id,
+        x.target.as_deref().unwrap_or("")
+    )
+}
+
 /// 이 계획에 이동식 매체 대상이 있는가. 있으면 그 Action 들의 설명.
 fn removable_in(plan: &remedy_sdk::artifact::PlanEnvelope) -> Vec<String> {
     use remedy_sdk::artifact::UserImpactKind;
@@ -1819,15 +1829,95 @@ fn removable_in(plan: &remedy_sdk::artifact::PlanEnvelope) -> Vec<String> {
                 .as_ref()
                 .is_some_and(|u| u.kind == UserImpactKind::RemovableMedia)
         })
-        .map(|x| {
-            format!(
-                "seq {} {} {}",
-                x.seq,
-                x.op.info().id,
-                x.target.as_deref().unwrap_or("")
-            )
-        })
+        .map(action_line)
         .collect()
+}
+
+/// 이 계획에 사람이 승인해야만 하는 동작(신뢰 루트 인증서 제거)이 있는가. 있으면 그 Action 들의 설명.
+///
+/// 계획 **전체**를 본다 — `resume` 이면 이미 끝난 seq 도. 기준은 계획기가 무인 계획에서 미루는 것과 같은 함수
+/// ([`remedy_core::needs_a_human`] — Op)라, `user_impact` 를 뺀 고친 계획도 걸린다.
+fn needs_a_human_in(plan: &remedy_sdk::artifact::PlanEnvelope) -> Vec<String> {
+    plan.body
+        .actions
+        .iter()
+        .filter(|x| remedy_core::needs_a_human(x.op))
+        .map(action_line)
+        .collect()
+}
+
+/// `--yes`(무인)로는 승인할 수 없는 계획을 거절한다 — 이동식 매체 대상과 신뢰 루트 인증서 제거. 둘 다 있으면 두
+/// 목록을 함께 적는다(하나만 적으면 무인 운영자가 하나를 고친 뒤 다른 하나에 또 멈춘다). 종료 5 이고, 잠금 · 이벤트
+/// 파일 · 저널 · 격리소보다 앞이라 아무것도 쓰지 않는다.
+///
+/// 남의 손을 거쳐 온 계획일 수 있다. `run --yes` 는 애초에 이런 Action 을 만들지 않지만(계획기가 미룬다), `apply
+/// --plan` 은 다른 기계에서 · `--yes` 없이 만든 계획을 받고, `resume` 은 상태 폴더에 저장된 계획을 잇는다.
+fn refuse_unattended(removable: &[String], human: &[String]) -> Failure {
+    let lang = ui().lang;
+    errln!();
+    if !removable.is_empty() {
+        errln!(
+            "  {} {}",
+            lang.t("주의:", "Note:"),
+            lang.t(
+                "이동식 매체 대상이 계획에 들어 있습니다. 무인 모드에서는 수행하지 않습니다.",
+                "the plan touches removable media. Unattended mode does not carry that out."
+            )
+        );
+        for r in removable {
+            errln!("     {r}");
+        }
+    }
+    if !human.is_empty() {
+        errln!(
+            "  {} {}",
+            lang.t("주의:", "Note:"),
+            lang.t(
+                "신뢰 루트 인증서를 지우는 동작이 계획에 들어 있습니다. 무인 모드에서는 수행하지 않습니다.",
+                "the plan removes a trusted root certificate. Unattended mode does not carry that out."
+            )
+        );
+        for r in human {
+            errln!("     {r}");
+        }
+    }
+    let (again, message) = match (removable.is_empty(), human.is_empty()) {
+        (false, true) => (
+            lang.t(
+                "매체를 확인할 사람이 있는 자리에서 --yes 없이 다시 돌리십시오.",
+                "Run again without --yes where someone can confirm the media.",
+            ),
+            lang.t(
+                "이동식 매체 대상은 무인 모드에서 승인될 수 없습니다",
+                "Targets on removable media cannot be approved in unattended mode",
+            ),
+        ),
+        (true, false) => (
+            lang.t(
+                "인증서를 확인할 사람이 있는 자리에서 --yes 없이 다시 돌리십시오.",
+                "Run again without --yes where someone can check the certificate.",
+            ),
+            lang.t(
+                "신뢰 루트 인증서 제거는 무인 모드에서 승인될 수 없습니다",
+                "Removing a trusted root certificate cannot be approved in unattended mode",
+            ),
+        ),
+        _ => (
+            lang.t(
+                "매체와 인증서를 확인할 사람이 있는 자리에서 --yes 없이 다시 돌리십시오.",
+                "Run again without --yes where someone can confirm the media and check the certificate.",
+            ),
+            lang.t(
+                "이동식 매체 대상과 신뢰 루트 인증서 제거는 무인 모드에서 승인될 수 없습니다",
+                "Targets on removable media and removing a trusted root certificate cannot be approved in unattended mode",
+            ),
+        ),
+    };
+    errln!("     {again}");
+    Failure {
+        code: Code::GuardStop,
+        message: message.into(),
+    }
 }
 
 fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool, Failure> {
@@ -1839,41 +1929,13 @@ fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool,
     let removable = removable_in(plan);
 
     if a.has("yes") {
-        if !removable.is_empty() {
-            // 남의 손을 거쳐 온 계획일 수 있다. `run --yes` 는 애초에 이런
-            // Action 을 만들지 않지만, `apply --plan` 은 다른 기계에서 만든
-            // 계획을 받는다.
-            let lang = ui().lang;
-            errln!();
-            errln!(
-                "  {} {}",
-                lang.t("주의:", "Note:"),
-                lang.t(
-                    "이동식 매체 대상이 계획에 들어 있습니다. 무인 모드에서는 수행하지 않습니다.",
-                    "the plan touches removable media. Unattended mode does not carry that out."
-                )
-            );
-            for r in &removable {
-                errln!("     {r}");
-            }
-            errln!(
-                "     {}",
-                lang.t(
-                    "매체를 확인할 사람이 있는 자리에서 --yes 없이 다시 돌리십시오.",
-                    "Run again without --yes where someone can confirm the media."
-                )
-            );
-            return Err(Failure {
-                code: Code::GuardStop,
-                message: lang
-                    .t(
-                        "이동식 매체 대상은 무인 모드에서 승인될 수 없습니다",
-                        "Targets on removable media cannot be approved in unattended mode",
-                    )
-                    .into(),
-            });
+        // 신뢰 루트 인증서 제거도 무인으로 하지 않는다 — 잘못 지우면 그 기계의 TLS 검사가 깨지고, 인증서 주체를 읽고
+        // 판단할 사람은 화면 앞에만 있다(설계-09 P8). 사람이 있으면(아래 대화형 승인 · 메뉴) 그대로 수행한다.
+        let human = needs_a_human_in(plan);
+        if removable.is_empty() && human.is_empty() {
+            return Ok(true);
         }
-        return Ok(true);
+        return Err(refuse_unattended(&removable, &human));
     }
     let lang = ui().lang;
     if !std::io::stdin().is_terminal() {
@@ -2076,7 +2138,11 @@ fn cmd_apply(
     }
     tee::rename(&plan.run_id);
     let mut gate = Gate::new(&a)?;
-    gate.scan_roots = rule_ceiling(&a);
+    // 읽기 상한의 차례 — `--plugin` 룰(주면 늘 연다) → 계획에 실린 값 → 없음(상한을 대야 하는 동작은 5).
+    gate.ceiling = match rule_ceiling(&a)? {
+        Some(rule) => Some(rule),
+        None => Ceiling::of_plan(&plan),
+    };
     run_apply(
         &a,
         &plan,
@@ -2103,11 +2169,40 @@ struct Gate {
     limits: remedy_core::Limits,
     /// 상한을 `--config` 에서 받았는가 — 상한에 걸렸을 때 할 일 안내를 가른다.
     configured: bool,
-    /// 읽기 상한. `run` 은 같은 실행의 검사 값, `apply` 는 서명 사슬을 지난 `--plugin` 으로 이 기계에서
-    /// 다시 만든 값이다. 없으면 대지 않는다.
-    scan_roots: Option<Vec<String>>,
+    /// 읽기 상한과 그 출처. 없으면 상한을 알 수 없는 것이고, 상한을 대야 하는 동작(파일 경로 대상)마다 막힌다.
+    ceiling: Option<Ceiling>,
     /// `resume` 이 이어받을 회차 이름.
     expect_run: Option<String>,
+}
+
+/// 실행 전 다시 검사의 **읽기 상한과 그 출처** — 출처마다 믿는 정도가 다르다. 같은 실행 · `--plugin` 룰은 이
+/// 기계에서 편 값이고, 계획 칸은 계획 파일이 나른 값이다.
+enum Ceiling {
+    /// 같은 실행의 검사가 이 기계에서 편 값(`run` · *찾은 것 모두 치료하기*).
+    SameRun(Vec<String>),
+    /// 명령줄 `--plugin` 룰로 이 기계에서 다시 편 값 — 룰을 읽는 문([`discover::open_rule`])을 지난 룰이다(배포
+    /// 빌드는 서명을 확인한 바이트).
+    Rule(Vec<String>),
+    /// 계획 파일에 실린 값(`plan.json` 의 `scan_roots`) — 계획을 만든 실행의 값이다. 계획 파일에는 서명이 없어
+    /// 계획을 고칠 수 있는 사람은 이 값도 고친다 — **실수를 막는 레일이지 공격 경계가 아니다**(연동 계약 §5).
+    /// 그래서 `apply` 는 `--plugin` 이 있으면 룰이 앞선다. `resume` 은 이것이 앞선다 — 잇는 회차는 그 계획을 지은
+    /// 룰의 상한으로 끝까지 가야 하고(재부팅 뒤 재평가가 주는 룰이 더 새 버전일 수 있다), 상태 폴더에 계획을 둘 수
+    /// 있는 사람은 동작 자체를 고칠 수 있어 룰이 앞서도 막는 것이 없다. 상태 폴더는 부르는 쪽이 고르므로(`--state-dir`)
+    /// 믿을 수 없는 자리의 상태 폴더로 `resume` 하지 않는다.
+    Plan(Vec<String>),
+}
+
+impl Ceiling {
+    fn roots(&self) -> &[String] {
+        match self {
+            Ceiling::SameRun(r) | Ceiling::Rule(r) | Ceiling::Plan(r) => r,
+        }
+    }
+
+    /// 계획에 실린 상한 — 칸이 없거나(1.36.0 이하가 지은 계획 · 손 계획) 비었으면 `None`.
+    fn of_plan(plan: &remedy_sdk::artifact::PlanEnvelope) -> Option<Self> {
+        (!plan.body.scan_roots.is_empty()).then(|| Ceiling::Plan(plan.body.scan_roots.clone()))
+    }
 }
 
 impl Gate {
@@ -2115,7 +2210,7 @@ impl Gate {
         Ok(Self {
             limits: load_limits(a)?,
             configured: a.single.contains_key("config"),
-            scan_roots: None,
+            ceiling: None,
             expect_run: None,
         })
     }
@@ -2125,13 +2220,13 @@ impl Gate {
     fn admit(&self, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<(), Failure> {
         let admission = remedy_core::apply::Admission {
             limits: &self.limits,
-            scan_roots: self.scan_roots.as_deref(),
+            scan_roots: self.ceiling.as_ref().map(Ceiling::roots),
             expect_run: self.expect_run.as_deref(),
         };
         remedy_core::apply::admit(plan, &admission).map_err(|e| {
             // 상한에 걸렸는데 상한을 기본값으로 쟀다 — 계획을 만든 실행이 `--config` 로 상한을 바꿨을 수 있다.
             let hint = !self.configured
-                && matches!(&e, remedy_core::PipelineError::Admit(v) if v.iter().any(|x| x.gate == "G5"));
+                && matches!(&e, remedy_core::PipelineError::Admit { violations: v, .. } if v.iter().any(|x| x.gate == "G5"));
             let mut f = Failure::from(e);
             if hint {
                 f.message.push('\n');
@@ -2145,11 +2240,20 @@ impl Gate {
     }
 }
 
-/// `apply --plan` 에 함께 준 룰로 이 기계의 읽기 상한을 다시 만든다 — 룰을 읽는 문([`discover::open_rule`])을
-/// 지난 룰만 쓴다. 룰이 없거나 문을 지나지 않거나 상한을 펴지 못하면 `None`(대지 않는다).
-fn rule_ceiling(a: &Args) -> Option<Vec<String>> {
-    let rule = discover::open_rule(a.get("plugin")?, EMBEDDED_ANCHOR).ok()?;
-    remedy_core::pipeline::read_ceiling(&rule.manifest).ok()
+/// `apply --plan` · `resume` 에 함께 준 룰로 이 기계의 읽기 상한을 다시 편다 — 이 기계를 보는 룰을 여는 문
+/// ([`discover::open_local`])을 지난 룰만 쓴다. `--plugin` 이 없으면 `None` 이다.
+///
+/// **줬는데 열거나 펴지 못하면 숨기지 않는다** — 그 룰을 `scan` · `run` 에 줬을 때와 같은 번호로 멈춘다(없는 경로 ·
+/// 해석 · 뿌리 펴기 실패 4, 배포 빌드의 서명 없음 · 다름 5). 1.36.0 까지는 그 실패를 버리고 상한 없이 지났다. 네트워크
+/// 점검 룰 · 데이터 룰은 이 기계의 읽기 상한이 없다 — 무엇인지 두 언어로 말하고 4 다(읽기 상한 칸이 없다는 한국어 한
+/// 줄로 떨어지지 않게).
+fn rule_ceiling(a: &Args) -> Result<Option<Ceiling>, Failure> {
+    let Some(path) = a.get("plugin") else {
+        return Ok(None);
+    };
+    let rule = discover::open_local(path, EMBEDDED_ANCHOR)?;
+    let roots = remedy_core::pipeline::read_ceiling(&rule.manifest)?;
+    Ok(Some(Ceiling::Rule(roots)))
 }
 
 /// `run` 의 앞 절반 — 수집 · 평가 · 계획 · 결과 파일 · 검사 화면. **바꾸지 않는다.**
@@ -2198,7 +2302,7 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
         &state_dir(&a),
     )?;
     let plan = remedy_core::plan_with(&scan, Some(m), &allow, &gate.limits, run_mode(&a))?;
-    gate.scan_roots = Some(scan.body.scan_roots.clone());
+    gate.ceiling = Some(Ceiling::SameRun(scan.body.scan_roots.clone()));
 
     if let Some(dir) = a.get("out-dir") {
         std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
