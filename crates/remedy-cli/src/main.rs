@@ -195,7 +195,9 @@ fn main() -> ExitCode {
         Some("selftest") => Ok(selftest()),
         Some("collect") => admin_gate().and_then(|()| cmd_collect(rest)),
         Some("evaluate") => cmd_evaluate(rest),
-        Some("plan") => cmd_plan(rest),
+        // 앵커 박힌 빌드의 `--public-key` 는 갈래 머리에서 4 다 — `scan` · `run` 은 갈림길이, `verify` 는 아래 갈래가 같은
+        // 일을 한다(`discover::anchor_only`).
+        Some("plan") => discover::anchor_only(rest, EMBEDDED_ANCHOR).and_then(|()| cmd_plan(rest)),
         // 네트워크 점검 룰이면 이 기계를 만지지 않는다 — 관리자 문을 지나지 않고 동반 프로그램에 맡긴다. 배포
         // 빌드가 받지 않는 룰 폴더는 관리자 문보다 먼저 그 까닭으로 멈춘다(`discover::route`).
         Some("scan") => match discover::route(rest, EMBEDDED_ANCHOR) {
@@ -215,7 +217,9 @@ fn main() -> ExitCode {
                 .and_then(|()| cmd_run(rest, &integrity)),
             Route::Refused(f) => Err(f),
         },
-        Some("verify") => admin_gate_for(rest).and_then(|()| cmd_verify(rest)),
+        Some("verify") => discover::anchor_only(rest, EMBEDDED_ANCHOR)
+            .and_then(|()| admin_gate_for(rest))
+            .and_then(|()| cmd_verify(rest)),
         Some("resume") => admin_gate_for(rest)
             .and_then(|()| integrity_gate(&integrity))
             .and_then(|()| cmd_resume(rest, &integrity)),
@@ -1027,8 +1031,8 @@ fn admin_gate() -> Result<(), Failure> {
 
 /// `--plugin` 을 받는 명령(`verify` · `resume` · `apply`)의 관리자 문 — **`--plugin` 을 두 번 준 호출은 권한이 모자라도
 /// 사용법 오류(4)다**(연동 계약 §1). 고칠 것을 말하는 거절을 권한 문(5)이 가리지 않게 한다 — `scan` · `run` 은 갈림길
-/// ([`discover::route`])이 같은 일을 한다. 관리자의 길은 그대로다: 명령의 해석이 같은 문장으로 거절하고, `verify` 는
-/// 그 전에 재평가 예약을 지운다.
+/// ([`discover::route`])이 같은 일을 한다. 관리자의 길은 그대로다: 명령의 해석이 같은 문장으로 거절한다(`verify` 는
+/// 판정 전에 멈추므로 재부팅 뒤 재평가 예약을 지우지 않는다 · [`cmd_verify`]).
 fn admin_gate_for(rest: &[String]) -> Result<(), Failure> {
     admin_gate().or_else(|denied| discover::plugin_once(rest).and(Err(denied)))
 }
@@ -1100,11 +1104,18 @@ const KNOWN_OPTIONS: &[&str] = &[
 /// 값으로 두어, `--state-dir --yes` 가 '주지 않음'(기본 자리)으로 읽혔다.
 const SWITCHES: &[&str] = &["dry-run", "list", "yes"];
 
+/// 여러 번 줄 수 있는 값 옵션 — [`Args::list`] 로 읽는 셋이다(`--help-all` 에서 `...` 가 붙은 것 · 연동 계약의
+/// '값 여럿'). 그 밖의 값 옵션은 한 번만 받는다([`parse_args`]). 읽는 꼴이 이 목록과 맞는지 [`Args`] 가 개발
+/// 빌드에서 본다 — 목록으로 읽을 옵션을 더하면 여기에도 넣는다.
+const REPEATABLE: &[&str] = &["entry", "root", "url"];
+
 /// 명령줄 규칙 — **낱말은 모두 `--이름` 이고, 스위치는 홀로, 그 밖의 옵션은 띄어 쓴 값 하나를 받는다.** 값이
-/// 없거나 `--` 로 시작하거나 비어 있으면 그 자리에서 거절한다(종료 4). 같은 옵션을 두 번 주면 목록(`list`)에는
-/// 둘 다, 하나만 읽는 자리(`get` · `need`)에는 마지막 값이 간다 — **`--plugin` 만은 두 번째에서 거절한다**(종료 4):
-/// 전에는 마지막 룰 하나만 조용히 돌아, 부른 쪽은 둘 다 돌았다고 읽었다(연동 계약 · 2026-12-13). 거절 문장은 받은
-/// 낱말을 [`shown`] 으로 줄여 되풀이한다.
+/// 없거나 `--` 로 시작하거나 비어 있으면 그 자리에서 거절한다(종료 4). **값 옵션은 한 번만 받는다** — 두 번째에서
+/// 거절한다(종료 4 · 같은 값이어도). 1.36.0 은 `--plugin` 만 거절했고(마지막 룰 하나만 조용히 돌아 부른 쪽은 둘 다
+/// 돌았다고 읽었다), 그 밖의 값 옵션은 1.37.0 까지 하나만 읽는 자리(`get` · `need`)에 마지막 값이 조용히 갔다
+/// (`--state-dir a --state-dir b` 가 b 에 썼다 · 연동 계약 · 2026-12-14). 목록으로 읽는 옵션([`REPEATABLE`])은 여러
+/// 번 받고, 스위치는 두 번 주어도 받는다 — 있는지만 보므로 뜻이 갈리지 않는다. 거절 문장은 받은 낱말을 [`shown`]
+/// 으로 줄여 되풀이한다.
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut single = std::collections::BTreeMap::new();
     let mut multi: std::collections::BTreeMap<String, Vec<String>> =
@@ -1130,8 +1141,12 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 format!("unknown option: {} (see remedy --help-all)", shown(&raw[i])),
             ));
         }
-        if k == "plugin" && multi.contains_key(k) {
-            return Err(plugin_twice());
+        if multi.contains_key(k) && !REPEATABLE.contains(&k) && !SWITCHES.contains(&k) {
+            return Err(if k == "plugin" {
+                plugin_twice()
+            } else {
+                given_twice(k)
+            });
         }
         let v = if SWITCHES.contains(&k) {
             i += 1;
@@ -1162,6 +1177,14 @@ fn plugin_twice() -> String {
         .to_string()
 }
 
+/// `--plugin` 밖의 값 옵션을 두 번 준 호출([`parse_args`]) — 같은 값이어도 거절한다.
+fn given_twice(k: &str) -> String {
+    ui().lang.pick(
+        format!("--{k} 옵션은 한 번만 줄 수 있습니다"),
+        format!("--{k} can be given only once"),
+    )
+}
+
 /// 값이 빠진 옵션 — 해석 단계와 [`Args::need`] 가 같은 문장을 낸다.
 fn no_value(k: &str) -> String {
     ui().lang.pick(
@@ -1180,8 +1203,14 @@ fn shown(tok: &str) -> String {
     remedy_sdk::i18n::plain(&head, 40)
 }
 
+/// 하나만 읽는 자리(`get` · `need`)와 목록으로 읽는 자리(`list`)가 [`REPEATABLE`] 과 맞는지 개발 빌드에서 본다 —
+/// 목록 옵션을 하나로 읽으면 마지막 값만 가고, 한 번만 받는 옵션을 목록으로 읽으면 늘 하나뿐이다.
 impl Args {
     fn need(&self, k: &str) -> Result<&str, String> {
+        debug_assert!(
+            !REPEATABLE.contains(&k),
+            "--{k} 옵션은 여러 번 받으므로 list 로 읽는다"
+        );
         match self.single.get(k).map(String::as_str) {
             Some("") => Err(no_value(k)),
             Some(v) => Ok(v),
@@ -1194,6 +1223,10 @@ impl Args {
         }
     }
     fn get(&self, k: &str) -> Option<&str> {
+        debug_assert!(
+            !REPEATABLE.contains(&k),
+            "--{k} 옵션은 여러 번 받으므로 list 로 읽는다"
+        );
         self.single
             .get(k)
             .map(String::as_str)
@@ -1203,7 +1236,22 @@ impl Args {
         self.single.contains_key(k)
     }
     fn list(&self, k: &str) -> Vec<String> {
+        debug_assert!(
+            REPEATABLE.contains(&k),
+            "--{k} 옵션은 한 번만 받으므로 get · need 로 읽는다"
+        );
         self.multi.get(k).cloned().unwrap_or_default()
+    }
+}
+
+/// `--run` 이 회차 이름 꼴(영문자 · 숫자 · `-` · `_` 로 된 1~64자 · `run_id_problem`)인가 — 그 값은 회차 로그 ·
+/// 저장된 계획 · 격리물 · 재평가 기록의 파일 이름이 되므로 **이름으로 쓰기 전에** 보고, 꼴 밖이면 사용법 오류(4)로
+/// 멈춘다. `..` · 절대 경로가 상태 폴더 밖을 가리키지 못하게 한다 — `restore` 는 밖의 격리물을 이 상태 폴더의
+/// 기록으로 되돌렸고, `verify` 는 밖의 계획을 읽고 밖에 썼다(1.37.0 까지 · `resume` 은 1.29.0 부터 본다).
+fn run_shape(a: &Args) -> Result<(), Failure> {
+    match a.get("run").and_then(remedy_core::apply::run_id_problem) {
+        Some(why) => Err(Failure::from(why)),
+        None => Ok(()),
     }
 }
 
@@ -1412,7 +1460,8 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
     let mut voice = Voice::Threat;
     let env = match a.single.get("plugin") {
         Some(p) => {
-            let m = discover::open_local(p, EMBEDDED_ANCHOR)?.manifest;
+            // 이 기계를 모으는 길이다 — 다른 OS 의 룰로 모은 스냅샷은 그 룰로 보면 빈 관측이라 `open_here` 로 연다.
+            let m = discover::open_here(p, EMBEDDED_ANCHOR)?.manifest;
             voice = Voice::of(&m);
             warn_unsupported(&m);
             // `collect` 단독에는 증거가 없다. `ref` 형은 여기서 풀리지 않으므로
@@ -1665,7 +1714,7 @@ fn scan_one(
     // 설정 검증을 **가장 먼저** 한다. 수집을 다 끝낸 뒤 설정이 틀렸다고
     // 말하면 그 시간이 통째로 버려진다.
     let limits = load_limits(&a)?;
-    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let rule = discover::open_here(a.need("plugin")?, EMBEDDED_ANCHOR)?;
     let m = &rule.manifest;
     let dir = a.need("out-dir")?;
     // 거부한 검사가 치울 것은 **이번에 만든 폴더**뿐이다 — 운영자가 미리 만든 빈 폴더나 Windows 정션 ·
@@ -2240,18 +2289,18 @@ impl Gate {
     }
 }
 
-/// `apply --plan` · `resume` 에 함께 준 룰로 이 기계의 읽기 상한을 다시 편다 — 이 기계를 보는 룰을 여는 문
-/// ([`discover::open_local`])을 지난 룰만 쓴다. `--plugin` 이 없으면 `None` 이다.
+/// `apply --plan` · `resume` 에 함께 준 룰로 이 기계의 읽기 상한을 다시 편다 — 이 기계에서 돌릴 룰을 여는 문
+/// ([`discover::open_here`])을 지난 룰만 쓴다. `--plugin` 이 없으면 `None` 이다.
 ///
 /// **줬는데 열거나 펴지 못하면 숨기지 않는다** — 그 룰을 `scan` · `run` 에 줬을 때와 같은 번호로 멈춘다(없는 경로 ·
-/// 해석 · 뿌리 펴기 실패 4, 배포 빌드의 서명 없음 · 다름 5). 1.36.0 까지는 그 실패를 버리고 상한 없이 지났다. 네트워크
-/// 점검 룰 · 데이터 룰은 이 기계의 읽기 상한이 없다 — 무엇인지 두 언어로 말하고 4 다(읽기 상한 칸이 없다는 한국어 한
-/// 줄로 떨어지지 않게).
+/// 해석 · 뿌리 펴기 실패 · 다른 OS 의 룰 4, 배포 빌드의 서명 없음 · 다름 5). 1.36.0 까지는 그 실패를 버리고 상한 없이
+/// 지났다. 네트워크 점검 룰 · 데이터 룰은 이 기계의 읽기 상한이 없다 — 무엇인지 두 언어로 말하고 4 다(읽기 상한 칸이
+/// 없다는 한국어 한 줄로 떨어지지 않게).
 fn rule_ceiling(a: &Args) -> Result<Option<Ceiling>, Failure> {
     let Some(path) = a.get("plugin") else {
         return Ok(None);
     };
-    let rule = discover::open_local(path, EMBEDDED_ANCHOR)?;
+    let rule = discover::open_here(path, EMBEDDED_ANCHOR)?;
     let roots = remedy_core::pipeline::read_ceiling(&rule.manifest)?;
     Ok(Some(Ceiling::Rule(roots)))
 }
@@ -2275,7 +2324,7 @@ struct Prepared {
 fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     let a = parse_args(raw)?;
     let mut gate = Gate::new(&a)?;
-    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let rule = discover::open_here(a.need("plugin")?, EMBEDDED_ANCHOR)?;
     let m = &rule.manifest;
     let started = std::time::Instant::now();
     if own_log {
@@ -2611,7 +2660,7 @@ fn execute(
 /// 1. **고정된 식별 가능한 이름** — `SCHEDULED_VERIFY_NAME`
 /// 2. **검증 직후 스스로 제거** — Windows 는 RunOnce 항목을 실행 *직전에*
 ///    지우고, 리눅스는 유닛이 실행 직전에 자기를 지운다(P12). 어느 쪽이든
-///    `verify` 가 시작할 때 한 번 더 확인한다
+///    판정을 낸 `verify` 가 한 번 더 지운다(판정 전에 4 · 5 로 멈추면 그대로 둔다)
 /// 3. **감사 로그에 자기 항목으로 기록** — 실행기가 저널에 적는다(P12). 치료
 ///    도구가 정체불명의 자동실행을 남기면 그 자체가 타 백신의 탐지 대상이 된다
 fn verify_request(a: &Args) -> Result<remedy_core::apply::VerifyRequest, String> {
@@ -2790,14 +2839,18 @@ fn scheduled_line_brief(
     }
 }
 
-/// 남아 있는 예약을 지운다 (설계-03 §8 자기 흔적 규칙 2).
+/// 남아 있는 예약을 지운다 (설계-03 §8 자기 흔적 규칙 2) — 판정을 낸 `verify` 만 부른다([`cmd_verify`]).
 ///
 /// **없으면 성공이다.** Windows 는 RunOnce 항목을 실행 직전에 지우므로 정상
 /// 경로에서는 지울 것이 없다 — 그것을 실패로 읽으면 `verify` 가 매번 오류로
 /// 끝난다. 여기서 한 번 더 부르는 이유는 **실행되지 않고 남은 경우**다
 /// (사람이 재부팅 전에 직접 `verify` 를 불렀거나, RunOnce 가 돌지 않았거나).
 fn clear_scheduled_verify() {
-    if let Err(e) = remedy_core::restart::clear_scheduled_verify() {
+    let cleared = match clear_mark() {
+        Some(mark) => std::fs::write(&mark, b"cleared\n").map_err(|e| e.to_string()),
+        None => remedy_core::restart::clear_scheduled_verify(),
+    };
+    if let Err(e) = cleared {
         errln!(
             "{}: {} ({e})",
             ui().lang.t("주의", "Note"),
@@ -2807,6 +2860,32 @@ fn clear_scheduled_verify() {
             )
         );
     }
+}
+
+/// 시험용 되돌림 — **배포되는 바이너리에는 없다**(`debug_assertions` 가 꺼진 빌드에서 컴파일되지 않는다 —
+/// [`elevation_override`] 와 같은 장치다).
+///
+/// 판정 전에 멈춘 `verify` 가 재부팅 뒤 재평가 예약을 지우지 않는지 실행 파일 끝에서 재려면, 시험이 볼 수 없는 이
+/// 기계의 실제 예약(HKLM RunOnce · systemd 유닛) 대신 볼 자리가 있어야 한다 — `REMEDY_TEST_CLEAR_MARK=<파일>` 이면
+/// [`clear_scheduled_verify`] 가 실제 예약을 건드리지 않고 그 파일만 쓴다. 그 변수를 준 시험은 개발 PC 의 예약도
+/// 지우지 않는다.
+#[cfg(debug_assertions)]
+fn clear_mark() -> Option<std::path::PathBuf> {
+    let v = std::env::var_os("REMEDY_TEST_CLEAR_MARK").filter(|v| !v.is_empty())?;
+    // 조용히 지나가지 않는다 — 무엇이 예약 지우기를 대신했는지 남는다.
+    errln!(
+        "{}",
+        ui().lang.t(
+            "알림: REMEDY_TEST_CLEAR_MARK 가 재부팅 뒤 재평가 예약 지우기를 대신했습니다 (개발 빌드 전용)",
+            "Notice: REMEDY_TEST_CLEAR_MARK replaced clearing the scheduled re-evaluation (development builds only)"
+        )
+    );
+    Some(std::path::PathBuf::from(v))
+}
+
+#[cfg(not(debug_assertions))]
+fn clear_mark() -> Option<std::path::PathBuf> {
+    None
 }
 
 /// 재시작을 권하기 **전에** 부팅 건전성을 읽는다 (설계-00 §6 · 설계-03 §8).

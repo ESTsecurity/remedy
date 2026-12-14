@@ -39,9 +39,16 @@ fn remedy(lang: &str, args: &[&str]) -> Out {
 
 /// [`remedy`] 의 권한을 고른다 — `elevation` 은 `REMEDY_ELEVATION` 값(`yes` · `no`, 개발 빌드 전용).
 fn remedy_as(elevation: &str, lang: &str, args: &[&str]) -> Out {
+    remedy_env(&[("REMEDY_ELEVATION", elevation)], lang, args)
+}
+
+/// [`remedy`] 에 개발 빌드 전용 시험 자리를 준다 — `env` 는 (이름, 값) 짝이다. `REMEDY_ELEVATION` 을 주지 않으면 이
+/// 기계의 실제 권한으로 잰다. `REMEDY_TEST_CLEAR_MARK=<파일>` 이면 판정을 낸 `verify` 가 이 기계의 재부팅 뒤 재평가
+/// 예약 대신 그 파일을 쓰고, `REMEDY_TEST_ANCHORED=yes` 이면 엔진이 앵커 박힌 빌드처럼 `--public-key` 를 판단한다.
+fn remedy_env(env: &[(&str, &str)], lang: &str, args: &[&str]) -> Out {
     let o = Command::new(EXE)
         .args(args)
-        .env("REMEDY_ELEVATION", elevation)
+        .envs(env.iter().copied())
         .env("REMEDY_LANG", lang)
         .stdin(Stdio::null())
         .output()
@@ -145,6 +152,24 @@ remediate:
     /// [`Lab::rule_at`] 의 기본 — `plugin.yaml` · 이 엔진이 돌리는 `min_core`.
     fn rule(&self) -> String {
         self.rule_at("plugin.yaml", "1.0.0")
+    }
+
+    /// [`Lab::rule`] 과 같되 `platforms` 만 `platforms`(YAML 목록 글 — 예 `[linux]` · `[]`)로 바꾼 룰을 `file` 에 쓴다.
+    fn rule_on(&self, file: &str, platforms: &str) -> String {
+        let p = self.rule_at(file, "1.0.0");
+        let text = std::fs::read_to_string(&p).expect("룰");
+        let changed = text.replace(
+            "platforms: [windows, linux]",
+            &format!("platforms: {platforms}"),
+        );
+        assert_ne!(changed, text, "platforms 줄을 바꾸지 못했다");
+        std::fs::write(&p, changed).expect("룰");
+        p
+    }
+
+    /// `verify` 가 이 기계의 재부팅 뒤 재평가 예약 대신 쓸 표지 파일 — 시험이 주는 `REMEDY_TEST_CLEAR_MARK` 의 값이다.
+    fn clear_mark(&self) -> PathBuf {
+        self.path("cleared")
     }
 
     /// 대상이 바이트까지 그대로인가.
@@ -276,12 +301,18 @@ fn version_line_carries_engine_version() {
 fn documented_commands_are_recognized() {
     // 문서 commands 블록의 명령마다 모르는 옵션 하나를 붙여 부른다 — 4 이고 표준 오류에 'unknown option' 이 들면 그
     // 명령이 자기 인자 해석까지 갔다는 뜻이다(모르는 명령 · 하위 명령은 다른 문장으로 4 다). 모르는 옵션에서 먼저
-    // 멈추므로 상태 폴더를 주지 않아도 이 기계의 기본 상태 폴더에 닿지 않는다.
+    // 멈추므로 상태 폴더를 주지 않아도 이 기계의 기본 상태 폴더에 닿지 않는다. `verify` 도 판정 전에 멈추므로 재부팅
+    // 뒤 재평가 예약을 지우지 않는다(1.37.0 까지는 해석 전에 지워 이 시험에서 뺐다) — 그래도 이 기계의 예약에 닿지
+    // 않게 표지 자리를 준다.
     //
-    // 뺀 둘 — `--version` 은 옵션을 읽지 않는다(`version_line_carries_engine_version` 이 본다). `verify` 는 인자를
-    // 해석하기 전에 이 기계의 재부팅 뒤 재평가 예약을 지우므로 개발 PC 에서 돌리지 않는다
-    // (`verify_after_remediation_is_zero` 가 본다).
-    const SKIP: &[&str] = &["--version", "verify"];
+    // 뺀 하나 — `--version` 은 옵션을 읽지 않는다(`version_line_carries_engine_version` 이 본다).
+    const SKIP: &[&str] = &["--version"];
+    let lab = Lab::new("documented_commands_are_recognized");
+    let mark = lab.clear_mark().to_string_lossy().to_string();
+    let env = [
+        ("REMEDY_ELEVATION", "yes"),
+        ("REMEDY_TEST_CLEAR_MARK", mark.as_str()),
+    ];
     let rows = contract_rows("commands");
     assert!(!rows.is_empty(), "commands 블록에 몸 줄이 없다");
     let mut tried = Vec::new();
@@ -293,7 +324,7 @@ fn documented_commands_are_recognized() {
         let mut words: Vec<&str> = cmd.split_whitespace().collect();
         assert!(!words.is_empty(), "명령 칸이 비었다: {row:?}");
         words.push("--nope");
-        let o = remedy("en", &words);
+        let o = remedy_env(&env, "en", &words);
         assert_eq!(o.code, 4, "{cmd}: {}", o.text);
         assert!(
             o.stderr.contains("unknown option"),
@@ -403,7 +434,7 @@ fn second_plugin_is_usage_error() {
     assert!(lab.intact(&target));
 
     // 관리자가 아니어도 4 다 — 고칠 것을 말하는 거절이 권한 문(5)에 가려지지 않는다(고치기 전에는 5 였다). `verify`
-    // 도 여기서는 돌린다 — 재평가 예약을 지우는 자리(명령 안)에 닿기 전에 멈춘다.
+    // 도 여기서 돌린다 — 판정 전에 멈추므로 재평가 예약을 지우지 않는다.
     for cmd in ["run", "scan", "verify", "resume", "apply"] {
         let o = remedy_as(
             "no",
@@ -429,6 +460,260 @@ fn second_plugin_is_usage_error() {
         lab.no_quarantine(),
         "관리자 아닌 --plugin 둘이 격리물을 만들었다"
     );
+}
+
+#[test]
+fn second_value_option_is_usage_error() {
+    // 1.37.0 까지는 --plugin 밖의 값 옵션을 두 번 주면 마지막 값이 조용히 갔다 — 둘째 상태 폴더에 치료하고(1), 둘째
+    // 결과 폴더에 쓰고(2), 같은 회차를 되돌렸다(0).
+    let lab = Lab::new("second_value_option_is_usage_error");
+    let target = lab.infected_tree();
+    let rule = lab.rule();
+    let (s1, s2) = (lab.s("state-1"), lab.s("state-2"));
+    let o = remedy(
+        "ko",
+        &[
+            "run",
+            "--plugin",
+            &rule,
+            "--yes",
+            "--state-dir",
+            &s1,
+            "--state-dir",
+            &s2,
+        ],
+    );
+    assert_eq!(o.code, 4, "run --state-dir 둘: {}", o.text);
+    assert!(
+        lab.intact(&target),
+        "--state-dir 둘의 run 이 대상을 바꿨다\n{}",
+        o.text
+    );
+    for s in ["state-1", "state-2"] {
+        assert!(
+            !lab.path(s).join("quarantine").exists(),
+            "--state-dir 둘의 run 이 {s} 에 격리소를 만들었다\n{}",
+            o.text
+        );
+    }
+
+    let (o1, o2) = (lab.s("out-1"), lab.s("out-2"));
+    let o = remedy(
+        "ko",
+        &[
+            "scan",
+            "--plugin",
+            &rule,
+            "--out-dir",
+            &o1,
+            "--out-dir",
+            &o2,
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 4, "scan --out-dir 둘: {}", o.text);
+    for d in ["out-1", "out-2"] {
+        assert!(
+            !lab.path(d).exists(),
+            "--out-dir 둘의 scan 이 {d} 를 만들었다\n{}",
+            o.text
+        );
+    }
+
+    // 대조 — 스위치는 두 번 주어도 받는다(있는지만 본다). 앞의 4 가 룰 · 대상 탓이 아님도 함께 보인다.
+    let o = remedy(
+        "ko",
+        &[
+            "run",
+            "--plugin",
+            &rule,
+            "--dry-run",
+            "--dry-run",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 2, "--dry-run 둘: {}", o.text);
+    assert!(
+        lab.intact(&target),
+        "--dry-run 둘이 대상을 바꿨다\n{}",
+        o.text
+    );
+    assert!(
+        lab.no_quarantine(),
+        "--dry-run 둘이 격리물을 만들었다\n{}",
+        o.text
+    );
+
+    // 같은 값을 두 번 줘도 거절한다 — 치료한 회차를 되돌리지 않는다.
+    let run_id = lab.treat(&rule, &target);
+    let o = remedy(
+        "ko",
+        &[
+            "restore",
+            "--run",
+            &run_id,
+            "--run",
+            &run_id,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 4, "restore --run 둘: {}", o.text);
+    assert!(
+        !target.exists(),
+        "--run 둘의 restore 가 되돌렸다\n{}",
+        o.text
+    );
+}
+
+#[test]
+fn public_key_on_an_anchored_build_is_usage_error() {
+    // 앵커가 박힌 빌드(공식 배포본)는 신뢰 뿌리가 하나다 — `scan` · `run` · `verify` · `plan` 에 준 `--public-key` 는
+    // 아무것도 시작하지 않고 4 다(관리자가 아니어도). 1.37.0 까지는 그 키로 상태 폴더의 폐기 · 허용 목록을 확인해, 자기
+    // 키로 서명한 허용 목록이 그 키와 함께 면제로 통했다. 시험 빌드에는 앵커가 없어 그 판단 하나만 앵커 박힌 빌드처럼
+    // 하게 하는 개발 빌드 전용 자리(`REMEDY_TEST_ANCHORED=yes`)로 잰다 — 룰 · 목록의 서명 확인은 그대로다. 대조: 그 자리
+    // 없이(앵커 없는 개발 빌드) 같은 호출은 지금처럼 돈다.
+    let lab = Lab::new("public_key_on_an_anchored_build_is_usage_error");
+    let target = lab.infected_tree();
+    let rule = lab.rule();
+    let rule = rule.as_str();
+    let state = lab.state();
+    let state = state.as_str();
+    // 키 파일은 읽히지 않는다 — 거절은 키를 읽기 전이고, 대조의 상태 폴더에는 목록이 없어 키를 찾지 않는다.
+    let key = lab.s("other.pub");
+    std::fs::write(&key, b"not a key - never read\n").expect("키 자리");
+    let key = key.as_str();
+    let scanned = lab.scanned_plan(rule);
+    let scan_json = scanned.with_file_name("scan.json");
+    let scan_json = scan_json.to_string_lossy().to_string();
+    let mark = lab.clear_mark().to_string_lossy().to_string();
+    let (out, events, planned) = (
+        lab.s("o-key"),
+        lab.s("events.ndjson"),
+        lab.s("plan-key.json"),
+    );
+    let calls: [(&str, Vec<&str>); 4] = [
+        (
+            "scan",
+            vec![
+                "scan",
+                "--plugin",
+                rule,
+                "--out-dir",
+                &out,
+                "--state-dir",
+                state,
+                "--public-key",
+                key,
+            ],
+        ),
+        (
+            "run",
+            vec![
+                "run",
+                "--plugin",
+                rule,
+                "--yes",
+                "--out-dir",
+                &out,
+                "--events",
+                &events,
+                "--state-dir",
+                state,
+                "--public-key",
+                key,
+            ],
+        ),
+        (
+            "verify",
+            vec![
+                "verify",
+                "--plugin",
+                rule,
+                "--state-dir",
+                state,
+                "--public-key",
+                key,
+            ],
+        ),
+        (
+            "plan",
+            vec![
+                "plan",
+                "--scan",
+                &scan_json,
+                "--plugin",
+                rule,
+                "--out",
+                &planned,
+                "--state-dir",
+                state,
+                "--public-key",
+                key,
+            ],
+        ),
+    ];
+    for elevation in ["yes", "no"] {
+        let env = [
+            ("REMEDY_ELEVATION", elevation),
+            ("REMEDY_TEST_CLEAR_MARK", mark.as_str()),
+            ("REMEDY_TEST_ANCHORED", "yes"),
+        ];
+        for (what, args) in &calls {
+            let o = remedy_env(&env, "ko", args);
+            assert_eq!(o.code, 4, "{what} · 관리자 {elevation}: {}", o.text);
+            assert!(lab.intact(&target), "{what}: 대상을 바꿨다\n{}", o.text);
+            assert!(lab.no_quarantine(), "{what}: 격리물을 만들었다");
+            for (name, p) in [
+                ("결과 폴더가", &out),
+                ("이벤트 파일이", &events),
+                ("계획 파일이", &planned),
+            ] {
+                assert!(
+                    !Path::new(p).exists(),
+                    "{what} · 관리자 {elevation}: {name} 생겼다\n{}",
+                    o.text
+                );
+            }
+        }
+    }
+    assert!(
+        !lab.clear_mark().exists(),
+        "4 로 멈춘 verify 가 재평가 예약을 지웠다"
+    );
+
+    // 대조 — 앵커 없는 개발 빌드는 지금처럼 그 키를 받는다(목록이 없어 읽지는 않는다). 치료는 하지 않는다.
+    let env = [
+        ("REMEDY_ELEVATION", "yes"),
+        ("REMEDY_TEST_CLEAR_MARK", mark.as_str()),
+    ];
+    let dev: [(&str, Vec<&str>, i32); 4] = [
+        ("scan", calls[0].1.clone(), 2),
+        (
+            "run --dry-run",
+            vec![
+                "run",
+                "--plugin",
+                rule,
+                "--dry-run",
+                "--state-dir",
+                state,
+                "--public-key",
+                key,
+            ],
+            2,
+        ),
+        ("verify", calls[2].1.clone(), 2),
+        ("plan", calls[3].1.clone(), 2),
+    ];
+    for (what, args, want) in &dev {
+        let o = remedy_env(&env, "ko", args);
+        assert_eq!(o.code, *want, "대조 · 개발 빌드 {what}: {}", o.text);
+    }
+    assert!(lab.intact(&target), "대조가 대상을 바꿨다");
 }
 
 #[test]
@@ -525,6 +810,148 @@ fn data_rule_is_usage_error() {
     assert!(
         !lab.path("out").join("scan.json").exists(),
         "데이터 룰이 결과 파일을 썼다"
+    );
+}
+
+#[test]
+fn rule_for_another_os_is_usage_error() {
+    // 다른 OS 의 룰(platforms 에 이 기계의 OS 가 없다 · 빈 목록 포함)은 이 기계를 검사 · 치료하지 않는다. 1.37.0 까지는
+    // 엔진이 platforms 를 보지 않아, 이 시험의 룰처럼 경로가 이 기계에도 있으면 깨끗한 트리를 0 으로 읽고 감염된
+    // 트리를 실제로 치료했다(1). 운영체제 분기는 런타임이다 — 룰의 글만 OS 마다 다르다. 회차 로그는 상태 폴더에 남을
+    // 수 있어(룰을 연 자리가 그 뒤인 명령이 있다) 상태 폴더가 비었다고는 보지 않는다.
+    let lab = Lab::new("rule_for_another_os_is_usage_error");
+    lab.clean_tree();
+    let other_os = if cfg!(windows) {
+        "[linux]"
+    } else {
+        "[windows]"
+    };
+    let other = lab.rule_on("other.yaml", other_os);
+    let empty = lab.rule_on("empty.yaml", "[]");
+    let here = lab.rule();
+    let (other, empty, here) = (other.as_str(), empty.as_str(), here.as_str());
+    let state = lab.state();
+    let state = state.as_str();
+    let mark = lab.clear_mark().to_string_lossy().to_string();
+    let env = [
+        ("REMEDY_ELEVATION", "yes"),
+        ("REMEDY_TEST_CLEAR_MARK", mark.as_str()),
+    ];
+
+    // (1) 깨끗한 트리 — 고치기 전의 오독(0)이 나는 자리다. 대조로 같은 룰을 이 OS 에 두면 0 이다.
+    for (what, rule, out) in [("다른 OS", other, "o-other"), ("빈 목록", empty, "o-empty")] {
+        let dir = lab.s(out);
+        let o = remedy(
+            "ko",
+            &[
+                "scan",
+                "--plugin",
+                rule,
+                "--out-dir",
+                &dir,
+                "--state-dir",
+                state,
+            ],
+        );
+        assert_eq!(o.code, 4, "scan · {what}: {}", o.text);
+        assert!(
+            !lab.path(out).exists(),
+            "scan · {what}: 검사 전에 끝났는데 결과 폴더가 생겼다\n{}",
+            o.text
+        );
+    }
+    let dir = lab.s("o-here");
+    let o = remedy(
+        "ko",
+        &[
+            "scan",
+            "--plugin",
+            here,
+            "--out-dir",
+            &dir,
+            "--state-dir",
+            state,
+        ],
+    );
+    assert_eq!(o.code, 0, "대조 scan · 이 OS: {}", o.text);
+
+    // (2) 감염 트리 — `--yes` 를 준 치료도 시작하지 않는다.
+    let target = lab.infected_tree();
+    let (out, events) = (lab.s("o-run"), lab.s("events.ndjson"));
+    let o = remedy(
+        "ko",
+        &[
+            "run",
+            "--plugin",
+            other,
+            "--yes",
+            "--out-dir",
+            &out,
+            "--events",
+            &events,
+            "--state-dir",
+            state,
+        ],
+    );
+    assert_eq!(o.code, 4, "run: {}", o.text);
+    assert!(
+        lab.intact(&target),
+        "다른 OS 의 룰이 대상을 바꿨다\n{}",
+        o.text
+    );
+    assert!(lab.no_quarantine(), "다른 OS 의 룰이 격리물을 만들었다");
+    assert!(!lab.path("o-run").exists(), "run: 결과 폴더가 생겼다");
+    assert!(
+        !lab.path("events.ndjson").exists(),
+        "run: 이벤트 파일이 생겼다"
+    );
+
+    // (3) verify — 다시 검사하지 않는다(판정 전에 멈추므로 재평가 예약도 그대로다).
+    let o = remedy_env(
+        &env,
+        "ko",
+        &["verify", "--plugin", other, "--state-dir", state],
+    );
+    assert_eq!(o.code, 4, "verify: {}", o.text);
+
+    // (4) apply — 이 OS 의 룰이 지은 계획에 다른 OS 의 룰을 함께 주면 읽기 상한을 펴기 전에 멈춘다.
+    let plan = lab.scanned_plan(here);
+    let plan = plan.to_string_lossy().to_string();
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &plan,
+            "--plugin",
+            other,
+            "--yes",
+            "--state-dir",
+            state,
+        ],
+    );
+    assert_eq!(o.code, 4, "apply: {}", o.text);
+    assert!(lab.intact(&target), "apply: 대상을 바꿨다\n{}", o.text);
+    assert!(lab.no_quarantine(), "apply: 격리물을 만들었다");
+
+    // 계약 밖의 `collect --plugin` 도 같은 문을 지난다 — 이 기계를 모으는 명령이다.
+    let snapshot = lab.s("collected.json");
+    let o = remedy(
+        "ko",
+        &[
+            "collect",
+            "--plugin",
+            other,
+            "--out",
+            &snapshot,
+            "--state-dir",
+            state,
+        ],
+    );
+    assert_eq!(o.code, 4, "collect: {}", o.text);
+    assert!(
+        !lab.path("collected.json").exists(),
+        "collect: 스냅샷을 썼다"
     );
 }
 
@@ -693,6 +1120,93 @@ fn verify_after_remediation_is_zero() {
 }
 
 #[test]
+fn verify_without_a_verdict_keeps_the_reboot_check() {
+    // 재부팅 뒤 재평가 예약은 판정(0 · 2 · 3 · 6)을 낸 `verify` 만 지운다 — 판정 전에 멈춘 4 · 7 은 이 기계를 바꾸지
+    // 않는다. 1.37.0 까지는 인자를 해석하기 전에 지워, 모르는 옵션 하나로 끝난 호출도 예약을 지웠다. 이 기계의 실제
+    // 예약(HKLM RunOnce · systemd 유닛) 대신 표지 파일로 본다(개발 빌드 전용 `REMEDY_TEST_CLEAR_MARK`). 서명 · 폐기 5
+    // 는 개발 빌드라 재지 않는다(문서 §8). 멈추는 자리를 차례대로 둔다 — 해석 · 룰 열기 · 회차 로그 · 저장된 계획.
+    let lab = Lab::new("verify_without_a_verdict_keeps_the_reboot_check");
+    lab.clean_tree();
+    let (rule, state, absent) = (lab.rule(), lab.state(), lab.s("absent/plugin.yaml"));
+    let (rule, state, absent) = (rule.as_str(), state.as_str(), absent.as_str());
+    let mark = lab.clear_mark();
+    let mark_s = mark.to_string_lossy().to_string();
+    let env = [
+        ("REMEDY_ELEVATION", "yes"),
+        ("REMEDY_TEST_CLEAR_MARK", mark_s.as_str()),
+    ];
+    let panic_env = [
+        ("REMEDY_ELEVATION", "yes"),
+        ("REMEDY_TEST_CLEAR_MARK", mark_s.as_str()),
+        ("REMEDY_PANIC_TEST", "1"),
+    ];
+    // (무엇 · 환경 · 인자 · 기대하는 종료 코드)
+    type Stop<'a> = (&'a str, &'a [(&'a str, &'a str)], Vec<&'a str>, i32);
+    let stops: [Stop<'_>; 4] = [
+        (
+            "모르는 옵션",
+            &env,
+            vec!["verify", "--plugin", rule, "--state-dir", state, "--nope"],
+            4,
+        ),
+        (
+            "없는 룰",
+            &env,
+            vec!["verify", "--plugin", absent, "--state-dir", state],
+            4,
+        ),
+        (
+            "회차 로그를 열다 난 패닉",
+            &panic_env,
+            vec!["verify", "--plugin", rule, "--state-dir", state],
+            7,
+        ),
+        (
+            "저장된 계획이 없는 --run",
+            &env,
+            vec![
+                "verify",
+                "--plugin",
+                rule,
+                "--run",
+                "run-none",
+                "--state-dir",
+                state,
+            ],
+            4,
+        ),
+    ];
+    for (what, env, args, want) in &stops {
+        let o = remedy_env(env, "ko", args);
+        assert_eq!(o.code, *want, "{what}: {}", o.text);
+        assert!(
+            !mark.exists(),
+            "{what}: 판정 전에 멈춘 verify 가 재부팅 뒤 재평가 예약을 지웠다\n{}",
+            o.text
+        );
+    }
+
+    // 판정을 낸 verify 는 지운다 — 깨끗함 0 · 다시 찾음 2.
+    let judged = ["verify", "--plugin", rule, "--state-dir", state];
+    let o = remedy_env(&env, "ko", &judged);
+    assert_eq!(o.code, 0, "깨끗한 트리: {}", o.text);
+    assert!(
+        mark.exists(),
+        "판정 0 을 낸 verify 가 예약을 지우지 않았다\n{}",
+        o.text
+    );
+    std::fs::remove_file(&mark).expect("표지 지우기");
+    lab.infected_tree();
+    let o = remedy_env(&env, "ko", &judged);
+    assert_eq!(o.code, 2, "감염 트리: {}", o.text);
+    assert!(
+        mark.exists(),
+        "판정 2 를 낸 verify 가 예약을 지우지 않았다\n{}",
+        o.text
+    );
+}
+
+#[test]
 fn restore_without_yes_is_two_and_writes_nothing() {
     // 미리 보기는 `--yes` 없이 부르는 것이다 — 터미널이든 아니든 목록만 보이고 2 다.
     let lab = Lab::new("restore_without_yes_is_two_and_writes_nothing");
@@ -784,6 +1298,100 @@ fn restore_unknown_run_is_usage_error() {
         "없는 회차의 restore 가 되돌렸다\n{}",
         o.text
     );
+}
+
+#[test]
+fn run_id_outside_name_shape_is_usage_error_and_touches_nothing() {
+    // `--run` 은 상태 폴더 안의 파일 이름이 된다(격리 파일 · 계획 · 회차 로그 · 재평가 기록). 1.37.0 까지 restore ·
+    // verify 는 꼴을 보지 않아, `..` · 절대 경로로 상태 폴더 밖의 격리 파일을 이 폴더의 기록으로 되돌리고(0) 밖의 계획을
+    // 치료 전 증거로 읽고 밖에 회차 로그 · 재평가 기록을 썼다. resume 은 1.29.0 부터 같은 검사로 4 다.
+    let lab = Lab::new("run_id_outside_name_shape_is_usage_error_and_touches_nothing");
+    let target = lab.infected_tree();
+    let rule = lab.rule();
+    let state = lab.state();
+    let run_id = lab.treat(&rule, &target);
+    // 그 회차의 격리 파일과 계획을 상태 폴더 밖에 복사해 둔다 — 꼴 밖 값이 가리킬 자리다.
+    let elsewhere = lab.path("elsewhere");
+    std::fs::create_dir_all(&elsewhere).expect("밖 폴더");
+    std::fs::copy(
+        lab.path("state")
+            .join("quarantine")
+            .join(format!("{run_id}.rq")),
+        elsewhere.join("esc.rq"),
+    )
+    .expect("격리 파일 복사");
+    std::fs::copy(
+        lab.path("treat-out").join("plan.json"),
+        elsewhere.join("esc.json"),
+    )
+    .expect("계획 복사");
+    let shapes = [
+        // `<상태>/<하위 폴더>/` 에서 둘 올라가 밖으로
+        "../../elsewhere/esc".to_string(),
+        elsewhere.join("esc").to_string_lossy().to_string(),
+        // 이름 꼴 밖(빈칸 · 한글 · 65자) — 고치기 전에도 회차를 찾지 못해 4 였다. 규칙을 함께 묶는다.
+        "a b".to_string(),
+        "가".to_string(),
+        "r".repeat(65),
+    ];
+    for bad in &shapes {
+        let calls: [Vec<&str>; 4] = [
+            vec![
+                "restore",
+                "--run",
+                bad.as_str(),
+                "--yes",
+                "--state-dir",
+                state.as_str(),
+            ],
+            // 목록은 `--run` 을 읽지 않지만 꼴 밖 값을 받아들인 것으로 읽히지 않게 4 다(`--dry-run` 과 같은 차례).
+            vec![
+                "restore",
+                "--list",
+                "--run",
+                bad.as_str(),
+                "--state-dir",
+                state.as_str(),
+            ],
+            vec![
+                "verify",
+                "--plugin",
+                rule.as_str(),
+                "--run",
+                bad.as_str(),
+                "--state-dir",
+                state.as_str(),
+            ],
+            vec![
+                "resume",
+                "--run",
+                bad.as_str(),
+                "--yes",
+                "--plugin",
+                rule.as_str(),
+                "--state-dir",
+                state.as_str(),
+            ],
+        ];
+        for args in &calls {
+            let o = remedy("ko", args);
+            assert_eq!(o.code, 4, "{args:?}: {}", o.text);
+            assert!(
+                !target.exists(),
+                "{args:?} 가 치료한 대상을 되돌렸다\n{}",
+                o.text
+            );
+        }
+    }
+    for name in ["esc.log", "esc.jsonl"] {
+        assert!(
+            !elsewhere.join(name).exists(),
+            "상태 폴더 밖에 {name} 을 썼다"
+        );
+    }
+    // 대조 — 엔진이 지은 회차 번호는 그대로 받는다(미리 보기 2).
+    let o = remedy("ko", &["restore", "--run", &run_id, "--state-dir", &state]);
+    assert_eq!(o.code, 2, "대조 restore --run: {}", o.text);
 }
 
 #[test]
@@ -910,6 +1518,113 @@ fn restored_unfinished_run_is_not_resumed() {
         "resume 이 되돌린 회차의 저널에 썼다\n{}",
         o.text
     );
+}
+
+#[test]
+fn resume_events_over_several_unfinished_runs_is_usage_error() {
+    // `--events` 는 한 회차의 줄만 담는다. 1.37.0 까지 `--run` 없는 resume 은 끝나지 않은 회차 여럿을 차례로 이으며
+    // 회차마다 이벤트 파일을 새로 써, 4 · 5 로 멈춘 종료 아래에 앞 회차의 `finished` 가 남을 수 있었다. 끝나지 않은
+    // 회차 둘(X · Y — 백업을 마치고 파괴를 적기 전에 멈춘 꼴)을 세운다. 모든 호출에 --plugin 을 준다 — 읽기 상한을
+    // 세우지 못한 5 가 끼지 않게.
+    let lab = Lab::new("resume_events_over_several_unfinished_runs_is_usage_error");
+    let rule = lab.rule();
+    let state = lab.state();
+    let x_target = lab.infected_tree();
+    let x = lab.treat_into(&rule, &x_target, "out-x");
+    lab.stop_before_destroying(&x);
+    let app = lab.path("tree").join("app");
+    let y_target = app.join("y.evil");
+    std::fs::write(&y_target, BODY).expect("Y 대상");
+    let y = lab.treat_into(&rule, &y_target, "out-y");
+    lab.stop_before_destroying(&y);
+    // 둘 다 아직 지우지 않은 상태로 둔다.
+    std::fs::write(&x_target, BODY).expect("X 대상");
+    std::fs::write(&y_target, BODY).expect("Y 대상");
+    let journal = |id: &str| {
+        let p = lab
+            .path("state")
+            .join("journal")
+            .join(format!("{id}.jsonl"));
+        std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+    };
+    let (xj, yj) = (journal(&x), journal(&y));
+
+    // `--yes` · `--dry-run` · 표준 출력(`-`)과 상관없이 첫 계획을 읽기 전에 4 다.
+    let ev = lab.s("events.ndjson");
+    for extra in [
+        &["--yes", "--events", ev.as_str()][..],
+        &["--dry-run", "--events", ev.as_str()][..],
+        &["--yes", "--events", "-"][..],
+    ] {
+        let mut args = vec![
+            "resume",
+            "--plugin",
+            rule.as_str(),
+            "--state-dir",
+            state.as_str(),
+        ];
+        args.extend_from_slice(extra);
+        let o = remedy("ko", &args);
+        assert_eq!(o.code, 4, "{extra:?}: {}", o.text);
+        assert!(
+            lab.intact(&x_target) && lab.intact(&y_target),
+            "{extra:?} 가 대상을 바꿨다\n{}",
+            o.text
+        );
+        assert!(
+            journal(&x) == xj && journal(&y) == yj,
+            "{extra:?} 가 저널에 썼다\n{}",
+            o.text
+        );
+        assert!(
+            !lab.path("events.ndjson").exists(),
+            "{extra:?} 가 이벤트 파일을 만들었다\n{}",
+            o.text
+        );
+    }
+
+    // 대조 1 — `--events` 없이는 전처럼 모두 잇는다(종료는 가장 큰 번호).
+    let o = remedy(
+        "ko",
+        &["resume", "--yes", "--plugin", &rule, "--state-dir", &state],
+    );
+    assert_eq!(o.code, 1, "--events 없는 resume: {}", o.text);
+    assert!(
+        !x_target.exists() && !y_target.exists(),
+        "--events 없는 resume 이 두 회차를 다 잇지 않았다\n{}",
+        o.text
+    );
+
+    // 대조 2 — 끝나지 않은 회차가 하나면 `--events` 와 함께 잇고, 파일의 마지막 줄은 finished 다.
+    let w_target = app.join("w.evil");
+    std::fs::write(&w_target, BODY).expect("W 대상");
+    let w = lab.treat_into(&rule, &w_target, "out-w");
+    lab.stop_before_destroying(&w);
+    std::fs::write(&w_target, BODY).expect("W 대상");
+    let ev_w = lab.s("events-w.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "resume",
+            "--yes",
+            "--events",
+            &ev_w,
+            "--plugin",
+            &rule,
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_eq!(o.code, 1, "회차 하나 + --events: {}", o.text);
+    assert!(!w_target.exists(), "남은 회차를 잇지 않았다\n{}", o.text);
+    let text = std::fs::read_to_string(&ev_w).expect("이벤트 파일");
+    let last = text
+        .lines()
+        .rfind(|l| !l.trim().is_empty())
+        .unwrap_or_else(|| panic!("이벤트 줄이 없다\n{}", o.text));
+    let last: serde_json::Value =
+        serde_json::from_str(last).unwrap_or_else(|e| panic!("NDJSON 이 아니다: {last}: {e}"));
+    assert_eq!(last["event"], "finished", "끝 줄: {text}");
 }
 
 // ─────────────────────────────────────── 실행 전 다시 검사의 읽기 상한

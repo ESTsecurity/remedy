@@ -75,12 +75,18 @@ fn no_arguments_exit_at_once_when_stdin_is_not_a_terminal() {
 fn the_reboot_verify_shape_never_waits() {
     // RunOnce 가 심는 명령의 모양이다 (`scheduled_verify.rs` 가 그 문자열 자체를
     // 잰다). 없는 run 이라 실패하는 것이 정상이고, 여기서 재는 것은 **끝난다**는
-    // 사실뿐이다 — 종료 코드는 그 시험의 몫이다.
+    // 사실뿐이다 — 종료 코드는 그 시험의 몫이다. 룰은 이 OS 의 실험 룰이다 — 다른 OS 의 룰이면 룰을 연 자리에서
+    // 4 로 먼저 끝나 재부팅 회차의 모양이 끝까지 가지 않는다(`scheduled_verify.rs` 와 같다).
+    let lab_plugin = if cfg!(windows) {
+        "testbed/harness/guest/lab-plugin.yaml"
+    } else {
+        "testbed/harness/linux/lab-plugin.yaml"
+    };
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
         .expect("저장소 루트")
-        .join("testbed/harness/guest/lab-plugin.yaml");
+        .join(lab_plugin);
     assert!(
         plugin.is_file(),
         "실험용 플러그인이 없다: {}",

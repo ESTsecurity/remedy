@@ -530,9 +530,9 @@ foreach ($hostHarness in (Get-ChildItem -LiteralPath $h -Filter '*.ps1' | Sort-O
 # 가드 · 관측은 하네스의 서명 없는 룰을 주므로 같은 엔진 판의 앵커 없는 개발 빌드로 돌고(머리말), 이번 판의 실행 파일은
 # exit5-unsigned 가 잰다 — 같은 가드 룰을 run 둘 · scan · verify 에 주어 넷 모두 5 · 서명 관문의 문장 · 결과 폴더 없음 ·
 # 기계 그대로. 그 관문이 없는 1.29.0 전 엔진이면 돌지 않고 해당 없음이다(`$unsignedNa` · 머리말).
-# 차례 조건: exit5-unsigned 의 넷째 호출 `verify` 는 엔진의 차례대로 서명 관문보다 먼저 재부팅 뒤 재평가 예약(RunOnce)을
-# 지운다. 그래서 이 단계는 예약을 남겨 두고 보는 단계 사이에 두지 않는다 — 지금은 뒤의 exit3-partial 이 스스로 예약을 심고
-# reset6 이 되돌린다.
+# 차례 조건: exit5-unsigned 의 넷째 호출 `verify` 는 서명 관문의 5 로 판정 전에 멈춘다 — 1.37.0 까지의 엔진은 그 전에 재부팅
+# 뒤 재평가 예약(RunOnce)을 지웠고, 그 뒤 엔진은 판정을 낸 `verify` 만 지운다. 옛 엔진의 꾸러미를 돌려도 맞도록 이 단계는
+# 예약을 남겨 두고 보는 단계 사이에 두지 않는다 — 지금은 뒤의 exit3-partial 이 스스로 예약을 심고 reset6 이 되돌린다.
 Step 'exit5-guard' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $engineDir } $verdictLine
 Step 'exit6-obs' { & (Join-Path $h 'Invoke-ObsVerify.ps1') -Package $engineDir } $verdictLine
 Step 'exit5-unsigned' { & (Join-Path $h 'Invoke-GuardVerify.ps1') -Package $Package -Refused } $verdictLine $unsignedNa

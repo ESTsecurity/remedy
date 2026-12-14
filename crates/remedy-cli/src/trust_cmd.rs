@@ -607,7 +607,10 @@ pub(super) fn trust_dirs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
 }
 
-/// 인자에서 앵커를 얻는다. `plugin verify` 와 `revocation` 이 같은 규칙을 쓴다.
+/// 인자에서 앵커를 얻는다. `plugin verify` 와 `revocation` 이 같은 규칙을 쓴다. 검사 · 치료 · 유지 확인 · 계획의 폐기 ·
+/// 허용 목록([`revocation_gate`] · [`load_allowed`])도 이것으로 키를 얻지만, 앵커 박힌 빌드는 그 넷(`scan` · `run` ·
+/// `verify` · `plan`)에 준 `--public-key` 를 갈래 머리에서 4 로 거절하므로(`discover::anchor_only`) 그 넷에서는 늘 박힌
+/// 앵커다 — 1.37.0 까지는 그 키를 썼다.
 pub(super) fn anchor_from(
     arg: impl Fn(&str) -> Option<String>,
 ) -> Result<remedy_trust::Anchor, Failure> {

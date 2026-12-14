@@ -22,8 +22,9 @@
 //!
 //! - **앵커가 박힌 빌드(배포본)**: 룰 폴더의 서명을 메뉴와 같은 사슬로 확인하고, 확인할 때 읽은 **그 바이트**에서
 //!   `plugin.yaml` 과 `rules/*.yar` 을 꺼내 해석한다(`remedy_trust::SignedDir`). 확인한 뒤 디스크를 다시 읽지 않는다.
-//!   `--public-key` 는 쓰지 않는다 — 박힌 앵커만이다. 서명이 없거나 내용이 서명과 다른 룰 폴더는 종료 5 로 쓰지
-//!   않는다. 없는 `--plugin` 파일 · 해석 오류는 지금처럼 4 다.
+//!   `--public-key` 는 쓰지 않는다 — 박힌 앵커만이다. 폐기 · 허용 목록도 같다: `scan` · `run` · `verify` · `plan` 에
+//!   준 `--public-key` 는 갈래 머리에서 4 로 거절한다([`anchor_only`]). 서명이 없거나 내용이 서명과 다른 룰 폴더는
+//!   종료 5 로 쓰지 않는다. 없는 `--plugin` 파일 · 해석 오류는 지금처럼 4 다.
 //! - **앵커가 없는 빌드(개발 빌드)**: 확인할 방법이 없으므로 지금까지처럼 디스크에서 읽는다 — 오류가 나는 차례까지
 //!   그대로다. 시험이 짓는 바이너리가 이것이다.
 //!
@@ -31,6 +32,7 @@
 //! 작성자 도구 `plugin lint` 는 룰을 실행하지 않고 진단만 내므로 이 문 밖이다(서명 전의 룰에 돈다).
 
 use crate::{ui, Code, Failure};
+use remedy_sdk::catalog::Platform;
 use remedy_sdk::i18n::Lang;
 use remedy_sdk::manifest::{PluginKind, PluginManifest};
 use std::borrow::Cow;
@@ -292,7 +294,7 @@ pub(crate) fn open_rule(path: &str, anchor: Option<&str>) -> Result<Rule, Failur
     })
 }
 
-/// **이 기계를 보는 룰**을 연다 — `collect` · `evaluate` · `plan` · `scan` · `run` · `verify` 가 쓴다.
+/// **이 기계를 보는 룰**을 연다 — `evaluate` · `plan` 이 쓰고, 이 기계에서 돌리는 명령은 [`open_here`] 로 이것을 지난다.
 ///
 /// 네트워크 점검 룰(`network`)은 이 기계에서 모으고 판정할 것이 없다. 그 룰로 이 명령들을 돌리면 빈
 /// 결과가 *깨끗함* 으로 읽히므로, 어떻게 돌리는지 말하고 멈춘다(`scan` · `run` 은 `main` 이 먼저
@@ -329,6 +331,45 @@ pub(crate) fn open_local(path: &str, anchor: Option<&str>) -> Result<Rule, Failu
     Ok(rule)
 }
 
+/// **이 기계에서 돌릴 룰**을 연다 — [`open_local`] 에 더해 지금 OS 가 그 룰의 `platforms` 에 드는지 본다. 이 기계를
+/// 검사 · 치료하는 명령이 쓴다: `scan` · `run`(메뉴의 검사 · 치료 · 모두 검사 · 찾은 것 모두 치료하기 포함) ·
+/// `verify` · `apply` 와 `resume` 의 `--plugin` · `collect --plugin`.
+///
+/// 다른 OS 의 룰은 이 기계에서 경로가 펴지지 않아 없는 뿌리가 되거나(점검 0 · 탐지 6) 우연히 같은 경로를 걸어
+/// 실제로 치료한다 — 어느 쪽이든 그 룰의 판정이 아니다(1.37.0 까지). 그래서 검사 · 치료를 시작하기 전에 사용법
+/// 오류(4)로 멈춘다. `platforms` 가 비어 있어도 같다 — 돌릴 OS 를 적지 않은 룰이다. 룰을 연 뒤의 자리라 관리자가
+/// 아니면 권한 문(5)이 먼저다(데이터 룰 · `min_core` 와 같다).
+///
+/// **이 문 밖**: `evaluate` · `plan` 은 다른 기계(다른 OS)의 스냅샷을 읽는 길이라 [`open_local`] 그대로다. 작성자
+/// 도구(`plugin lint` · `plugin verify`)와 라이브러리 평가(`remedy_core::pipeline`)도 OS 를 가리지 않는다 — 한 OS
+/// 에서 모든 룰을 재는 검사(CI 의 전체 lint · 서명 확인 · `xtask g1` · `exam`)가 그 길을 쓴다.
+pub(crate) fn open_here(path: &str, anchor: Option<&str>) -> Result<Rule, Failure> {
+    let rule = open_local(path, anchor)?;
+    let here = this_platform();
+    if !rule.manifest.platforms.contains(&here) {
+        let os = here.id();
+        return Err(Failure::from(ui().lang.pick(
+            format!(
+                "이 룰의 platforms 에 이 기계의 OS({os})가 없어 돌리지 않습니다 — {os} 용 룰을 쓰십시오: {path}"
+            ),
+            format!(
+                "This rule's platforms do not include this machine's OS ({os}), so it does not run here — \
+                 use a rule made for {os}: {path}"
+            ),
+        )));
+    }
+    Ok(rule)
+}
+
+/// 지금 OS — 엔진은 Windows 와 리눅스에서 돈다(수집 범위를 짓는 `remedy_core::pipeline` 과 같은 규칙).
+fn this_platform() -> Platform {
+    if cfg!(windows) {
+        Platform::Windows
+    } else {
+        Platform::Linux
+    }
+}
+
 /// `scan` · `run` 의 갈림길 — [`route`] 의 답.
 pub(crate) enum Route {
     /// 네트워크 점검 룰 — 이 기계를 만지지 않으므로 관리자 문을 지나지 않고 동반 프로그램에 맡긴다.
@@ -336,7 +377,7 @@ pub(crate) enum Route {
     /// 이 기계를 보는 룰. 읽지 못하는 것도 여기다 — 그 까닭은 명령 자신이 지금까지처럼 말한다(4).
     Local,
     /// 관리자 문보다 먼저 까닭을 말하고 멈춘다 — 배포 빌드에서 서명 확인이 받지 않은 룰(종료 5), `--plugin` 을 두 번
-    /// 준 호출(종료 4 · [`plugin_once`]).
+    /// 준 호출(종료 4 · [`plugin_once`]), 앵커 박힌 빌드에 준 `--public-key`(종료 4 · [`anchor_only`]).
     Refused(Failure),
 }
 
@@ -349,15 +390,72 @@ pub(crate) fn plugin_once(raw: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// **앵커가 박힌 빌드는 신뢰 뿌리가 하나다** — `scan` · `run`(이 기계 · 네트워크 점검 모두) · `verify` · `plan` 에 준
+/// `--public-key` 는 받지 않는다(사용법 오류 4). 1.37.0 까지 그 넷은 그 키로 상태 폴더의 폐기 · 허용 목록을 확인해,
+/// 다른 키로 서명한 허용 목록이 그 키와 함께 면제로 통했다(룰 폴더는 그때도 박힌 앵커로만 확인했다).
+///
+/// 자리는 [`plugin_once`] 와 같다 — 갈래 머리라 권한 문 · 무결성 문 · 룰 폴더 서명 확인 · 재평가 예약 지우기보다 앞이고,
+/// 관리자가 아니어도 4 다. 원시 낱말을 본다: 값은 `--` 로 시작할 수 없으므로 `--public-key` 낱말은 늘 옵션 이름이다.
+/// 앵커가 없는 개발 빌드는 그대로다(그 키로 목록을 확인한다). 신뢰 명령(`plugin` · `revocation` · `allowlist` 의
+/// `verify` · `import`)은 이 문을 지나지 않는다 — 묻거나 들이는 자리라 다른 공개키를 줄 수 있다. `anchor` 는 빌드에
+/// 박힌 앵커(`EMBEDDED_ANCHOR`)이고 있는지만 본다.
+pub(crate) fn anchor_only(raw: &[String], anchor: Option<&str>) -> Result<(), Failure> {
+    if !raw.iter().any(|w| w == "--public-key") {
+        return Ok(());
+    }
+    if anchor.is_none() && !anchored_for_test() {
+        return Ok(());
+    }
+    Err(Failure::from(
+        ui().lang
+            .t(
+                "--public-key 옵션은 이 명령에서 받지 않습니다 — 이 프로그램은 룰과 폐기 · 허용 목록의 서명을 박힌 \
+                 신뢰 앵커로만 확인합니다. --public-key 옵션을 빼고 다시 부르십시오",
+                "--public-key is not accepted by this command — this program checks the signatures of rules and of \
+                 the revocation and allow lists only with its built-in trust anchor. Run again without --public-key",
+            )
+            .to_string(),
+    ))
+}
+
+/// 시험용 되돌림 — **배포되는 바이너리에는 없다**(`debug_assertions` 가 꺼진 빌드에서 컴파일되지 않는다 —
+/// `elevation_override` · `net::dev_anchor` 와 같은 장치다).
+///
+/// 통합 시험이 짓는 바이너리에는 앵커가 박혀 있지 않다. 그 빌드로 *앵커 박힌 빌드는 `--public-key` 를 4 로 거절한다*
+/// 를 실행 파일 끝에서 재려면 그 판단 하나를 바꿀 자리가 있어야 한다 — `REMEDY_TEST_ANCHORED=yes` 이면 [`anchor_only`]
+/// 가 앵커 박힌 빌드처럼 판단한다. 바뀌는 것은 그 판단뿐이다: 룰 폴더 · 목록의 서명 확인과 그 키는 그대로다.
+#[cfg(debug_assertions)]
+fn anchored_for_test() -> bool {
+    if !std::env::var("REMEDY_TEST_ANCHORED").is_ok_and(|v| v == "yes") {
+        return false;
+    }
+    // 조용히 지나가지 않는다 — 무엇이 이 거절을 냈는지 남는다.
+    errln!(
+        "{}",
+        ui().lang.t(
+            "알림: REMEDY_TEST_ANCHORED 가 앵커 박힌 빌드처럼 --public-key 옵션을 거절하게 했습니다 (개발 빌드 전용)",
+            "Notice: REMEDY_TEST_ANCHORED made this build refuse --public-key as an anchored build does \
+             (development builds only)"
+        )
+    );
+    true
+}
+
+#[cfg(not(debug_assertions))]
+fn anchored_for_test() -> bool {
+    false
+}
+
 /// 이 호출의 `--plugin` 이 네트워크 점검 룰인가 — `scan` · `run` 의 갈림길이다.
 ///
 /// 인자 전체가 해석되지 않아도 룰이 무엇인지는 안다 — 하나뿐인 `--plugin <값>` 을 읽는다. 해석 실패로 `Local` 을
 /// 돌려주면 인자가 틀린 네트워크 점검이 관리자 문(5)으로 떨어지고, 고칠 것을 말하는 해석 오류(4)가 가려진다.
 /// **`--plugin` 이 둘 이상이면 어느 룰인지 고르지 않고 `Refused`(4)다** — `Local` 로 보내면 관리자가 아닌 호출이 권한
-/// 문(5)에서 멈춰 같은 원칙이 깨진다. 박힌 빌드는 서명을 확인한 바이트로 가른다 — 받지 않은 룰은 권한이 모자란 것으로
-/// 읽히지 않게 관리자 문 앞에서 그 까닭을 말한다. 조용히 읽는다(주의 줄은 명령이 찍는다).
+/// 문(5)에서 멈춰 같은 원칙이 깨진다. 앵커 박힌 빌드에 준 `--public-key` 도 그 자리에서 `Refused`(4)다([`anchor_only`]
+/// — 네트워크 점검 룰이어도 · 서명 확인보다 먼저). 박힌 빌드는 서명을 확인한 바이트로 가른다 — 받지 않은 룰은 권한이
+/// 모자란 것으로 읽히지 않게 관리자 문 앞에서 그 까닭을 말한다. 조용히 읽는다(주의 줄은 명령이 찍는다).
 pub(crate) fn route(raw: &[String], anchor: Option<&str>) -> Route {
-    if let Err(f) = plugin_once(raw) {
+    if let Err(f) = plugin_once(raw).and_then(|()| anchor_only(raw, anchor)) {
         return Route::Refused(f);
     }
     let Some(plugin) = raw
@@ -1106,6 +1204,94 @@ mod tests {
             Route::Local
         ));
         assert!(schedulable(&s(&net), None).is_ok());
+    }
+
+    /// 앵커 박힌 빌드는 `--public-key` 를 갈래 머리에서 4 로 거절한다 — 이 기계의 룰 · 네트워크 점검 룰 · 서명 없는
+    /// 룰(서명 확인의 5 보다 먼저) 모두. `verify` · `plan` 갈래가 부르는 검사 함수도 같다. 개발 빌드(앵커 없음)와
+    /// `--public-key` 없는 호출은 그대로다.
+    #[test]
+    fn an_anchored_build_refuses_a_public_key_at_the_route() {
+        let kp = keypair();
+        let key = anchor(&kp);
+        let net = put_rule("key-net", NETWORK);
+        sign(&net, &kp);
+        let local = put_rule("key-local", LOCAL);
+        sign(&local, &kp);
+        let unsigned = put_rule("key-unsigned", LOCAL);
+        let keyed = |p: &Path| {
+            vec![
+                "--plugin".to_string(),
+                s(p),
+                "--public-key".into(),
+                "other.pub".into(),
+            ]
+        };
+        for p in [&net, &local, &unsigned] {
+            match route(&keyed(p), Some(&key)) {
+                Route::Refused(f) => {
+                    assert_eq!(f.code, Code::UsageError, "{}: {}", p.display(), f.message);
+                    assert!(f.message.contains("--public-key"), "{}", f.message);
+                }
+                _ => panic!("앵커 박힌 빌드가 --public-key 를 받았다: {}", p.display()),
+            }
+        }
+        assert!(matches!(route(&keyed(&net), None), Route::Net));
+        assert!(matches!(route(&keyed(&local), None), Route::Local));
+        let bare = vec!["--plugin".to_string(), s(&local)];
+        assert!(matches!(route(&bare, Some(&key)), Route::Local));
+
+        match anchor_only(&keyed(&local), Some(&key)) {
+            Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
+            Ok(()) => panic!("검사 함수가 앵커 박힌 빌드의 --public-key 를 받았다"),
+        }
+        assert!(anchor_only(&keyed(&local), None).is_ok(), "개발 빌드");
+        assert!(anchor_only(&bare, Some(&key)).is_ok(), "--public-key 없음");
+    }
+
+    /// 이 기계에서 돌릴 룰의 문(`open_here`)은 지금 OS 가 `platforms` 에 든 룰만 연다 — 다른 OS 하나 · 빈 목록은 사용법
+    /// 오류(4)다. 스냅샷을 읽는 길의 문(`open_local`)은 넷 다 연다. 두 빌드(앵커 없음 · 박힌 앵커로 서명 확인)가 같다.
+    #[test]
+    fn only_a_rule_for_this_os_opens_here() {
+        let (this, other) = if cfg!(windows) {
+            ("windows", "linux")
+        } else {
+            ("linux", "windows")
+        };
+        let kp = keypair();
+        let key = anchor(&kp);
+        for (name, platforms, opens) in [
+            ("this", format!("[{this}]"), true),
+            ("both", "[windows, linux]".to_string(), true),
+            ("other", format!("[{other}]"), false),
+            ("empty", "[]".to_string(), false),
+        ] {
+            let yaml = LOCAL.replace(
+                "platforms: [windows, linux]",
+                &format!("platforms: {platforms}"),
+            );
+            let plugin = put_rule(&format!("here-{name}"), &yaml);
+            sign(&plugin, &kp);
+            for anchor in [None, Some(key.as_str())] {
+                let what = format!("{name} · 앵커 {}", anchor.is_some());
+                assert!(
+                    open_local(&s(&plugin), anchor).is_ok(),
+                    "{what}: 스냅샷을 읽는 길의 문이 열지 못했다"
+                );
+                match (open_here(&s(&plugin), anchor), opens) {
+                    (Ok(_), true) => {}
+                    (Err(f), false) => {
+                        assert_eq!(f.code, Code::UsageError, "{what}: {}", f.message);
+                        assert!(
+                            f.message.contains("platforms") && f.message.contains(&s(&plugin)),
+                            "{what}: {}",
+                            f.message
+                        );
+                    }
+                    (Ok(_), false) => panic!("{what}: 이 기계의 OS 가 없는 룰을 열었다"),
+                    (Err(f), true) => panic!("{what}: {}", f.message),
+                }
+            }
+        }
     }
 
     /// 쓰지 않은 까닭은 두 언어의 한 문장이고, 그 룰 폴더를 적는다.

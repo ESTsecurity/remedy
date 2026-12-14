@@ -84,7 +84,9 @@ pub struct PluginRef {
 pub struct Envelope<T> {
     pub schema_version: u32,
     pub kind: ArtifactKind,
-    /// ULID. 한 번의 실행을 네 파일에 걸쳐 잇는다.
+    /// 회차 번호 — 한 번의 실행을 네 파일에 걸쳐 잇는다. `scan` · `run` 이 짓는 값은 영문자 · 숫자 · `-` · `_` 로
+    /// 된 1~64자다. 견주기와 그대로 넘기기에만 쓰고 나누어 읽거나 정렬하지 않는다(`evaluate` · `plan` 은 입력 파일의
+    /// 값을 그대로 옮긴다).
     pub run_id: String,
     pub created: String,
     pub host: HostInfo,

@@ -25,13 +25,26 @@ pub(super) fn rebind_for_kind(
 /// **경로 확인이 아니다.** "제거한 경로가 여전히 비어 있는가" 만 보면 랜덤
 /// 이름을 쓰는 위협 앞에서 무력하다 — 재감염은 다른 이름으로 생기고 원래
 /// 경로는 계속 비어 있다.
+///
+/// # 재부팅 뒤 재평가 예약은 판정을 낸 뒤에 지운다 (설계-03 §8 규칙 2)
+///
+/// 판정(0 · 2 · 3 · 6)을 낸 재평가만 예약을 쓴 것으로 보고 지운다. 인자 · 룰 · 서명 · 폐기 · 계획 · 검사 · 결과 파일
+/// 쓰기에서 판정 전에 멈춘 4 · 5(와 7)는 예약을 그대로 둔다 — 사용법 오류 · 가드 중단이 이 기계를 바꾸지 않는다.
+/// 1.37.0 까지는 인자를 해석하기 전에 지웠다('재평가가 어떻게 끝나든 남지 않아야 한다'). 그 걱정은 예약된 회차
+/// 자신에게는 없다 — 실행 직전에 OS(RunOnce)와 유닛(`ExecStartPre`)이 이미 지웠으므로 판정 전에 멈춰도 부팅마다 다시
+/// 돌지 않는다. 남는 것은 사람이 재부팅 전에 틀리게 부른 `verify` 가 예약을 지우지 않는 일이고, 그 예약은 재부팅 뒤
+/// 원래 명령으로 한 번 돈다. 지우지 못한 경고는 판정 글 뒤 · 회차 로그에도 남는다.
 pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
-    // **자기 흔적을 먼저 지운다** (설계-03 §8 규칙 2). 재평가가 어떻게 끝나든
-    // 우리가 심은 자동실행은 남지 않아야 한다 — 뒤에 두면 재평가가 실패한
-    // 경로에서 그것이 남는다.
+    let code = verify_once(raw)?;
     clear_scheduled_verify();
+    Ok(code)
+}
 
+/// [`cmd_verify`] 의 몸통 — 판정을 내면 `Ok`, 판정 전에 멈추면 `Err` 다.
+fn verify_once(raw: &[String]) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
+    // `--run` 은 회차 로그 · 저장된 계획 · 재평가 기록의 파일 이름이 된다 — 쓰기 전에 모양을 본다(입력 오류 4).
+    run_shape(&a)?;
     tee::open(
         &state_dir(&a),
         &a.get("run")
@@ -39,7 +52,7 @@ pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
             .unwrap_or_else(|| format!("verify-{}", std::process::id())),
     );
     banner(None);
-    let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
+    let rule = discover::open_here(a.need("plugin")?, EMBEDDED_ANCHOR)?;
     let m = &rule.manifest;
     warn_unsupported(m);
     // 폐기된 룰로는 다시 판정하지 않는다 — 회차 로그는 이미 열려 거부 사유가 거기에도 남는다.
@@ -276,9 +289,7 @@ pub(super) fn cmd_resume(
 ) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
     // `--run` 은 회차 로그와 저장된 계획의 파일 이름이 된다 — 쓰기 전에 모양을 본다(입력 오류 4).
-    if let Some(why) = a.get("run").and_then(remedy_core::apply::run_id_problem) {
-        return Err(Failure::from(why));
-    }
+    run_shape(&a)?;
     tee::open(
         &state_dir(&a),
         &a.get("run")
@@ -296,6 +307,22 @@ pub(super) fn cmd_resume(
         None => remedy_core::apply::unfinished_runs(&state)
             .map_err(|e| format!("{}: {e}", state.display()))?,
     };
+    // **`--events` 는 한 회차의 줄만 담는다** — `--run` 없이 끝나지 않은 회차 여럿을 이으면 회차마다 파일을 새로 써,
+    // 4 · 5 로 멈춘 종료 아래에 앞 회차의 `finished` 가 남아 1 로 읽혔다(1.37.0 까지). 첫 계획을 읽기 전에 멈춘다 —
+    // `--yes` · `--dry-run` · `--events -` 와 상관없다. 셈은 아래 루프가 도는 그 목록이다.
+    if a.get("run").is_none() && a.get("events").is_some() && runs.len() > 1 {
+        let n = runs.len();
+        return Err(Failure::from(ui().lang.pick(
+            format!(
+                "이어서 할 작업이 {n}개입니다 — --events 옵션은 한 작업의 기록만 담으므로, \
+                 작업마다 --run <run_id> 옵션을 주어 따로 부르십시오"
+            ),
+            format!(
+                "{n} runs are unfinished — --events holds the events of one run only, \
+                 so resume each run separately with --run <run_id>"
+            ),
+        )));
+    }
     if runs.is_empty() {
         // "이어서 수행할 실행이 없습니다" 는 시험이 읽는 문구다.
         outln!(

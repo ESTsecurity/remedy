@@ -104,11 +104,19 @@ fn the_scheduled_command_actually_runs() {
     // 여기서 재는 것은 치료 결과가 아니라 *"이 명령이 CLI 에 받아들여지는가"* 다.
     // 없는 run 을 주므로 실패하는 것이 정상이고, **그 실패가 사용법 오류이면
     // 안 된다** — 사용법 오류는 재부팅 뒤 아무 검증도 일어나지 않는다는 뜻이다.
+    //
+    // 룰은 **이 OS 의 실험 룰**이다 — 예약은 치료한 그 기계에서 그 룰로 돈다. 다른 OS 의 룰이면 엔진이 룰을 연
+    // 자리에서 4 로 멈춰(`discover::open_here`) 아래의 '승인된 계획' 자리까지 가지 않는다.
+    let lab_plugin = if cfg!(windows) {
+        "testbed/harness/guest/lab-plugin.yaml"
+    } else {
+        "testbed/harness/linux/lab-plugin.yaml"
+    };
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
         .expect("저장소 루트")
-        .join("testbed/harness/guest/lab-plugin.yaml");
+        .join(lab_plugin);
     assert!(
         plugin.is_file(),
         "실험용 플러그인이 없다: {}",
