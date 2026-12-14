@@ -118,6 +118,46 @@ fn plan_only_writes_nothing_and_exits_two() {
     assert!(!Path::new(&dest).exists(), "계획만 보이는데 파일이 생겼다");
 }
 
+/// 격리물에 실린 룰 id 줄은 받는 사람의 말로 *검사 항목* · *Check item* 이다('플러그인' 이 아니다) — 머리의 다른
+/// 줄과 같은 칸 너비(10)에 맞춘다. 치료가 계획의 룰 신원을 실으면서 새 격리물마다 이 줄이 선다.
+#[test]
+fn the_rule_line_of_a_container_says_check_item() {
+    let lab = Lab::new("rule-line");
+    let dest = lab.s("payload.bin");
+    std::fs::write(lab.path("pass.txt"), "열쇠말").unwrap();
+    make_container(
+        &lab.path("c.rq"),
+        vec![(dest.as_str(), b"original", serde_json::json!({}))],
+        "열쇠말",
+    );
+    for (lang, line, head) in [
+        ("ko", "검사 항목  : it-fixture", "실행 번호  : "),
+        ("en", "Check item : it-fixture", "Run id     : "),
+    ] {
+        let (code, out) = run_in(
+            lang,
+            &[
+                "restore",
+                "--container",
+                &lab.s("c.rq"),
+                "--passphrase-file",
+                &lab.s("pass.txt"),
+                "--state-dir",
+                &lab.s("state"),
+            ],
+        );
+        assert_eq!(code, 2, "{lang}\n{out}");
+        assert!(
+            out.lines().any(|l| l.starts_with(head)),
+            "{lang}: 칸 너비를 견줄 머리 줄이 없다\n{out}"
+        );
+        assert!(
+            out.lines().any(|l| l == line),
+            "{lang}: 룰 id 줄이 '{line}' 이 아니다\n{out}"
+        );
+    }
+}
+
 #[test]
 fn yes_restores_the_exact_bytes_and_exits_zero() {
     let lab = Lab::new("yes");

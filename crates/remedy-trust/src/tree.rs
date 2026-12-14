@@ -160,6 +160,10 @@ fn walk(
 pub struct SignedDir {
     comment: TrustedComment,
     files: BTreeMap<String, Vec<u8>>,
+    /// [`SignedDir::manifest_sha256`].
+    manifest_sha256: String,
+    /// [`SignedDir::key_id`].
+    key_id: Option<String>,
 }
 
 /// [`SignedDir::open`] 이 폴더를 받지 않은 까닭. **없는 것과 틀린 것을 나눈다** — 서명 없는 폴더를 "검증 실패" 와
@@ -233,12 +237,25 @@ impl SignedDir {
         Ok(Self {
             comment: verified.comment().clone(),
             files,
+            manifest_sha256: crate::sha256_hex(&manifest),
+            key_id: anchor.key_id().map(str::to_string),
         })
     }
 
     /// 서명 안에 들어 있던 주석.
     pub fn comment(&self) -> &TrustedComment {
         &self.comment
+    }
+
+    /// **서명을 확인한** `MANIFEST` 바이트의 sha256(소문자 hex) — 그 목록이 덮는 폴더 전체의 신원이다. 디스크를 다시
+    /// 읽지 않고 확인한 그 버퍼로 낸 값이라, 같은 폴더를 `sha256sum <폴더>/MANIFEST` 로 재면 같은 값이 나온다.
+    pub fn manifest_sha256(&self) -> &str {
+        &self.manifest_sha256
+    }
+
+    /// 서명을 확인한 앵커의 minisign key id([`crate::Anchor::key_id`]).
+    pub fn key_id(&self) -> Option<&str> {
+        self.key_id.as_deref()
     }
 
     /// 폴더 기준 상대 경로(구분자 `/`)의 파일 — 서명 목록에 없으면 `None`.

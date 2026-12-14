@@ -484,9 +484,9 @@ pub(super) fn treat_all(
             outln!();
             outln!("{}", row.label);
             match execute(&p.a, &p.plan, &p.gate, integrity, p.started, p.kind) {
-                Ok((code, done)) => {
-                    row.code = code;
-                    row.done = done;
+                Ok(report) => {
+                    row.code = report.body.exit_code;
+                    row.done = report.done();
                 }
                 Err(f) => {
                     errln!("{}: {}", lang.t("실패", "Error"), f.message);

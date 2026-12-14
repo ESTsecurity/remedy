@@ -60,20 +60,62 @@ pub use version::Version;
 #[derive(Clone)]
 pub struct Anchor {
     key: minisign_verify::PublicKey,
+    /// [`Anchor::key_id`] — 읽을 때 한 번 낸다.
+    key_id: Option<String>,
 }
 
 impl Anchor {
     /// `minisign.pub` 파일 내용(2줄: 주석 + base64)에서 읽는다.
     pub fn from_public_key_file(text: &str) -> Result<Self, TrustError> {
         let key = minisign_verify::PublicKey::decode(text).map_err(TrustError::Key)?;
-        Ok(Self { key })
+        // `decode` 가 읽는 그 줄(둘째 줄)에서 key id 를 낸다.
+        let key_id = text.lines().nth(1).and_then(key_id_of);
+        Ok(Self { key, key_id })
     }
 
     /// base64 한 줄에서 읽는다. 바이너리에 내장할 때 쓰는 형태다.
     pub fn from_base64(b64: &str) -> Result<Self, TrustError> {
         let key = minisign_verify::PublicKey::from_base64(b64.trim()).map_err(TrustError::Key)?;
-        Ok(Self { key })
+        Ok(Self {
+            key,
+            key_id: key_id_of(b64),
+        })
     }
+
+    /// 이 공개키의 minisign key id — 16자리 대문자 hex(`minisign` 이 `.pub` 첫 줄 주석과 서명 파일에 적는 꼴 ·
+    /// `{:016X}`). 공개키에서 나오는 공개 값이다. 결과 파일의 `plugins[0].signer` 가 이것이다.
+    ///
+    /// `minisign-verify` 는 이 값을 열어 주지 않아 base64 의 앞 16글자(바이트 `[2..10]`)를 여기서 직접 푼다. 키를
+    /// 읽은 뒤의 일이라 실패할 길은 사실상 없지만, 풀지 못하면 `None` 이다 — 새 실패 길을 만들지 않는다.
+    pub fn key_id(&self) -> Option<&str> {
+        self.key_id.as_deref()
+    }
+}
+
+/// 공개키 base64 에서 minisign key id(바이트 `[2..10]` 을 LE u64 로 읽은 `{:016X}`)를 낸다. 그 열 바이트는 앞
+/// 16글자(12바이트)에 다 든다 — 덧붙임(`=`)이 닿지 않는 자리다. 표준 base64 글자가 아니면 `None`.
+fn key_id_of(b64: &str) -> Option<String> {
+    fn sextet(c: u8) -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some(u32::from(c - b'A')),
+            b'a'..=b'z' => Some(u32::from(c - b'a') + 26),
+            b'0'..=b'9' => Some(u32::from(c - b'0') + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let head = b64.trim().as_bytes().get(..16)?;
+    let mut bytes = Vec::with_capacity(12);
+    for quad in head.chunks(4) {
+        let mut n = 0u32;
+        for &c in quad {
+            n = (n << 6) | sextet(c)?;
+        }
+        bytes.extend_from_slice(&n.to_be_bytes()[1..]);
+    }
+    let id: [u8; 8] = bytes.get(2..10)?.try_into().ok()?;
+    Some(format!("{:016X}", u64::from_le_bytes(id)))
 }
 
 impl fmt::Debug for Anchor {

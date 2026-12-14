@@ -14,7 +14,7 @@
     },
     {
       "kind": "remedy.result",
-      "stage": "apply"
+      "stage": "run"
     }
   ],
   "capture_functions": [

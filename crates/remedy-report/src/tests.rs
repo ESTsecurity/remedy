@@ -430,9 +430,11 @@ fn text_carried_by_the_artifact_passes_through_untranslated() {
             op: Op::FileDelete,
             outcome: ActionOutcome::Failed,
             error: Some("잠겨 있다".into()),
+            sha256: None,
         }],
         quarantine: None,
         reboot_required: false,
+        exit_code: remedy_sdk::artifact::ExitCode::PartialFailure,
     };
     assert!(render_result(&r, Lang::En).contains("잠겨 있다"));
 }
@@ -476,9 +478,11 @@ fn a_failure_reason_survives_into_the_result() {
             op: Op::FileDelete,
             outcome: ActionOutcome::Failed,
             error: Some("잠겨 있다".into()),
+            sha256: None,
         }],
         quarantine: None,
         reboot_required: false,
+        exit_code: remedy_sdk::artifact::ExitCode::PartialFailure,
     };
     let text = render_result(&r, Lang::Ko);
     assert!(text.contains("잠겨 있다"), "{text}");
@@ -492,6 +496,7 @@ fn a_scheduled_deletion_says_the_file_is_still_there() {
         results: Vec::new(),
         quarantine: None,
         reboot_required: true,
+        exit_code: remedy_sdk::artifact::ExitCode::Remediated,
     };
     assert!(render_result(&r, Lang::Ko).contains("아직 그 자리에 있습니다"));
     assert!(render_result(&r, Lang::En).contains("still there"));

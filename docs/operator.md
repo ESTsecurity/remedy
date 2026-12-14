@@ -566,8 +566,8 @@ $k.SetAccessControl($a); $k.Close()
 
 ## 6. 무인 배포
 
-프로그램이 부를 때의 약속(룰 고르기 · `--events` 줄의 칸 · 이벤트 파일이 생기지 않는 회차 · `run_id` 받는 자리)은
-[`연동-계약.md`](연동-계약.md) 다.
+프로그램이 부를 때의 약속(룰 고르기 · `--events` 줄의 칸 · 이벤트 파일이 생기지 않는 회차 · `run_id` 받는 자리 ·
+`--out-dir` 의 결과 파일 — 치료를 마친 `run` 이 쓰는 `result.json` 포함)은 [`연동-계약.md`](연동-계약.md) 다.
 
 ```powershell
 remedy run --plugin .\plugins\<룰>\plugin.yaml --out-dir .\out --yes --events .\out\run.ndjson

@@ -370,11 +370,13 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
         message: e.to_string(),
     })?;
 
-    // 비어 있으면 줄을 빼야 한다 — `플러그인 :` 뒤가 빈 화면을 실측했다.
+    // 그 치료를 낸 룰의 id — 계획이 룰 신원(`plugins`)을 실으면서 찬다(1.37.0 까지의 격리물은 비어 있다). 비어
+    // 있으면 줄을 빼야 한다 — 꼬리표 뒤가 빈 화면을 실측했다. 꼬리표는 받는 사람의 말로 '검사 항목' 이다(고르는
+    // 화면의 *검사 항목 N개* 와 같은 낱말 — '플러그인' 이 아니다).
     if !plan.plugin_id.trim().is_empty() {
         outln!(
             "{} : {}",
-            pad(lang.t("플러그인", "Plugin"), w),
+            pad(lang.t("검사 항목", "Check item"), w),
             plan.plugin_id
         );
     }

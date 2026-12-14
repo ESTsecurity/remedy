@@ -35,7 +35,9 @@ use remedy_journal::{Journal, Outcome as JOutcome, Reading, Record};
 use remedy_platform::write::{PlatformWrite, RegistryValueBackup, RemovedBy, VerifySite};
 use remedy_platform::PlatformError;
 use remedy_quarantine::{Builder, ContentKey, Entry, Header, MachineKey, WrapSlot};
-use remedy_sdk::artifact::{Action, ActionOutcome, ActionResult, PlanEnvelope, ResultBody};
+use remedy_sdk::artifact::{
+    Action, ActionOutcome, ActionResult, ExitCode, PlanEnvelope, ResultBody,
+};
 use remedy_sdk::catalog::Op;
 use remedy_sdk::EntryKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -187,6 +189,15 @@ pub struct Report {
     /// 결과 파일의 꼴이 아니라 화면이 쓰는 칸이다 — 결과에는 [`ResultBody::reboot_required`] 하나로 실린다.
     /// 재부팅 삭제 예약(`file.delete_on_reboot`)은 여기 들지 않는다 — 그쪽은 그 Op 자체가 말한다.
     pub at_restart: BTreeMap<u32, Restart>,
+}
+
+/// 백업 단계가 넘기는 것 — 격리 컨테이너와 결과 항목에 실을 해시.
+#[derive(Debug, Default)]
+struct Backup {
+    /// 만든(이어받은 실행은 앞 시도가 만든) 격리 컨테이너. 담을 것이 없으면 `None`.
+    container: Option<PathBuf>,
+    /// seq → 담은 바이트의 SHA-256([`whole_file_sha256`] 이 고른 종류만). 이어받은 실행은 비어 있다.
+    sha256: BTreeMap<u32, String>,
 }
 
 /// 다시 시작해야 끝나는 것 — 무엇이 남았는가(2026-11-25 · 이슈 #172 ⑥).
@@ -655,7 +666,10 @@ impl<'a> Executor<'a> {
         }
 
         // ── 4단계. 백업 ────────────────────────────────────────
-        let container = match self.secure_backup(plan, &mut journal, resume) {
+        let Backup {
+            container,
+            mut sha256,
+        } = match self.secure_backup(plan, &mut journal, resume) {
             Ok(v) => v,
             Err(e) => {
                 // 여기서 멈추면 **아직 아무것도 파괴되지 않았다.**
@@ -756,6 +770,7 @@ impl<'a> Executor<'a> {
                 op: a.op,
                 outcome,
                 error,
+                sha256: sha256.remove(&a.seq),
             });
             // **사용 안 함이 끝나지 않았으면 받아 둔 정지를 곧바로 되돌린다.** 끝 확인까지 미루면 그 사이에 멈춘
             // 회차를 이어 할 때 되돌림이 사라진다 — 이어받은 회차는 받아 둔 정지를 저널로 알 수 없다(2026-11-25 검토).
@@ -820,11 +835,18 @@ impl<'a> Executor<'a> {
                         .any(|a| a.seq == r.seq && a.op == Op::FileDeleteOnReboot)
             });
 
+        // 종료 코드도 여기서 정한다 — 끝 확인이 되돌린 정지(실패)까지 센 뒤다. 부르는 쪽은 이 값을 쓰고 다시 세지 않는다.
+        let exit_code = if results.iter().any(|r| r.outcome == ActionOutcome::Failed) {
+            ExitCode::PartialFailure
+        } else {
+            ExitCode::Remediated
+        };
         let report = Report {
             body: ResultBody {
                 results,
                 quarantine: container.as_ref().map(|p| p.to_string_lossy().to_string()),
                 reboot_required,
+                exit_code,
             },
             container,
             journal: journal_path,
@@ -969,12 +991,14 @@ impl<'a> Executor<'a> {
     /// 다시 하면 이미 지운 파일을 읽으려다 실패한다. 그리고 그 실패는
     /// "아무것도 바꾸지 않았습니다" 는 문구를 달고 나오는데, 그것은 **거짓말**이다 —
     /// 이전 시도가 이미 바꿨다.
+    ///
+    /// 이어받은 실행은 담은 바이트를 손에 들고 있지 않으므로 항목 해시가 없다([`Backup::sha256`]).
     fn secure_backup(
         &self,
         plan: &PlanEnvelope,
         journal: &mut Journal,
         resume: Resume,
-    ) -> Result<Option<PathBuf>, ApplyError> {
+    ) -> Result<Backup, ApplyError> {
         // 꼬리만 남은 회차([`Resume::Tail`])도 다시 백업하지 않는다 — 원본은 이미
         // 지워졌고, 다시 읽으려 들면 "아무것도 바꾸지 않았습니다" 는 거짓 중단이 난다.
         if !matches!(resume, Resume::Continue | Resume::Tail) {
@@ -986,7 +1010,7 @@ impl<'a> Executor<'a> {
             .iter()
             .any(|a| !a.op.backup_kinds().is_empty());
         if !needs {
-            return Ok(None);
+            return Ok(Backup::default());
         }
         // 저널은 백업이 끝났다는데 컨테이너가 없다. 그 상태로 이어서 파괴하면
         // **되돌릴 길이 없다.** 파괴를 시작하기 전에 멈춘다.
@@ -997,18 +1021,17 @@ impl<'a> Executor<'a> {
                 path: path.display().to_string(),
             });
         }
-        Ok(Some(path))
+        Ok(Backup {
+            container: Some(path),
+            sha256: BTreeMap::new(),
+        })
     }
 
     /// 파괴될 모든 대상을 격리소에 기록하고 **디스크에 내린다.**
     ///
     /// 반환 전에 컨테이너가 파일로 존재해야 한다. 메모리에만 있는 백업은 백업이
     /// 아니다 — 그 상태에서 파괴가 시작되면 크래시 한 번에 원본이 사라진다.
-    fn back_up(
-        &self,
-        plan: &PlanEnvelope,
-        journal: &mut Journal,
-    ) -> Result<Option<PathBuf>, ApplyError> {
+    fn back_up(&self, plan: &PlanEnvelope, journal: &mut Journal) -> Result<Backup, ApplyError> {
         let needs: Vec<&Action> = plan
             .body
             .actions
@@ -1016,7 +1039,7 @@ impl<'a> Executor<'a> {
             .filter(|a| !a.op.backup_kinds().is_empty())
             .collect();
         if needs.is_empty() {
-            return Ok(None);
+            return Ok(Backup::default());
         }
 
         let key = ContentKey::generate()?;
@@ -1045,6 +1068,7 @@ impl<'a> Executor<'a> {
         );
 
         let mut entry_of = Vec::new();
+        let mut sha256 = BTreeMap::new();
         for (i, a) in needs.iter().enumerate() {
             let Some(target) = a.target.as_deref() else {
                 return Err(ApplyError::StoppedBeforeDestruction(format!(
@@ -1068,6 +1092,10 @@ impl<'a> Executor<'a> {
             let entry = self
                 .capture(a, target)
                 .map_err(|e| ApplyError::StoppedBeforeDestruction(format!("seq {}: {e}", a.seq)))?;
+            // 결과 항목의 해시 — 이미 메모리에 든 담은 바이트로 잰다(디스크를 다시 읽지 않는다).
+            if let Some(h) = whole_file_sha256(&entry) {
+                sha256.insert(a.seq, h);
+            }
             builder.add(entry);
             entry_of.push((a.seq, format!("e{i}")));
         }
@@ -1099,7 +1127,10 @@ impl<'a> Executor<'a> {
                 })
                 .map_err(ApplyError::Journal)?;
         }
-        Ok(Some(path))
+        Ok(Backup {
+            container: Some(path),
+            sha256,
+        })
     }
 
     /// 술어가 지목하는 프로세스를 종료한다.
@@ -2249,7 +2280,32 @@ fn carried_over(a: &Action, prev: &JOutcome) -> ActionResult {
         op: a.op,
         outcome,
         error,
+        // 앞 시도가 담은 바이트는 이 실행의 손에 없다 — 격리물을 다시 열어 읽지 않는다.
+        sha256: None,
     }
+}
+
+/// 결과 항목에 싣는 해시 — **담은 바이트가 파일 하나의 전체인 종류만**이다(파일 · 대체 스트림 · 예약 작업 파일 ·
+/// systemd 유닛 파일 · 파일인 인증서). 줄 · 레지스트리 값과 키 · 서비스 정의 · 디렉터리 · 예외 목록 · 구성 설정
+/// 파일은 싣지 않는다 — 줄 · 값의 해시는 사실상 내용을 드러내고 파일 해시로 잘못 읽히며, 구성 설정은 늘 남는 정상
+/// 파일이다. 값은 격리물 색인과 같은 알고리즘(SHA-256 · 소문자 hex)이다.
+fn whole_file_sha256(entry: &Entry) -> Option<String> {
+    let whole_file = match entry.kind {
+        EntryKind::File | EntryKind::FileStream | EntryKind::Task | EntryKind::Unit => true,
+        // Windows 인증서는 레지스트리 키 덤프다 — 파일인 것(리눅스)만.
+        EntryKind::CertStore => !is_registry_target(&entry.origin),
+        _ => false,
+    };
+    whole_file.then(|| sha256_hex(&entry.content))
+}
+
+/// 바이트의 SHA-256 — 소문자 hex 64자리.
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// 카탈로그의 기본값을 레지스트리에 쓸 값으로 옮긴다.
@@ -2351,10 +2407,7 @@ fn multi_item_is(item: &str, needle: &str) -> bool {
 
 /// 계획 파일의 해시. **승인한 계획과 수행한 계획이 같은가**를 나중에 물을 수 있어야 한다.
 fn plan_digest(plan: &PlanEnvelope) -> String {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(serde_json::to_vec(plan).unwrap_or_default());
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    sha256_hex(&serde_json::to_vec(plan).unwrap_or_default())
 }
 
 /// 쓰고 **디스크까지 내린다.** OS 버퍼에 있는 백업은 백업이 아니다.

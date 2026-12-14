@@ -585,6 +585,30 @@ pub fn user_locale() -> Option<String> {
     (!v.is_empty()).then_some(v)
 }
 
+/// OS 버전 글(`crate::os_version`) — `<주>.<부>.<빌드>[.<UBR>]`. 키를 열지 못하거나 버전 · 빌드를 못 읽으면 `None`.
+pub(crate) fn os_version() -> Option<String> {
+    use winreg::enums::*;
+    let key = winreg::RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            KEY_READ | KEY_WOW64_64KEY,
+        )
+        .ok()?;
+    let major: Option<u32> = key.get_value("CurrentMajorVersionNumber").ok();
+    let minor: Option<u32> = key.get_value("CurrentMinorVersionNumber").ok();
+    let release = match (major, minor) {
+        (Some(a), Some(b)) => format!("{a}.{b}"),
+        // Windows 10 앞의 OS 에는 두 값이 없다 — `6.3` 꼴 글이다.
+        _ => key.get_value::<String, _>("CurrentVersion").ok()?,
+    };
+    let build: String = key.get_value("CurrentBuildNumber").ok()?;
+    let mut v = format!("{}.{}", release.trim(), build.trim());
+    if let Ok(ubr) = key.get_value::<u32, _>("UBR") {
+        v.push_str(&format!(".{ubr}"));
+    }
+    Some(v)
+}
+
 /// 재부팅 때 처리할 파일 이동·삭제 큐 (`REG_MULTI_SZ`).
 ///
 /// 항목이 **짝**으로 들어간다 — `(원본, 대상)` 이고 대상이 비면 삭제다.

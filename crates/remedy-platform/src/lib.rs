@@ -218,6 +218,66 @@ pub fn hostname() -> String {
     "unknown".to_string()
 }
 
+/// 이 기계의 OS 버전 — 사람이 읽는 글이다. 결과 파일 머리의 `host.version` 이 이것이다.
+///
+/// - Windows: `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion` 의 `CurrentMajorVersionNumber` ·
+///   `CurrentMinorVersionNumber`(없는 옛 OS 는 `CurrentVersion`) · `CurrentBuildNumber` · `UBR` 을 `.` 로 잇는다
+///   (예 `10.0.26100.2605`). 32비트 실행 파일도 64비트 보기로 읽는다.
+/// - 리눅스: `/etc/os-release`(없으면 `/usr/lib/os-release`)의 `ID VERSION_ID`(예 `debian 12`).
+///
+/// **꼴은 약속하지 않는다.** 못 읽으면 빈 문자열이다 — 이 값 때문에 검사가 실패하는 길은 없다. **한 번만 읽는다** —
+/// 시계만 쓰는 자리(배너 · 기록 시각)도 `RunMeta::now` 를 부르므로, 회차 안에서는 처음 읽은 값을 그대로 쓴다.
+pub fn os_version() -> String {
+    static ONCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ONCE.get_or_init(read_os_version).clone()
+}
+
+#[cfg(windows)]
+fn read_os_version() -> String {
+    windows::os_version().unwrap_or_default()
+}
+
+#[cfg(unix)]
+fn read_os_version() -> String {
+    ["/etc/os-release", "/usr/lib/os-release"]
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok())
+        .map(|text| os_release_version(&text))
+        .unwrap_or_default()
+}
+
+#[cfg(not(any(windows, unix)))]
+fn read_os_version() -> String {
+    String::new()
+}
+
+/// `os-release` 글에서 `ID VERSION_ID` — 있는 것만 공백으로 잇는다(둘 다 없으면 빈 문자열). 값의 따옴표(`"` · `'`)는
+/// 벗긴다.
+#[cfg(any(unix, test))]
+fn os_release_version(text: &str) -> String {
+    let field = |key: &str| {
+        text.lines().find_map(|l| {
+            let (k, v) = l.trim().split_once('=')?;
+            if k.trim() != key {
+                return None;
+            }
+            let v = v.trim();
+            let v = v
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .or_else(|| v.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+                .unwrap_or(v)
+                .trim();
+            (!v.is_empty()).then(|| v.to_string())
+        })
+    };
+    [field("ID"), field("VERSION_ID")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// 현재 실행 중인 백엔드를 만든다.
 ///
 /// **빈 구현을 돌려주지 않는다.** "수집하지 못했다" 와 "없다" 가 구분되어야
@@ -269,5 +329,43 @@ mod tests {
         let n = super::hostname();
         assert!(!n.is_empty());
         assert_ne!(n, "unknown", "기계 이름을 알아내지 못했다");
+    }
+
+    /// `os-release` 에서 `ID VERSION_ID` 를 읽는다 — 따옴표를 벗기고, 없는 칸은 빼고, 이름이 같은 앞뒤 칸
+    /// (`VERSION_ID` 의 `ID` · `VERSION`)과 헷갈리지 않는다.
+    #[test]
+    fn os_release_gives_id_and_version_id() {
+        let debian = "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\n\
+                      VERSION_ID=\"12\"\nVERSION=\"12 (bookworm)\"\nVERSION_CODENAME=bookworm\nID=debian\n";
+        assert_eq!(super::os_release_version(debian), "debian 12");
+        assert_eq!(
+            super::os_release_version("ID='alpine'\nVERSION_ID=3.20.3\n"),
+            "alpine 3.20.3"
+        );
+        assert_eq!(
+            super::os_release_version("ID=arch\nBUILD_ID=rolling\n"),
+            "arch"
+        );
+        assert_eq!(super::os_release_version("NAME=x\n"), "");
+    }
+
+    /// 이 기계의 OS 버전을 읽는다 — Windows 는 `<주>.<부>.<빌드>[.<UBR>]` 숫자 글, 리눅스는 os-release 가 있으면 빈
+    /// 글이 아니다. 두 번 불러도 같은 값이다(한 번만 읽는다).
+    #[test]
+    fn this_machine_has_an_os_version() {
+        let v = super::os_version();
+        if cfg!(windows) {
+            let parts: Vec<&str> = v.split('.').collect();
+            assert!(
+                parts.len() >= 3 && parts.iter().all(|p| p.parse::<u64>().is_ok()),
+                "Windows 버전 글이 숫자 셋 이상이 아니다: {v:?}"
+            );
+        } else if ["/etc/os-release", "/usr/lib/os-release"]
+            .iter()
+            .any(|p| std::path::Path::new(p).is_file())
+        {
+            assert!(!v.is_empty(), "os-release 가 있는데 OS 버전이 비었다");
+        }
+        assert_eq!(super::os_version(), v);
     }
 }

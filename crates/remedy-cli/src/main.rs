@@ -1362,6 +1362,56 @@ fn write_json<T: serde::Serialize>(path: &str, value: &T) -> Result<(), String> 
     std::fs::write(path, s.as_bytes()).map_err(|e| format!("{path}: {e}"))
 }
 
+/// `run --out-dir` 이 치료를 마친 실행(종료 1 · 3)에만 쓰는 결과 파일(`remedy.result`) — 연동 계약 §3.
+const RESULT_FILE: &str = "result.json";
+
+/// 결과 폴더의 지난 [`RESULT_FILE`] 을 지운다 — `scan` · `run` 이 세 파일을 쓰기 **바로 앞에** 부른다. 그래야 검사를
+/// 마친 실행 뒤에 그 파일이 있으면 같은 폴더 `plan.json` 과 같은 실행의 치료 결과다(0 · 2 · 6 · 수행 전 4 · 5 뒤에
+/// 앞 실행의 것이 남지 않는다). 없으면 그대로 지나고, 지우지 못하면 세 파일을 쓰지 못했을 때와 같은 4 다(수행 전).
+fn clear_result_file(dir: &str) -> Result<(), String> {
+    let path = format!("{dir}/{RESULT_FILE}");
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{path}: {e}")),
+        _ => Ok(()),
+    }
+}
+
+/// 치료를 마친 `run` 의 결과 파일을 쓴다 — 머리(회차 번호 · 호스트 · 엔진 · 룰)는 계획 봉투에서 옮기고 `created` 만
+/// 쓰는 시각이다. **쓰지 못해도 종료 코드는 그대로다** — 수행은 이미 끝났다(이벤트 줄을 쓰지 못했을 때와 같다).
+/// 표준 오류에 한 줄 남기고, 만든 뒤 본문을 다 쓰지 못한 파일(디스크 가득 등)은 지운다 — 연동 계약 §3 의 읽는 규칙은
+/// 쓰지 못한 때를 *1 · 3 이어도 없을 수 있다* 로 적는다. 남기면 읽는 쪽이 '없음' 대신 깨진 JSON 을 받는다.
+fn write_result_file(
+    dir: &str,
+    plan: &remedy_sdk::artifact::PlanEnvelope,
+    body: remedy_sdk::artifact::ResultBody,
+) {
+    let result = remedy_sdk::artifact::ResultEnvelope {
+        schema_version: plan.schema_version,
+        kind: remedy_sdk::artifact::ArtifactKind::Result,
+        run_id: plan.run_id.clone(),
+        created: RunMeta::now().created,
+        host: plan.host.clone(),
+        core: plan.core.clone(),
+        plugins: plan.plugins.clone(),
+        body,
+    };
+    let path = format!("{dir}/{RESULT_FILE}");
+    if let Err(e) = write_json(&path, &result) {
+        let _ = std::fs::remove_file(&path);
+        let lang = ui().lang;
+        errln!(
+            "  {} {}",
+            lang.t("주의", "Note"),
+            lang.pick(
+                format!(
+                    "결과 파일을 쓰지 못했습니다 — 수행한 치료와 종료 코드는 그대로입니다: {e}"
+                ),
+                format!("could not write the result file; the treatment and exit code stand: {e}")
+            )
+        );
+    }
+}
+
 fn read_json<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))
@@ -1538,7 +1588,9 @@ fn cmd_evaluate(raw: &[String]) -> Result<Code, Failure> {
     let out = a.need("out")?;
 
     let rules = rule.rules()?;
-    let scan = remedy_core::pipeline::evaluate_with_rules(&artifacts, m, &rules)?;
+    let mut scan = remedy_core::pipeline::evaluate_with_rules(&artifacts, m, &rules)?;
+    // 평가한 룰은 연 그 룰이다 — 스냅샷이 단 신원(다른 룰로 모은 것일 수 있다)을 옮기지 않고 갈아 끼운다.
+    scan.plugins = vec![rule.identity(&rules)];
     write_json(out, &scan)?;
     report_scan(&scan, m);
     Ok(outcome(&scan.body.verdicts, &scan.body.observation, m.kind))
@@ -1721,7 +1773,7 @@ fn scan_one(
     // 디렉터리 링크(`remove_dir` 는 대상과 상관없이 링크째 지운다)는 그대로 둔다.
     let made_here = std::fs::symlink_metadata(dir).is_err();
     std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
-    let meta = RunMeta::now();
+    let mut meta = RunMeta::now();
     tee::open(&state_dir(&a), &meta.run_id);
     banner(Some(m));
     warn_unsupported(m);
@@ -1734,6 +1786,8 @@ fn scan_one(
     }
 
     let rules = rule.rules()?;
+    // 결과 파일 머리의 룰 신원 — 수집 봉투가 싣고 평가 · 계획이 옮긴다.
+    meta.plugins = vec![rule.identity(&rules)];
     scan_started();
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
         remedy_core::pipeline::scan_with_rules(m, &meta, &rules, memo)
@@ -1756,6 +1810,7 @@ fn scan_one(
     let review = obs.only_unconfirmed();
     let kept = keep == Keep::Always || !(code == Code::NoThreat || absent);
     if kept {
+        clear_result_file(dir)?;
         write_json(&format!("{dir}/artifacts.json"), &artifacts)?;
         write_json(&format!("{dir}/scan.json"), &scan)?;
         write_json(&format!("{dir}/plan.json"), &plan)?;
@@ -2200,16 +2255,29 @@ fn cmd_apply(
         std::time::Instant::now(),
         Voice::Threat,
         false,
+        None,
     )
 }
 
 /// 전 단계를 한 번에 — 수집부터 치료까지.
+///
+/// 결과 파일([`RESULT_FILE`])을 쓰는 것은 이 명령뿐이다 — 옵션 목록은 명령마다 나뉘지 않아 `apply` · `resume` 도
+/// `--out-dir` 을 받지만, 그 둘은 결과 폴더를 넘기지 않는다.
 fn cmd_run(
     raw: &[String],
     integrity: &remedy_core::integrity::SelfIntegrity,
 ) -> Result<Code, Failure> {
     let p = prepare_run(raw, true)?;
-    run_apply(&p.a, &p.plan, &p.gate, integrity, p.started, p.voice, true)
+    run_apply(
+        &p.a,
+        &p.plan,
+        &p.gate,
+        integrity,
+        p.started,
+        p.voice,
+        true,
+        p.a.get("out-dir"),
+    )
 }
 
 /// 실행 전 다시 검사([`remedy_core::apply::admit`])에 넘길 것 — 계획을 실행기에 넘기기 전에 부른다.
@@ -2333,13 +2401,15 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     banner(Some(m));
     warn_unsupported(m);
 
-    let meta = RunMeta::now();
+    let mut meta = RunMeta::now();
     if own_log {
         tee::rename(&meta.run_id);
     }
     // 폐기된 룰로는 치료하지 않는다 — 검사 · 계획 · 승인보다 앞이다(설계-03 §6). `--yes` 든 아니든 같다.
     revocation_gate(&a, m)?;
     let rules = rule.rules()?;
+    // 결과 파일 · 저장하는 계획 머리의 룰 신원 — 수집 봉투가 싣고 평가 · 계획이 옮긴다.
+    meta.plugins = vec![rule.identity(&rules)];
     scan_started();
     // 치료 앞의 계획 — 걷기 기억 없이 새로 읽는다(`scan_with_rules` 의 `memo`).
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
@@ -2355,6 +2425,7 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
 
     if let Some(dir) = a.get("out-dir") {
         std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+        clear_result_file(dir)?;
         write_json(&format!("{dir}/artifacts.json"), &artifacts)?;
         write_json(&format!("{dir}/scan.json"), &scan)?;
         write_json(&format!("{dir}/plan.json"), &plan)?;
@@ -2385,6 +2456,9 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
 ///
 /// **맨 먼저 실행 전 다시 검사를 지난다**([`Gate::admit`]) — 계획 화면 · 드라이런 · 승인보다 앞이다.
 /// 계획 단계 가드와 같은 자리(검사 · 드라이런도 같다)에서 거부한다.
+///
+/// `result_dir` 는 `run --out-dir` 의 폴더다 — 주면 수행을 마친 실행(1 · 3)만 그 폴더에 결과 파일을 쓴다
+/// ([`write_result_file`]). `apply --plan` · `resume` 은 `None` 이다.
 // 부르는 쪽 셋(`run` · `apply --plan` · `resume`)이 저마다 다른 값을 넘긴다 — 묶을 공통 짝이 없다.
 #[allow(clippy::too_many_arguments)]
 fn run_apply(
@@ -2395,6 +2469,7 @@ fn run_apply(
     started: std::time::Instant,
     voice: Voice,
     scan_warned: bool,
+    result_dir: Option<&str>,
 ) -> Result<Code, Failure> {
     let lang = ui().lang;
     let kind = voice.kind();
@@ -2461,11 +2536,17 @@ fn run_apply(
     if !approved(a, plan)? {
         return Ok(Code::FoundNotRemediated);
     }
-    execute(a, plan, gate, integrity, started, kind).map(|(code, _)| code)
+    let report = execute(a, plan, gate, integrity, started, kind)?;
+    let code = report.body.exit_code;
+    if let Some(dir) = result_dir {
+        write_result_file(dir, plan, report.body);
+    }
+    Ok(code)
 }
 
-/// 승인을 받은 계획을 수행한다 — 잠금 · 실행 · 진행 줄 · 재시작 조언 · 마무리 표. 둘째 값은 수행을
-/// 마친 Action 의 수다(*찾은 것 모두 치료하기* 의 결과 줄이 쓴다).
+/// 승인을 받은 계획을 수행한다 — 잠금 · 실행 · 진행 줄 · 재시작 조언 · 마무리 표. 실행기의 보고를 그대로
+/// 돌려준다 — 종료 코드는 그 결과의 `exit_code`(1 · 3)이고, 수행을 마친 수는 *찾은 것 모두 치료하기* 의 결과
+/// 줄이 쓴다.
 ///
 /// **승인은 여기서 묻지 않는다** — 부르는 쪽이 받았다(`run_apply` 는 계획 하나를 [`approved`] 로,
 /// [`treat_all`] 은 계획 여럿을 [`approved_all`] 로 한 번에).
@@ -2479,7 +2560,7 @@ fn execute(
     integrity: &remedy_core::integrity::SelfIntegrity,
     started: std::time::Instant,
     kind: Option<PluginKind>,
-) -> Result<(Code, usize), Failure> {
+) -> Result<remedy_core::apply::Report, Failure> {
     let lang = ui().lang;
     let state_dir = a
         .get("state-dir")
@@ -2603,7 +2684,9 @@ fn execute(
     advise_restart(&report, &targets);
     report_scheduled_verify(report.scheduled_verify.as_ref(), &plan.run_id, a);
 
-    let code = if report.failed() > 0 {
+    // 종료 코드는 실행기가 결과에 정한 값이다 — 결과 파일과 프로세스 종료 코드의 출처가 하나다.
+    let code = report.body.exit_code;
+    if code == Code::PartialFailure {
         // "되돌리지 않고 나머지를 수행했습니다" 는 검증 스크립트가 읽는 문구다.
         errln!();
         errln!(
@@ -2619,10 +2702,7 @@ fn execute(
                 )
             )
         );
-        Code::PartialFailure
-    } else {
-        Code::Remediated
-    };
+    }
     let quarantine = report.container.as_ref().map(|c| c.display().to_string());
     let journal = report.journal.display().to_string();
     let at = state_hint(&state_dir);
@@ -2646,7 +2726,7 @@ fn execute(
             lang
         )
     );
-    Ok((code, report.done()))
+    Ok(report)
 }
 
 /// 재부팅 뒤 재평가 요청 (설계-03 §8). **거는 것은 실행기다** — `End` 앞에서

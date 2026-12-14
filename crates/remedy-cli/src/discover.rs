@@ -254,6 +254,18 @@ pub(crate) struct Rule {
     /// 해석한 `plugin.yaml`. 배포 빌드에서는 서명을 확인한 바이트에서 왔다 — 폐기 판정의 신원(id · version)도 여기다.
     pub(crate) manifest: PluginManifest,
     rules: Rules,
+    origin: Origin,
+}
+
+/// 결과 파일 머리의 룰 신원([`Rule::identity`])을 지을 재료 — 문을 지날 때 **이미 읽은 바이트**에서 낸다.
+enum Origin {
+    /// 개발 빌드 — 읽은 룰 파일의 이름(부른 경로의 마지막 칸 — 대소문자도 부른 그대로)과 그 글의 sha256.
+    Disk { name: String, sha256: String },
+    /// 배포 빌드 — 서명을 확인한 `MANIFEST` 바이트의 sha256 과 그 앵커의 key id.
+    Signed {
+        manifest_sha256: String,
+        key_id: Option<String>,
+    },
 }
 
 /// 룰의 `rules/*.yar` — 개발 빌드는 부르는 쪽이 꺼낼 때 디스크에서 읽고(오류가 나는 차례가 지금까지와 같다), 배포
@@ -271,6 +283,37 @@ impl Rule {
             Rules::Signed(r) => Ok(Cow::Borrowed(r)),
         }
     }
+
+    /// 결과 파일 머리에 실을 이 룰의 신원(`plugins[0]`) — `rules` 는 [`Rule::rules`] 가 낸 그 목록이다. 둘 다 `sha256:`
+    /// 접두이고, 폴더를 걷거나 디스크를 더 읽지 않아 실패하는 길이 없다.
+    ///
+    /// - 배포 빌드: digest 는 서명을 확인한 `MANIFEST` 바이트의 sha256(`sha256sum <룰 폴더>/MANIFEST` 와 같다), signer
+    ///   는 그 서명 키의 minisign key id.
+    /// - 개발 빌드: 읽은 룰 파일(부른 경로의 이름)과 `rules/*.yar` 로 `MANIFEST` 와 같은 꼴의 목록을 지어 그 sha256 이고,
+    ///   signer 는 없다. 서명 목록에는 다른 파일(`RELEASE.md` 등)도 들므로 같은 룰의 배포본 값과 다르다.
+    pub(crate) fn identity(&self, rules: &[(String, String)]) -> remedy_sdk::artifact::PluginRef {
+        let (digest, signer) = match &self.origin {
+            Origin::Signed {
+                manifest_sha256,
+                key_id,
+            } => (manifest_sha256.clone(), key_id.clone()),
+            Origin::Disk { name, sha256 } => {
+                let mut list = std::collections::BTreeMap::new();
+                list.insert(name.clone(), sha256.clone());
+                for (rel, text) in rules {
+                    list.insert(rel.clone(), remedy_trust::sha256_hex(text.as_bytes()));
+                }
+                let manifest = remedy_trust::Manifest::render(&list);
+                (remedy_trust::sha256_hex(manifest.as_bytes()), None)
+            }
+        };
+        remedy_sdk::artifact::PluginRef {
+            id: self.manifest.id.clone(),
+            version: self.manifest.version.clone(),
+            digest: format!("sha256:{digest}"),
+            signer,
+        }
+    }
 }
 
 /// 룰을 연다 — **룰을 읽는 유일한 문**(모듈 문서). `anchor` 는 빌드에 박힌 앵커(`EMBEDDED_ANCHOR`)다.
@@ -280,9 +323,11 @@ impl Rule {
 /// ([`Unusable::reason`]). 없는 파일 · 해석 · 의미 검사의 오류는 두 빌드 모두 4 다.
 pub(crate) fn open_rule(path: &str, anchor: Option<&str>) -> Result<Rule, Failure> {
     let Some(b64) = anchor else {
+        let (manifest, origin) = load_manifest(path)?;
         return Ok(Rule {
-            manifest: load_manifest(path)?,
+            manifest,
             rules: Rules::OnDisk(path.to_string()),
+            origin,
         });
     };
     let (signed, text) = open_signed(path, b64).map_err(refuse)?;
@@ -291,6 +336,10 @@ pub(crate) fn open_rule(path: &str, anchor: Option<&str>) -> Result<Rule, Failur
     Ok(Rule {
         manifest,
         rules: Rules::Signed(rules),
+        origin: Origin::Signed {
+            manifest_sha256: signed.manifest_sha256().to_string(),
+            key_id: signed.key_id().map(str::to_string),
+        },
     })
 }
 
@@ -605,10 +654,20 @@ fn is_yar(p: &Path) -> bool {
         .is_some_and(|x| x.eq_ignore_ascii_case("yar"))
 }
 
-/// 디스크에서 `plugin.yaml` 을 읽는다 — 앵커가 없는 빌드의 길이다. **이 모듈 밖에서 부르지 않는다**(모듈 문서).
-fn load_manifest(path: &str) -> Result<PluginManifest, String> {
+/// 디스크에서 `plugin.yaml` 을 읽는다 — 앵커가 없는 빌드의 길이다. 신원 재료(부른 경로의 파일 이름과 읽은 글의
+/// sha256)도 함께 낸다 — 다시 읽지 않는다. **이 모듈 밖에서 부르지 않는다**(모듈 문서).
+fn load_manifest(path: &str) -> Result<(PluginManifest, Origin), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    parse_manifest(path, &text)
+    let manifest = parse_manifest(path, &text)?;
+    let name = Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string());
+    let origin = Origin::Disk {
+        name,
+        sha256: remedy_trust::sha256_hex(text.as_bytes()),
+    };
+    Ok((manifest, origin))
 }
 
 /// `plugin.yaml` 의 글을 해석하고 의미 검사를 한다 — 두 빌드가 같은 코드를 쓴다.
@@ -1041,6 +1100,48 @@ mod tests {
         assert_eq!(got, ok(load_rules(&s(&plugin))));
     }
 
+    /// 결과 파일 머리의 룰 신원 — 박힌 빌드는 서명을 확인한 `MANIFEST` 바이트의 sha256 과 그 서명 키의 key id 이고,
+    /// 개발 빌드는 읽은 룰 파일 · `rules/*.yar`(직계 · 확장자 대소문자 무시)로 지은 목록의 sha256 이며 key id 가 없다.
+    /// 기대값은 디스크의 파일과 `minisign` 이 적는 공개키 주석에서 따로 짓는다(엔진의 목록 짓기 · key id 풀기를 쓰지 않는다).
+    #[test]
+    fn a_rule_carries_its_identity_for_the_result_files() {
+        let plugin = put_rule("identity", LOCAL);
+        let kp = keypair();
+        sign(&plugin, &kp);
+        let dir = plugin.parent().expect("룰 폴더");
+        let sha = |p: &Path| remedy_trust::sha256_hex(&std::fs::read(p).expect("파일"));
+        let pk = kp.pk.to_box().expect("공개키 상자").to_string();
+        let key_id = pk
+            .lines()
+            .next()
+            .and_then(|l| l.rsplit(' ').next())
+            .expect("공개키 주석의 key id");
+
+        let signed = ok(open_rule(&s(&plugin), Some(&anchor(&kp))));
+        let got = signed.identity(&ok(signed.rules()));
+        assert_eq!((got.id.as_str(), got.version.as_str()), ("demo", "1.0.0"));
+        assert_eq!(
+            got.digest,
+            format!("sha256:{}", sha(&dir.join(remedy_trust::MANIFEST_NAME)))
+        );
+        assert_eq!(got.signer.as_deref(), Some(key_id));
+
+        let dev = ok(open_rule(&s(&plugin), None));
+        let mine = dev.identity(&ok(dev.rules()));
+        let list = format!(
+            "# remedy plugin manifest v1\n{}  plugin.yaml\n{}  rules/A.YAR\n{}  rules/b.yar\n",
+            sha(&plugin),
+            sha(&dir.join("rules").join("A.YAR")),
+            sha(&dir.join("rules").join("b.yar"))
+        );
+        assert_eq!((mine.id.as_str(), mine.version.as_str()), ("demo", "1.0.0"));
+        assert_eq!(
+            mine.digest,
+            format!("sha256:{}", remedy_trust::sha256_hex(list.as_bytes()))
+        );
+        assert_eq!(mine.signer, None);
+    }
+
     /// 서명이 없거나 내용이 서명과 다른 룰 폴더는 쓰지 않는다 — 종료 5 와 사유 둘 가운데 하나다.
     #[test]
     fn a_rule_folder_is_used_only_as_it_was_signed() {
@@ -1096,7 +1197,7 @@ mod tests {
     fn without_an_anchor_a_rule_is_read_as_before() {
         let plugin = put_rule("open-dev", LOCAL);
         let rule = ok(open_rule(&s(&plugin), None));
-        let m = ok(load_manifest(&s(&plugin)).map_err(Failure::from));
+        let m = ok(load_manifest(&s(&plugin)).map_err(Failure::from)).0;
         assert_eq!(
             serde_json::to_value(&rule.manifest).expect("직렬화"),
             serde_json::to_value(&m).expect("직렬화")
