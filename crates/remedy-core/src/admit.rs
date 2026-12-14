@@ -26,7 +26,7 @@ pub const RUN_ID_MAX: usize = 64;
 ///
 /// **영문자 · 숫자 · `-` · `_` 만, 1 자 이상 [`RUN_ID_MAX`] 자 이하.** 계획기가 만드는 값
 /// (`RunMeta::now`)은 늘 이 안이다 — 이 꼴 밖의 `run_id` 는 계획기가 만든 계획이 아니다.
-/// `support-bundle` 도 같은 함수로 본다.
+/// `--run` 을 받는 명령(`restore` · `verify` · `resume` · `support-bundle`)도 같은 함수로 본다.
 pub fn run_id_problem(run_id: &str) -> Option<String> {
     let lang = remedy_sdk::i18n::current();
     let n = run_id.chars().count();

@@ -944,13 +944,63 @@ fn the_reboot_check_is_registered_with_absolute_paths() {
 }
 
 #[test]
-fn repeated_key_is_a_list_and_last_wins_for_single() {
+fn list_option_keeps_every_value_beside_a_single_value_option() {
     // `--root` 는 여러 번 올 수 있고, `--out` 은 하나다. 한 파서가 둘 다
     // 답해야 하므로 두 시각을 모두 유지한다.
     let a = parse_args(&args(&["--root", "a", "--root", "b", "--out", "o"])).unwrap();
     assert_eq!(a.list("root"), vec!["a", "b"]);
     assert_eq!(a.need("out").unwrap(), "o");
-    assert_eq!(a.list("없는키"), Vec::<String>::new());
+    assert_eq!(a.list("url"), Vec::<String>::new(), "주지 않은 목록 옵션");
+}
+
+/// **값 옵션은 한 번만**(종료 4) — 1.36.0 의 `--plugin` 규칙을 넓혔다. 1.37.0 까지는 하나만 읽는 자리에 마지막 값이
+/// 조용히 갔다(`--state-dir a --state-dir b` 가 b 에 썼다). 같은 값을 두 번 줘도 거절한다. 옵션 목록에서 지어 돌므로
+/// 값 옵션을 더하면 그 옵션도 여기 든다 — 목록으로 읽을 옵션이면 `REPEATABLE` 에 넣는다.
+#[test]
+fn parse_args_refuses_a_second_value_option() {
+    let values: Vec<&str> = KNOWN_OPTIONS
+        .iter()
+        .copied()
+        .filter(|k| !SWITCHES.contains(k) && !REPEATABLE.contains(k))
+        .collect();
+    for must in [
+        "plugin",
+        "state-dir",
+        "out-dir",
+        "run",
+        "plan",
+        "events",
+        "config",
+    ] {
+        assert!(values.contains(&must), "값 옵션 목록에 --{must} 이 없다");
+    }
+    for k in values {
+        let flag = format!("--{k}");
+        for words in [
+            [flag.as_str(), "a", flag.as_str(), "b"],
+            [flag.as_str(), "a", flag.as_str(), "a"],
+        ] {
+            let e = parse_args(&args(&words))
+                .err()
+                .unwrap_or_else(|| panic!("{words:?} 를 받았다"));
+            assert!(e.contains(&flag), "{words:?}: {e}");
+        }
+        // 다른 옵션 사이에 끼어도 거절한다.
+        let e = parse_args(&args(&[&flag, "a", "--yes", "--root", "r", &flag, "b"]));
+        assert!(e.is_err(), "{flag} 가 사이를 두고 두 번 지나갔다");
+    }
+    // 목록 옵션은 여러 번 · 스위치는 두 번도 받는다.
+    for k in REPEATABLE {
+        let flag = format!("--{k}");
+        let a = parse_args(&args(&[&flag, "a", &flag, "b", &flag, "a"]))
+            .unwrap_or_else(|e| panic!("{flag} 셋: {e}"));
+        assert_eq!(a.list(k), vec!["a", "b", "a"]);
+    }
+    for k in SWITCHES {
+        let flag = format!("--{k}");
+        let a = parse_args(&args(&[&flag, &flag])).unwrap_or_else(|e| panic!("{flag} 둘: {e}"));
+        assert!(a.has(k));
+    }
 }
 
 /// **`--plugin` 은 한 번만**(종료 4) — 전에는 마지막 룰 하나만 조용히 돌아, 부른 쪽은 둘 다 돌았다고 읽었다(연동 계약 ·
@@ -1069,10 +1119,9 @@ fn contract_rows(name: &str) -> Vec<Vec<String>> {
 }
 
 /// 계약 문서의 `options` 블록이 해석기와 같은가 — (a) 적힌 옵션을 해석기가 안다(`KNOWN_OPTIONS`) (b) 꼴이
-/// '스위치' 인 것과 `SWITCHES` 가 같다 (c) '값 여럿' 은 목록으로 읽는 셋(`--url` · `--root` · `--entry`)뿐이다.
+/// '스위치' 인 것과 `SWITCHES` 가 같다 (c) '값 여럿' 인 것과 목록으로 읽는 옵션(`REPEATABLE`)이 같다.
 #[test]
 fn contract_options_match_known_options() {
-    const MULTI: &[&str] = &["entry", "root", "url"];
     let rows = contract_rows("options");
     assert!(!rows.is_empty(), "options 블록에 몸 줄이 없다");
     for row in &rows {
@@ -1097,8 +1146,8 @@ fn contract_options_match_known_options() {
         );
         assert_eq!(
             form == "값 여럿",
-            MULTI.contains(&name),
-            "--{name} 의 꼴 '{form}' — 값 여럿은 --url · --root · --entry 뿐이다"
+            REPEATABLE.contains(&name),
+            "--{name} 의 꼴 '{form}' 이 REPEATABLE 과 다르다"
         );
     }
 }
@@ -1333,11 +1382,14 @@ fn every_argument_shape_the_program_builds_itself_still_parses() {
             if SWITCHES.contains(&k) {
                 assert!(a.has(k), "{words:?}: {k}");
                 i += 1;
-            } else {
+            } else if REPEATABLE.contains(&k) {
                 assert!(
                     a.list(k).contains(&words[i + 1].to_string()),
                     "{words:?}: {k}"
                 );
+                i += 2;
+            } else {
+                assert_eq!(a.get(k), Some(words[i + 1]), "{words:?}: {k}");
                 i += 2;
             }
         }
