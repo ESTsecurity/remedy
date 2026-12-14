@@ -12,21 +12,32 @@ pub(super) fn key_source(
         ..Default::default()
     };
     if let Some(p) = a.get("passphrase-file") {
-        let text = std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
+        let text = std::fs::read_to_string(p)
+            .map_err(|e| format!("{p}: {e}"))
+            .because(Reason::BadInput, "key_file")?;
         src.passphrase = Some(text.trim_end_matches(['\r', '\n']).to_string());
     }
     if let Some(p) = a.get("org-key-file") {
-        let raw = std::fs::read(p).map_err(|e| format!("{p}: {e}"))?;
-        let sk: [u8; 32] = raw.as_slice().try_into().map_err(|_| {
-            ui().lang.pick(
-                format!("{p}: 조직 개인키는 32바이트여야 합니다"),
-                format!("{p}: the organization private key must be 32 bytes"),
-            )
-        })?;
+        let raw = std::fs::read(p)
+            .map_err(|e| format!("{p}: {e}"))
+            .because(Reason::BadInput, "key_file")?;
+        let sk: [u8; 32] = raw
+            .as_slice()
+            .try_into()
+            .map_err(|_| {
+                ui().lang.pick(
+                    format!("{p}: 조직 개인키는 32바이트여야 합니다"),
+                    format!("{p}: the organization private key must be 32 bytes"),
+                )
+            })
+            .because(Reason::BadInput, "key_file")?;
         src.org_secret = Some(sk);
     }
     Ok(src)
 }
+
+/// 되돌릴 목록을 보였다(`restore --list`) — 회차가 없어도 같다.
+const LISTED: End = End::new(Reason::Done, Some("listed"));
 
 /// 되돌릴 수 있는 회차를 늘어놓는다 (`restore --list`).
 ///
@@ -40,7 +51,7 @@ pub(super) fn key_source(
 ///
 /// 하나가 깨져도 목록 전체를 세우지 않는다. 못 읽은 것은 못 읽었다고 적고 넘어간다 —
 /// 깨진 것 하나 때문에 멀쩡한 나머지를 되돌리지 못하면 안 된다.
-pub(super) fn list_runs(state_dir: &std::path::Path) -> Result<Code, Failure> {
+pub(super) fn list_runs(state_dir: &std::path::Path) -> Result<End, Failure> {
     let lang = ui().lang;
     let d = remedy_sdk::i18n::deco();
     let dir = state_dir.join("quarantine");
@@ -71,7 +82,7 @@ pub(super) fn list_runs(state_dir: &std::path::Path) -> Result<Code, Failure> {
                 "There is no run to undo. This folder holds no quarantine."
             )
         );
-        return Ok(Code::NoThreat);
+        return Ok(LISTED);
     }
 
     // 새 것이 위로. 되돌리려는 것은 대개 방금 한 치료다. `created` 는 초 단위라
@@ -134,7 +145,7 @@ pub(super) fn list_runs(state_dir: &std::path::Path) -> Result<Code, Failure> {
             lang.t("되돌리려면", "To undo")
         );
     }
-    Ok(Code::NoThreat)
+    Ok(LISTED)
 }
 
 /// 되돌리기 · 신고 안내에 붙일 상태 폴더 — **기본 자리가 아닐 때만**(2026-11-07 결정 ①).
@@ -176,11 +187,13 @@ fn close_before_restoring(state_dir: &std::path::Path, run_id: &str) -> Result<(
             Ok(())
         }
         Ok(_) => Ok(()),
-        Err(e) => Err(Failure {
-            code: e.exit_code(),
-            message: e.to_string(),
-        }),
+        Err(e) => Err(Failure::new(e.reason(), e.detail(), e.to_string())),
     }
+}
+
+/// 복원 쪽 실패 — 원인과 갈래는 그 오류의 정의 곁에서 온다(`RestoreError::reason`).
+fn restore_failure(e: &remedy_core::restore::RestoreError) -> Failure {
+    Failure::new(e.reason(), e.detail(), e.to_string())
 }
 
 /// 격리물이 놓인 상태 폴더 — `<S>/quarantine/<파일>` 꼴이면 `S` 다. 넘겨받아 다른 자리에 둔 격리물은 `None` 이다.
@@ -221,20 +234,21 @@ fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
     }
 }
 
-pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
+pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     // **`--dry-run` 은 받지 않는다**(종료 4) — 전에는 읽지 않고 지나가 `restore --run X --dry-run --yes` 가 실제로
     // 복원했다(연동 계약 · 2026-12-13). 미리 보기는 `--yes` 없이 부르는 것이다. 목록(`--list`)과 함께여도 거절한다.
     if a.has("dry-run") {
-        return Err(ui()
-            .lang
-            .t(
+        return Err(Failure::new(
+            Reason::BadArguments,
+            Some("restore_dry_run"),
+            ui().lang.t(
                 "restore 는 --dry-run 을 받지 않습니다. \
                  --yes 없이 부르면 아무것도 쓰지 않고 되돌릴 목록만 보입니다",
                 "restore does not take --dry-run. \
                  Without --yes it writes nothing and only lists what would be restored",
-            )
-            .into());
+            ),
+        ));
     }
     // `--run` 은 격리 파일과 회차 로그의 이름이 된다 — 쓰기 전에 모양을 본다(입력 오류 4). `--container` 와 함께여도
     // 본다(로그 이름에 들어간다). 목록(`--list`)은 `--run` 을 읽지 않지만 그 앞에서 본다 — `--dry-run` 처럼 목록과
@@ -247,6 +261,10 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
     if a.has("list") {
         banner(None);
         return list_runs(&state_dir(&a));
+    }
+    // 이 호출이 다룬 회차 — `--run` 이면 꼴을 본 지금, `--container` 면 그 머리를 읽은 뒤다.
+    if let (None, Some(run)) = (a.get("container"), a.get("run")) {
+        crate::status::note_run(run);
     }
     tee::open(
         &state_dir(&a),
@@ -266,21 +284,35 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
         (None, None) => {
             // **의미를 바꾸지 않는다** — 인자 없는 `restore` 는 지금까지처럼
             // 사용법 오류(4)다. 어디로 가면 되는지만 한 줄 덧붙인다.
-            return Err(ui()
-                .lang
-                .t(
+            return Err(Failure::new(
+                Reason::BadArguments,
+                Some("missing_option"),
+                ui().lang.t(
                     "--run 이나 --container 중 하나가 필요합니다. \
                      되돌릴 수 있는 회차는 `remedy restore --list` 로 볼 수 있습니다",
                     "either --run or --container is required. \
                      `remedy restore --list` shows the runs that can be undone",
-                )
-                .into());
+                ),
+            ));
         }
     };
 
-    let bytes =
-        std::fs::read(&container_path).map_err(|e| format!("{}: {e}", container_path.display()))?;
-    let sealed = remedy_core::restore::peek(&bytes).map_err(|e| e.to_string())?;
+    // 읽지 못한 격리물 — `--container` 로 준 파일이면 그 파일이, `--run` 이면 그 회차의 기록이 없다.
+    let (missing, detail) = if a.get("container").is_some() {
+        (Reason::BadInput, "container_missing")
+    } else {
+        (Reason::RunNotFound, "no_quarantine")
+    };
+    let bytes = std::fs::read(&container_path)
+        .map_err(|e| format!("{}: {e}", container_path.display()))
+        .because(missing, detail)?;
+    // 읽은 뒤 깨졌거나 모르는 판인 격리물도 같다 — `--run` 이면 그 회차의 기록을 쓸 수 없는 것이다.
+    let via_run = a.get("container").is_none();
+    let record = |f: Failure| if via_run { f.of_run_record() } else { f };
+    let sealed = remedy_core::restore::peek(&bytes).map_err(|e| record(restore_failure(&e)))?;
+    if !via_run {
+        crate::status::note_run(&sealed.header.run_id);
+    }
 
     let lang = ui().lang;
     let d = remedy_sdk::i18n::deco();
@@ -332,18 +364,28 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
 
     let src = key_source(&a, &state_dir)?;
     let key = remedy_core::restore::unlock(&sealed.header, &src).map_err(|e| {
-        Failure::from(ui().lang.pick(
-            format!(
-                "{e}\n  이 머신의 키로 열리지 않는다면, 다른 머신에서 만든 컨테이너입니다. \
-                 --org-key-file 로 열고 --extract-to 로 꺼내십시오"
+        Failure::new(
+            Reason::BadInput,
+            Some("key_mismatch"),
+            ui().lang.pick(
+                format!(
+                    "{e}\n  이 머신의 키로 열리지 않는다면, 다른 머신에서 만든 컨테이너입니다. \
+                     --org-key-file 로 열고 --extract-to 로 꺼내십시오"
+                ),
+                format!(
+                    "{e}\n  If this machine's key does not open it, the container was made on another \
+                     machine. Open it with --org-key-file and take the files out with --extract-to"
+                ),
             ),
-            format!(
-                "{e}\n  If this machine's key does not open it, the container was made on another \
-                 machine. Open it with --org-key-file and take the files out with --extract-to"
-            ),
-        ))
+        )
     })?;
-    let opened = sealed.unlock(&key).map_err(|e| e.to_string())?;
+    // 열쇠로 연 뒤의 실패는 격리물 자체다 — 원인은 복원 오류의 정의 곁에서(글은 격리물 오류 그대로), `--run` 이면
+    // 그 회차의 기록이다.
+    let opened = sealed.unlock(&key).map_err(|e| {
+        record(restore_failure(&remedy_core::restore::RestoreError::from(
+            e,
+        )))
+    })?;
 
     let protected = remedy_core::restore::default_protected();
     let backend = remedy_core::restore::default_backend();
@@ -365,10 +407,7 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
         extract_to,
     )
     // 꺼낼 폴더를 막은 것은 가드다(5 · 이슈 #172). 그 밖의 계획 오류(복원할 항목이 없음)는 앞과 같이 사용법 오류다.
-    .map_err(|e| Failure {
-        code: e.exit_code(),
-        message: e.to_string(),
-    })?;
+    .map_err(|e| restore_failure(&e))?;
 
     // 그 치료를 낸 룰의 id — 계획이 룰 신원(`plugins`)을 실으면서 찬다(1.37.0 까지의 격리물은 비어 있다). 비어
     // 있으면 줄을 빼야 한다 — 꼬리표 뒤가 빈 화면을 실측했다. 꼬리표는 받는 사람의 말로 '검사 항목' 이다(고르는
@@ -466,7 +505,7 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
             "  {}",
             lang.t("아무것도 쓰지 않았습니다.", "Nothing was written.")
         );
-        return Ok(Code::GuardStop);
+        return Ok(End::new(Reason::RestoreBlocked, Some("no_space")));
     }
     for s in plan.space_unknown() {
         // 부족한 것과 모르는 것은 다른 사실이다. 뭉개면 "확인했다" 가 거짓이 된다.
@@ -528,7 +567,15 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
                 )
             );
         }
-        return Ok(Code::GuardStop);
+        // 갈래는 위 줄의 차례로 첫 까닭이다 — 보호 대상 · 링크 · 다시 시작 먼저.
+        let why = if blocked.iter().any(|i| !i.restart_first && !i.by_link) {
+            "protected"
+        } else if blocked.iter().any(|i| i.by_link) {
+            "link"
+        } else {
+            "restart_first"
+        };
+        return Ok(End::new(Reason::RestoreBlocked, Some(why)));
     }
 
     if !a.has("yes") {
@@ -545,7 +592,7 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
                 )
             );
         }
-        return Ok(Code::FoundNotRemediated);
+        return Ok(End::new(Reason::NotApproved, Some("list_only")));
     }
 
     outln!();
@@ -559,11 +606,8 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
             close_before_restoring(&home, &sealed.header.run_id)?;
         }
     }
-    let outcomes =
-        remedy_core::restore::apply(&plan, &opened, &key, &backend).map_err(|e| Failure {
-            code: e.exit_code(),
-            message: e.to_string(),
-        })?;
+    let outcomes = remedy_core::restore::apply(&plan, &opened, &key, &backend)
+        .map_err(|e| restore_failure(&e))?;
     let mut failed = 0;
     for o in &outcomes {
         match &o.result {
@@ -613,7 +657,7 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
                 format!("{failed} item(s) failed. The rest were restored.")
             )
         );
-        return Ok(Code::PartialFailure);
+        return Ok(End::new(Reason::Partial, None));
     }
     // 치료 화면과 같은 마무리 표.
     outln!();
@@ -628,5 +672,5 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
     );
     outln!("{}", d.rule());
     outln!(" {}", remedy_core::report::brand::copyright());
-    Ok(Code::NoThreat)
+    Ok(End::new(Reason::Done, None))
 }

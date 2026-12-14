@@ -8,6 +8,7 @@
 
 use crate::artifact::{
     ArtifactKind, ArtifactsEnvelope, ExitCode, PlanEnvelope, ResultEnvelope, ScanEnvelope,
+    StatusFile,
 };
 use crate::catalog::{CaptureFn, Op, Operator, Subject, DESIGNATED_TOKENS};
 use crate::manifest::PluginManifest;
@@ -46,6 +47,10 @@ pub fn all() -> Vec<Generated> {
         Generated {
             path: "machine/artifact.schema.json",
             content: artifact_schema(),
+        },
+        Generated {
+            path: "machine/status.schema.json",
+            content: status_schema(),
         },
         Generated {
             path: "machine/REFERENCE.md",
@@ -132,6 +137,12 @@ pub fn artifact_schema() -> String {
             .expect("result 스키마"),
     });
     pretty(&schemas)
+}
+
+/// 상태 파일(`--status-file`)의 JSON Schema. 결과 파일 봉투가 아니라 `artifact.schema.json` 묶음에 넣지 않는다.
+pub fn status_schema() -> String {
+    let schema = schemars::schema_for!(StatusFile);
+    pretty(&serde_json::to_value(&schema).expect("StatusFile schema"))
 }
 
 /// subject 전수 — **필드 목록을 포함한다.**

@@ -34,17 +34,21 @@ pub(super) fn rebind_for_kind(
 /// 자신에게는 없다 — 실행 직전에 OS(RunOnce)와 유닛(`ExecStartPre`)이 이미 지웠으므로 판정 전에 멈춰도 부팅마다 다시
 /// 돌지 않는다. 남는 것은 사람이 재부팅 전에 틀리게 부른 `verify` 가 예약을 지우지 않는 일이고, 그 예약은 재부팅 뒤
 /// 원래 명령으로 한 번 돈다. 지우지 못한 경고는 판정 글 뒤 · 회차 로그에도 남는다.
-pub(super) fn cmd_verify(raw: &[String]) -> Result<Code, Failure> {
-    let code = verify_once(raw)?;
+pub(super) fn cmd_verify(raw: &[String]) -> Result<End, Failure> {
+    let end = verify_once(raw)?;
     clear_scheduled_verify();
-    Ok(code)
+    Ok(end)
 }
 
 /// [`cmd_verify`] 의 몸통 — 판정을 내면 `Ok`, 판정 전에 멈추면 `Err` 다.
-fn verify_once(raw: &[String]) -> Result<Code, Failure> {
+fn verify_once(raw: &[String]) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     // `--run` 은 회차 로그 · 저장된 계획 · 재평가 기록의 파일 이름이 된다 — 쓰기 전에 모양을 본다(입력 오류 4).
     run_shape(&a)?;
+    // 이 호출이 다룬 회차는 `--run` 이다 — `--out` 파일 머리의 run_id(이 확인 자신의 것)가 아니다.
+    if let Some(run) = a.get("run") {
+        crate::status::note_run(run);
+    }
     tee::open(
         &state_dir(&a),
         &a.get("run")
@@ -68,21 +72,24 @@ fn verify_once(raw: &[String]) -> Result<Code, Failure> {
         Some(run) => {
             let state = state_dir(&a);
             let p = remedy_core::apply::plan_path(&state, run);
-            let text = std::fs::read_to_string(&p).map_err(|e| {
-                ui().lang.pick(
-                    format!(
-                        "{}: {e}\n승인된 계획을 찾지 못했습니다. --run 없이 부르면 재발 여부와 관측 완전성만 답합니다.",
-                        p.display()
-                    ),
-                    format!(
-                        "{}: {e}\nCould not find the approved plan. Without --run, verify only reports \
-                         whether the threat recurred and whether everything could be seen.",
-                        p.display()
-                    ),
-                )
-            })?;
-            let plan: remedy_sdk::artifact::PlanEnvelope =
-                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+            let text = std::fs::read_to_string(&p)
+                .map_err(|e| {
+                    ui().lang.pick(
+                        format!(
+                            "{}: {e}\n승인된 계획을 찾지 못했습니다. --run 없이 부르면 재발 여부와 관측 완전성만 답합니다.",
+                            p.display()
+                        ),
+                        format!(
+                            "{}: {e}\nCould not find the approved plan. Without --run, verify only reports \
+                             whether the threat recurred and whether everything could be seen.",
+                            p.display()
+                        ),
+                    )
+                })
+                .because(Reason::RunNotFound, "saved_plan_missing")?;
+            let plan: remedy_sdk::artifact::PlanEnvelope = serde_json::from_str(&text)
+                .map_err(|e| format!("{}: {e}", p.display()))
+                .because(Reason::RunNotFound, "saved_plan_corrupt")?;
             plan.body
                 .actions
                 .iter()
@@ -104,7 +111,7 @@ fn verify_once(raw: &[String]) -> Result<Code, Failure> {
     // 상한 등)가 이 블록에 있다. 재부팅 회차에는 회차 로그가 유일한 화면이다.
     warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     if let Some(out) = a.get("out") {
-        write_json(out, &scan)?;
+        write_json(out, &scan).because(Reason::OutputUnwritable, "verify_out")?;
         outln!("{} -> {out}", ui().lang.t("재평가", "Re-evaluation"));
     }
     report_scan(&scan, m);
@@ -117,14 +124,15 @@ fn verify_once(raw: &[String]) -> Result<Code, Failure> {
     // 그 넷이 갈리면 무인 재검사가 받는 유일한 화면인 기록이 자기모순이 된다.
     let outcome = rebind_for_kind(outcome, &scan.body.observation, m.kind);
 
-    // **매핑은 여기 한 번이다** — 기록의 `exit_code` 와 프로세스의 종료 코드가 같은
-    // 값이어야 한다. 무인 재검사에서 받는 쪽은 그 기록만 본다.
-    let code = match outcome {
-        VerifyOutcome::Clean => Code::NoThreat,
-        VerifyOutcome::Partial => Code::PartialFailure,
-        VerifyOutcome::Recurred => Code::FoundNotRemediated,
-        VerifyOutcome::Incomplete => Code::IncompleteObservation,
+    // **매핑은 여기 한 번이다** — 기록의 `exit_code` 와 프로세스의 종료 코드 · 상태 파일의 원인이 같은 값에서
+    // 나와야 한다. 무인 재검사에서 받는 쪽은 그 기록만 본다.
+    let end = match outcome {
+        VerifyOutcome::Clean => End::new(Reason::Done, None),
+        VerifyOutcome::Partial => End::new(Reason::Partial, Some("evidence_remains")),
+        VerifyOutcome::Recurred => End::new(Reason::Found, Some("recurred")),
+        VerifyOutcome::Incomplete => unseen_end(&scan.body.observation, m.kind),
     };
+    let code = end.code();
     record_verify(recording.as_ref(), m, &scan, &outcome, code, &baseline);
 
     match outcome {
@@ -216,7 +224,7 @@ fn verify_once(raw: &[String]) -> Result<Code, Failure> {
             );
         }
     }
-    Ok(code)
+    Ok(end)
 }
 
 /// 재평가 결과를 상태 디렉터리에 남긴다 (설계-03 §8).
@@ -288,10 +296,14 @@ pub(super) fn record_verify(
 pub(super) fn cmd_resume(
     raw: &[String],
     integrity: &remedy_core::integrity::SelfIntegrity,
-) -> Result<Code, Failure> {
+) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     // `--run` 은 회차 로그와 저장된 계획의 파일 이름이 된다 — 쓰기 전에 모양을 본다(입력 오류 4).
     run_shape(&a)?;
+    // 이 호출이 다룬 회차 — `--run` 이면 꼴을 본 지금이다(아래 설정 · 저장된 계획에서 멈춰도 싣는다).
+    if let Some(run) = a.get("run") {
+        crate::status::note_run(run);
+    }
     tee::open(
         &state_dir(&a),
         &a.get("run")
@@ -307,23 +319,28 @@ pub(super) fn cmd_resume(
     let runs: Vec<String> = match a.get("run") {
         Some(r) => vec![r.to_string()],
         None => remedy_core::apply::unfinished_runs(&state)
-            .map_err(|e| format!("{}: {e}", state.display()))?,
+            .map_err(|e| format!("{}: {e}", state.display()))
+            .because(Reason::StateDirError, "journal_list")?,
     };
     // **`--events` 는 한 회차의 줄만 담는다** — `--run` 없이 끝나지 않은 회차 여럿을 이으면 회차마다 파일을 새로 써,
     // 4 · 5 로 멈춘 종료 아래에 앞 회차의 `finished` 가 남아 1 로 읽혔다(1.37.0 까지). 첫 계획을 읽기 전에 멈춘다 —
     // `--yes` · `--dry-run` · `--events -` 와 상관없다. 셈은 아래 루프가 도는 그 목록이다.
     if a.get("run").is_none() && a.get("events").is_some() && runs.len() > 1 {
         let n = runs.len();
-        return Err(Failure::from(ui().lang.pick(
-            format!(
-                "이어서 할 작업이 {n}개입니다 — --events 옵션은 한 작업의 기록만 담으므로, \
-                 작업마다 --run <run_id> 옵션을 주어 따로 부르십시오"
+        return Err(Failure::new(
+            Reason::BadArguments,
+            Some("events_needs_run"),
+            ui().lang.pick(
+                format!(
+                    "이어서 할 작업이 {n}개입니다 — --events 옵션은 한 작업의 기록만 담으므로, \
+                     작업마다 --run <run_id> 옵션을 주어 따로 부르십시오"
+                ),
+                format!(
+                    "{n} runs are unfinished — --events holds the events of one run only, \
+                     so resume each run separately with --run <run_id>"
+                ),
             ),
-            format!(
-                "{n} runs are unfinished — --events holds the events of one run only, \
-                 so resume each run separately with --run <run_id>"
-            ),
-        )));
+        ));
     }
     if runs.is_empty() {
         // "이어서 수행할 실행이 없습니다" 는 시험이 읽는 문구다.
@@ -334,26 +351,32 @@ pub(super) fn cmd_resume(
                 "There is no run to resume."
             )
         );
-        return Ok(Code::NoThreat);
+        return Ok(End::new(Reason::Done, Some("nothing_to_resume")));
     }
 
-    let mut worst = Code::NoThreat;
+    // 회차 여럿을 이으면 가장 큰 번호이고, 원인은 그 번호를 낸 첫 회차의 것이다(번호와 원인이 어긋나지 않게).
+    let mut worst: Option<End> = None;
     for run in &runs {
+        // 회차 여럿을 이었으면 상태 파일에 run_id 를 싣지 않는다(`status::note_run`).
+        crate::status::note_run(run);
         let p = remedy_core::apply::plan_path(&state, run);
-        let text = std::fs::read_to_string(&p).map_err(|e| {
-            ui().lang.pick(
-                format!(
-                    "{}: {e}\n저장된 계획이 없어 이어받을 수 없습니다.",
-                    p.display()
-                ),
-                format!(
-                    "{}: {e}\nThere is no saved plan, so the run cannot be resumed.",
-                    p.display()
-                ),
-            )
-        })?;
-        let plan: remedy_sdk::artifact::PlanEnvelope =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let text = std::fs::read_to_string(&p)
+            .map_err(|e| {
+                ui().lang.pick(
+                    format!(
+                        "{}: {e}\n저장된 계획이 없어 이어받을 수 없습니다.",
+                        p.display()
+                    ),
+                    format!(
+                        "{}: {e}\nThere is no saved plan, so the run cannot be resumed.",
+                        p.display()
+                    ),
+                )
+            })
+            .because(Reason::RunNotFound, "saved_plan_missing")?;
+        let plan: remedy_sdk::artifact::PlanEnvelope = serde_json::from_str(&text)
+            .map_err(|e| format!("{}: {e}", p.display()))
+            .because(Reason::RunNotFound, "saved_plan_corrupt")?;
         outln!(
             "\n{}",
             ui().lang.pick(
@@ -371,7 +394,9 @@ pub(super) fn cmd_resume(
             Some(saved) => Some(saved),
             None => rule_ceiling(&a)?,
         };
-        let code = run_apply(
+        // 저장된 계획의 봉투 모양이 틀린 것은 JSON 이 깨진 것과 같다 — 이 회차의 기록을 쓸 수 없다(`--config` 같은 준
+        // 파일의 입력 오류는 그대로 둔다).
+        let end = run_apply(
             &a,
             &plan,
             &gate,
@@ -380,10 +405,18 @@ pub(super) fn cmd_resume(
             Voice::Threat,
             false,
             None,
-        )?;
-        if code.code() > worst.code() {
-            worst = code;
+        )
+        .map_err(|f| {
+            if f.detail == Some("plan_envelope") {
+                f.of_run_record()
+            } else {
+                f
+            }
+        })?;
+        if worst.is_none_or(|w| end.code().code() > w.code().code()) {
+            worst = Some(end);
         }
     }
-    Ok(worst)
+    // 위에서 회차가 하나도 없으면 돌아갔다 — 여기서는 늘 있다.
+    Ok(worst.unwrap_or(End::new(Reason::Done, Some("nothing_to_resume"))))
 }

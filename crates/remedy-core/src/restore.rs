@@ -125,16 +125,58 @@ impl RestoreError {
     /// 무인 배포는 종료 코드만 본다. **가드가 막은 것**과 **부르는 쪽이 틀린 것**은
     /// 완전히 다른 후속 조치를 요구한다 (설계-02 §8).
     pub fn exit_code(&self) -> remedy_sdk::artifact::ExitCode {
-        use remedy_sdk::artifact::ExitCode;
+        self.reason().code()
+    }
+
+    /// 이 실패의 원인 — 상태 파일의 `reason`. 번호는 여기서 온다([`Self::exit_code`]). 와일드카드를 쓰지 않는다 — 변형을
+    /// 더하면 여기서 컴파일이 멈춘다.
+    pub fn reason(&self) -> remedy_sdk::artifact::Reason {
+        use remedy_platform::PlatformError as P;
+        use remedy_sdk::artifact::Reason;
         match self {
             // 여유 공간 부족은 **쓰기 전에 막은 것**이다. 파괴는 시작되지 않았다.
-            RestoreError::Platform(remedy_platform::PlatformError::NoSpace(_)) => {
-                ExitCode::GuardStop
-            }
+            RestoreError::Platform(P::NoSpace(_)) => Reason::RestoreBlocked,
+            RestoreError::Platform(
+                P::Io { .. }
+                | P::Unsupported(_)
+                | P::Refused(_)
+                | P::TimedOut(_)
+                | P::NotStoppable(_),
+            ) => Reason::MachineIoFailed,
             RestoreError::Blocked
             | RestoreError::LinkOnTheWay { .. }
-            | RestoreError::ExtractDir { .. } => ExitCode::GuardStop,
-            _ => ExitCode::UsageError,
+            | RestoreError::ExtractDir { .. } => Reason::RestoreBlocked,
+            // 준 격리물 · 열쇠가 이 복원에 맞지 않는다.
+            RestoreError::Quarantine(_) | RestoreError::Nothing | RestoreError::NoSuchWrap(_) => {
+                Reason::BadInput
+            }
+        }
+    }
+
+    /// 원인 안의 갈래 — 상태 파일의 `detail`(기계 낱말).
+    pub fn detail(&self) -> Option<&'static str> {
+        use remedy_platform::PlatformError as P;
+        use remedy_quarantine::QuarantineError as Q;
+        match self {
+            RestoreError::Platform(P::NoSpace(_)) => Some("no_space"),
+            RestoreError::Platform(
+                P::Io { .. }
+                | P::Unsupported(_)
+                | P::Refused(_)
+                | P::TimedOut(_)
+                | P::NotStoppable(_),
+            ) => Some("restore_platform"),
+            RestoreError::Blocked => Some("protected"),
+            RestoreError::LinkOnTheWay { .. } => Some("link"),
+            RestoreError::ExtractDir { .. } => Some("extract_dir"),
+            RestoreError::Quarantine(Q::UnknownVersion(_)) => Some("unknown_format"),
+            RestoreError::Quarantine(Q::Crypto(_)) => Some("key_mismatch"),
+            RestoreError::Quarantine(Q::Io(_)) => Some("container_io"),
+            RestoreError::Quarantine(
+                Q::Corrupt(_) | Q::Encode(_) | Q::NoWrap | Q::NoSuchEntry(_) | Q::Unsupported(_),
+            ) => Some("container_corrupt"),
+            RestoreError::Nothing => Some("nothing_to_restore"),
+            RestoreError::NoSuchWrap(_) => Some("key_mismatch"),
         }
     }
 }
@@ -320,10 +362,25 @@ impl std::error::Error for CloseError {}
 impl CloseError {
     /// 잠금은 **막은 것**(5)이다 — 그 작업이 끝나면 다시 부를 수 있다. 읽지 못함 · 입출력은 입력 오류(4)다.
     pub fn exit_code(&self) -> remedy_sdk::artifact::ExitCode {
-        use remedy_sdk::artifact::ExitCode;
+        self.reason().code()
+    }
+
+    /// 이 실패의 원인 — 상태 파일의 `reason`. 잠금은 그 작업이 끝나면 다시 부를 수 있고, 읽지 못함 · 입출력은 상태
+    /// 폴더를 본다(아무것도 되돌리지 않았다).
+    pub fn reason(&self) -> remedy_sdk::artifact::Reason {
+        use remedy_sdk::artifact::Reason;
         match self {
-            CloseError::Locked(_) => ExitCode::GuardStop,
-            CloseError::Unreadable(_) | CloseError::Io(..) => ExitCode::UsageError,
+            CloseError::Locked(_) => Reason::RunLocked,
+            CloseError::Unreadable(_) | CloseError::Io(..) => Reason::StateDirError,
+        }
+    }
+
+    /// 원인 안의 갈래 — 상태 파일의 `detail`.
+    pub fn detail(&self) -> Option<&'static str> {
+        match self {
+            CloseError::Locked(_) => Some("restore_close"),
+            CloseError::Unreadable(_) => Some("journal_unreadable"),
+            CloseError::Io(..) => Some("journal_io"),
         }
     }
 }
@@ -3429,5 +3486,176 @@ mod tests {
         assert!(no_hangul(&err.to_string()), "{err}");
         assert_eq!(std::fs::read(&p).unwrap(), bytes, "감사 로그를 바꿨다");
         std::fs::remove_dir_all(&state).ok();
+    }
+
+    /// **복원 · 닫기 · 잠금 실패의 원인은 변형마다 정해진 값이고 번호를 바꾸지 않는다** — 원인을 달기 전과 같이 가드가
+    /// 막은 것(공간 · 보호 · 링크 · 꺼낼 폴더 · 잠금)은 5, 나머지는 4 다. 플랫폼 입출력은 `machine_io_failed` — 개발
+    /// 빌드로 닿지 않는 원인이라 이 시험이 계약 시험을 갈음한다.
+    #[test]
+    fn restore_close_and_lock_failures_name_their_reason() {
+        use remedy_platform::PlatformError as P;
+        use remedy_quarantine::QuarantineError as Q;
+        use remedy_sdk::artifact::{is_detail_word, ExitCode, Reason};
+        let restore: Vec<(RestoreError, Reason, &str)> = vec![
+            (
+                RestoreError::Quarantine(Q::Corrupt("x")),
+                Reason::BadInput,
+                "container_corrupt",
+            ),
+            (
+                RestoreError::Quarantine(Q::Crypto("x")),
+                Reason::BadInput,
+                "key_mismatch",
+            ),
+            (
+                RestoreError::Quarantine(Q::Encode("x".into())),
+                Reason::BadInput,
+                "container_corrupt",
+            ),
+            (
+                RestoreError::Quarantine(Q::Io(std::io::Error::other("io"))),
+                Reason::BadInput,
+                "container_io",
+            ),
+            (
+                RestoreError::Quarantine(Q::NoWrap),
+                Reason::BadInput,
+                "container_corrupt",
+            ),
+            (
+                RestoreError::Quarantine(Q::UnknownVersion(9)),
+                Reason::BadInput,
+                "unknown_format",
+            ),
+            (
+                RestoreError::Quarantine(Q::NoSuchEntry("e1".into())),
+                Reason::BadInput,
+                "container_corrupt",
+            ),
+            (
+                RestoreError::Quarantine(Q::Unsupported("x")),
+                Reason::BadInput,
+                "container_corrupt",
+            ),
+            (
+                RestoreError::Platform(P::NoSpace("C:".into())),
+                Reason::RestoreBlocked,
+                "no_space",
+            ),
+            (
+                RestoreError::Platform(P::io("x", std::io::Error::other("io"))),
+                Reason::MachineIoFailed,
+                "restore_platform",
+            ),
+            (
+                RestoreError::Platform(P::Unsupported("x")),
+                Reason::MachineIoFailed,
+                "restore_platform",
+            ),
+            (
+                RestoreError::Platform(P::Refused("x".into())),
+                Reason::MachineIoFailed,
+                "restore_platform",
+            ),
+            (
+                RestoreError::Platform(P::TimedOut("x".into())),
+                Reason::MachineIoFailed,
+                "restore_platform",
+            ),
+            (
+                RestoreError::Platform(P::NotStoppable("x".into())),
+                Reason::MachineIoFailed,
+                "restore_platform",
+            ),
+            (
+                RestoreError::Nothing,
+                Reason::BadInput,
+                "nothing_to_restore",
+            ),
+            (RestoreError::Blocked, Reason::RestoreBlocked, "protected"),
+            (
+                RestoreError::NoSuchWrap("machine"),
+                Reason::BadInput,
+                "key_mismatch",
+            ),
+            (
+                RestoreError::LinkOnTheWay {
+                    id: "e1".into(),
+                    dest: "x".into(),
+                    why: "x".into(),
+                },
+                Reason::RestoreBlocked,
+                "link",
+            ),
+            (
+                RestoreError::ExtractDir { why: "x".into() },
+                Reason::RestoreBlocked,
+                "extract_dir",
+            ),
+        ];
+        for (e, reason, detail) in restore {
+            assert_eq!((e.reason(), e.detail()), (reason, Some(detail)), "{e:?}");
+            let guard = matches!(
+                e,
+                RestoreError::Platform(P::NoSpace(_))
+                    | RestoreError::Blocked
+                    | RestoreError::LinkOnTheWay { .. }
+                    | RestoreError::ExtractDir { .. }
+            );
+            let want = if guard {
+                ExitCode::GuardStop
+            } else {
+                ExitCode::UsageError
+            };
+            assert_eq!(e.exit_code(), want, "{e:?}");
+            assert!(is_detail_word(detail), "{detail}");
+        }
+
+        let close = [
+            (
+                CloseError::Locked("x".into()),
+                Reason::RunLocked,
+                "restore_close",
+            ),
+            (
+                CloseError::Unreadable("x".into()),
+                Reason::StateDirError,
+                "journal_unreadable",
+            ),
+            (
+                CloseError::Io("x".into(), std::io::Error::other("io")),
+                Reason::StateDirError,
+                "journal_io",
+            ),
+        ];
+        for (e, reason, detail) in close {
+            assert_eq!((e.reason(), e.detail()), (reason, Some(detail)), "{e:?}");
+            let want = if matches!(e, CloseError::Locked(_)) {
+                ExitCode::GuardStop
+            } else {
+                ExitCode::UsageError
+            };
+            assert_eq!(e.exit_code(), want, "{e:?}");
+            assert!(is_detail_word(detail), "{detail}");
+        }
+
+        let lock = [
+            (crate::LockError::Busy("x".into()), "busy"),
+            (
+                crate::LockError::Io {
+                    path: "x".into(),
+                    source: std::io::Error::other("io"),
+                },
+                "lock_io",
+            ),
+        ];
+        for (e, detail) in lock {
+            assert_eq!(
+                (e.reason(), e.detail()),
+                (Reason::RunLocked, Some(detail)),
+                "{e:?}"
+            );
+            assert_eq!(e.reason().code(), ExitCode::GuardStop);
+        }
     }
 }

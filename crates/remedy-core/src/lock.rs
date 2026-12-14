@@ -40,6 +40,24 @@ pub enum LockError {
     },
 }
 
+impl LockError {
+    /// 원인 — 둘 다 **막은 것**(5)이다: 그 작업이 끝나거나 잠금 자리를 고친 뒤 다시 부른다. `Busy` 에는 다른 인스턴스
+    /// 말고 잠금을 지원하지 않는 파일 시스템 같은 `try_lock` 입출력 오류도 든다.
+    pub fn reason(&self) -> remedy_sdk::artifact::Reason {
+        match self {
+            LockError::Busy(_) | LockError::Io { .. } => remedy_sdk::artifact::Reason::RunLocked,
+        }
+    }
+
+    /// 원인 안의 갈래 — 상태 파일의 `detail`.
+    pub fn detail(&self) -> Option<&'static str> {
+        match self {
+            LockError::Busy(_) => Some("busy"),
+            LockError::Io { .. } => Some("lock_io"),
+        }
+    }
+}
+
 /// 잡고 있는 동안 다른 인스턴스가 들어오지 못한다.
 ///
 /// **떨어뜨리면 풀린다.** 명시적으로 풀지 않는 이유는, 풀어야 할 자리를 잊는

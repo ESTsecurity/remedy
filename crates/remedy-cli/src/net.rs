@@ -16,12 +16,13 @@
 //! 5. **없으면 못 한다** — `remedy-net` 폴더를 지운 자리에서 이 점검은 서지 않고, 본체에는 통신할 길이 없다
 //!    (배포본의 임포트 검사 `cargo xtask static` 이 그것을 본다).
 
-use crate::{ui, Code, Failure};
+use crate::{ui, End, Failure};
+use remedy_sdk::artifact::Reason;
 use remedy_sdk::i18n::Lang;
 use remedy_sdk::manifest::NetworkCheck;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 
 /// 실행 파일 옆의 폴더 이름이자 서명 주석의 이름.
 pub(crate) const NAME: &str = "remedy-net";
@@ -53,6 +54,19 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
+    /// 상태 파일의 `detail` 낱말 — 원인은 `companion_refused` 다.
+    fn word(&self) -> &'static str {
+        match self {
+            Refusal::Absent => "absent",
+            Refusal::NoAnchor => "no_anchor",
+            Refusal::NotSigned => "not_signed",
+            Refusal::Tampered(_) => "tampered",
+            Refusal::NotCompanion(_) => "not_companion",
+            Refusal::OtherVersion(_) => "other_version",
+            Refusal::NoProgram => "no_program",
+        }
+    }
+
     fn message(&self, lang: Lang) -> String {
         let core = env!("CARGO_PKG_VERSION");
         match self {
@@ -159,13 +173,14 @@ pub(crate) fn check(
     out_dir: &Path,
     targets: Targets<'_>,
     embedded_anchor: Option<&str>,
-) -> Result<Code, Failure> {
+) -> Result<End, Failure> {
     let lang = ui().lang;
     let beside = std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf))
         .ok_or_else(|| Failure {
-            code: Code::InternalError,
+            reason: Reason::CompanionFailed,
+            detail: Some("self_path"),
             message: lang
                 .t(
                     "이 프로그램이 있는 폴더를 알아내지 못했습니다.",
@@ -176,7 +191,8 @@ pub(crate) fn check(
     let anchor = embedded_anchor.map(str::to_string).or_else(dev_anchor);
     let program = locate(&beside, anchor.as_deref()).map_err(|why| Failure {
         // 명령은 옳고 환경이 모자란다 — 가드 중단이다(점검한 적이 없으니 0 도 6 도 아니다).
-        code: Code::GuardStop,
+        reason: Reason::CompanionRefused,
+        detail: Some(why.word()),
         message: why.message(lang),
     })?;
 
@@ -191,8 +207,13 @@ pub(crate) fn check(
     } else {
         out_dir.to_path_buf()
     };
-    std::fs::create_dir_all(out_dir)
-        .map_err(|e| Failure::from(format!("{}: {e}", out_dir.display())))?;
+    std::fs::create_dir_all(out_dir).map_err(|e| {
+        Failure::new(
+            Reason::OutputUnwritable,
+            Some("out_dir"),
+            format!("{}: {e}", out_dir.display()),
+        )
+    })?;
     // 사람이 앞에 있을 때만 권한을 내린다 — 그때의 결과 폴더는 본체가 지은 자리라 넘겨줄 수 있다.
     let invoker = if asked { invoker() } else { None };
     let lower = invoker.filter(|who| hand_over(out_dir, &program, *who));
@@ -244,13 +265,14 @@ pub(crate) fn check(
     };
     crate::term::companion(false);
     let status = status.map_err(|e| Failure {
-        code: Code::InternalError,
+        reason: Reason::CompanionFailed,
+        detail: Some("spawn"),
         message: lang.pick(
             format!("remedy-net 을 실행하지 못했습니다: {e}"),
             format!("could not start remedy-net: {e}"),
         ),
     })?;
-    code_of(status, lang)
+    end_of(status.code(), lang)
 }
 
 /// 띄우기 전에 알린다 — 네트워크를 쓴다는 것 · 누가 쓰는지 · (리눅스) 어느 권한으로 도는지.
@@ -297,16 +319,25 @@ fn not_lowered(lang: Lang) -> &'static str {
     )
 }
 
-/// 동반 프로그램의 종료 코드를 본체의 것으로 — 표가 같으므로 그대로 옮긴다(결정 6).
-fn code_of(status: ExitStatus, lang: Lang) -> Result<Code, Failure> {
-    match status.code() {
-        Some(0) => Ok(Code::NoThreat),
-        Some(2) => Ok(Code::FoundNotRemediated),
-        Some(4) => Ok(Code::UsageError),
-        Some(6) => Ok(Code::IncompleteObservation),
-        Some(7) => Ok(Code::InternalError),
+/// 동반 프로그램의 종료 코드(`None` 은 신호로 끝남)를 본체의 것으로 — 표가 같으므로 번호는 그대로 옮긴다(결정 6).
+/// 원인은 본체가 단다: 그 프로그램은 상태 파일을 쓰지 않으므로 0 · 2 밖의 번호는 `remedy_net` 갈래다(무엇이 막았는지는
+/// 그 프로그램의 화면 · 결과 파일에 있다). 약속 밖의 번호(음수 NTSTATUS 포함)와 신호는 실패 틀로 7 이다.
+fn end_of(code: Option<i32>, lang: Lang) -> Result<End, Failure> {
+    const NET: Option<&str> = Some("remedy_net");
+    match code {
+        Some(0) => Ok(End::new(Reason::Done, None)),
+        Some(2) => Ok(End::new(Reason::Found, None)),
+        Some(4) => Ok(End::new(Reason::BadInput, NET)),
+        // remedy-net 의 6 은 '확인 필요'(Outcome::Review)다 — 사람이 본다.
+        Some(6) => Ok(End::new(Reason::NeedsReview, NET)),
+        Some(7) => Ok(End::new(Reason::CompanionFailed, NET)),
         other => Err(Failure {
-            code: Code::InternalError,
+            reason: Reason::CompanionFailed,
+            detail: Some(if other.is_some() {
+                "unexpected_exit"
+            } else {
+                "signal"
+            }),
             message: match other {
                 Some(n) => lang.pick(
                     format!("remedy-net 이 약속에 없는 종료 코드({n})로 끝났습니다 — 점검 결과를 믿을 수 없습니다."),
@@ -486,6 +517,41 @@ mod tests {
             for lang in [Lang::Ko, Lang::En] {
                 assert!(r.message(lang).contains("remedy-net"), "{r:?} {lang:?}");
             }
+            assert!(remedy_sdk::artifact::is_detail_word(r.word()), "{r:?}");
+        }
+    }
+
+    /// **remedy-net 의 번호는 그대로 옮기고 원인은 본체가 단다** — 0 · 2 밖은 `remedy_net` 갈래다. 약속 밖의 번호(Windows
+    /// 의 음수 NTSTATUS 포함)와 신호는 `companion_failed`(7)다. 개발 빌드가 띄우는 동반 프로그램(`REMEDY_NET_ANCHOR` 로
+    /// 서명을 확인한 본체 사본 — `tests/net_launch.rs`)은 모르는 명령으로 4 를 내 이 끝들을 실행 파일 끝에서 재지
+    /// 못한다 — 이 시험이 그 갈래의 계약 시험을 갈음한다(띄우지 못한 갈래 `spawn` 은 계약 시험
+    /// `reason_companion_failed` 가 잰다).
+    #[test]
+    fn the_companion_exit_code_carries_a_reason() {
+        use crate::Code;
+        for (n, reason, detail) in [
+            (0, Reason::Done, None),
+            (2, Reason::Found, None),
+            (4, Reason::BadInput, Some("remedy_net")),
+            (6, Reason::NeedsReview, Some("remedy_net")),
+            (7, Reason::CompanionFailed, Some("remedy_net")),
+        ] {
+            let end = end_of(Some(n), Lang::En).expect("약속 안의 번호");
+            assert_eq!(end, End::new(reason, detail), "{n}");
+            assert_eq!(i32::from(end.code().code()), n);
+        }
+        for (code, detail) in [
+            (Some(1), "unexpected_exit"),
+            (Some(3), "unexpected_exit"),
+            (Some(-1_073_741_819), "unexpected_exit"),
+            (None, "signal"),
+        ] {
+            let f = end_of(code, Lang::En).expect_err("약속 밖의 끝");
+            assert_eq!(
+                (f.reason, f.detail, f.code()),
+                (Reason::CompanionFailed, Some(detail), Code::InternalError),
+                "{code:?}"
+            );
         }
     }
 

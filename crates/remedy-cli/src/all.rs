@@ -89,13 +89,19 @@ pub(super) fn scan_all(
         tee::quiet(false);
         let (code, voice, absent, review, kept, product, fixes) = match one {
             Ok(s) => (
-                s.code, s.voice, s.absent, s.review, s.kept, s.product, s.fixes,
+                s.end.code(),
+                s.voice,
+                s.absent,
+                s.review,
+                s.kept,
+                s.product,
+                s.fixes,
             ),
             Err(f) => {
                 errln!("{}: {}", lang.t("실패", "Error"), f.message);
                 // 표시 전용 — 요약 줄의 낱말(검사 · 점검)만 정한다. 읽지 못하는 룰은 치료와 같은 말이다.
                 let voice = discover::peek(path).map_or(Voice::Threat, |m| Voice::of(&m));
-                (f.code, voice, false, false, false, None, Vec::new())
+                (f.code(), voice, false, false, false, None, Vec::new())
             }
         };
         if many {
@@ -446,7 +452,7 @@ pub(super) fn treat_all(
             }
             Err(f) => {
                 errln!("{}: {}", lang.t("실패", "Error"), f.message);
-                row.code = f.code;
+                row.code = f.code();
             }
         }
         rows.push(row);
@@ -490,7 +496,7 @@ pub(super) fn treat_all(
                 }
                 Err(f) => {
                     errln!("{}: {}", lang.t("실패", "Error"), f.message);
-                    row.code = f.code;
+                    row.code = f.code();
                 }
             }
             row.run_id = Some(p.plan.run_id.clone());
@@ -520,10 +526,12 @@ pub(super) fn treat_all(
                 d.dash(),
                 rows[i].label
             );
-            let code = cmd_scan(&menu_rule_args(rows[i].path)).unwrap_or_else(|f| {
-                errln!("{}: {}", lang.t("실패", "Error"), f.message);
-                f.code
-            });
+            let code = cmd_scan(&menu_rule_args(rows[i].path))
+                .map(End::code)
+                .unwrap_or_else(|f| {
+                    errln!("{}: {}", lang.t("실패", "Error"), f.message);
+                    f.code()
+                });
             rows[i].rescan = Some(code);
         }
     }

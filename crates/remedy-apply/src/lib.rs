@@ -89,20 +89,78 @@ pub enum ApplyError {
 impl ApplyError {
     /// 무인 배포는 종료 코드만 본다 (설계-02 §8).
     pub fn exit_code(&self) -> remedy_sdk::artifact::ExitCode {
-        use remedy_sdk::artifact::ExitCode;
+        self.reason().code()
+    }
+
+    /// 이 실패의 원인 — 상태 파일의 `reason`. 번호는 여기서 온다([`Self::exit_code`]).
+    ///
+    /// 상태 폴더 계열(`Journal` · `State` · `Quarantine`)은 **이 실행이 기계를 바꾸기 시작했는지 모르는 값**
+    /// (`state_dir_error`)이다 — 실행기만으로는 가를 수 없다(파괴 고리 안의 저널 쓰기도 같은 변형이다). 진행
+    /// (`backed_up` · `resumed`)을 본 부르는 쪽은 [`Self::reason_after`] 로 가른다.
+    pub fn reason(&self) -> remedy_sdk::artifact::Reason {
+        self.reason_after(false)
+    }
+
+    /// [`Self::reason`] 과 같되, `may_have_changed` 가 참이면(부르는 쪽이 `backed_up` · `resumed` 를 본 뒤) 상태 폴더
+    /// 계열은 `treatment_interrupted` 다 — **바꿨을 수 있다**(E4 · 연동 계약 §4 의 이벤트 규칙과 같은 선). 번호는 둘 다
+    /// 4 라 종료 코드는 그대로다. 와일드카드를 쓰지 않는다 — 변형을 더하면 여기서 컴파일이 멈춘다.
+    pub fn reason_after(&self, may_have_changed: bool) -> remedy_sdk::artifact::Reason {
+        use remedy_platform::PlatformError as P;
+        use remedy_sdk::artifact::Reason;
         match self {
+            ApplyError::Journal(_) | ApplyError::State(_) | ApplyError::Quarantine(_) => {
+                if may_have_changed {
+                    Reason::TreatmentInterrupted
+                } else {
+                    Reason::StateDirError
+                }
+            }
             // 백업 전 중단은 가드가 막은 것이다. 파괴는 시작되지 않았다.
-            ApplyError::StoppedBeforeDestruction(_) => ExitCode::GuardStop,
-            ApplyError::Platform(remedy_platform::PlatformError::NoSpace(_)) => ExitCode::GuardStop,
+            ApplyError::StoppedBeforeDestruction(_) | ApplyError::Platform(P::NoSpace(_)) => {
+                Reason::BackupFailed
+            }
+            // 동작 하나의 실패는 결과(3)로 접힌다 — 여기 닿는 것은 그 밖의 자리다.
+            ApplyError::Platform(
+                P::Io { .. }
+                | P::Unsupported(_)
+                | P::Refused(_)
+                | P::TimedOut(_)
+                | P::NotStoppable(_),
+            ) => Reason::MachineIoFailed,
+            ApplyError::NotAPlan(_) | ApplyError::ActionRefused(_) => Reason::BadInput,
             // 넷 다 **막은 것**이지 실패한 것이 아니다. 그대로 진행했다면
             // 두 번 파괴하거나(AlreadyApplied), 승인받지 않은 것을
             // 파괴하거나(PlanChanged), 되돌릴 수 없게(ContainerMissing) 됐거나,
             // 사람이 되돌린 것을 다시 파괴했다(Undone).
+            ApplyError::AlreadyApplied(_) => Reason::AlreadyApplied,
             ApplyError::PlanChanged(_)
-            | ApplyError::AlreadyApplied(_)
             | ApplyError::Undone(_)
-            | ApplyError::ContainerMissing { .. } => ExitCode::GuardStop,
-            _ => ExitCode::UsageError,
+            | ApplyError::ContainerMissing { .. } => Reason::NotResumable,
+        }
+    }
+
+    /// 원인 안의 갈래 — 상태 파일의 `detail`(기계 낱말). 저널 쓰기와 읽기는 한 변형이라 가르지 않는다.
+    pub fn detail(&self) -> Option<&'static str> {
+        use remedy_platform::PlatformError as P;
+        match self {
+            ApplyError::Journal(_) => Some("journal_write"),
+            ApplyError::State(_) => Some("plan_save"),
+            ApplyError::Quarantine(_) => Some("quarantine"),
+            ApplyError::StoppedBeforeDestruction(_) => None,
+            ApplyError::Platform(P::NoSpace(_)) => Some("no_space"),
+            ApplyError::Platform(
+                P::Io { .. }
+                | P::Unsupported(_)
+                | P::Refused(_)
+                | P::TimedOut(_)
+                | P::NotStoppable(_),
+            ) => Some("apply_platform"),
+            ApplyError::NotAPlan(_) => Some("plan_envelope"),
+            ApplyError::ActionRefused(_) => Some("action_refused"),
+            ApplyError::AlreadyApplied(_) => None,
+            ApplyError::PlanChanged(_) => Some("plan_changed"),
+            ApplyError::Undone(_) => Some("restored"),
+            ApplyError::ContainerMissing { .. } => Some("quarantine_missing"),
         }
     }
 }
@@ -2564,6 +2622,103 @@ mod reason_tests {
             assert_eq!(e.exit_code(), ExitCode::GuardStop, "{e}");
             let line = e.to_string();
             assert!(!한글이_있는가(&line), "{line}");
+        }
+    }
+
+    /// 변형마다 하나씩 — 시험이 원인 표를 들고 있다.
+    fn every_apply_error() -> Vec<ApplyError> {
+        use remedy_platform::PlatformError as P;
+        vec![
+            ApplyError::Platform(P::NoSpace("C:".into())),
+            ApplyError::Platform(P::io("x", std::io::Error::other("io"))),
+            ApplyError::Platform(P::Unsupported("x")),
+            ApplyError::Platform(P::Refused("x".into())),
+            ApplyError::Platform(P::TimedOut("x".into())),
+            ApplyError::Platform(P::NotStoppable("x".into())),
+            ApplyError::Quarantine(remedy_quarantine::QuarantineError::NoWrap),
+            ApplyError::Journal(std::io::Error::other("journal")),
+            ApplyError::NotAPlan("scan".into()),
+            ApplyError::StoppedBeforeDestruction("seq 1".into()),
+            ApplyError::ActionRefused("x".into()),
+            ApplyError::PlanChanged("r1".into()),
+            ApplyError::AlreadyApplied("r1".into()),
+            ApplyError::Undone("r1".into()),
+            ApplyError::ContainerMissing {
+                run_id: "r1".into(),
+                path: "/tmp/x".into(),
+            },
+            ApplyError::State("x".into()),
+        ]
+    }
+
+    /// **원인은 종료 코드를 바꾸지 않는다** — 원인을 달기 전의 번호(가드가 막은 것은 5 · 그 밖은 4)와 같다. 원인과
+    /// `detail` 낱말도 변형마다 정해진 값이다.
+    #[test]
+    fn 실행기_오류의_원인은_변형마다_정해져_있고_번호는_그대로다() {
+        use remedy_sdk::artifact::{is_detail_word, ExitCode, Reason};
+        let want: Vec<(Reason, Option<&str>)> = vec![
+            (Reason::BackupFailed, Some("no_space")),
+            (Reason::MachineIoFailed, Some("apply_platform")),
+            (Reason::MachineIoFailed, Some("apply_platform")),
+            (Reason::MachineIoFailed, Some("apply_platform")),
+            (Reason::MachineIoFailed, Some("apply_platform")),
+            (Reason::MachineIoFailed, Some("apply_platform")),
+            (Reason::StateDirError, Some("quarantine")),
+            (Reason::StateDirError, Some("journal_write")),
+            (Reason::BadInput, Some("plan_envelope")),
+            (Reason::BackupFailed, None),
+            (Reason::BadInput, Some("action_refused")),
+            (Reason::NotResumable, Some("plan_changed")),
+            (Reason::AlreadyApplied, None),
+            (Reason::NotResumable, Some("restored")),
+            (Reason::NotResumable, Some("quarantine_missing")),
+            (Reason::StateDirError, Some("plan_save")),
+        ];
+        let all = every_apply_error();
+        assert_eq!(all.len(), want.len());
+        for (e, (reason, detail)) in all.iter().zip(want) {
+            assert_eq!((e.reason(), e.detail()), (reason, detail), "{e:?}");
+            assert_eq!(e.exit_code(), e.reason().code(), "{e:?}");
+            let guard = matches!(
+                e,
+                ApplyError::StoppedBeforeDestruction(_)
+                    | ApplyError::Platform(remedy_platform::PlatformError::NoSpace(_))
+                    | ApplyError::PlanChanged(_)
+                    | ApplyError::AlreadyApplied(_)
+                    | ApplyError::Undone(_)
+                    | ApplyError::ContainerMissing { .. }
+            );
+            let code = if guard {
+                ExitCode::GuardStop
+            } else {
+                ExitCode::UsageError
+            };
+            assert_eq!(e.exit_code(), code, "{e:?}");
+            if let Some(d) = e.detail() {
+                assert!(is_detail_word(d), "{d}");
+            }
+        }
+    }
+
+    /// **E4** — 상태 폴더 계열(저널 · 계획 저장 · 격리물)의 실패는 진행(`backed_up` · `resumed`)을 본 뒤면
+    /// `treatment_interrupted`(바꿨을 수 있다), 그 앞이면 `state_dir_error` 다. 번호는 둘 다 4 다. 그 밖의 변형은 진행과
+    /// 상관없다. 이 갈래는 개발 빌드로 닿지 않아(백업 뒤 저널이 실패해야 한다) 이 시험이 계약 시험을 갈음한다.
+    #[test]
+    fn 바꿨을_수_있는_뒤의_상태_폴더_실패는_치료_중단이다() {
+        use remedy_sdk::artifact::{ExitCode, Reason};
+        for e in every_apply_error() {
+            let state = matches!(
+                e,
+                ApplyError::Journal(_) | ApplyError::State(_) | ApplyError::Quarantine(_)
+            );
+            if state {
+                assert_eq!(e.reason_after(false), Reason::StateDirError, "{e:?}");
+                assert_eq!(e.reason_after(true), Reason::TreatmentInterrupted, "{e:?}");
+                assert_eq!(e.reason_after(true).code(), ExitCode::UsageError);
+            } else {
+                assert_eq!(e.reason_after(true), e.reason_after(false), "{e:?}");
+            }
+            assert_eq!(e.reason(), e.reason_after(false), "{e:?}");
         }
     }
 }

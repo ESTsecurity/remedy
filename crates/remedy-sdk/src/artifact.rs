@@ -1432,3 +1432,194 @@ impl ExitCode {
         }
     }
 }
+
+// ─────────────────────────────────────────────────────────── 종료 원인
+
+/// 종료 원인 — 상태 파일(`--status-file`)의 `reason` 칸. **닫힌 목록**이고, 원인 하나는 종료 코드 하나에만 걸린다.
+/// 받는 쪽이 할 일이 다른 것은 원인으로 가르고, 같은 할 일 안의 갈래는 `detail` 낱말(열린 목록)로 둔다.
+///
+/// 모르는 원인을 받으면 번호(`code`)로 읽는다 — 원인은 마이너 판에서 늘 수 있다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// 0 — 다 끝났고 할 일이 없다.
+    Done,
+    /// 1 — 계획대로 다 수행했다. `detail` 이 `reboot_required` 면 다시 시작해야 끝난다.
+    Treated,
+    /// 2 — 찾았거나 다시 찾았는데 이 호출은 바꾸지 않는 길이다. 치료(`run` · `apply`)하거나 사람이 본다.
+    Found,
+    /// 2 — `--dry-run` 이라 바꾸지 않았다. 의도한 끝이다.
+    DryRun,
+    /// 2 — 승인이 없어 바꾸지 않았다. `--yes` 로 다시 부르거나 사람이 승인한다.
+    NotApproved,
+    /// 3 — 일부만 됐다. 실패 항목을 본다(이벤트 · 결과 파일 · 화면).
+    Partial,
+    /// 4 — 명령줄 자체가 틀렸다. 명령줄을 고친다.
+    BadArguments,
+    /// 4 — 가리킨 파일 · 값을 쓸 수 없다(설정 · 계획 · 열쇠 · `--container` 의 격리물 등 — 룰 · 회차 밖). 그 파일을 고친다.
+    BadInput,
+    /// 4 — 준 룰을 이 엔진 · 이 기계에서 돌릴 수 없다. 맞는 룰을 받거나 룰 제작자에게 알린다.
+    RuleUnusable,
+    /// 4 — `--run` 회차의 기록(저장된 계획 · 격리물)이 이 상태 폴더에 없거나 깨졌다. `--run` · `--state-dir` 을 확인한다.
+    RunNotFound,
+    /// 4 — 결과 · 이벤트 파일을 쓸 자리에 쓰지 못했다. 쓸 수 있는 자리를 준다.
+    OutputUnwritable,
+    /// 4 — 상태 폴더를 읽거나 쓰지 못했다. 이 호출은 이 기계를 바꾸지 않았다. 상태 폴더의 권한 · 공간 · 손상을 본다.
+    StateDirError,
+    /// 4 — 이 기계의 파일 · 설정을 읽거나 쓰다 입출력 오류가 났다. 잠시 뒤 다시 부르고, 계속되면 신고한다.
+    MachineIoFailed,
+    /// 4 — 파괴를 시작한 뒤 상태 폴더에 쓰지 못해 멈췄다. **바꿨을 수 있다.** `resume --run` 이나 `restore --run` 에
+    /// `run_id` 를 준다.
+    TreatmentInterrupted,
+    /// 5 — 관리자 · root 가 아니거나 권한을 재지 못했다. 관리자 · sudo 로 다시 부른다.
+    PrivilegeRequired,
+    /// 5 — 실행 파일의 코드서명을 신뢰할 수 없다. 배포처에서 다시 받고 보안 사건으로 다룬다.
+    BinaryUntrusted,
+    /// 5 — 룰 폴더의 서명이 없거나 다르다. 룰을 다시 받는다.
+    RuleSignatureRefused,
+    /// 5 — 룰이 폐기됐거나 최소 버전 아래이거나 되돌린 판이다. 새 룰을 받는다.
+    RuleRevoked,
+    /// 5 — 폐기 · 허용 목록이나 신뢰 상태를 믿을 수 없다. 목록을 다시 반입하고 보안 사건으로 다룬다.
+    TrustListRefused,
+    /// 5 — 계획 단계의 가드(G5 · G6 · G7)가 거부했다. 룰 · `--config` 를 검토한다.
+    PlanGuard,
+    /// 5 — 실행 전 다시 검사가 계획을 받지 않았다. 이 기계에서 다시 검사해 새 계획을 만들거나 `--plugin` 을 준다.
+    RecheckRefused,
+    /// 5 — `--yes` 에 이동식 매체 대상이나 신뢰 루트 인증서 제거가 들었다. 사람이 있는 자리에서 `--yes` 없이 부른다.
+    UnattendedRefused,
+    /// 5 — 같은 상태 폴더를 다른 작업이 쥐었거나, 잠금 자리(상태 폴더 · 잠금 파일)를 만들거나 열지 못했다. 그 작업이
+    /// 끝난 뒤 다시 부르고, 되풀이되면 상태 폴더의 경로 · 권한을 본다.
+    RunLocked,
+    /// 5 — 이미 끝까지 수행된 계획이다. 다시 하지 않는다.
+    AlreadyApplied,
+    /// 5 — 되돌린 회차 · 다른 계획 · 격리물 없음이라 이어받지 않는다. 새로 계획하고, 격리물이 없으면 사람이 본다.
+    NotResumable,
+    /// 5 — 백업 단계에서 멈췄고 아무것도 바꾸지 않았다. 공간 · 대상을 확인한 뒤 다시 부른다.
+    BackupFailed,
+    /// 5 — 복원 가드가 막았다. 공간을 확보하거나 `--extract-to` 를 주거나 다시 시작한 뒤 다시 부른다.
+    RestoreBlocked,
+    /// 5 — 동반 프로그램 remedy-net 이 없거나 서명 · 버전이 맞지 않는다. 받은 파일을 통째로 다시 푼다.
+    CompanionRefused,
+    /// 6 — 다 보지 못했다. 권한 · 상한 · 룰을 확인한 뒤 다시 부른다.
+    NotAllSeen,
+    /// 6 — 점검 룰의 확인 필요뿐이거나 remedy-net 이 확인 필요로 끝났다. 사람이 본다.
+    NeedsReview,
+    /// 7 — 패닉이 났다. `logs/crash-*.txt` 를 신고한다.
+    Crashed,
+    /// 7 — remedy-net 을 띄우지 못했거나 약속 밖으로 끝났다. 다시 부르고, 계속되면 신고한다.
+    CompanionFailed,
+}
+
+impl Reason {
+    /// 원인 전부 — 번호 차례.
+    pub const ALL: [Reason; 32] = [
+        Reason::Done,
+        Reason::Treated,
+        Reason::Found,
+        Reason::DryRun,
+        Reason::NotApproved,
+        Reason::Partial,
+        Reason::BadArguments,
+        Reason::BadInput,
+        Reason::RuleUnusable,
+        Reason::RunNotFound,
+        Reason::OutputUnwritable,
+        Reason::StateDirError,
+        Reason::MachineIoFailed,
+        Reason::TreatmentInterrupted,
+        Reason::PrivilegeRequired,
+        Reason::BinaryUntrusted,
+        Reason::RuleSignatureRefused,
+        Reason::RuleRevoked,
+        Reason::TrustListRefused,
+        Reason::PlanGuard,
+        Reason::RecheckRefused,
+        Reason::UnattendedRefused,
+        Reason::RunLocked,
+        Reason::AlreadyApplied,
+        Reason::NotResumable,
+        Reason::BackupFailed,
+        Reason::RestoreBlocked,
+        Reason::CompanionRefused,
+        Reason::NotAllSeen,
+        Reason::NeedsReview,
+        Reason::Crashed,
+        Reason::CompanionFailed,
+    ];
+
+    /// 이 원인이 걸린 종료 코드 — 원인 하나는 번호 하나에만 걸린다. 부르는 쪽은 번호를 따로 들지 않고 이것으로 낸다
+    /// (번호와 원인이 어긋날 수 없게).
+    pub const fn code(self) -> ExitCode {
+        match self {
+            Reason::Done => ExitCode::NoThreat,
+            Reason::Treated => ExitCode::Remediated,
+            Reason::Found | Reason::DryRun | Reason::NotApproved => ExitCode::FoundNotRemediated,
+            Reason::Partial => ExitCode::PartialFailure,
+            Reason::BadArguments
+            | Reason::BadInput
+            | Reason::RuleUnusable
+            | Reason::RunNotFound
+            | Reason::OutputUnwritable
+            | Reason::StateDirError
+            | Reason::MachineIoFailed
+            | Reason::TreatmentInterrupted => ExitCode::UsageError,
+            Reason::PrivilegeRequired
+            | Reason::BinaryUntrusted
+            | Reason::RuleSignatureRefused
+            | Reason::RuleRevoked
+            | Reason::TrustListRefused
+            | Reason::PlanGuard
+            | Reason::RecheckRefused
+            | Reason::UnattendedRefused
+            | Reason::RunLocked
+            | Reason::AlreadyApplied
+            | Reason::NotResumable
+            | Reason::BackupFailed
+            | Reason::RestoreBlocked
+            | Reason::CompanionRefused => ExitCode::GuardStop,
+            Reason::NotAllSeen | Reason::NeedsReview => ExitCode::IncompleteObservation,
+            Reason::Crashed | Reason::CompanionFailed => ExitCode::InternalError,
+        }
+    }
+}
+
+/// `detail` 칸에 쓸 수 있는 낱말인가 — 소문자 · 숫자 · `_` 만(`^[a-z0-9_]+$`). 경로 · 값 · 사람 글은 이 칸에 들지 않는다.
+pub fn is_detail_word(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// 상태 파일(`--status-file <파일>`) — 이 호출이 어떻게 끝났는가. 프로세스 끝에 마지막으로 쓴다(결과 · 이벤트 파일보다
+/// 뒤). 없으면 끊긴 실행이거나 상태 파일 옵션 자체가 거절됐거나 이 옵션을 모르는 엔진이다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StatusFile {
+    /// 종료 코드(0 ~ 7) — 프로세스 종료 코드와 같다.
+    #[schemars(range(min = 0, max = 7))]
+    pub code: u8,
+    /// 종료 코드의 이름.
+    pub name: ExitCode,
+    /// 굵은 원인 — 닫힌 목록. 모르는 값이면 `code` 로 읽는다.
+    pub reason: Reason,
+    /// 원인 안의 갈래 — 기계 낱말 하나(열린 목록). 모르는 값은 무시한다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = r"^[a-z0-9_]+$"))]
+    pub detail: Option<String>,
+    /// 이 호출이 다룬 회차. 있다고 이어 하거나 되돌릴 수 있다는 뜻은 아니다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+}
+
+impl StatusFile {
+    /// 원인에서 번호와 이름을 낸다. [`is_detail_word`] 가 아닌 `detail` 은 싣지 않는다.
+    pub fn new(reason: Reason, detail: Option<&str>, run_id: Option<&str>) -> Self {
+        let name = reason.code();
+        Self {
+            code: name.code(),
+            name,
+            reason,
+            detail: detail.filter(|d| is_detail_word(d)).map(str::to_string),
+            run_id: run_id.map(str::to_string),
+        }
+    }
+}
