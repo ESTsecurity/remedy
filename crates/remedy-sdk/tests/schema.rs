@@ -4,7 +4,7 @@
 //! 그 수가 조용히 달라지면 `xtask trace` 의 개수 대조도 함께 틀어진다. 두 곳이
 //! 같이 틀리면 아무도 눈치채지 못한다.
 
-use remedy_sdk::artifact::{ArtifactKind, ExitCode};
+use remedy_sdk::artifact::{ArtifactKind, ExitCode, Reason, StatusFile};
 use remedy_sdk::catalog::{
     CaptureFn, Op, Operator, Phase, Subject, DESIGNATED_TOKENS, RETIRED_SUBJECTS,
 };
@@ -257,6 +257,114 @@ fn incomplete_observation_replaces_no_threat_only() {
         ExitCode::IncompleteObservation.code() > ExitCode::NoThreat.code(),
         "0 을 대체하는 코드다"
     );
+}
+
+// ───────────────────────────────────────────── 종료 원인 (상태 파일)
+
+/// 종료 원인의 이름 — 직렬화한 글(`snake_case`).
+fn reason_name(r: Reason) -> String {
+    match serde_json::to_value(r).expect("원인 직렬화") {
+        serde_json::Value::String(s) => s,
+        other => panic!("원인이 글로 직렬화되지 않았다: {other:?}"),
+    }
+}
+
+/// **원인 목록이 모든 종료 코드를 덮는다** — 번호마다 원인이 하나 이상 있어야 상태 파일이 그 번호로 끝날 때 원인을
+/// 적을 수 있다. 원인 하나는 번호 하나에만 걸린다(`code()` 가 함수라 둘에 걸칠 수 없다).
+#[test]
+fn reasons_cover_every_exit_code() {
+    for e in ExitCode::ALL {
+        let n = Reason::ALL.iter().filter(|r| r.code() == e).count();
+        assert!(n >= 1, "{e:?}({}) 에 걸린 원인이 없다", e.code());
+    }
+    // 정상 끝: 0 · 1 · 3 은 하나씩, 2 는 셋(found · dry_run · not_approved).
+    let at = |c: u8| {
+        Reason::ALL
+            .iter()
+            .filter(|r| r.code().code() == c)
+            .map(|r| reason_name(*r))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(at(0), ["done"]);
+    assert_eq!(at(1), ["treated"]);
+    assert_eq!(at(2), ["found", "dry_run", "not_approved"]);
+    assert_eq!(at(3), ["partial"]);
+    assert_eq!(
+        Reason::ALL.len(),
+        32,
+        "원인 목록은 32개다 — 원인을 더하면 docs/연동-계약.md 의 reasons 블록과 이 수를 함께 고친다"
+    );
+}
+
+/// 원인의 이름이 겹치지 않고, `ALL` 은 번호 차례이며, 스키마의 원인 변형과 같은 집합이다 — `ALL` 에 넣지 않은 변형을
+/// 잡는다(스키마는 열거형 전체에서 생성된다).
+#[test]
+fn reason_names_are_unique_and_match_the_schema() {
+    let names: Vec<String> = Reason::ALL.iter().map(|r| reason_name(*r)).collect();
+    let set: std::collections::BTreeSet<&String> = names.iter().collect();
+    assert_eq!(set.len(), names.len(), "원인 이름이 겹친다: {names:?}");
+    for n in &names {
+        assert!(
+            remedy_sdk::artifact::is_detail_word(n),
+            "원인 이름이 낱말 꼴(^[a-z0-9_]+$)이 아니다: {n}"
+        );
+    }
+    let codes: Vec<u8> = Reason::ALL.iter().map(|r| r.code().code()).collect();
+    let mut sorted = codes.clone();
+    sorted.sort();
+    assert_eq!(codes, sorted, "ALL 은 번호 차례다");
+
+    let schema: serde_json::Value =
+        serde_json::from_str(&remedy_sdk::generate::status_schema()).expect("상태 스키마");
+    let one_of = schema["definitions"]["Reason"]["oneOf"]
+        .as_array()
+        .expect("Reason 은 변형마다 설명이 있는 oneOf 다");
+    let in_schema: std::collections::BTreeSet<String> = one_of
+        .iter()
+        .flat_map(|v| v["enum"].as_array().expect("enum").clone())
+        .map(|v| v.as_str().expect("글").to_string())
+        .collect();
+    let in_all: std::collections::BTreeSet<String> = names.into_iter().collect();
+    assert_eq!(
+        in_schema, in_all,
+        "스키마의 원인 변형과 Reason::ALL 이 다르다"
+    );
+    for v in one_of {
+        assert!(
+            v["description"].as_str().is_some_and(|d| !d.is_empty()),
+            "뜻 없는 원인이 있다: {v}"
+        );
+    }
+}
+
+/// 상태 파일은 번호 · 이름을 원인에서 낸다 — 둘이 어긋날 수 없다. 낱말 꼴이 아닌 `detail` 은 싣지 않고, 없는 칸은
+/// 쓰지 않는다.
+#[test]
+fn a_status_file_takes_its_code_from_the_reason() {
+    let s = StatusFile::new(Reason::BadArguments, Some("unknown_option"), None);
+    assert_eq!(
+        serde_json::to_string(&s).unwrap(),
+        r#"{"code":4,"name":"usage_error","reason":"bad_arguments","detail":"unknown_option"}"#
+    );
+    let s = StatusFile::new(Reason::RunLocked, Some("busy"), Some("run-1-a-b"));
+    assert_eq!(
+        serde_json::to_string(&s).unwrap(),
+        r#"{"code":5,"name":"guard_stop","reason":"run_locked","detail":"busy","run_id":"run-1-a-b"}"#
+    );
+    for bad in ["", "C:\\x", "Busy", "a b", "a-b", "가"] {
+        assert_eq!(
+            StatusFile::new(Reason::Done, Some(bad), None).detail,
+            None,
+            "{bad:?} 를 detail 로 실었다"
+        );
+    }
+    for r in Reason::ALL {
+        let s = StatusFile::new(r, None, None);
+        assert_eq!(s.code, r.code().code());
+        assert_eq!(s.name, r.code());
+        let back: StatusFile = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+    }
 }
 
 #[test]

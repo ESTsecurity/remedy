@@ -45,16 +45,68 @@ impl PipelineError {
     /// 기본값(사용법 오류)으로 떨어지고, 그러면 무인 배포가 "가드가 막았다" 를
     /// "내가 잘못 불렀다" 로 읽는다.
     pub fn exit_code(&self) -> remedy_sdk::artifact::ExitCode {
-        use remedy_sdk::artifact::ExitCode;
+        self.reason().code()
+    }
+
+    /// 이 실패의 원인 — 상태 파일의 `reason`. 번호는 여기서 온다([`Self::exit_code`]).
+    ///
+    /// **와일드카드를 쓰지 않는다** — 변형을 더하면 여기서 컴파일이 멈춰 원인을 정하게 한다(기본값으로 조용히 떨어지지
+    /// 않게 — 위 `exit_code` 의 까닭과 같다).
+    pub fn reason(&self) -> remedy_sdk::artifact::Reason {
+        use remedy_plan::PlanError;
+        use remedy_sdk::artifact::Reason;
         match self {
+            // 이 기계를 읽다 난 입출력 오류다 — 다시 불러 볼 일이다.
+            PipelineError::Collect(_) | PipelineError::NoBackend => Reason::MachineIoFailed,
+            // 룰의 참조 결함 · 증거 그룹 상한 — 룰을 이 엔진에서 돌릴 수 없다.
+            PipelineError::Evaluate(_) => Reason::RuleUnusable,
             // 가드가 계획을 거부했다. 무인 모드는 프롬프트 없이 중단한다.
-            PipelineError::Plan(remedy_plan::PlanError::Guard(_)) => ExitCode::GuardStop,
-            // 실행 전 다시 검사도 가드다. 봉투 모양(`Envelope`)은 입력 오류라 아래로 간다.
-            PipelineError::Admit { .. } => ExitCode::GuardStop,
+            PipelineError::Plan(PlanError::Guard(_)) => Reason::PlanGuard,
             // 상한 설정이 스스로 모순이다. 위협이 아니라 설정 문제이므로
             // 사용법 오류다 — 5 로 내면 사람이 감염을 찾으러 간다.
-            _ => ExitCode::UsageError,
+            PipelineError::Plan(PlanError::LimitConfig(_)) => Reason::BadInput,
+            // 준 판정 파일이 scan 봉투가 아니다.
+            PipelineError::Plan(PlanError::Invalid(_)) => Reason::BadInput,
+            // 룰의 읽기 범위를 이 기계에서 펴지 못했다.
+            PipelineError::Invalid(_) => Reason::RuleUnusable,
+            // 실행 전 다시 검사도 가드다. 봉투 모양(`Envelope`)은 입력 오류다.
+            PipelineError::Admit { .. } => Reason::RecheckRefused,
+            PipelineError::Envelope(_) => Reason::BadInput,
         }
+    }
+
+    /// 원인 안의 갈래 — 상태 파일의 `detail`(기계 낱말). 여럿이면 첫 것이다.
+    pub fn detail(&self) -> Option<&'static str> {
+        use remedy_plan::PlanError;
+        match self {
+            PipelineError::Collect(_) => Some("collect"),
+            PipelineError::NoBackend => Some("no_backend"),
+            PipelineError::Evaluate(_) => Some("evaluate"),
+            PipelineError::Plan(PlanError::Guard(v)) => v.first().and_then(|x| gate_word(x.gate)),
+            PipelineError::Plan(PlanError::LimitConfig(_)) => Some("config"),
+            PipelineError::Plan(PlanError::Invalid(_)) => Some("scan_envelope"),
+            PipelineError::Invalid(_) => Some("scope_unexpandable"),
+            // 읽기 상한을 세우지 못해 막혔으면 할 일이 다르다(그 까닭 줄) — 아니면 첫 위반의 게이트.
+            PipelineError::Admit { violations, next } => match next {
+                crate::admit::NextStep::Rescan => {
+                    violations.first().and_then(|x| gate_word(x.gate))
+                }
+                crate::admit::NextStep::RuleOrRescan
+                | crate::admit::NextStep::RestoreOrResumeWithRule(_) => Some("read_ceiling"),
+            },
+            PipelineError::Envelope(_) => Some("plan_envelope"),
+        }
+    }
+}
+
+/// 가드 위반의 게이트 이름(`G5`)을 `detail` 낱말(`g5`)로. 모르는 게이트는 싣지 않는다.
+fn gate_word(gate: &str) -> Option<&'static str> {
+    match gate {
+        "G3" => Some("g3"),
+        "G5" => Some("g5"),
+        "G6" => Some("g6"),
+        "G7" => Some("g7"),
+        _ => None,
     }
 }
 
@@ -1294,6 +1346,109 @@ mod tests {
             .map(|(s, _)| s)
             .collect();
         assert_eq!(got, expected);
+    }
+
+    fn violation(gate: &'static str) -> remedy_plan::Violation {
+        remedy_plan::Violation {
+            gate,
+            seq: None,
+            message: "x".into(),
+        }
+    }
+
+    /// **원인은 변형마다 정해진 값이고 번호를 바꾸지 않는다** — 가드(계획 · 실행 전 다시 검사)만 5, 나머지는 4 다(원인을
+    /// 달기 전과 같다). 수집 입출력 · 백엔드 없음은 `machine_io_failed` — 개발 빌드로 닿지 않는 원인이라 이 시험이 계약
+    /// 시험을 갈음한다.
+    #[test]
+    fn pipeline_failures_name_their_reason() {
+        use remedy_plan::PlanError;
+        use remedy_sdk::artifact::{is_detail_word, ExitCode, Reason};
+        let cases: Vec<(PipelineError, Reason, Option<&str>)> = vec![
+            (
+                PipelineError::Collect(remedy_artifacts::CollectError::Subject {
+                    subject: "file",
+                    source: std::io::Error::other("io"),
+                }),
+                Reason::MachineIoFailed,
+                Some("collect"),
+            ),
+            (
+                PipelineError::Collect(remedy_artifacts::CollectError::Other("x".into())),
+                Reason::MachineIoFailed,
+                Some("collect"),
+            ),
+            (
+                PipelineError::NoBackend,
+                Reason::MachineIoFailed,
+                Some("no_backend"),
+            ),
+            (
+                PipelineError::Evaluate("x".into()),
+                Reason::RuleUnusable,
+                Some("evaluate"),
+            ),
+            (
+                PipelineError::Plan(PlanError::Guard(vec![violation("G6"), violation("G5")])),
+                Reason::PlanGuard,
+                Some("g6"),
+            ),
+            (
+                PipelineError::Plan(PlanError::LimitConfig(
+                    remedy_plan::limits::LimitConfigError {
+                        message: "x".into(),
+                    },
+                )),
+                Reason::BadInput,
+                Some("config"),
+            ),
+            (
+                PipelineError::Plan(PlanError::Invalid("x".into())),
+                Reason::BadInput,
+                Some("scan_envelope"),
+            ),
+            (
+                PipelineError::Invalid("x".into()),
+                Reason::RuleUnusable,
+                Some("scope_unexpandable"),
+            ),
+            (
+                PipelineError::Admit {
+                    violations: vec![violation("G3")],
+                    next: crate::admit::NextStep::Rescan,
+                },
+                Reason::RecheckRefused,
+                Some("g3"),
+            ),
+            (
+                PipelineError::Admit {
+                    violations: vec![violation("G6")],
+                    next: crate::admit::NextStep::RuleOrRescan,
+                },
+                Reason::RecheckRefused,
+                Some("read_ceiling"),
+            ),
+            (
+                PipelineError::Envelope(vec!["x".into()]),
+                Reason::BadInput,
+                Some("plan_envelope"),
+            ),
+        ];
+        for (e, reason, detail) in cases {
+            assert_eq!((e.reason(), e.detail()), (reason, detail), "{e:?}");
+            let guard = matches!(
+                e,
+                PipelineError::Plan(PlanError::Guard(_)) | PipelineError::Admit { .. }
+            );
+            let want = if guard {
+                ExitCode::GuardStop
+            } else {
+                ExitCode::UsageError
+            };
+            assert_eq!(e.exit_code(), want, "{e:?}");
+            if let Some(d) = e.detail() {
+                assert!(is_detail_word(d), "{d}");
+            }
+        }
     }
 }
 

@@ -11,6 +11,7 @@
 //! | 블록 | 열쇠 | 견주는 칸 |
 //! |---|---|---|
 //! | `exit-codes` | 번호(숫자 그대로) | 이름(`ExitCode` 의 serde 이름) |
+//! | `reasons` | 종료 원인(`Reason` 의 serde 이름 · 상태 파일의 `reason`) | 번호(숫자 그대로) |
 //! | `commands` | 명령 | 사람 없이(`바꾸지 않음` · `--yes 로 바꿈` 둘 중 하나 · 백틱 없이) |
 //! | `options` | 옵션 | 꼴(값 · 스위치 · 값 여럿) · 받는 명령(백틱 값 여럿) |
 //! | `events` | `종류.칸` — 줄마다 칸 하나(칸 끝 `?` 는 떼고 '없을 수 있음' 으로 · 종류 `*` 는 모든 줄에 실리는 태그 칸) | 형(수 · 문자열 · 참거짓 · 문자열 또는 null) |
@@ -23,14 +24,14 @@
 //!
 //! | # | 검사 | 어긋나면 |
 //! |---|---|---|
-//! | 1 | 문서 ↔ 코드(늘) — exit-codes = `ExitCode::ALL`(양방향 · 그리고 `ALL` 의 이름 집합 = `ExitCode` 스키마(schemars)의 변형 이름 집합 — `ALL` 에 넣지 않은 변형을 잡는다) · files 의 kind ⊆ `ArtifactKind::ALL` · index = `package::index_samples` 를 직렬화한 칸과 그 값의 종류에서 뽑은 형(양방향 — 칸은 두 견본 모두에 있어야 하고 · 형은 두 견본 값 종류의 합이라 '문자열 또는 null' 은 견본에 문자열과 null 이 함께 나와야 한다) · schemas ⊆ `cargo xtask schema` 의 생성물 · tests = `crates/remedy-cli/tests/contract.rs` 의 `#[test]` 이름(양방향 · `cfg` 로 가린 것도 센다 · 주석 · 문자열 안은 세지 않는다 · `ignore` · `should_panic` 이 붙은 시험은 실패 · 안쪽 `#![cfg(…)]` 와, 계약 시험 · 모듈에 붙은 `#[cfg(…)]` 의 조건이 `windows` · `unix` · `target_os = "…"` · `not(…)` 으로만 되지 않은 것 · `cfg_attr` 속 `cfg` 도 실패). options · events 는 xtask 가 볼 수 없어 cargo 시험이 대조한다 | 실패 |
+//! | 1 | 문서 ↔ 코드(늘) — exit-codes = `ExitCode::ALL`(양방향 · 그리고 `ALL` 의 이름 집합 = `ExitCode` 스키마(schemars)의 변형 이름 집합 — `ALL` 에 넣지 않은 변형을 잡는다) · reasons = `Reason::ALL` 의 (원인, 번호)(양방향 · 그리고 `ALL` 의 이름 집합 = 상태 파일 스키마 `status.schema.json` 의 `reason` 열거 — 생성기의 글로 본다) · reasons 의 번호는 모두 exit-codes 블록의 번호이고 exit-codes 의 번호마다 원인이 하나 이상 있다 · files 의 kind ⊆ `ArtifactKind::ALL` · index = `package::index_samples` 를 직렬화한 칸과 그 값의 종류에서 뽑은 형(양방향 — 칸은 두 견본 모두에 있어야 하고 · 형은 두 견본 값 종류의 합이라 '문자열 또는 null' 은 견본에 문자열과 null 이 함께 나와야 한다) · schemas ⊆ `cargo xtask schema` 의 생성물 · tests = `crates/remedy-cli/tests/contract.rs` 의 `#[test]` 이름(양방향 · `cfg` 로 가린 것도 센다 · 주석 · 문자열 안은 세지 않는다 · `ignore` · `should_panic` 이 붙은 시험은 실패 · 안쪽 `#![cfg(…)]` 와, 계약 시험 · 모듈에 붙은 `#[cfg(…)]` 의 조건이 `windows` · `unix` · `target_os = "…"` · `not(…)` 으로만 되지 않은 것 · `cfg_attr` 속 `cfg` 도 실패). options · events 는 xtask 가 볼 수 없어 cargo 시험이 대조한다 | 실패 |
 //! | 2 | 바탕과 견줌 — index 블록 밖의 깨는 변경이 있는데 엔진 메이저(`Cargo.toml` `[workspace.package]` `version` 의 첫 자리)가 바탕과 같다 | 실패(올렸으면 알림) |
 //! | 3 | 바탕과 견줌 — index 블록의 깨는 변경이 있는데 `INDEX_VERSION`(`xtask/src/package.rs` — 바탕은 그 파일을 git 에서 읽는다)이 바탕보다 크지 않다. INDEX.json 꼴의 판은 엔진 메이저가 아니라 이것이다(룰만 바뀐 출시는 옛 엔진을 실어 나간다) · 바탕에 그 줄이 없으면 첫 판이라 건너뛴다 | 실패(올렸으면 알림) |
 //!
 //! 깨는 변경 — 결과 파일 · 이벤트는 remedy 가 쓰고 남이 읽으므로 **읽는 쪽**을 깨는 것이다:
 //!
 //! - 블록(tests 빼고): 바탕의 열쇠가 없어짐. exit-codes 는 새 번호도(받는 쪽이 모르는 번호를 받는다) · 이름 바꿈.
-//!   options 의 꼴 바꿈(`값` → `값 여럿` 은 받는 쪽이 넓어지는 것이라 마이너) · 받는 명령이 좁아짐. files 의 kind 바꿈 ·
+//!   reasons 의 번호 바꿈(새 원인은 더하기 — 받는 쪽은 모르는 원인을 번호로 읽는다). options 의 꼴 바꿈(`값` → `값 여럿` 은 받는 쪽이 넓어지는 것이라 마이너) · 받는 명령이 좁아짐. files 의 kind 바꿈 ·
 //!   쓰는 명령이 좁아짐. commands 의 사람 없이 바꿈. events 의 형 바꿈 · `?` 가 새로 붙음. index 의 형 바꿈.
 //!   새 열쇠(새 이벤트 종류 포함 — 받는 쪽은 모르는 종류를 건너뛴다) · 넓어진 명령 집합 · `?` 가 떨어짐은 더하기(마이너)다.
 //! - 스키마(지금 schemas 블록의 파일 — 바탕 판과 지금 판): `$ref` 를 풀고 `allOf` 를 겹 수와 상관없이 펼쳐 합친 구조로 —
@@ -51,13 +52,15 @@
 //! 메이저가 이미 올라 있어 한 번 더 올려야 한다. 출시 전의 깨는 변경은 한 가지에 모아 낸다(docs/연동-계약.md 7절).
 
 use crate::{gitbase, package, schema};
-use remedy_sdk::artifact::{ArtifactKind, ExitCode};
+use remedy_sdk::artifact::{ArtifactKind, ExitCode, Reason};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// 계약 문서.
 const DOC: &str = "docs/연동-계약.md";
+/// 상태 파일(`--status-file`)의 스키마 — `reason` 의 열거가 `Reason::ALL` 과 같아야 한다.
+const STATUS_SCHEMA: &str = "docs/plugin-guide/machine/status.schema.json";
 /// 약속마다 실제 바이너리로 시나리오를 도는 cargo 시험.
 const TESTS_RS: &str = "crates/remedy-cli/tests/contract.rs";
 /// `INDEX_VERSION` 이 있는 소스 — 바탕의 값은 이 파일을 git 에서 읽어 찾는다.
@@ -144,7 +147,7 @@ struct Spec {
     new_key_breaks: bool,
 }
 
-const SPECS: [Spec; 7] = [
+const SPECS: [Spec; 8] = [
     Spec {
         name: "exit-codes",
         key: (0, Form::Number),
@@ -156,6 +159,20 @@ const SPECS: [Spec; 7] = [
             change: Change::Breaks,
         }],
         new_key_breaks: true,
+    },
+    // 원인은 번호 하나에만 걸린다 — 두 줄이면 '열쇠가 두 줄' 로 꼴이 깨진다. 새 원인은 더하기다(받는 쪽은 모르는 원인을
+    // 번호로 읽는다 · docs/연동-계약.md 4절).
+    Spec {
+        name: "reasons",
+        key: (0, Form::Code),
+        cols: &[Col {
+            at: 1,
+            form: Form::Number,
+            allowed: &[],
+            what: "번호",
+            change: Change::Breaks,
+        }],
+        new_key_breaks: false,
     },
     Spec {
         name: "commands",
@@ -1267,6 +1284,96 @@ fn exit_variant_problems(variants: &BTreeSet<String>, all: &BTreeSet<String>) ->
     out
 }
 
+/// 원인의 serde 이름 — 상태 파일의 `reason` 값.
+fn reason_name(r: Reason) -> String {
+    let v = serde_json::to_value(r).ok();
+    v.as_ref()
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// `Reason::ALL` — 원인 → 번호.
+fn code_reasons() -> Names {
+    Reason::ALL
+        .iter()
+        .map(|r| (reason_name(*r), r.code().code().to_string()))
+        .collect()
+}
+
+/// 상태 파일 스키마의 `reason` 칸이 받는 값 — 그 칸의 열거와, 그 칸(과 `allOf` 원소)이 `$ref` 로 가리키는 정의의 열거.
+fn status_reason_values(schema: &Value) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Some(field) = schema.pointer("/properties/reason") else {
+        return out;
+    };
+    enum_names(field, &mut out);
+    let defs = schema.get("definitions").or_else(|| schema.get("$defs"));
+    let refs = std::iter::once(field).chain(arr(field, "allOf").into_iter().flatten());
+    for name in refs.filter_map(ref_name) {
+        if let Some(d) = defs.and_then(|d| d.get(name)) {
+            enum_names(d, &mut out);
+        }
+    }
+    out
+}
+
+/// 상태 파일 스키마의 `reason` 열거 ↔ `Reason::ALL` 의 이름 집합 — 같아야 한다. `ALL` 에 넣지 않은 변형은 문서 ↔ `ALL`
+/// 대조를 지나간다(둘 다 모른다).
+fn reason_variant_problems(values: &BTreeSet<String>, all: &BTreeSet<String>) -> Vec<String> {
+    if values.is_empty() {
+        return vec![format!(
+            "reasons: {STATUS_SCHEMA} 의 reason 칸에서 열거를 하나도 읽지 못했다"
+        )];
+    }
+    let mut out: Vec<String> = values
+        .difference(all)
+        .map(|v| {
+            format!(
+                "reasons: {STATUS_SCHEMA} 의 reason 값 `{v}` 가 Reason::ALL 에 없다 — crates/remedy-sdk/src/artifact.rs 의 \
+                 ALL 에 더하고 문서의 reasons 블록에 적는다"
+            )
+        })
+        .collect();
+    out.extend(all.difference(values).map(|v| {
+        format!("reasons: Reason::ALL 의 `{v}` 가 {STATUS_SCHEMA} 의 reason 열거에 없다")
+    }));
+    out
+}
+
+/// 생성기가 짓는 상태 파일 스키마의 `reason` 열거 ↔ `Reason::ALL`. 파일이 생성기와 같은지는 `cargo xtask schema` 가 본다.
+fn status_schema_problems(all: &BTreeSet<String>) -> Vec<String> {
+    let made = schema::items()
+        .into_iter()
+        .find(|(p, _)| p == STATUS_SCHEMA);
+    let Some((_, text)) = made else {
+        return vec![format!(
+            "reasons: {STATUS_SCHEMA} 가 cargo xtask schema 의 생성물에 없다"
+        )];
+    };
+    match serde_json::from_str::<Value>(&text) {
+        Ok(v) => reason_variant_problems(&status_reason_values(&v), all),
+        Err(e) => vec![format!("reasons: {STATUS_SCHEMA}: {e}")],
+    }
+}
+
+/// reasons 의 번호 ↔ exit-codes 블록 — 원인마다 그 번호가 exit-codes 에 있고, exit-codes 의 번호마다 원인이 하나 이상
+/// 있다(상태 파일이 그 끝을 적을 원인이 있어야 한다).
+fn reason_code_problems(reasons: &Names, exits: &Names) -> Vec<String> {
+    let mut out: Vec<String> = reasons
+        .iter()
+        .filter(|(_, n)| !exits.contains_key(*n))
+        .map(|(r, n)| format!("reasons: `{r}` 의 번호 {n} 이 exit-codes 블록에 없다"))
+        .collect();
+    let used: BTreeSet<&String> = reasons.values().collect();
+    for (n, name) in exits.iter().filter(|(n, _)| !used.contains(n)) {
+        out.push(format!(
+            "reasons: 종료 코드 {n}(`{name}`)에 걸린 원인이 하나도 없다 — 상태 파일이 그 끝을 적을 원인이 있어야 한다"
+        ));
+    }
+    out
+}
+
 /// 문서 블록과 코드 쪽이 양방향으로 같은가 — 값도 견준다.
 fn same_both_ways(block: &str, what: &str, doc: &Names, code: &Names, source: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -1836,6 +1943,19 @@ fn code_problems(c: &Contract, tests_src: Option<&str>) -> Result<Vec<String>, S
     );
     let all: BTreeSet<String> = exits.into_values().collect();
     out.extend(exit_variant_problems(&exit_variants(), &all));
+    let reasons = code_reasons();
+    out.extend(same_both_ways(
+        "reasons",
+        "번호",
+        &c.names("reasons"),
+        &reasons,
+        "Reason::ALL",
+    ));
+    out.extend(status_schema_problems(&reasons.into_keys().collect()));
+    out.extend(reason_code_problems(
+        &c.names("reasons"),
+        &c.names("exit-codes"),
+    ));
     out.extend(files_problems(&c.names("files")));
     out.extend(index_problems(
         &c.names("index"),
@@ -2031,9 +2151,10 @@ fn report(c: &Contract, base: &str, first: bool, d: &Diff, notes: &[String]) {
     }
     let n = |name: &str| c.block(name).len();
     println!(
-        "contract OK — 종료 코드 {} · 명령 {} · 옵션 {} · 이벤트 칸 {} · 결과 파일 {} · 목록 칸 {} · 스키마 {} · 시험 {} \
-         · 바탕 {base}: 깨는 변경 {}",
+        "contract OK — 종료 코드 {} · 원인 {} · 명령 {} · 옵션 {} · 이벤트 칸 {} · 결과 파일 {} · 목록 칸 {} · 스키마 {} · \
+         시험 {} · 바탕 {base}: 깨는 변경 {}",
         n("exit-codes"),
+        n("reasons"),
         n("commands"),
         n("options"),
         c.events.len(),
@@ -2080,9 +2201,23 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::sync::LazyLock;
 
-    /// 문서 ↔ 코드 대조를 지나는 합성 문서 — 블록 여덟.
-    const DOC_OK: &str = r#"# 연동 계약
+    /// 문서 ↔ 코드 대조를 지나는 합성 문서 — [`DOC_HEAD`] 의 블록 여덟에 reasons 블록을 `Reason::ALL` 로 지어 붙인다
+    /// (원인을 더할 때마다 이 문서를 손질하지 않게). 줄은 `| `<원인>` | <번호> | 원인 |` 꼴이다.
+    static DOC_OK: LazyLock<String> = LazyLock::new(|| {
+        let rows: String = Reason::ALL
+            .iter()
+            .map(|r| format!("| `{}` | {} | 원인 |\n", reason_name(*r), r.code().code()))
+            .collect();
+        format!(
+            "{DOC_HEAD}\n<!-- contract:reasons:begin -->\n| 원인 | 번호 | 뜻 |\n|---|---|---|\n{rows}\
+             <!-- contract:reasons:end -->\n"
+        )
+    });
+
+    /// [`DOC_OK`] 의 reasons 블록 밖.
+    const DOC_HEAD: &str = r#"# 연동 계약
 
 ## 종료 코드
 
@@ -2190,7 +2325,7 @@ fn helper_is_not_a_test() {}
     /// `DOC_OK` 를 바탕으로, `from` 을 `to` 로 바꾼 것을 지금으로 견준다.
     fn diff_after(from: &str, to: &str) -> Diff {
         assert!(DOC_OK.contains(from), "{from}");
-        compare_blocks(&parsed(DOC_OK), &parsed(&DOC_OK.replace(from, to)))
+        compare_blocks(&parsed(&DOC_OK), &parsed(&DOC_OK.replace(from, to)))
     }
 
     fn has(lines: &[String], want: &str) -> bool {
@@ -2396,6 +2531,47 @@ fn helper_is_not_a_test() {}
         );
     }
 
+    /// 원인이 없어지거나 번호가 바뀌면 깸이다 — 그 원인으로 끝을 가르던 받는 쪽이 모르는 값을 받거나 다른 번호와 짝짓는다.
+    #[test]
+    fn a_removed_or_renumbered_reason_breaks() {
+        let d = diff_after("| `dry_run` | 2 | 원인 |\n", "");
+        assert!(has(&d.breaks, "reasons: `dry_run` 가 없어졌다"), "{d:?}");
+        let d = diff_after("| `dry_run` | 2 |", "| `dry_run` | 4 |");
+        assert!(
+            has(
+                &d.breaks,
+                "reasons: `dry_run` 의 번호 칸이 바뀌었다('2' → '4')"
+            ),
+            "{d:?}"
+        );
+        assert!(d.index_breaks.is_empty(), "{d:?}");
+    }
+
+    /// 새 원인은 더하기다 — 받는 쪽은 모르는 원인을 번호로 읽는다(새 종료 번호와 다르다).
+    #[test]
+    fn a_new_reason_is_minor() {
+        let d = diff_after(
+            "| `crashed` | 7 | 원인 |\n",
+            "| `crashed` | 7 | 원인 |\n| `timed_out` | 7 | 원인 |\n",
+        );
+        assert!(d.breaks.is_empty() && d.index_breaks.is_empty(), "{d:?}");
+        assert!(has(&d.adds, "reasons: `timed_out` 를 더했다"), "{d:?}");
+    }
+
+    /// 원인 하나는 번호 하나에만 걸린다 — 같은 원인을 두 줄에 적으면 꼴이 깨진다.
+    #[test]
+    fn a_reason_on_two_rows_is_a_broken_document() {
+        let text = DOC_OK.replace(
+            "| `crashed` | 7 | 원인 |\n",
+            "| `crashed` | 7 | 원인 |\n| `crashed` | 5 | 원인 |\n",
+        );
+        let e = parse_contract(&text, true).expect_err("두 줄");
+        assert!(
+            has(&e, "블록 'reasons': 열쇠 `crashed` 가 두 줄이다"),
+            "{e:?}"
+        );
+    }
+
     /// index 블록의 깸은 따로 모인다 — 판은 엔진 메이저가 아니라 `INDEX_VERSION` 이다.
     #[test]
     fn a_changed_index_type_is_an_index_break() {
@@ -2432,7 +2608,7 @@ fn helper_is_not_a_test() {}
                 "| `finished` | `reboot_required?` | 참거짓 |",
                 "| `finished` | `reboot_required?` | 참거짓 |\n| `finished` | `note?` | 문자열 |\n| `progress` | `done` | 수 |",
             );
-        let d = compare_blocks(&parsed(DOC_OK), &parsed(&now));
+        let d = compare_blocks(&parsed(&DOC_OK), &parsed(&now));
         assert!(d.breaks.is_empty() && d.index_breaks.is_empty(), "{d:?}");
         for want in [
             "options: `--json` 를 더했다",
@@ -2457,7 +2633,7 @@ fn helper_is_not_a_test() {}
     /// 바탕에 계약 문서가 없으면 블록 견줌을 건너뛴다(첫 계약) · 바탕에 아직 없던 블록은 빈 블록이다(모두 더하기).
     #[test]
     fn a_base_without_the_document_skips_block_comparison() {
-        let now = parsed(DOC_OK);
+        let now = parsed(&DOC_OK);
         let (d, first) = block_diff(None, &now).expect("첫 계약");
         assert!(first && d.breaks.is_empty() && d.adds.is_empty(), "{d:?}");
         let older = DOC_OK
@@ -3080,7 +3256,7 @@ fn helper_is_not_a_test() {}
 
     #[test]
     fn the_synthetic_document_matches_the_code() {
-        let p = code_problems(&parsed(DOC_OK), Some(TESTS_SRC)).expect("대조");
+        let p = code_problems(&parsed(&DOC_OK), Some(TESTS_SRC)).expect("대조");
         assert!(p.is_empty(), "{p:?}");
     }
 
@@ -3133,9 +3309,105 @@ fn helper_is_not_a_test() {}
         assert!(has(&p, "변형을 하나도 읽지 못했다"), "{p:?}");
     }
 
+    /// reasons 블록 = `Reason::ALL` 의 (원인, 번호) — 빠진 원인 · 다른 번호 · 코드에 없는 원인은 실패다.
+    #[test]
+    fn the_reasons_block_must_match_reason_all_both_ways() {
+        let c = parsed(&DOC_OK.replace("| `dry_run` | 2 | 원인 |\n", ""));
+        let p = code_problems(&c, Some(TESTS_SRC)).expect("대조");
+        assert!(
+            has(
+                &p,
+                "reasons: `dry_run` 가 문서에 없다 — Reason::ALL 에 있다"
+            ),
+            "{p:?}"
+        );
+        let c = parsed(&DOC_OK.replace("| `dry_run` | 2 |", "| `dry_run` | 4 |"));
+        let p = code_problems(&c, Some(TESTS_SRC)).expect("대조");
+        let want = "reasons: `dry_run` 의 번호 칸이 문서 '4' · Reason::ALL '2' 로 다르다";
+        assert!(has(&p, want), "{p:?}");
+        let c = parsed(&DOC_OK.replace(
+            "| `crashed` | 7 | 원인 |\n",
+            "| `crashed` | 7 | 원인 |\n| `timed_out` | 7 | 원인 |\n",
+        ));
+        let p = code_problems(&c, Some(TESTS_SRC)).expect("대조");
+        assert!(
+            has(&p, "reasons: 문서의 `timed_out` 가 Reason::ALL 에 없다"),
+            "{p:?}"
+        );
+    }
+
+    /// reasons 의 번호는 exit-codes 블록 안이고, exit-codes 의 번호마다 원인이 하나 이상 있다.
+    #[test]
+    fn reason_numbers_stay_inside_the_exit_codes_and_cover_each() {
+        let exits = parsed(&DOC_OK).names("exit-codes");
+        let reasons = parsed(&DOC_OK).names("reasons");
+        assert!(reason_code_problems(&reasons, &exits).is_empty());
+        let mut over = reasons.clone();
+        over.insert("timed_out".into(), "8".into());
+        assert_eq!(
+            reason_code_problems(&over, &exits),
+            ["reasons: `timed_out` 의 번호 8 이 exit-codes 블록에 없다"]
+        );
+        let mut bare = reasons.clone();
+        bare.retain(|_, n| n != "6");
+        assert_eq!(
+            reason_code_problems(&bare, &exits),
+            ["reasons: 종료 코드 6(`incomplete_observation`)에 걸린 원인이 하나도 없다 — 상태 파일이 그 끝을 적을 \
+              원인이 있어야 한다"]
+        );
+        // 문서 전체로도 — 6 의 원인 줄을 모두 빼면 실패다.
+        let text = DOC_OK
+            .replace("| `not_all_seen` | 6 | 원인 |\n", "")
+            .replace("| `needs_review` | 6 | 원인 |\n", "");
+        let p = code_problems(&parsed(&text), Some(TESTS_SRC)).expect("대조");
+        assert!(
+            has(
+                &p,
+                "reasons: 종료 코드 6(`incomplete_observation`)에 걸린 원인이 하나도 없다"
+            ),
+            "{p:?}"
+        );
+    }
+
+    /// 상태 파일 스키마의 `reason` 열거 = `Reason::ALL` — `$ref` · `allOf` 를 따라 정의의 열거를 읽는다. `ALL` 에 넣지
+    /// 않은 변형 · 스키마에 없는 원인은 실패다.
+    #[test]
+    fn the_status_schema_reason_enum_must_be_reason_all() {
+        let all: BTreeSet<String> = code_reasons().into_keys().collect();
+        assert_eq!(all.len(), Reason::ALL.len(), "원인 이름이 겹친다");
+        assert!(status_schema_problems(&all).is_empty());
+        let schema = json!({
+            "properties": {
+                "reason": { "allOf": [{ "$ref": "#/definitions/Reason" }], "description": "원인" }
+            },
+            "definitions": {
+                "Reason": { "oneOf": [
+                    { "description": "끝", "type": "string", "enum": ["done"] },
+                    { "description": "시한", "type": "string", "const": "timed_out" }
+                ]}
+            }
+        });
+        let values = status_reason_values(&schema);
+        let want: BTreeSet<String> = ["done", "timed_out"].map(String::from).into();
+        assert_eq!(values, want);
+        let all: BTreeSet<String> = ["done", "crashed"].map(String::from).into();
+        let p = reason_variant_problems(&values, &all);
+        assert_eq!(p.len(), 2, "{p:?}");
+        assert!(
+            has(&p, "reason 값 `timed_out` 가 Reason::ALL 에 없다"),
+            "{p:?}"
+        );
+        assert!(
+            has(&p, "Reason::ALL 의 `crashed` 가 docs/plugin-guide/machine/status.schema.json 의 reason 열거에 없다"),
+            "{p:?}"
+        );
+        let p = reason_variant_problems(&status_reason_values(&json!({})), &all);
+        assert!(has(&p, "열거를 하나도 읽지 못했다"), "{p:?}");
+    }
+
     #[test]
     fn the_tests_block_and_contract_rs_must_match_both_ways() {
-        let c = parsed(DOC_OK);
+        let c = parsed(&DOC_OK);
         let src = TESTS_SRC.replace(
             "fn unknown_option_is_usage_error",
             "fn unknown_option_exits_four",
@@ -3204,7 +3476,7 @@ fn after_a_glob_in_a_string() {}
     /// `ignore` · `should_panic` 이 붙은 계약 시험은 실패다 — `cfg_attr` 속도.
     #[test]
     fn a_disabled_contract_test_fails() {
-        let c = parsed(DOC_OK);
+        let c = parsed(&DOC_OK);
         for attr in [
             "#[ignore]",
             "#[ignore = \"느리다\"]",
@@ -3224,7 +3496,7 @@ fn after_a_glob_in_a_string() {}
     /// unix · target_os = "…" · not(…) 만일 때만 지난다(`cfg_attr` 속 `cfg` 도 실패).
     #[test]
     fn a_contract_test_switched_off_by_cfg_fails() {
-        let c = parsed(DOC_OK);
+        let c = parsed(&DOC_OK);
         let src = format!("#![cfg(any())]\n{TESTS_SRC}");
         let p = code_problems(&c, Some(&src)).expect("대조");
         assert_eq!(
@@ -3274,7 +3546,7 @@ fn after_a_glob_in_a_string() {}
 
     #[test]
     fn a_contract_test_no_ci_compiles_or_hidden_in_a_macro_fails() {
-        let c = parsed(DOC_OK);
+        let c = parsed(&DOC_OK);
         let off = "어느 CI(windows · linux)에서도 컴파일되지 않는다";
         // 하나하나는 받는 꼴이어도 합치면 어디서도 서지 않는다.
         let both = TESTS_SRC.replace("#[cfg(windows)]", "#[cfg(windows)]\n#[cfg(unix)]");
@@ -3356,7 +3628,7 @@ fn after_a_glob_in_a_string() {}
     #[test]
     fn the_index_types_come_from_the_serialized_samples() {
         let samples = package::index_samples().expect("견본");
-        let doc = parsed(DOC_OK).names("index");
+        let doc = parsed(&DOC_OK).names("index");
         assert!(index_problems(&doc, &samples).is_empty());
         // 채운 견본 하나뿐이면 null 을 볼 수 없어 '문자열' 로 읽힌다 — 문서의 '문자열 또는 null' 과 어긋난다.
         let p = index_problems(&doc, &samples[..1]);
@@ -3391,7 +3663,7 @@ fn after_a_glob_in_a_string() {}
     /// 견본이 null 을 내는 칸(`Option` 으로 넓힘을 흉내 냄)은 '문자열 또는 null' 이 되어 문서의 형과 어긋난다.
     #[test]
     fn an_index_field_that_can_vanish_or_turn_null_fails() {
-        let doc = parsed(DOC_OK).names("index");
+        let doc = parsed(&DOC_OK).names("index");
         let samples = package::index_samples().expect("견본");
         let mut skipped = samples.clone();
         remove(&mut skipped[1], "/rules/0", "references");

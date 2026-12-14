@@ -390,7 +390,7 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
     lines
 }
 
-pub(super) fn selftest() -> Code {
+pub(super) fn selftest() -> End {
     let t = remedy_core::self_test();
     let report = selftest_lines(
         &t.linked,
@@ -403,12 +403,13 @@ pub(super) fn selftest() -> Code {
         outln!("{line}");
     }
 
+    // 계약 밖 명령이다 — 실패는 지금처럼 3 이고, 상태 파일에는 그 번호의 원인과 이 명령의 낱말을 싣는다.
     if t.ok() {
         outln!("selftest OK");
-        Code::NoThreat
+        End::new(Reason::Done, None)
     } else {
         errln!("selftest FAILED");
-        Code::PartialFailure
+        End::new(Reason::Partial, Some("selftest"))
     }
 }
 

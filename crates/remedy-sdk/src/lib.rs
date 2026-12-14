@@ -27,8 +27,8 @@ pub mod validate;
 
 pub use artifact::{
     Action, ActionOutcome, ActionResult, ArtifactKind, ArtifactsBody, ArtifactsEnvelope, Envelope,
-    Evidence, ExitCode, PlanBody, PlanEnvelope, ResultBody, ResultEnvelope, ScanBody, ScanEnvelope,
-    UserImpact, UserImpactKind,
+    Evidence, ExitCode, PlanBody, PlanEnvelope, Reason, ResultBody, ResultEnvelope, ScanBody,
+    ScanEnvelope, StatusFile, UserImpact, UserImpactKind,
 };
 pub use catalog::{
     CaptureFn, DesignatedToken, Op, OpInfo, Operator, OperatorInfo, Phase, Platform, Risk, Subject,

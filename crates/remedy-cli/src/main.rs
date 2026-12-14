@@ -9,13 +9,16 @@
 
 use remedy_core::report::Voice;
 use remedy_core::{Pipeline, RunMeta};
-use remedy_sdk::artifact::{ExitCode as Code, Observation};
+use remedy_sdk::artifact::{ExitCode as Code, Observation, Reason};
 use remedy_sdk::manifest::{PluginKind, PluginManifest};
 use std::io::Write;
 use std::process::ExitCode;
 
 #[macro_use]
 mod tee;
+
+// 상태 파일(`--status-file`) — 이 호출의 끝(번호 · 원인 · 다룬 회차)을 기계가 읽을 JSON 한 줄로 남긴다.
+mod status;
 
 // 룰을 찾고 · 확인하고 · 읽는 문 하나 — 명령줄과 메뉴의 모든 길이 `discover::open_rule` 로만 룰을 읽는다. 배포
 // 빌드(앵커가 박힌 빌드)는 메뉴와 같은 서명 사슬로 확인한 바이트를 해석한다(그 모듈 문서).
@@ -127,12 +130,36 @@ fn main() -> ExitCode {
     // 실행 중에 싣는 DLL 은 System32 에서만 찾는다 — 무엇보다 먼저(시작할 때 싣는 DLL 은 `build.rs` 가 링크 때
     // 선언한다). 실패해도 계속하고, 그 사실은 회차 로그와 `--verbose` 화면에만 적는다(아래 `dll_search_note`).
     let dll_search_restricted = remedy_core::platform::restrict_dll_search_to_system32();
+    // 상태 파일(`--status-file`)은 인자를 UTF-8 로 읽기 전에 뗀다 — 그 경로는 UTF-8 이 아니어도 되고, 떼고 나면 아래의
+    // 모든 끝(인자 해석 전의 4 · 5 와 패닉의 7 까지)이 그 파일에 남는다(`status` 의 모듈 문서). 받지 않으면 4 로 멈추고
+    // 아무 파일도 건드리지 않는다.
+    let words = match status::take(std::env::args_os().collect()) {
+        Ok((words, path)) => {
+            tee::install_panic_hook();
+            if let Some(p) = path {
+                if let Err(line) = status::begin(p) {
+                    errln!("{line}");
+                    return ExitCode::from(Code::UsageError.code());
+                }
+            }
+            words
+        }
+        Err(refused) => {
+            errln!("{}", refused.line());
+            return ExitCode::from(Code::UsageError.code());
+        }
+    };
     // UTF-8 이 아닌 인자는 사용법 오류다 — `std::env::args()` 는 그 자리에서 패닉하고 배포 빌드는 그대로 죽는다
     // (`remedy_sdk::cmdline::utf8_args` 의 주석).
-    let raw = match remedy_sdk::cmdline::utf8_args() {
+    let raw = match remedy_sdk::cmdline::utf8_words(words) {
         Ok(raw) => raw,
         Err(bad) => {
             errln!("{}", remedy_sdk::cmdline::not_utf8_message(&bad));
+            // 언어를 정하기 전이라 쓰지 못했다는 줄도 두 말이다.
+            if let Err(u) = status::write(Reason::BadArguments, Some("not_utf8"), status::Wait::Yes)
+            {
+                errln!("{}", u.line(None));
+            }
             return ExitCode::from(Code::UsageError.code());
         }
     };
@@ -146,7 +173,6 @@ fn main() -> ExitCode {
         remedy_core::user_locale().as_deref(),
     );
     let _ = UI.set(Ui { lang, verbose });
-    tee::install_panic_hook();
     if !dll_search_restricted {
         dll_search_note(lang, verbose);
     }
@@ -158,6 +184,22 @@ fn main() -> ExitCode {
 
     let cmd = args.first().map(String::as_str);
     let rest = if args.is_empty() { &[][..] } else { &args[1..] };
+
+    // 상태 파일을 받았는데 명령이 없다 — 메뉴는 사람이 앞에 있을 때의 길이라 열지 않는다. 상태 파일을 받는 호출은 그 끝을
+    // 기계가 읽는다.
+    if cmd.is_none() && status::given() {
+        return finish(Err(Failure {
+            reason: Reason::BadArguments,
+            detail: Some("no_command"),
+            message: ui()
+                .lang
+                .t(
+                    "--status-file 에는 명령이 필요합니다 — 메뉴는 열지 않습니다",
+                    "--status-file needs a command; the menu is not opened",
+                )
+                .to_string(),
+        }));
+    }
 
     // ── 코어 자기무결성 (설계-01 D7) ─────────────────────────────
     //
@@ -182,15 +224,15 @@ fn main() -> ExitCode {
     let outcome = match cmd {
         Some("--version") | Some("-V") => {
             print_version();
-            Ok(Code::NoThreat)
+            Ok(End::new(Reason::Done, Some("version")))
         }
         Some("--help") | Some("-h") | Some("help") => {
             usage(false);
-            Ok(Code::NoThreat)
+            Ok(End::new(Reason::Done, None))
         }
         Some("--help-all") => {
             usage_all();
-            Ok(Code::NoThreat)
+            Ok(End::new(Reason::Done, None))
         }
         Some("selftest") => Ok(selftest()),
         Some("collect") => admin_gate().and_then(|()| cmd_collect(rest)),
@@ -250,7 +292,7 @@ fn main() -> ExitCode {
                         "unknown subcommand: allowlist"
                     )
                 );
-                Ok(Code::UsageError)
+                Ok(UNKNOWN_SUBCOMMAND)
             }
             None => {
                 errln!(
@@ -260,7 +302,7 @@ fn main() -> ExitCode {
                         "allowlist needs a subcommand. Options: verify · import"
                     )
                 );
-                Ok(Code::UsageError)
+                Ok(MISSING_SUBCOMMAND)
             }
         },
         Some("revocation") => match rest.first().map(String::as_str) {
@@ -274,7 +316,7 @@ fn main() -> ExitCode {
                         "unknown subcommand: revocation"
                     )
                 );
-                Ok(Code::UsageError)
+                Ok(UNKNOWN_SUBCOMMAND)
             }
             None => {
                 errln!(
@@ -284,7 +326,7 @@ fn main() -> ExitCode {
                         "revocation needs a subcommand. Options: verify · import"
                     )
                 );
-                Ok(Code::UsageError)
+                Ok(MISSING_SUBCOMMAND)
             }
         },
         Some("plugin") => match rest.first().map(String::as_str) {
@@ -301,7 +343,7 @@ fn main() -> ExitCode {
                     ui().lang
                         .t("쓸 수 있는 것: lint · verify", "Options: lint · verify")
                 );
-                Ok(Code::UsageError)
+                Ok(UNKNOWN_SUBCOMMAND)
             }
             None => {
                 errln!(
@@ -311,7 +353,7 @@ fn main() -> ExitCode {
                         "plugin needs a subcommand. Options: lint · verify"
                     )
                 );
-                Ok(Code::UsageError)
+                Ok(MISSING_SUBCOMMAND)
             }
         },
         None => {
@@ -325,12 +367,16 @@ fn main() -> ExitCode {
             // **사람이 앞에 있으면 작업 뒤 메뉴로 돌아온다**(목표 remedy_제품화 기준
             // 4(a)). 끝내는 것은 사람이다 — `0. 그만두기` 또는 Ctrl+C 두 번. 터미널이
             // 아니면 지금까지처럼 작업 하나로 끝난다(불변식 I7).
+            //
+            // **메뉴는 번호로 끝난다** — 상태 파일을 받은 호출은 메뉴를 열지 않으므로(위 `status::given` 갈래) 원인을 쓸
+            // 자리가 없다. 작업마다의 실패 틀은 고리 안에서 이미 냈다.
+            debug_assert!(!status::given(), "상태 파일을 받은 호출이 메뉴를 열었다");
             let session = guided::interactive();
             if session {
                 term::arm();
             }
             let mut last: Option<Code> = None;
-            loop {
+            let code = loop {
                 let picked = guided::run(EMBEDDED_ANCHOR);
                 match picked {
                     // 하위 화면의 `0` — 메뉴를 다시 보인다.
@@ -339,7 +385,7 @@ fn main() -> ExitCode {
                     // 작업을 했으면 마지막 작업의 코드다. 그만두기를 고른 사람의 창은
                     // 붙잡지 않는다: 끝내기를 고른 것이다.
                     guided::Outcome::Stopped | guided::Outcome::End => {
-                        break Ok(last.unwrap_or(Code::NoThreat));
+                        break last.unwrap_or(Code::NoThreat);
                     }
                     _ => {}
                 }
@@ -424,25 +470,30 @@ fn main() -> ExitCode {
                             // 자리(터미널이 아니다)인데 그 점검은 주소를 받아야 돈다. 관리자 문을
                             // 먼저 세우지 않는다 — 그 문에 막히면 권한이 모자란 것으로 읽히는데
                             // 이 점검에는 권한이 필요 없다. 명령줄에서 `--url` 을 빠뜨린 것과 같은 4 다.
-                            Route::Net => Err(Failure::from(ui().lang.pick(
-                                format!(
-                                    "이 점검은 네트워크로 합니다 — 점검할 주소를 받아야 해서 여기서는 \
-                                     돌리지 않았습니다 (터미널이 아닙니다).\n  \
-                                     터미널에서 remedy 를 띄워 메뉴에서 고르거나, \
-                                     remedy scan --plugin {} --out-dir <폴더> --url <주소> 로 실행하십시오.",
-                                    args[1]
+                            Route::Net => Err(Failure::new(
+                                Reason::BadArguments,
+                                Some("missing_option"),
+                                ui().lang.pick(
+                                    format!(
+                                        "이 점검은 네트워크로 합니다 — 점검할 주소를 받아야 해서 여기서는 \
+                                         돌리지 않았습니다 (터미널이 아닙니다).\n  \
+                                         터미널에서 remedy 를 띄워 메뉴에서 고르거나, \
+                                         remedy scan --plugin {} --out-dir <폴더> --url <주소> 로 실행하십시오.",
+                                        args[1]
+                                    ),
+                                    format!(
+                                        "This check uses the network — it needs the addresses to check, so it \
+                                         was not run here (not a terminal).\n  \
+                                         Start remedy in a terminal and pick it from the menu, or run \
+                                         remedy scan --plugin {} --out-dir <folder> --url <address>.",
+                                        args[1]
+                                    ),
                                 ),
-                                format!(
-                                    "This check uses the network — it needs the addresses to check, so it \
-                                     was not run here (not a terminal).\n  \
-                                     Start remedy in a terminal and pick it from the menu, or run \
-                                     remedy scan --plugin {} --out-dir <folder> --url <address>.",
-                                    args[1]
-                                ),
-                            ))),
+                            )),
                             Route::Local => admin_gate()
                                 .and_then(|()| integrity_gate(&integrity))
-                                .and_then(|()| cmd_run(&args, &integrity)),
+                                .and_then(|()| cmd_run(&args, &integrity))
+                                .map(End::code),
                             Route::Refused(f) => Err(f),
                         }
                     }
@@ -478,7 +529,7 @@ fn main() -> ExitCode {
                     // 이유는 `RunWith` 와 같다 — 두 벌이 되면 갈라지고, 갈라지면
                     // 메뉴로 들어온 사람만 다른 답을 받는다.
                     guided::Outcome::Plain(p) => match p {
-                        menu::Plain::SelfTest => Ok(selftest()),
+                        menu::Plain::SelfTest => Ok(selftest().code()),
                         menu::Plain::Version => {
                             print_version();
                             Ok(Code::NoThreat)
@@ -509,7 +560,7 @@ fn main() -> ExitCode {
                                     "--state-dir".to_string(),
                                     d.to_string_lossy().to_string(),
                                 ];
-                                last = cmd_restore(&args);
+                                last = cmd_restore(&args).map(End::code);
                                 if last.is_err() {
                                     break;
                                 }
@@ -535,6 +586,7 @@ fn main() -> ExitCode {
                             admin_gate()
                                 .and_then(|()| integrity_gate(&integrity))
                                 .and_then(|()| cmd_run(&args, &integrity))
+                                .map(End::code)
                         }
                         menu::WithPlugin::Scan(p) => {
                             let args = vec![
@@ -545,7 +597,7 @@ fn main() -> ExitCode {
                                 "--state-dir".to_string(),
                                 menu_state().to_string_lossy().to_string(),
                             ];
-                            admin_gate().and_then(|()| cmd_scan(&args))
+                            admin_gate().and_then(|()| cmd_scan(&args)).map(End::code)
                         }
                         menu::WithPlugin::Verify(p) => {
                             let args = vec![
@@ -554,17 +606,17 @@ fn main() -> ExitCode {
                                 "--state-dir".to_string(),
                                 menu_state().to_string_lossy().to_string(),
                             ];
-                            admin_gate().and_then(|()| cmd_verify(&args))
+                            admin_gate().and_then(|()| cmd_verify(&args)).map(End::code)
                         }
                         // 작성자용 둘은 **준 파일만 만지므로** 관리자 문을 지나지
                         // 않는다 — 위 `Some("plugin")` 갈래와 같다.
                         menu::WithPlugin::Lint(p) => {
-                            cmd_plugin_lint(&[p.to_string_lossy().to_string()])
+                            cmd_plugin_lint(&[p.to_string_lossy().to_string()]).map(End::code)
                         }
                         menu::WithPlugin::VerifyBundle(p) => {
                             let dir = p.parent().unwrap_or(&p).to_path_buf();
                             let args = vec!["--dir".to_string(), dir.to_string_lossy().to_string()];
-                            cmd_plugin_verify(&args)
+                            cmd_plugin_verify(&args).map(End::code)
                         }
                         // **네트워크 점검 — 관리자 문을 지나지 않는다.** 이 기계를 만지지 않고, 본체가
                         // 하는 일은 서명을 확인한 동반 프로그램을 띄우고 그 종료 코드를 받는 것이다.
@@ -580,6 +632,7 @@ fn main() -> ExitCode {
                                         EMBEDDED_ANCHOR,
                                     )
                                 })
+                                .map(End::code)
                         }
                     },
                     // **수집만** — 입력이 없고 결과 파일은 여기서 정한다.
@@ -599,6 +652,7 @@ fn main() -> ExitCode {
                         make_out(&out)
                             .and_then(|()| admin_gate())
                             .and_then(|()| cmd_collect(&args))
+                            .map(End::code)
                     }
                     // **묶음 D·E — 고른 파일을 같은 명령으로 보낸다.** 위
                     // `Some("apply")`·`Some("evaluate")`·`Some("plan")`·
@@ -613,14 +667,18 @@ fn main() -> ExitCode {
                                 .clone()
                                 .map(|p| p.to_string_lossy().to_string())
                                 .ok_or_else(|| {
-                                    Failure::from(ui().lang.t(
-                                        "이 명령에는 룰 파일이 필요합니다",
-                                        "this command needs a rule file",
-                                    ))
+                                    Failure::new(
+                                        Reason::BadArguments,
+                                        Some("missing_option"),
+                                        ui().lang.t(
+                                            "이 명령에는 룰 파일이 필요합니다",
+                                            "this command needs a rule file",
+                                        ),
+                                    )
                                 })
                         };
                         let out = menu_out();
-                        match w {
+                        let done = match w {
                             menu::WithFile::Apply(f) => plugin().and_then(|p| {
                                 let args = vec![
                                     "--plan".to_string(),
@@ -673,7 +731,8 @@ fn main() -> ExitCode {
                             menu::WithFile::RevokeImport(f) => {
                                 admin_gate().and_then(|()| cmd_revocation_import(&imported(&f)))
                             }
-                        }
+                        };
+                        done.map(End::code)
                     }
                     // **묶음 C — 회차를 골라 같은 명령으로 보낸다.** 위
                     // `Some("restore")`·`Some("support-bundle")`·`Some("resume")`
@@ -696,6 +755,7 @@ fn main() -> ExitCode {
                             ];
                             admin_gate()
                                 .and_then(|()| cmd_restore(&plan))
+                                .map(End::code)
                                 .and_then(|code| {
                                     if !matches!(code, Code::FoundNotRemediated)
                                         || !confirm_restore()
@@ -709,7 +769,7 @@ fn main() -> ExitCode {
                                         state,
                                         "--yes".to_string(),
                                     ];
-                                    cmd_restore(&go)
+                                    cmd_restore(&go).map(End::code)
                                 })
                         }
                         // 신고는 자기무결성 문을 지나지 않는다 — 위 갈래와 같다.
@@ -728,7 +788,7 @@ fn main() -> ExitCode {
                                 "--out".to_string(),
                                 beside_exe("report").to_string_lossy().to_string(),
                             ];
-                            cmd_support_bundle(&args)
+                            cmd_support_bundle(&args).map(End::code)
                         }
                         menu::WithRun::Resume(r) => {
                             let args = vec![
@@ -740,12 +800,13 @@ fn main() -> ExitCode {
                             admin_gate()
                                 .and_then(|()| integrity_gate(&integrity))
                                 .and_then(|()| cmd_resume(&args, &integrity))
+                                .map(End::code)
                         }
                     },
                 };
                 let code = match &outcome {
                     Ok(c) => *c,
-                    Err(f) => f.code,
+                    Err(f) => f.code(),
                 };
                 if let Err(f) = &outcome {
                     let lang = ui().lang;
@@ -753,19 +814,23 @@ fn main() -> ExitCode {
                     // 메뉴 앞의 사람에게 종료 코드의 뜻 목록(상한 초과 · 보호 경로 · 서명 …)은 이 실패와 상관없는
                     // 까닭까지 늘어놓는다 — 번호만 적는다. 무인 배포가 읽는 뜻은 명령줄 실행이 그대로 적는다.
                     if session {
-                        errln!("  ({} {})", lang.t("종료 코드", "exit code"), f.code.code());
+                        errln!(
+                            "  ({} {})",
+                            lang.t("종료 코드", "exit code"),
+                            f.code().code()
+                        );
                     } else {
                         errln!(
                             "  ({} {}: {})",
                             lang.t("종료 코드", "exit code"),
-                            f.code.code(),
-                            f.code.meaning_in(lang)
+                            f.code().code(),
+                            f.code().meaning_in(lang)
                         );
                     }
                 }
                 if ends_here || !session {
                     wait_before_closing();
-                    break Ok(code);
+                    break code;
                 }
                 // 작업 하나가 끝났다 — 로그를 닫고 메뉴로 돌아간다.
                 tee::close();
@@ -777,9 +842,10 @@ fn main() -> ExitCode {
                 });
                 // 작업 뒤 화면에서 Ctrl+C 두 번이면 세션을 끝낸다 — 메뉴에서와 같다(이 세션의 마지막 작업의 코드).
                 if let After::End = back_to_menu(flow, code, treats, &blocks) {
-                    break Ok(code);
+                    break code;
                 }
-            }
+            };
+            return ExitCode::from(code.code());
         }
         Some(other) => {
             errln!(
@@ -789,12 +855,24 @@ fn main() -> ExitCode {
             // **여기 사용법은 오류의 일부다.** stdout 으로 보내면 무인 배포의
             // 파이프에 오류 본문이 섞인다.
             usage(true);
-            Ok(Code::UsageError)
+            Ok(End::new(Reason::BadArguments, Some("unknown_command")))
         }
     };
 
-    match outcome {
-        Ok(c) => ExitCode::from(c.code()),
+    finish(outcome)
+}
+
+/// 하위 명령이 모르는 낱말이다(`allowlist` · `revocation` · `plugin`) — 표준 오류 글은 그 갈래가 냈다.
+const UNKNOWN_SUBCOMMAND: End = End::new(Reason::BadArguments, Some("unknown_subcommand"));
+
+/// 하위 명령이 빠졌다(`allowlist` · `revocation` · `plugin`).
+const MISSING_SUBCOMMAND: End = End::new(Reason::BadArguments, Some("missing_subcommand"));
+
+/// 끝 깔때기 — 실패면 틀(`실패: …` · `(종료 코드 N: 뜻)`)을 내고, 상태 파일을 받았으면 **마지막으로** 쓴다(결과 · 이벤트
+/// 파일은 명령이 이미 썼다). 종료 코드는 원인에서 온다 — 상태 파일과 프로세스의 번호가 어긋날 수 없다.
+fn finish(outcome: Result<End, Failure>) -> ExitCode {
+    let (reason, detail) = match outcome {
+        Ok(end) => (end.reason, end.detail),
         Err(f) => {
             // **무슨 종류의 실패인지는 언제나 읽힌다.** 사유가 아직 한국어인
             // 자리가 남아 있어도 프레임과 종료 코드 의미는 두 언어다.
@@ -803,43 +881,149 @@ fn main() -> ExitCode {
             errln!(
                 "  ({} {}: {})",
                 lang.t("종료 코드", "exit code"),
-                f.code.code(),
-                f.code.meaning_in(lang)
+                f.code().code(),
+                f.code().meaning_in(lang)
             );
-            ExitCode::from(f.code.code())
+            (f.reason, f.detail)
         }
+    };
+    debug_assert!(
+        detail.is_none_or(remedy_sdk::artifact::is_detail_word),
+        "detail 은 기계 낱말이다: {detail:?}"
+    );
+    if let Err(u) = status::write(reason, detail, status::Wait::Yes) {
+        errln!("{}", u.line(Some(ui().lang)));
     }
+    ExitCode::from(reason.code().code())
 }
 
-/// 실패와 **그 실패가 나가야 할 종료 코드**.
+/// 실패와 **그 실패의 원인** — 종료 코드는 원인에서 온다([`Failure::code`]).
 ///
 /// 전부 사용법 오류로 뭉뚱그리면 무인 배포가 "가드가 막았다"(5)와 "내가 잘못
-/// 불렀다"(4)를 구분하지 못한다. 둘은 완전히 다른 후속 조치를 요구한다.
+/// 불렀다"(4)를 구분하지 못한다. 둘은 완전히 다른 후속 조치를 요구한다. 원인은
+/// 그 안에서 받는 쪽이 할 일을 가른다(상태 파일의 `reason` · `detail`).
+///
+/// **사람 글만으로는 지을 수 없다** — `From<String>` 을 두지 않는다. 글만 든 실패(`Result<T, String>`)는 [`Because`] 로
+/// 원인을 달아야 `?` 로 올라간다. 그래서 원인을 적지 않은 새 실패 자리는 컴파일되지 않는다.
+#[derive(Debug)]
 struct Failure {
-    code: Code,
+    reason: Reason,
+    /// 원인 안의 갈래 — 기계 낱말 하나(`^[a-z0-9_]+$`). 경로 · 값 · 사람 글은 `message` 에.
+    detail: Option<&'static str>,
     message: String,
 }
 
-impl From<String> for Failure {
-    fn from(message: String) -> Self {
+impl Failure {
+    /// 원인 · 갈래 · 사람 글로 짓는다.
+    fn new(reason: Reason, detail: Option<&'static str>, message: impl Into<String>) -> Self {
         Self {
-            code: Code::UsageError,
-            message,
+            reason,
+            detail,
+            message: message.into(),
         }
+    }
+
+    /// 이 실패가 나가야 할 종료 코드 — 원인이 정한다.
+    fn code(&self) -> Code {
+        self.reason.code()
+    }
+
+    /// `--run` 회차의 기록(저장된 계획 · 격리물)에서 난 입력 오류는 `run_not_found` 다 — 받는 쪽이 고칠 파일을 준 것이
+    /// 아니라 그 회차의 기록을 쓸 수 없다(번호는 4 그대로 · 갈래와 글도 그대로). 다른 원인은 그대로 둔다.
+    fn of_run_record(mut self) -> Self {
+        if self.reason == Reason::BadInput {
+            self.reason = Reason::RunNotFound;
+        }
+        self
     }
 }
 
-impl From<&str> for Failure {
-    fn from(message: &str) -> Self {
-        Failure::from(message.to_string())
+/// 시험 · 실패 틀이 사람 글을 그대로 읽는다.
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// 사람 글만 든 실패(`Result<T, String>`)에 원인을 단다 — `format!("{path}: {e}")` 꼴의 자리가 `?` 앞에서 부른다.
+trait Because<T> {
+    fn because(self, reason: Reason, detail: &'static str) -> Result<T, Failure>;
+}
+
+impl<T> Because<T> for Result<T, String> {
+    fn because(self, reason: Reason, detail: &'static str) -> Result<T, Failure> {
+        self.map_err(|message| Failure::new(reason, Some(detail), message))
+    }
+}
+
+/// 명령이 실패 틀(`실패: …`) 없이 끝났다 — 번호도 원인에서 온다([`End::code`]). 정상 끝(0 · 1 · 2 · 3)이 대부분이고,
+/// 틀 없이 4 · 5 · 6 · 7 로 끝나는 자리(모르는 명령 · 복원 가드 · `plugin lint` · remedy-net 의 번호)도 여기다 — 그
+/// 자리의 표준 오류 글은 명령이 이미 냈다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct End {
+    reason: Reason,
+    detail: Option<&'static str>,
+}
+
+impl End {
+    const fn new(reason: Reason, detail: Option<&'static str>) -> Self {
+        Self { reason, detail }
+    }
+
+    /// 이 끝의 종료 코드 — 원인이 정한다.
+    fn code(self) -> Code {
+        self.reason.code()
     }
 }
 
 impl From<remedy_core::PipelineError> for Failure {
     fn from(e: remedy_core::PipelineError) -> Self {
         Self {
-            code: e.exit_code(),
+            reason: e.reason(),
+            detail: e.detail(),
             message: e.to_string(),
+        }
+    }
+}
+
+/// 실행기 실패 — `changed` 는 이 실행이 기계를 바꾸기 시작했을 수 있는가(실행기가 `backed_up` · `resumed` 를 낸 뒤 ·
+/// [`Watch`])다. 참이면 상태 폴더 계열의 4 는 `treatment_interrupted` 다(E4 ·
+/// [`remedy_core::apply::ApplyError::reason_after`]).
+fn apply_failure(e: &remedy_core::apply::ApplyError, changed: bool) -> Failure {
+    Failure::new(e.reason_after(changed), e.detail(), e.to_string())
+}
+
+/// 실행기의 진행을 **늘** 받는 얇은 감싸개 — `--events` 가 있으면 그 줄로 넘기고, 없어도 `backed_up` · `resumed` 를
+/// 봤는지 적는다(E4). 그 뒤의 상태 폴더 실패는 '바꿨을 수 있다'(`treatment_interrupted`), 그 앞은 '바꾸지 않았다'
+/// (`state_dir_error`)다 — 연동 계약 §4 의 이벤트 규칙과 같은 선이다. 이벤트 줄은 바꾸지 않는다.
+struct Watch<'a> {
+    events: Option<&'a dyn remedy_core::apply::Progress>,
+    changed: std::sync::atomic::AtomicBool,
+}
+
+impl<'a> Watch<'a> {
+    fn new(events: Option<&'a dyn remedy_core::apply::Progress>) -> Self {
+        Self {
+            events,
+            changed: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// 실행기가 `backed_up` 이나 `resumed` 를 냈는가 — 이 실행이 기계를 바꾸기 시작했을 수 있다.
+    fn changed(&self) -> bool {
+        self.changed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl remedy_core::apply::Progress for Watch<'_> {
+    fn emit(&self, event: &remedy_core::apply::Event<'_>) {
+        use remedy_core::apply::Event;
+        if matches!(event, Event::BackedUp { .. } | Event::Resumed { .. }) {
+            self.changed
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if let Some(e) = self.events {
+            e.emit(event);
         }
     }
 }
@@ -1019,11 +1203,13 @@ fn admin_gate() -> Result<(), Failure> {
         // **가드 중단이지 사용법 오류가 아니다.** 명령은 옳고 환경이 모자란다 —
         // 무인 배포에서 둘은 완전히 다른 후속 조치를 요구한다.
         Some(false) => Err(Failure {
-            code: Code::GuardStop,
+            reason: Reason::PrivilegeRequired,
+            detail: Some("not_admin"),
             message: need_admin(),
         }),
         None => Err(Failure {
-            code: Code::GuardStop,
+            reason: Reason::PrivilegeRequired,
+            detail: Some("unknown"),
             message: privilege_unknown(ui().lang).to_string(),
         }),
     }
@@ -1054,7 +1240,8 @@ fn integrity_gate(i: &remedy_core::integrity::SelfIntegrity) -> Result<(), Failu
         remedy_core::integrity::Stance::ReadOnly { why } => Err(Failure {
             // **가드 중단이지 사용법 오류가 아니다.** 무인 배포에서 둘은 완전히
             // 다른 후속 조치를 요구한다.
-            code: Code::GuardStop,
+            reason: Reason::BinaryUntrusted,
+            detail: None,
             message: why,
         }),
     }
@@ -1109,6 +1296,12 @@ const SWITCHES: &[&str] = &["dry-run", "list", "yes"];
 /// 빌드에서 본다 — 목록으로 읽을 옵션을 더하면 여기에도 넣는다.
 const REPEATABLE: &[&str] = &["entry", "root", "url"];
 
+/// 전역 값 옵션 — 명령줄 어디에 와도 되고 하위 명령의 해석기([`parse_args`])에 닿기 전에 뗀다(`--status-file` 은
+/// [`status::take`] 가 인자를 UTF-8 로 읽기 전에). 그래서 [`KNOWN_OPTIONS`] 에 없다. 연동 계약의 options 블록은 두
+/// 목록을 함께 본다(`tests.rs` 의 `contract_options_match_known_options`).
+#[cfg(test)]
+const GLOBAL_VALUE_OPTIONS: &[&str] = &["status-file"];
+
 /// 명령줄 규칙 — **낱말은 모두 `--이름` 이고, 스위치는 홀로, 그 밖의 옵션은 띄어 쓴 값 하나를 받는다.** 값이
 /// 없거나 `--` 로 시작하거나 비어 있으면 그 자리에서 거절한다(종료 4). **값 옵션은 한 번만 받는다** — 두 번째에서
 /// 거절한다(종료 4 · 같은 값이어도). 1.36.0 은 `--plugin` 만 거절했고(마지막 룰 하나만 조용히 돌아 부른 쪽은 둘 다
@@ -1116,37 +1309,46 @@ const REPEATABLE: &[&str] = &["entry", "root", "url"];
 /// (`--state-dir a --state-dir b` 가 b 에 썼다 · 연동 계약 · 2026-12-14). 목록으로 읽는 옵션([`REPEATABLE`])은 여러
 /// 번 받고, 스위치는 두 번 주어도 받는다 — 있는지만 보므로 뜻이 갈리지 않는다. 거절 문장은 받은 낱말을 [`shown`]
 /// 으로 줄여 되풀이한다.
-fn parse_args(raw: &[String]) -> Result<Args, String> {
+fn parse_args(raw: &[String]) -> Result<Args, Failure> {
+    let refused = |detail: &'static str, message: String| {
+        Err(Failure::new(Reason::BadArguments, Some(detail), message))
+    };
     let mut single = std::collections::BTreeMap::new();
     let mut multi: std::collections::BTreeMap<String, Vec<String>> =
         std::collections::BTreeMap::new();
     let mut i = 0;
     while i < raw.len() {
-        let k = raw[i].strip_prefix("--").ok_or_else(|| {
-            ui().lang.pick(
-                format!("'--이름 값' 형태여야 합니다: {}", shown(&raw[i])),
-                format!("expected '--name value', got: {}", shown(&raw[i])),
-            )
-        })?;
+        let Some(k) = raw[i].strip_prefix("--") else {
+            return refused(
+                "not_option",
+                ui().lang.pick(
+                    format!("'--이름 값' 형태여야 합니다: {}", shown(&raw[i])),
+                    format!("expected '--name value', got: {}", shown(&raw[i])),
+                ),
+            );
+        };
         // `split_global` 이 언어로 먹지 않고 남긴 `--lang` — 뒤가 옵션이었으니 값이 빠진 것이다.
         if k == "lang" {
-            return Err(no_value(k));
+            return refused("no_value", no_value(k));
         }
         if !KNOWN_OPTIONS.contains(&k) {
-            return Err(ui().lang.pick(
-                format!(
-                    "모르는 옵션입니다: {} — 쓸 수 있는 옵션은 remedy --help-all 에 있습니다",
-                    shown(&raw[i])
+            return refused(
+                "unknown_option",
+                ui().lang.pick(
+                    format!(
+                        "모르는 옵션입니다: {} — 쓸 수 있는 옵션은 remedy --help-all 에 있습니다",
+                        shown(&raw[i])
+                    ),
+                    format!("unknown option: {} (see remedy --help-all)", shown(&raw[i])),
                 ),
-                format!("unknown option: {} (see remedy --help-all)", shown(&raw[i])),
-            ));
+            );
         }
         if multi.contains_key(k) && !REPEATABLE.contains(&k) && !SWITCHES.contains(&k) {
-            return Err(if k == "plugin" {
-                plugin_twice()
+            return if k == "plugin" {
+                refused("plugin_twice", plugin_twice())
             } else {
-                given_twice(k)
-            });
+                refused("option_twice", given_twice(k))
+            };
         }
         let v = if SWITCHES.contains(&k) {
             i += 1;
@@ -1157,7 +1359,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                     i += 2;
                     v.clone()
                 }
-                _ => return Err(no_value(k)),
+                _ => return refused("no_value", no_value(k)),
             }
         };
         multi.entry(k.to_string()).or_default().push(v.clone());
@@ -1206,19 +1408,27 @@ fn shown(tok: &str) -> String {
 /// 하나만 읽는 자리(`get` · `need`)와 목록으로 읽는 자리(`list`)가 [`REPEATABLE`] 과 맞는지 개발 빌드에서 본다 —
 /// 목록 옵션을 하나로 읽으면 마지막 값만 가고, 한 번만 받는 옵션을 목록으로 읽으면 늘 하나뿐이다.
 impl Args {
-    fn need(&self, k: &str) -> Result<&str, String> {
+    fn need(&self, k: &str) -> Result<&str, Failure> {
         debug_assert!(
             !REPEATABLE.contains(&k),
             "--{k} 옵션은 여러 번 받으므로 list 로 읽는다"
         );
         match self.single.get(k).map(String::as_str) {
-            Some("") => Err(no_value(k)),
+            Some("") => Err(Failure::new(
+                Reason::BadArguments,
+                Some("no_value"),
+                no_value(k),
+            )),
             Some(v) => Ok(v),
             // "옵션이" — 영문 옵션 이름 뒤의 조사를 맞힐 수 없어(`--plan 가`) 우리말
             // 낱말을 하나 두고 그 뒤에 조사를 붙인다.
-            None => Err(ui().lang.pick(
-                format!("--{k} 옵션이 필요합니다"),
-                format!("--{k} is required"),
+            None => Err(Failure::new(
+                Reason::BadArguments,
+                Some("missing_option"),
+                ui().lang.pick(
+                    format!("--{k} 옵션이 필요합니다"),
+                    format!("--{k} is required"),
+                ),
             )),
         }
     }
@@ -1250,7 +1460,11 @@ impl Args {
 /// 기록으로 되돌렸고, `verify` 는 밖의 계획을 읽고 밖에 썼다(1.37.0 까지 · `resume` 은 1.29.0 부터 본다).
 fn run_shape(a: &Args) -> Result<(), Failure> {
     match a.get("run").and_then(remedy_core::apply::run_id_problem) {
-        Some(why) => Err(Failure::from(why)),
+        Some(why) => Err(Failure::new(
+            Reason::BadArguments,
+            Some("run_id_shape"),
+            why,
+        )),
         None => Ok(()),
     }
 }
@@ -1313,8 +1527,13 @@ fn scan_started() {
 
 /// 네트워크 점검의 종류 — 그 룰이 네트워크 점검 룰이 아니면 입력 오류(4)다.
 fn net_kind(m: &PluginManifest) -> Result<remedy_sdk::manifest::NetworkCheck, Failure> {
-    m.network
-        .ok_or_else(|| Failure::from(ui().lang.t(NOT_A_REMOTE_CHECK.0, NOT_A_REMOTE_CHECK.1)))
+    m.network.ok_or_else(|| {
+        Failure::new(
+            Reason::RuleUnusable,
+            Some("not_network_rule"),
+            ui().lang.t(NOT_A_REMOTE_CHECK.0, NOT_A_REMOTE_CHECK.1),
+        )
+    })
 }
 
 /// [`net_kind`] 의 거절 — 영어는 메뉴 묶음(*Remote checks*) · README 와 같은 낱말 remote check 다.
@@ -1328,7 +1547,7 @@ const NOT_A_REMOTE_CHECK: (&str, &str) = (
 /// **관리자 문을 지나지 않는다** — 이 기계를 만지지 않는다. 주소 · 동의(`--consent y|n`) · CA 파일
 /// (`--cacert`)은 풀이하지 않고 동반 프로그램에 그대로 넘긴다: 그 꼴을 보는 것은 그 프로그램이다. 점검의 종류는
 /// 문을 지나 연 룰에서 다시 꺼낸다(배포 빌드는 서명을 확인한 바이트다).
-fn cmd_net(raw: &[String]) -> Result<Code, Failure> {
+fn cmd_net(raw: &[String]) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     let rule = discover::open_rule(a.need("plugin")?, EMBEDDED_ANCHOR)?;
     let m = &rule.manifest;
@@ -1337,10 +1556,14 @@ fn cmd_net(raw: &[String]) -> Result<Code, Failure> {
     // 빈 `--url` 은 해석 단계가 거절한다 — 여기 오는 값은 비어 있지 않다.
     let urls = a.list("url");
     if urls.is_empty() {
-        return Err(Failure::from(ui().lang.t(
-            "점검할 주소가 필요합니다 — --url <주소> 를 하나 이상 적으십시오 (여러 번 줄 수 있습니다).",
-            "an address to check is required — give --url <address> at least once (it can be repeated).",
-        )));
+        return Err(Failure::new(
+            Reason::BadArguments,
+            Some("missing_option"),
+            ui().lang.t(
+                "점검할 주소가 필요합니다 — --url <주소> 를 하나 이상 적으십시오 (여러 번 줄 수 있습니다).",
+                "an address to check is required — give --url <address> at least once (it can be repeated).",
+            ),
+        ));
     }
     banner(Some(m));
     net::check(
@@ -1376,15 +1599,31 @@ fn clear_result_file(dir: &str) -> Result<(), String> {
     }
 }
 
+/// `scan` · `run` 이 결과 폴더에 쓰는 세 파일(지난 [`RESULT_FILE`] 을 먼저 지운다). 쓰지 못하면 `output_unwritable`
+/// (4 · 수행 전)이다.
+fn write_result_files(
+    dir: &str,
+    artifacts: &remedy_sdk::artifact::ArtifactsEnvelope,
+    scan: &remedy_sdk::artifact::ScanEnvelope,
+    plan: &remedy_sdk::artifact::PlanEnvelope,
+) -> Result<(), Failure> {
+    clear_result_file(dir)
+        .and_then(|()| write_json(&format!("{dir}/artifacts.json"), artifacts))
+        .and_then(|()| write_json(&format!("{dir}/scan.json"), scan))
+        .and_then(|()| write_json(&format!("{dir}/plan.json"), plan))
+        .because(Reason::OutputUnwritable, "result_file")
+}
+
 /// 치료를 마친 `run` 의 결과 파일을 쓴다 — 머리(회차 번호 · 호스트 · 엔진 · 룰)는 계획 봉투에서 옮기고 `created` 만
 /// 쓰는 시각이다. **쓰지 못해도 종료 코드는 그대로다** — 수행은 이미 끝났다(이벤트 줄을 쓰지 못했을 때와 같다).
 /// 표준 오류에 한 줄 남기고, 만든 뒤 본문을 다 쓰지 못한 파일(디스크 가득 등)은 지운다 — 연동 계약 §3 의 읽는 규칙은
-/// 쓰지 못한 때를 *1 · 3 이어도 없을 수 있다* 로 적는다. 남기면 읽는 쪽이 '없음' 대신 깨진 JSON 을 받는다.
+/// 쓰지 못한 때를 *1 · 3 이어도 없을 수 있다* 로 적는다. 남기면 읽는 쪽이 '없음' 대신 깨진 JSON 을 받는다. 썼으면 참 —
+/// 쓰지 못한 사실은 상태 파일의 `detail`(`result_file_unwritten`)에도 남는다.
 fn write_result_file(
     dir: &str,
     plan: &remedy_sdk::artifact::PlanEnvelope,
     body: remedy_sdk::artifact::ResultBody,
-) {
+) -> bool {
     let result = remedy_sdk::artifact::ResultEnvelope {
         schema_version: plan.schema_version,
         kind: remedy_sdk::artifact::ArtifactKind::Result,
@@ -1396,20 +1635,20 @@ fn write_result_file(
         body,
     };
     let path = format!("{dir}/{RESULT_FILE}");
-    if let Err(e) = write_json(&path, &result) {
-        let _ = std::fs::remove_file(&path);
-        let lang = ui().lang;
-        errln!(
-            "  {} {}",
-            lang.t("주의", "Note"),
-            lang.pick(
-                format!(
-                    "결과 파일을 쓰지 못했습니다 — 수행한 치료와 종료 코드는 그대로입니다: {e}"
-                ),
-                format!("could not write the result file; the treatment and exit code stand: {e}")
-            )
-        );
-    }
+    let Err(e) = write_json(&path, &result) else {
+        return true;
+    };
+    let _ = std::fs::remove_file(&path);
+    let lang = ui().lang;
+    errln!(
+        "  {} {}",
+        lang.t("주의", "Note"),
+        lang.pick(
+            format!("결과 파일을 쓰지 못했습니다 — 수행한 치료와 종료 코드는 그대로입니다: {e}"),
+            format!("could not write the result file; the treatment and exit code stand: {e}")
+        )
+    );
+    false
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
@@ -1500,7 +1739,7 @@ fn under_missing_root(m: &PluginManifest, u: &remedy_core::Unresolved, missing: 
     })
 }
 
-fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
+fn cmd_collect(raw: &[String]) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     let out = a.need("out")?;
     let meta = RunMeta::now();
@@ -1527,20 +1766,21 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
         None => {
             let roots = a.list("root");
             if roots.is_empty() {
-                return Err(ui()
-                    .lang
-                    .t(
+                return Err(Failure::new(
+                    Reason::BadArguments,
+                    Some("missing_option"),
+                    ui().lang.t(
                         "--plugin 또는 --root 중 하나는 있어야 합니다",
                         "either --plugin or --root is required",
-                    )
-                    .into());
+                    ),
+                ));
             }
             // 진단 모드 — 플러그인도 룰도 없다.
             remedy_core::collect_only(roots, &meta)?
         }
     };
 
-    write_json(out, &env)?;
+    write_json(out, &env).because(Reason::OutputUnwritable, "result_file")?;
     let count = |subject: &str| {
         env.body
             .observations
@@ -1577,12 +1817,12 @@ fn cmd_collect(raw: &[String]) -> Result<Code, Failure> {
     warn_incomplete(&obs, voice);
     note_not_applicable(&obs, kind, &[]);
     note_skipped_denied(&obs, kind);
-    Ok(outcome(&[], &obs, kind))
+    Ok(outcome_end(&[], &obs, kind))
 }
 
-fn cmd_evaluate(raw: &[String]) -> Result<Code, Failure> {
+fn cmd_evaluate(raw: &[String]) -> Result<End, Failure> {
     let a = parse_args(raw)?;
-    let artifacts = read_json(a.need("artifacts")?)?;
+    let artifacts = read_json(a.need("artifacts")?).because(Reason::BadInput, "artifacts_file")?;
     let rule = discover::open_local(a.need("plugin")?, EMBEDDED_ANCHOR)?;
     let m = &rule.manifest;
     let out = a.need("out")?;
@@ -1591,9 +1831,13 @@ fn cmd_evaluate(raw: &[String]) -> Result<Code, Failure> {
     let mut scan = remedy_core::pipeline::evaluate_with_rules(&artifacts, m, &rules)?;
     // 평가한 룰은 연 그 룰이다 — 스냅샷이 단 신원(다른 룰로 모은 것일 수 있다)을 옮기지 않고 갈아 끼운다.
     scan.plugins = vec![rule.identity(&rules)];
-    write_json(out, &scan)?;
+    write_json(out, &scan).because(Reason::OutputUnwritable, "result_file")?;
     report_scan(&scan, m);
-    Ok(outcome(&scan.body.verdicts, &scan.body.observation, m.kind))
+    Ok(outcome_end(
+        &scan.body.verdicts,
+        &scan.body.observation,
+        m.kind,
+    ))
 }
 
 /// 설정을 읽는다. **모순된 설정이면 여기서 멈춘다** (설계-03 §4).
@@ -1605,14 +1849,16 @@ fn load_limits(a: &Args) -> Result<remedy_core::Limits, Failure> {
         return Ok(remedy_core::Limits::default());
     };
     let cfg = remedy_core::Config::load(std::path::Path::new(path))
-        .map_err(|e| Failure::from(e.to_string()))?;
-    cfg.limits().map_err(|e| Failure::from(e.to_string()))
+        .map_err(|e| Failure::new(e.reason(), e.detail(), e.to_string()))?;
+    // 상한의 모순은 읽을 때(`Config::load`) 이미 거절한다 — 여기 닿지 않지만 같은 원인이다.
+    cfg.limits()
+        .map_err(|e| Failure::new(Reason::BadInput, Some("config"), e.to_string()))
 }
 
-fn cmd_plan(raw: &[String]) -> Result<Code, Failure> {
+fn cmd_plan(raw: &[String]) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     let limits = load_limits(&a)?;
-    let scan = read_json(a.need("scan")?)?;
+    let scan = read_json(a.need("scan")?).because(Reason::BadInput, "scan_file")?;
     let out = a.need("out")?;
 
     // `remediate` 는 매니페스트에 있고 scan.json 에는 없다 (설계-03 §2).
@@ -1642,7 +1888,7 @@ fn cmd_plan(raw: &[String]) -> Result<Code, Failure> {
         &state_dir(&a),
     )?;
     let p = remedy_core::plan_with(&scan, m.as_ref(), &allow, &limits, run_mode(&a))?;
-    write_json(out, &p)?;
+    write_json(out, &p).because(Reason::OutputUnwritable, "result_file")?;
     let (groups, actions) = (p.body.verdicts.len(), p.body.actions.len());
     outln!(
         "{}",
@@ -1662,7 +1908,7 @@ fn cmd_plan(raw: &[String]) -> Result<Code, Failure> {
     // 원래 적지 않는다.
     let kind = m.as_ref().and_then(|m| m.kind);
     note_skipped_denied(&p.body.observation, kind);
-    Ok(outcome(&p.body.verdicts, &p.body.observation, kind))
+    Ok(outcome_end(&p.body.verdicts, &p.body.observation, kind))
 }
 
 /// 계획에 넣지 못한 것을 **반드시 말한다**.
@@ -1719,9 +1965,9 @@ fn report_plan(
     );
 }
 
-fn cmd_scan(raw: &[String]) -> Result<Code, Failure> {
+fn cmd_scan(raw: &[String]) -> Result<End, Failure> {
     // 혼자 도는 검사 · 치료 뒤 다시 검사(`all.rs` 의 treat_all) — 걷기 기억 없이 새로 읽는다.
-    scan_one(raw, Keep::Always, None).map(|s| s.code)
+    scan_one(raw, Keep::Always, None).map(|s| s.end)
 }
 
 /// 결과 파일(`artifacts.json` · `scan.json` · `plan.json`)을 남기는 규칙.
@@ -1737,7 +1983,8 @@ enum Keep {
 
 /// `scan` 한 번 — *모두 검사만* 이 요약 줄과 결과 폴더를 정하는 재료.
 struct ScanOne {
-    code: Code,
+    /// 끝 — 번호와 원인([`outcome_end`]).
+    end: End,
     /// 요약 줄의 낱말 묶음([`Voice::of`]).
     voice: Voice,
     /// 다 보지 못한 까닭이 *검사할 경로가 전부 없음* 하나뿐 — **해당 없음**.
@@ -1772,8 +2019,11 @@ fn scan_one(
     // 거부한 검사가 치울 것은 **이번에 만든 폴더**뿐이다 — 운영자가 미리 만든 빈 폴더나 Windows 정션 ·
     // 디렉터리 링크(`remove_dir` 는 대상과 상관없이 링크째 지운다)는 그대로 둔다.
     let made_here = std::fs::symlink_metadata(dir).is_err();
-    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("{dir}: {e}"))
+        .because(Reason::OutputUnwritable, "out_dir")?;
     let mut meta = RunMeta::now();
+    status::note_run(&meta.run_id);
     tee::open(&state_dir(&a), &meta.run_id);
     banner(Some(m));
     warn_unsupported(m);
@@ -1800,7 +2050,8 @@ fn scan_one(
     let plan = remedy_core::plan_with(&scan, Some(m), &allow, &limits, run_mode(&a))?;
 
     let obs = &scan.body.observation;
-    let code = outcome(&scan.body.verdicts, obs, m.kind);
+    let end = outcome_end(&scan.body.verdicts, obs, m.kind);
+    let code = end.code();
     // 거부가 있으면 해당 없음이 아니다 — 점검이 건너뛰는 거부(K2)도 치료 룰에서는 못 본 자리다. 점검 룰은 여기 오지
     // 않는다(6 이면 `is_complete_for_check` 가 이미 거짓이다).
     let absent = code == Code::IncompleteObservation
@@ -1810,10 +2061,7 @@ fn scan_one(
     let review = obs.only_unconfirmed();
     let kept = keep == Keep::Always || !(code == Code::NoThreat || absent);
     if kept {
-        clear_result_file(dir)?;
-        write_json(&format!("{dir}/artifacts.json"), &artifacts)?;
-        write_json(&format!("{dir}/scan.json"), &scan)?;
-        write_json(&format!("{dir}/plan.json"), &plan)?;
+        write_result_files(dir, &artifacts, &scan, &plan)?;
         output_dir_line(dir);
     } else {
         // 비어 있을 때만 지운다 — 다른 무엇이 들어 있으면 그대로 둔다.
@@ -1833,7 +2081,7 @@ fn scan_one(
         Vec::new()
     };
     Ok(ScanOne {
-        code,
+        end,
         voice,
         absent,
         review,
@@ -2019,12 +2267,25 @@ fn refuse_unattended(removable: &[String], human: &[String]) -> Failure {
     };
     errln!("     {again}");
     Failure {
-        code: Code::GuardStop,
+        reason: Reason::UnattendedRefused,
+        // 둘 다면 앞에 적은 것(이동식 매체)이다.
+        detail: Some(if removable.is_empty() {
+            "root_certificate"
+        } else {
+            "removable_media"
+        }),
         message: message.into(),
     }
 }
 
-fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool, Failure> {
+/// 계획 하나의 승인 — 받았거나, 받지 못한 까닭(상태 파일 `not_approved` 의 `detail`).
+#[derive(Debug, PartialEq, Eq)]
+enum Approval {
+    Given,
+    Withheld(&'static str),
+}
+
+fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<Approval, Failure> {
     use std::io::IsTerminal;
 
     // **이동식 매체는 따로 묻는다.** 드라이브 문자는 재사용되므로 스냅샷을 뜬
@@ -2037,7 +2298,7 @@ fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool,
         // 판단할 사람은 화면 앞에만 있다(설계-09 P8). 사람이 있으면(아래 대화형 승인 · 메뉴) 그대로 수행한다.
         let human = needs_a_human_in(plan);
         if removable.is_empty() && human.is_empty() {
-            return Ok(true);
+            return Ok(Approval::Given);
         }
         return Err(refuse_unattended(&removable, &human));
     }
@@ -2060,10 +2321,10 @@ fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool,
                 "Pass --yes for unattended deployment. Nothing was done."
             )
         );
-        return Ok(false);
+        return Ok(Approval::Withheld("no_terminal"));
     }
     if !removable.is_empty() && !confirm_removable(&removable)? {
-        return Ok(false);
+        return Ok(Approval::Withheld("declined"));
     }
 
     // "진행하려면" 은 리눅스 하네스가 읽는 문구다.
@@ -2085,14 +2346,19 @@ fn approved(a: &Args, plan: &remedy_sdk::artifact::PlanEnvelope) -> Result<bool,
             "You can undo it later with the restore command.",
         )
     };
-    ask_yes(&format!(
+    let yes = ask_yes(&format!(
         "\n{} {undo}\n{}",
         lang.t("위 계획대로 치료합니다.", "The plan above will run."),
         lang.t(
             "진행하려면 y 또는 '예'를 입력하십시오: ",
             "Type y or 'yes' to proceed: "
         )
-    ))
+    ))?;
+    Ok(if yes {
+        Approval::Given
+    } else {
+        Approval::Withheld("declined")
+    })
 }
 
 /// 계획 여럿을 **한 번에** 승인받는다 — *찾은 것 모두 치료하기*([`treat_all`]). 규칙은 [`approved`]
@@ -2170,7 +2436,7 @@ fn ask_yes(prompt: &str) -> Result<bool, Failure> {
     let mut line = String::new();
     std::io::stdin()
         .read_line(&mut line)
-        .map_err(|e| Failure::from(e.to_string()))?;
+        .map_err(|e| Failure::new(Reason::BadInput, Some("approval_input"), e.to_string()))?;
     let ok = matches!(line.trim(), "예" | "yes" | "y" | "Y");
     if !ok {
         errln!(
@@ -2230,16 +2496,18 @@ fn confirm_restore() -> bool {
 fn cmd_apply(
     raw: &[String],
     integrity: &remedy_core::integrity::SelfIntegrity,
-) -> Result<Code, Failure> {
+) -> Result<End, Failure> {
     let a = parse_args(raw)?;
     tee::open(&state_dir(&a), &format!("apply-{}", std::process::id()));
     banner(None);
-    let plan: remedy_sdk::artifact::PlanEnvelope = read_json(a.need("plan")?)?;
+    let plan: remedy_sdk::artifact::PlanEnvelope =
+        read_json(a.need("plan")?).because(Reason::BadInput, "plan_file")?;
     // `run_id` 는 회차 로그의 이름이 된다 — 이름으로 쓰기 전에 모양을 본다. 받지 않으면 로그는
     // `apply-<pid>` 이름 그대로 그 사유를 남긴다.
     if let Some(why) = remedy_core::apply::run_id_problem(&plan.run_id) {
         return Err(remedy_core::PipelineError::Envelope(vec![why]).into());
     }
+    status::note_run(&plan.run_id);
     tee::rename(&plan.run_id);
     let mut gate = Gate::new(&a)?;
     // 읽기 상한의 차례 — `--plugin` 룰(주면 늘 연다) → 계획에 실린 값 → 없음(상한을 대야 하는 동작은 5).
@@ -2266,7 +2534,7 @@ fn cmd_apply(
 fn cmd_run(
     raw: &[String],
     integrity: &remedy_core::integrity::SelfIntegrity,
-) -> Result<Code, Failure> {
+) -> Result<End, Failure> {
     let p = prepare_run(raw, true)?;
     run_apply(
         &p.a,
@@ -2402,6 +2670,7 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     warn_unsupported(m);
 
     let mut meta = RunMeta::now();
+    status::note_run(&meta.run_id);
     if own_log {
         tee::rename(&meta.run_id);
     }
@@ -2424,11 +2693,10 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     gate.ceiling = Some(Ceiling::SameRun(scan.body.scan_roots.clone()));
 
     if let Some(dir) = a.get("out-dir") {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
-        clear_result_file(dir)?;
-        write_json(&format!("{dir}/artifacts.json"), &artifacts)?;
-        write_json(&format!("{dir}/scan.json"), &scan)?;
-        write_json(&format!("{dir}/plan.json"), &plan)?;
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("{dir}: {e}"))
+            .because(Reason::OutputUnwritable, "out_dir")?;
+        write_result_files(dir, &artifacts, &scan, &plan)?;
         if ui().verbose {
             output_dir_line(dir);
         }
@@ -2470,7 +2738,7 @@ fn run_apply(
     voice: Voice,
     scan_warned: bool,
     result_dir: Option<&str>,
-) -> Result<Code, Failure> {
+) -> Result<End, Failure> {
     let lang = ui().lang;
     let kind = voice.kind();
     gate.admit(plan)?;
@@ -2486,7 +2754,8 @@ fn run_apply(
     }
 
     if plan.body.actions.is_empty() {
-        let code = outcome(&plan.body.verdicts, &plan.body.observation, kind);
+        let end = nothing_to_do(plan, kind);
+        let code = end.code();
         outln!(
             "{}",
             if kind == Some(PluginKind::Check) {
@@ -2517,7 +2786,7 @@ fn run_apply(
                 lang
             )
         );
-        return Ok(code);
+        return Ok(end);
     }
 
     // **드라이런은 잠금도 잡지 않는다.** 아무것도 바꾸지 않으므로 다른
@@ -2530,18 +2799,57 @@ fn run_apply(
             remedy_sdk::i18n::deco().dash(),
             lang.t("아무것도 변경하지 않았습니다.", "nothing was changed.")
         );
-        return Ok(Code::FoundNotRemediated);
+        return Ok(End::new(Reason::DryRun, None));
     }
 
-    if !approved(a, plan)? {
-        return Ok(Code::FoundNotRemediated);
+    if let Approval::Withheld(why) = approved(a, plan)? {
+        return Ok(End::new(Reason::NotApproved, Some(why)));
     }
     let report = execute(a, plan, gate, integrity, started, kind)?;
     let code = report.body.exit_code;
-    if let Some(dir) = result_dir {
-        write_result_file(dir, plan, report.body);
+    let reboot = report.body.reboot_required;
+    let written = result_dir.is_none_or(|dir| write_result_file(dir, plan, report.body));
+    Ok(treated(code, reboot, written))
+}
+
+/// 바꿀 것이 없는 계획의 끝 — 판정이 섰으면 2(`found`)이고 갈래는 까닭이다: 점검 룰이라 바꾸지 않는다(`check`) ·
+/// 무인 실행에서 동작이 모두 미뤄졌다(`deferred`) · 허용 목록 · 가드가 다 걸렀다(`nothing_to_change`). 판정이 없으면
+/// 검사의 끝과 같다([`outcome_end`]).
+fn nothing_to_do(plan: &remedy_sdk::artifact::PlanEnvelope, kind: Option<PluginKind>) -> End {
+    let end = outcome_end(&plan.body.verdicts, &plan.body.observation, kind);
+    if end.reason != Reason::Found {
+        return end;
     }
-    Ok(code)
+    let why = if kind == Some(PluginKind::Check) {
+        "check"
+    } else if !plan.body.deferred.is_empty() {
+        "deferred"
+    } else {
+        "nothing_to_change"
+    };
+    End::new(Reason::Found, Some(why))
+}
+
+/// 실행기가 수행을 마쳤다 — 번호는 실행기가 결과에 정한 값(1 · 3)이다. 갈래는 다시 시작해야 끝나는가
+/// (`reboot_required`)가 먼저, 그다음 `run --out-dir` 의 결과 파일을 쓰지 못했는가(`result_file_unwritten`)다.
+fn treated(code: Code, reboot_required: bool, result_written: bool) -> End {
+    debug_assert!(
+        matches!(code, Code::Remediated | Code::PartialFailure),
+        "실행기의 번호는 1 · 3 이다: {code:?}"
+    );
+    let reason = if code == Code::PartialFailure {
+        Reason::Partial
+    } else {
+        Reason::Treated
+    };
+    let detail = if reboot_required {
+        Some("reboot_required")
+    } else if !result_written {
+        Some("result_file_unwritten")
+    } else {
+        None
+    };
+    End::new(reason, detail)
 }
 
 /// 승인을 받은 계획을 수행한다 — 잠금 · 실행 · 진행 줄 · 재시작 조언 · 마무리 표. 실행기의 보고를 그대로
@@ -2570,15 +2878,20 @@ fn execute(
     gate.admit(plan)?;
     // 승인 **뒤에** 잠근다. 사람이 화면을 보는 동안 다른 인스턴스를 막아 둘
     // 이유가 없고, 승인을 기다리는 사이 잠금을 쥐고 있으면 무인 배포가 막힌다.
-    let _lock = remedy_core::RunLock::acquire(&state_dir).map_err(|e| Failure {
-        code: Code::GuardStop,
-        message: e.to_string(),
-    })?;
+    let _lock = remedy_core::RunLock::acquire(&state_dir)
+        .map_err(|e| Failure::new(e.reason(), e.detail(), e.to_string()))?;
 
     let sink = match a.get("events") {
-        Some(spec) => Some(NdjsonSink::open(spec)?),
+        Some(spec) => {
+            Some(NdjsonSink::open(spec).because(Reason::OutputUnwritable, "events_file")?)
+        }
         None => None,
     };
+    // 진행은 늘 감싸개를 지난다 — `--events` 가 없어도 파괴를 시작했는지(E4) 안다.
+    let watch = Watch::new(
+        sink.as_ref()
+            .map(|s| s as &dyn remedy_core::apply::Progress),
+    );
     let backend = remedy_core::restore::default_backend();
     // 시계는 여기서 한 번 읽어 넘긴다. 실행기가 직접 읽으면 같은 입력이 매번
     // 다른 저널을 만든다. 이어받은 실행에서 이 값이 **계획의 생성 시각과 다른
@@ -2587,12 +2900,12 @@ fn execute(
     // 빌드도 파괴를 하게 됐으므로(2026-09-02) 그 사실이 기록에 있어야 한다.
     let mut ex = remedy_core::apply::Executor::new(&backend, &state_dir)
         .with_clock(RunMeta::now().created)
-        .with_self_integrity(integrity.id());
-    if let Some(s) = &sink {
-        ex = ex.with_progress(s);
-    }
+        .with_self_integrity(integrity.id())
+        .with_progress(&watch);
     if let Some(p) = a.get("passphrase-file") {
-        let text = std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
+        let text = std::fs::read_to_string(p)
+            .map_err(|e| format!("{p}: {e}"))
+            .because(Reason::BadInput, "key_file")?;
         ex = ex.with_keys(remedy_core::apply::KeyPolicy {
             passphrase: Some(text.trim_end_matches(['\r', '\n']).to_string()),
             org_public: load_org_public(a)?,
@@ -2612,13 +2925,9 @@ fn execute(
     outln!("{}", lang.t("치료를 시작합니다.", "Starting treatment."));
     // 치료도 심장박동 안에서 — 외부 도구를 죽이지 않기로 했으니 오래 도는
     // 도구는 여기서 보여야 한다 (결정 2026-09-07).
-    let report =
-        tee::with_heartbeat(ui().verbose, tee::Beat::Apply, || ex.apply(plan)).map_err(|e| {
-            Failure {
-                code: e.exit_code(),
-                message: e.to_string(),
-            }
-        })?;
+    // 실패의 원인은 진행 감싸개가 가른다 — `backed_up` · `resumed` 를 본 뒤의 상태 폴더 실패는 '바꿨을 수 있다'(E4).
+    let report = tee::with_heartbeat(ui().verbose, tee::Beat::Apply, || ex.apply(plan))
+        .map_err(|e| apply_failure(&e, watch.changed()))?;
 
     // **이어받았다는 사실을 먼저 말한다.** 그러지 않으면 Action 10건짜리 계획에
     // "3건 수행 완료" 가 뜨고, 읽는 사람은 7건이 조용히 빠졌다고 읽는다.
@@ -3225,13 +3534,19 @@ fn load_org_public(a: &Args) -> Result<Option<[u8; 32]>, Failure> {
     let Some(p) = a.get("org-public-file") else {
         return Ok(None);
     };
-    let raw = std::fs::read(p).map_err(|e| format!("{p}: {e}"))?;
-    let pk: [u8; 32] = raw.as_slice().try_into().map_err(|_| {
-        ui().lang.pick(
-            format!("{p}: 조직 공개키는 32바이트여야 합니다"),
-            format!("{p}: the organization public key must be 32 bytes"),
-        )
-    })?;
+    let raw = std::fs::read(p)
+        .map_err(|e| format!("{p}: {e}"))
+        .because(Reason::BadInput, "key_file")?;
+    let pk: [u8; 32] = raw
+        .as_slice()
+        .try_into()
+        .map_err(|_| {
+            ui().lang.pick(
+                format!("{p}: 조직 공개키는 32바이트여야 합니다"),
+                format!("{p}: the organization public key must be 32 bytes"),
+            )
+        })
+        .because(Reason::BadInput, "key_file")?;
     Ok(Some(pk))
 }
 
@@ -3386,7 +3701,9 @@ fn fresh_dir(base: &std::path::Path, stamp: &str) -> std::path::PathBuf {
 
 /// 메뉴 작업의 결과 폴더를 짓는다.
 fn make_out(out: &std::path::Path) -> Result<(), Failure> {
-    std::fs::create_dir_all(out).map_err(|e| Failure::from(format!("{}: {e}", out.display())))
+    std::fs::create_dir_all(out)
+        .map_err(|e| format!("{}: {e}", out.display()))
+        .because(Reason::OutputUnwritable, "out_dir")
 }
 
 fn indent(s: &str) -> String {
@@ -3521,15 +3838,55 @@ fn report_scan(scan: &remedy_sdk::artifact::ScanEnvelope, m: &PluginManifest) {
 /// 불완전성은 "없다" 를 뒤집을 뿐 **"있다" 를 뒤집지 못한다** — 위협을 찾았다면
 /// 그 발견은 유효하므로 2 가 우선한다.
 fn outcome(verdicts: &[String], obs: &Observation, kind: Option<PluginKind>) -> Code {
+    outcome_end(verdicts, obs, kind).code()
+}
+
+/// [`outcome`] 의 번호와 그 원인 — 찾았으면 `found`, 다 봤고 없으면 `done`, 다 보지 못했으면 [`unseen_end`].
+fn outcome_end(verdicts: &[String], obs: &Observation, kind: Option<PluginKind>) -> End {
     if !verdicts.is_empty() {
         // P2 에는 치료가 없으므로 찾으면 항상 이 코드다.
-        return Code::FoundNotRemediated;
+        return End::new(Reason::Found, None);
     }
     if complete_enough(obs, kind) {
-        Code::NoThreat
+        End::new(Reason::Done, None)
     } else {
-        Code::IncompleteObservation
+        unseen_end(obs, kind)
     }
+}
+
+/// 다 보지 못한 끝(6) — `detail` 은 다 보지 못한 첫 까닭의 칸 이름이다(사유 줄과 같은 차례 · [`unseen_first`]).
+/// 그 까닭이 룰이 선언한 확인 필요뿐이면 `needs_review`(사람이 본다), 아니면 `not_all_seen`(다시 부른다)이다.
+fn unseen_end(obs: &Observation, kind: Option<PluginKind>) -> End {
+    let first = unseen_first(obs, kind);
+    let reason = if first == Some("unconfirmed") {
+        Reason::NeedsReview
+    } else {
+        Reason::NotAllSeen
+    };
+    End::new(reason, first)
+}
+
+/// 다 보지 못한 첫 까닭 — [`Observation`] 의 칸 이름이고 차례는 사유 줄([`Observation::reasons_in`])과 같다. 종류의
+/// 면제([`complete_enough`])를 따른다: 점검 룰은 '선언한 자리 전부 없음' 을 세지 않고, 관리자로도 열리지 않는 폴더를
+/// 건너뛰면(K2) 거부도 세지 않는다. 확인 필요(`unconfirmed`)는 맨 뒤다 — 그것이 첫 까닭이면 그것뿐이다.
+fn unseen_first(obs: &Observation, kind: Option<PluginKind>) -> Option<&'static str> {
+    let check = kind == Some(PluginKind::Check);
+    [
+        (obs.truncated, "truncated"),
+        (!obs.unreadable_records.is_empty(), "unreadable_records"),
+        (
+            obs.denied_dirs > 0 && !(check && obs.check_skips_denied()),
+            "denied_dirs",
+        ),
+        (!obs.uncollected_subjects.is_empty(), "uncollected_subjects"),
+        (!check && obs.all_roots_missing(), "missing_roots"),
+        (!obs.unreadable_roots.is_empty(), "unreadable_roots"),
+        (!obs.unevaluated_rules.is_empty(), "unevaluated_rules"),
+        (!obs.unreadable_versions.is_empty(), "unreadable_versions"),
+        (!obs.unconfirmed.is_empty(), "unconfirmed"),
+    ]
+    .into_iter()
+    .find_map(|(seen, name)| seen.then_some(name))
 }
 
 /// 이 관측 위에서 "없다" 를 말할 수 있는가 — **플러그인 종류를 함께 본다.**

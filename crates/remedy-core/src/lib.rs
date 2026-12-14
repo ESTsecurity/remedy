@@ -37,8 +37,8 @@ pub mod apply {
     /// 실행 전 다시 검사 — 실행기에 계획을 넘기기 전에 부른다(`crate::admit` 의 모듈 문서).
     pub use crate::admit::{admit, run_id_problem, Admission, NextStep, RUN_ID_MAX};
     pub use remedy_apply::{
-        plan_path, Event, Executor, KeyPolicy, Progress, Report, Restart, Resume, ScheduledVerify,
-        VerifyRequest,
+        plan_path, ApplyError, Event, Executor, KeyPolicy, Progress, Report, Restart, Resume,
+        ScheduledVerify, VerifyRequest,
     };
 
     /// 아직 끝나지 않은 실행의 `run_id`.

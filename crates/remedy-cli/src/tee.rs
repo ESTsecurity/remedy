@@ -12,7 +12,9 @@
 //! 배포 빌드는 `panic = "abort"` 다. 훅이 없으면 화면에 아무것도 없이 사라지고
 //! 종료 코드는 0–7 계약 밖의 값이 된다. 훅은 (1) 상태 폴더 `logs/crash-<시각>.txt`
 //! 에 무엇이 어디서 죽었는지 적고, (2) 회차 로그가 열려 있으면 거기에도 적고,
-//! (3) 화면에 두 언어로 알린 뒤, (4) **종료 코드 7** 로 나간다 (결정 2026-09-07).
+//! (3) 화면에 두 언어로 알린 뒤, (4) 상태 파일(`--status-file`)을 받았으면 `crashed` 로
+//! 쓰고, (5) **종료 코드 7** 로 나간다 (결정 2026-09-07). 훅은 회차 로그 · 다룬 회차의 잠금을
+//! 기다리지 않는다 — 패닉이 그 잠금을 쥔 채 났으면 같은 스레드가 다시 잡으며 멈춘다(`try_lock` 만).
 //! `process::exit` 는 소멸자를 돌리지 않지만 저널은 줄마다 `sync_data` 했고
 //! 잠금 파일은 OS 가 푼다.
 //!
@@ -319,12 +321,58 @@ pub fn path() -> Option<PathBuf> {
     with_log(|l| l.path().to_path_buf())
 }
 
+/// [`path`] 와 같되 **잠금을 기다리지 않는다** — 패닉 훅이 쓴다. 회차 로그를 쓰던 중(`emit` 안)에 난 패닉이면 같은
+/// 스레드가 그 잠금을 쥐고 있어, 기다리면 7 도 크래시 파일도 없이 멈춘다. 쥐어져 있으면 `None` 이다.
+fn path_now() -> Option<PathBuf> {
+    let guard = match RUNLOG.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    guard.as_ref().map(|l| l.path().to_path_buf())
+}
+
 /// 크래시 기록이 갈 폴더 — 정해진 상태 폴더, 없으면 기본 상태 폴더.
 fn crash_dir() -> PathBuf {
     STATE_DIR
         .get()
         .cloned()
         .unwrap_or_else(remedy_core::restore::default_state_dir)
+}
+
+/// 크래시 기록의 몸 — 패닉 훅이 짓는다. **잠금을 기다리지 않는다**: 회차 로그 경로는 [`path_now`] 로 읽는다(패닉이
+/// 로그를 쓰던 중이었으면 같은 스레드가 그 잠금을 쥐고 있다).
+fn crash_body(at: &str, where_: &str, what: &str) -> String {
+    // 훅 안에서 다시 패닉하면 7 도 크래시 파일도 없이 abort 한다 — `args()` 가 아니라 손실 변환(위 `open` 과 같다).
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let body = format!(
+        "remedy {} · internal error (panic)\nat    : {at}\nwhere : {where_}\nwhat  : {what}\nargs  : {}\nos    : {}\nrun log: {}\n",
+        env!("CARGO_PKG_VERSION"),
+        args.join(" "),
+        std::env::consts::OS,
+        // 기다리는 [`path`] 가 아니다 — 패닉이 로그를 쓰던 중이었으면 같은 스레드가 잠금을 쥐고 있다.
+        path_now().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into()),
+    );
+    // 멈춘 끝에 죽었다면 어디까지 걸었는지가 단서다.
+    let prog = remedy_core::platform::progress::snapshot();
+    format!(
+        "{body}stage : {}\nwalk  : {} dirs · {} entries · {} processed · last {}\n",
+        if prog.stage.is_empty() {
+            "-"
+        } else {
+            prog.stage
+        },
+        prog.dirs,
+        prog.entries,
+        prog.processed,
+        if prog.current.is_empty() {
+            "-"
+        } else {
+            prog.current.as_str()
+        }
+    )
 }
 
 /// 패닉 훅. `main` 이 언어를 정한 직후 한 번 단다.
@@ -341,35 +389,7 @@ pub fn install_panic_hook() {
             .location()
             .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
             .unwrap_or_else(|| "?".into());
-        // 훅 안에서 다시 패닉하면 7 도 크래시 파일도 없이 abort 한다 — `args()` 가 아니라 손실 변환(위 `open` 과 같다).
-        let args: Vec<String> = std::env::args_os()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let body = format!(
-            "remedy {} · internal error (panic)\nat    : {at}\nwhere : {where_}\nwhat  : {what}\nargs  : {}\nos    : {}\nrun log: {}\n",
-            env!("CARGO_PKG_VERSION"),
-            args.join(" "),
-            std::env::consts::OS,
-            path().map(|p| p.display().to_string()).unwrap_or_else(|| "-".into()),
-        );
-        // 멈춘 끝에 죽었다면 어디까지 걸었는지가 단서다.
-        let prog = remedy_core::platform::progress::snapshot();
-        let body = format!(
-            "{body}stage : {}\nwalk  : {} dirs · {} entries · {} processed · last {}\n",
-            if prog.stage.is_empty() {
-                "-"
-            } else {
-                prog.stage
-            },
-            prog.dirs,
-            prog.entries,
-            prog.processed,
-            if prog.current.is_empty() {
-                "-"
-            } else {
-                prog.current.as_str()
-            }
-        );
+        let body = crash_body(&at, &where_, &what);
         // 1) 크래시 파일 — 상태 폴더, 안 되면 임시 폴더.
         let mut written: Option<PathBuf> = None;
         for dir in [crash_dir(), std::env::temp_dir().join("remedy")] {
@@ -414,7 +434,8 @@ pub fn install_panic_hook() {
                 )
             ),
         };
-        let code = remedy_sdk::artifact::ExitCode::InternalError;
+        let reason = remedy_sdk::artifact::Reason::Crashed;
+        let code = reason.code();
         let _ = writeln!(
             err,
             "  ({} {}: {})",
@@ -422,6 +443,11 @@ pub fn install_panic_hook() {
             code.code(),
             code.meaning_in(lang)
         );
+        // 4) 상태 파일 — 받았으면 마지막으로. 다룬 회차는 기다리지 않고 읽는다(`try_lock`). 쓰지 못하면 한 줄 남기고
+        // 삼킨다.
+        if let Err(u) = crate::status::write(reason, Some("panic"), crate::status::Wait::No) {
+            let _ = writeln!(err, "{}", u.line(Some(lang)));
+        }
         drop(err);
         std::process::exit(i32::from(code.code()));
     }));
@@ -719,6 +745,32 @@ mod tests {
     /// 언어가 아니라 장식이라 영어 화면에도 나온다(장식은 터미널이 정한다).
     fn has_hangul(s: &str) -> bool {
         s.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c))
+    }
+
+    /// **패닉 훅은 회차 로그 잠금을 기다리지 않는다** — 로그를 쓰던 중(`emit` 안)에 난 패닉이면 같은 스레드가 그 잠금을
+    /// 쥐고 있어, 기다리는 [`super::path`] 를 부르면 7 도 크래시 파일도 없이 멈춘다. 다른 스레드가 잠금을 쥔 동안 훅이
+    /// 짓는 크래시 기록의 몸([`super::crash_body`])과 `path_now` 는 곧바로 끝나야 하고, 회차 로그 칸은 `-` 다.
+    #[test]
+    fn the_panic_hook_does_not_wait_for_the_run_log_lock() {
+        let held = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let h = held.clone();
+        let holder = std::thread::spawn(move || {
+            let _g = super::RUNLOG.lock().unwrap_or_else(|e| e.into_inner());
+            h.wait();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        });
+        held.wait();
+        let t = std::time::Instant::now();
+        let body = super::crash_body("at", "where", "what");
+        let got = super::path_now();
+        let waited = t.elapsed();
+        holder.join().expect("잠금을 쥔 스레드");
+        assert!(
+            waited < std::time::Duration::from_secs(1),
+            "잠금을 기다렸다: {waited:?}"
+        );
+        assert_eq!(got, None);
+        assert!(body.contains("\nrun log: -\n"), "{body}");
     }
 
     #[test]

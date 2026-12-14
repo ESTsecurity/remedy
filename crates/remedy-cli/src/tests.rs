@@ -477,7 +477,7 @@ fn a_rule_that_is_not_a_remote_check_is_refused_in_the_screen_language() {
     // 시험 실행 파일의 화면은 기본값(영어)이다 — 영어 줄로 거절한다.
     let e = net_kind(&gate_manifest("not-net", "1.0.0")).expect_err("네트워크 점검 룰이 아니다");
     assert_eq!(e.message, NOT_A_REMOTE_CHECK.1);
-    assert_eq!(e.code, Code::UsageError);
+    assert_eq!(e.code(), Code::UsageError);
 }
 
 /// 치료하고 돌아온 메뉴 — 룰 있음 · 되돌릴 회차 있음(유지 확인 3 · 복원 4 · 신고 5 가 선다).
@@ -983,7 +983,7 @@ fn parse_args_refuses_a_second_value_option() {
             let e = parse_args(&args(&words))
                 .err()
                 .unwrap_or_else(|| panic!("{words:?} 를 받았다"));
-            assert!(e.contains(&flag), "{words:?}: {e}");
+            assert!(e.message.contains(&flag), "{words:?}: {e}");
         }
         // 다른 옵션 사이에 끼어도 거절한다.
         let e = parse_args(&args(&[&flag, "a", "--yes", "--root", "r", &flag, "b"]));
@@ -1014,7 +1014,7 @@ fn parse_args_refuses_a_second_plugin() {
         let e = parse_args(&args(words))
             .err()
             .unwrap_or_else(|| panic!("{words:?} 를 받았다"));
-        assert!(e.contains("--plugin"), "{words:?}: {e}");
+        assert!(e.message.contains("--plugin"), "{words:?}: {e}");
     }
     assert!(parse_args(&args(&["--plugin", "a", "--out-dir", "o"])).is_ok());
 }
@@ -1055,12 +1055,13 @@ fn route_is_refused_when_plugin_is_given_twice() {
     );
     match two {
         Route::Refused(f) => {
-            assert_eq!(f.code, Code::UsageError, "--plugin 둘의 종료 코드");
+            assert_eq!(f.code(), Code::UsageError, "--plugin 둘의 종료 코드");
             assert_eq!(
                 f.message,
                 parse_args(&args(&["--plugin", &p, "--plugin", &p]))
                     .err()
-                    .expect("해석이 --plugin 둘을 받았다"),
+                    .expect("해석이 --plugin 둘을 받았다")
+                    .message,
                 "갈림길과 해석의 문장이 다르다"
             );
         }
@@ -1083,7 +1084,7 @@ fn restore_refuses_dry_run_before_reading_anything() {
         words.extend(["--state-dir".to_string(), state.clone()]);
         match cmd_restore(&words) {
             Err(f) => {
-                assert_eq!(f.code, Code::UsageError, "{words:?}");
+                assert_eq!(f.code(), Code::UsageError, "{words:?}");
                 assert!(f.message.contains("--dry-run"), "{words:?}: {}", f.message);
             }
             Ok(c) => panic!("{words:?} 가 {c:?} 로 끝났다"),
@@ -1118,10 +1119,20 @@ fn contract_rows(name: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// 계약 문서의 `options` 블록이 해석기와 같은가 — (a) 적힌 옵션을 해석기가 안다(`KNOWN_OPTIONS`) (b) 꼴이
-/// '스위치' 인 것과 `SWITCHES` 가 같다 (c) '값 여럿' 인 것과 목록으로 읽는 옵션(`REPEATABLE`)이 같다.
+/// 계약 문서의 `options` 블록이 해석기와 같은가 — (a) 적힌 옵션을 해석기가 안다(`KNOWN_OPTIONS`, 또는 해석 전에
+/// 떼는 전역 값 옵션 `GLOBAL_VALUE_OPTIONS` — 그 꼴은 '값') (b) 꼴이 '스위치' 인 것과 `SWITCHES` 가 같다 (c) '값
+/// 여럿' 인 것과 목록으로 읽는 옵션(`REPEATABLE`)이 같다. 전역 값 옵션 목록은 떼는 자리의 이름(`status::OPTION`)과 같다.
 #[test]
 fn contract_options_match_known_options() {
+    let taken: Vec<String> = GLOBAL_VALUE_OPTIONS
+        .iter()
+        .map(|k| format!("--{k}"))
+        .collect();
+    assert_eq!(
+        taken,
+        [status::OPTION],
+        "전역 값 옵션 목록이 떼는 자리와 다르다"
+    );
     let rows = contract_rows("options");
     assert!(!rows.is_empty(), "options 블록에 몸 줄이 없다");
     for row in &rows {
@@ -1135,6 +1146,14 @@ fn contract_options_match_known_options() {
             ["값", "스위치", "값 여럿"].contains(&form),
             "--{name} 의 꼴 '{form}' 은 값 · 스위치 · 값 여럿 가운데 하나가 아니다"
         );
+        if GLOBAL_VALUE_OPTIONS.contains(&name) {
+            assert_eq!(form, "값", "전역 값 옵션 --{name} 의 꼴은 '값' 이다");
+            assert!(
+                !KNOWN_OPTIONS.contains(&name),
+                "--{name} 이 전역 값 옵션이면서 하위 명령의 옵션이다"
+            );
+            continue;
+        }
         assert!(
             KNOWN_OPTIONS.contains(&name),
             "문서의 --{name} 을 해석기가 모른다"
@@ -1162,7 +1181,7 @@ fn missing_value_and_bare_word_are_rejected() {
     let e = parse_args(&args(&["--out"]))
         .err()
         .expect("값이 없는데 --out 이 받아들여졌다");
-    assert!(e.contains("--out"), "{e}");
+    assert!(e.message.contains("--out"), "{e}");
     assert!(parse_args(&args(&["out", "x"])).is_err(), "'--' 가 없다");
     assert!(parse_args(&args(&[])).unwrap().need("out").is_err());
 }
@@ -1174,7 +1193,7 @@ fn an_unknown_option_is_refused_instead_of_ignored() {
     let e = parse_args(&args(&["--plugin", "p", "--dryrun", "--yes"]))
         .err()
         .expect("오타 옵션이 받아들여졌다");
-    assert!(e.contains("--dryrun"), "{e}");
+    assert!(e.message.contains("--dryrun"), "{e}");
     assert!(parse_args(&args(&["--plugin", "p", "--dry-run", "--yes"])).is_ok());
     for k in KNOWN_OPTIONS {
         let flag = format!("--{k}");
@@ -1236,7 +1255,7 @@ fn a_value_option_needs_a_real_value() {
             .err()
             .unwrap_or_else(|| panic!("{words:?} 를 받았다"));
         assert!(
-            e.contains("값이 없습니다") || e.contains("has no value"),
+            e.message.contains("값이 없습니다") || e.message.contains("has no value"),
             "{words:?}: {e}"
         );
     }
@@ -1275,7 +1294,7 @@ fn a_lang_without_its_value_is_refused_not_swallowing_the_next_option() {
         args(&["run", "--plugin", "p", "--lang", "--dry-run", "--yes"])
     );
     let e = parse_args(&rest[1..]).err().expect("남은 --lang 을 받았다");
-    assert!(e.contains("--lang"), "{e}");
+    assert!(e.message.contains("--lang"), "{e}");
 
     // 값이 있으면 전처럼 걷는다 — 맨 끝의 `--lang` 도 전처럼 조용히 지나간다(화면 말만 정하는 옵션).
     let (rest, lang, _, _) = split_global(args(&["scan", "--lang", "ko", "--out-dir", "o"]));
@@ -1291,12 +1310,21 @@ fn refused_words_are_repeated_without_values_or_control_characters() {
     let e = parse_args(&args(&["--url=http://user:secret@h/"]))
         .err()
         .unwrap();
-    assert!(e.contains("--url=…") && !e.contains("secret"), "{e}");
+    assert!(
+        e.message.contains("--url=…") && !e.message.contains("secret"),
+        "{e}"
+    );
     let e = parse_args(&args(&["bare\u{1b}[2Jword"])).err().unwrap();
-    assert!(e.contains("bare?[2Jword") && !e.contains('\u{1b}'), "{e}");
+    assert!(
+        e.message.contains("bare?[2Jword") && !e.message.contains('\u{1b}'),
+        "{e}"
+    );
     let long = format!("--{}", "x".repeat(60));
     let e = parse_args(&args(&[long.as_str()])).err().unwrap();
-    assert!(e.contains('…') && !e.contains(&"x".repeat(41)), "{e}");
+    assert!(
+        e.message.contains('…') && !e.message.contains(&"x".repeat(41)),
+        "{e}"
+    );
 }
 
 #[test]
@@ -1905,7 +1933,7 @@ fn a_list_naming_the_rule_stops_it_with_five() {
     );
     let a = gate_args(&state, Some(&pk));
     let f = revocation_gate(&a, &gate_manifest("gate-demo", "1.0.0")).unwrap_err();
-    assert_eq!(f.code, Code::GuardStop, "{}", f.message);
+    assert_eq!(f.code(), Code::GuardStop, "{}", f.message);
     assert!(
         f.message.contains("gate-demo") && f.message.contains("lab reason"),
         "{}",
@@ -1941,7 +1969,7 @@ fn a_list_signed_by_another_key_stops_with_five() {
         &gate_manifest("gate-demo", "1.0.0"),
     )
     .unwrap_err();
-    assert_eq!(f.code, Code::GuardStop, "{}", f.message);
+    assert_eq!(f.code(), Code::GuardStop, "{}", f.message);
 }
 
 #[test]
@@ -1958,7 +1986,7 @@ fn an_older_list_than_already_seen_stops_with_five() {
         &gate_manifest("gate-demo", "1.0.0"),
     )
     .unwrap_err();
-    assert_eq!(f.code, Code::GuardStop, "{}", f.message);
+    assert_eq!(f.code(), Code::GuardStop, "{}", f.message);
 }
 
 #[test]
@@ -2325,7 +2353,7 @@ fn result_file_that_could_not_be_written_is_not_left_behind() {
 fn refused_unattended(plan: &remedy_sdk::artifact::PlanEnvelope) -> Failure {
     let yes = parse_args(&args(&["--yes"])).expect("--yes");
     match approved(&yes, plan) {
-        Ok(go) => panic!("무인 승인이 거절하지 않았다(승인 {go})"),
+        Ok(go) => panic!("무인 승인이 거절하지 않았다(승인 {go:?})"),
         Err(f) => f,
     }
 }
@@ -2341,7 +2369,7 @@ fn unattended_approved_refuses_a_certificate_removal_by_op() {
           "because": ["cert#0"], "reversible": true, "risk": "high" }
     ]));
     let f = refused_unattended(&cert);
-    assert_eq!(f.code, Code::GuardStop);
+    assert_eq!(f.code(), Code::GuardStop);
     assert_eq!(
         f.message,
         "Removing a trusted root certificate cannot be approved in unattended mode"
@@ -2357,7 +2385,7 @@ fn unattended_approved_refuses_a_certificate_removal_by_op() {
     ]));
     let yes = parse_args(&args(&["--yes"])).expect("--yes");
     assert!(
-        matches!(approved(&yes, &plain), Ok(true)),
+        matches!(approved(&yes, &plain), Ok(Approval::Given)),
         "인증서 · 이동식 매체가 없는 계획을 무인 승인이 막았다"
     );
 }
@@ -2376,7 +2404,7 @@ fn unattended_approved_names_removable_media_and_certificates_together() {
         "because": ["cert#0"], "reversible": true, "risk": "high"
     });
     let both = refused_unattended(&hand_plan(serde_json::json!([usb.clone(), cert])));
-    assert_eq!(both.code, Code::GuardStop);
+    assert_eq!(both.code(), Code::GuardStop);
     assert_eq!(
         both.message,
         "Targets on removable media and removing a trusted root certificate cannot be approved in \
@@ -2385,7 +2413,7 @@ fn unattended_approved_names_removable_media_and_certificates_together() {
     assert!(!has_hangul(&both.message), "{}", both.message);
 
     let only_usb = refused_unattended(&hand_plan(serde_json::json!([usb])));
-    assert_eq!(only_usb.code, Code::GuardStop);
+    assert_eq!(only_usb.code(), Code::GuardStop);
     assert_eq!(
         only_usb.message,
         "Targets on removable media cannot be approved in unattended mode"
@@ -2440,7 +2468,7 @@ fn evaluate_names_the_rule_it_opened_and_collect_names_none() {
         serde_json::from_str(&std::fs::read_to_string(p).expect("읽기")).expect("JSON")
     };
 
-    let done = |what: &str, r: Result<Code, Failure>| {
+    let done = |what: &str, r: Result<End, Failure>| {
         if let Err(f) = r {
             panic!("{what}: {}", f.message);
         }
@@ -2484,4 +2512,700 @@ fn evaluate_names_the_rule_it_opened_and_collect_names_none() {
         }])
     );
     let _ = std::fs::remove_dir_all(&d);
+}
+
+// ───────────────────────────────────────────── 상태 파일(`--status-file`)
+
+/// 실행 파일 이름을 앞에 둔 명령줄 — `status::take` 는 `args_os` 를 그대로 받는다.
+fn os_words(v: &[&str]) -> Vec<std::ffi::OsString> {
+    std::iter::once("remedy")
+        .chain(v.iter().copied())
+        .map(std::ffi::OsString::from)
+        .collect()
+}
+
+fn taken(v: &[&str]) -> Result<(Vec<String>, Option<String>), status::Refusal> {
+    status::take(os_words(v)).map(|(rest, path)| {
+        (
+            rest.into_iter()
+                .map(|w| w.into_string().expect("UTF-8"))
+                .collect(),
+            path.map(|p| p.into_string().expect("UTF-8")),
+        )
+    })
+}
+
+/// **떼면 나머지는 그대로다** — 옵션은 명령줄 어디에 와도 되고(전역), 떼고 남은 낱말의 차례는 바뀌지 않는다. 옵션이
+/// 없으면 받은 그대로다(`--status-file` 없는 호출은 바뀌지 않는다).
+#[test]
+fn the_status_file_option_is_taken_out_and_the_rest_is_kept() {
+    let want = |path: &str| {
+        Ok((
+            args(&["scan", "--plugin", "p/plugin.yaml", "--out-dir", "out"]),
+            Some(path.to_string()),
+        ))
+    };
+    assert_eq!(
+        taken(&[
+            "--status-file",
+            "st.json",
+            "scan",
+            "--plugin",
+            "p/plugin.yaml",
+            "--out-dir",
+            "out"
+        ]),
+        want("st.json")
+    );
+    assert_eq!(
+        taken(&[
+            "scan",
+            "--plugin",
+            "p/plugin.yaml",
+            "--status-file",
+            "st.json",
+            "--out-dir",
+            "out"
+        ]),
+        want("st.json")
+    );
+    assert_eq!(
+        taken(&[
+            "scan",
+            "--plugin",
+            "p/plugin.yaml",
+            "--out-dir",
+            "out",
+            "--status-file",
+            "st.json"
+        ]),
+        want("st.json")
+    );
+    // 옵션이 없으면 받은 그대로다.
+    let plain = ["run", "--plugin", "p/plugin.yaml", "--yes", "--lang", "en"];
+    assert_eq!(taken(&plain), Ok((args(&plain), None)));
+    assert_eq!(taken(&[]), Ok((Vec::new(), None)));
+}
+
+/// 값이 없거나 · 옵션처럼 보이거나 · 비었거나 · `-` 거나 · 두 번이면 받지 않는다(4 · 아무 파일도 건드리지 않는다).
+#[test]
+fn a_status_file_option_without_a_usable_path_is_refused() {
+    use status::Refusal;
+    assert_eq!(taken(&["run", "--status-file"]), Err(Refusal::NoValue));
+    assert_eq!(
+        taken(&["run", "--status-file", "--yes"]),
+        Err(Refusal::LooksLikeOption("--yes".into()))
+    );
+    assert_eq!(taken(&["--status-file", "", "run"]), Err(Refusal::Empty));
+    assert_eq!(taken(&["--status-file", "-", "run"]), Err(Refusal::Stdout));
+    assert_eq!(
+        taken(&["--status-file", "a.json", "run", "--status-file", "b.json"]),
+        Err(Refusal::Twice)
+    );
+    assert_eq!(
+        taken(&["--status-file", "a.json", "run", "--status-file", "a.json"]),
+        Err(Refusal::Twice)
+    );
+    assert_eq!(
+        taken(&["run", "--status-file", "--status-file", "a.json"]),
+        Err(Refusal::Twice)
+    );
+    // 거절 줄은 언어를 정하기 전이라 두 말이다.
+    for r in [
+        Refusal::NoValue,
+        Refusal::LooksLikeOption("--yes".into()),
+        Refusal::Empty,
+        Refusal::Stdout,
+        Refusal::Twice,
+        Refusal::SameAs("ev.ndjson".into()),
+    ] {
+        let line = r.line();
+        assert!(line.contains(" / "), "{line}");
+        assert!(has_hangul(&line), "{line}");
+        assert!(line.contains("--status-file"), "{line}");
+    }
+}
+
+/// **명령줄의 다른 낱말과 같은 파일이면 받지 않는다** — 시작에 지우고 끝에 덮어쓰므로 `--plan` 을 지우거나 `--events`
+/// 를 덮어쓴다. 글이 달라도(`./` · 대소문자(Windows)) 같은 파일이면 같다. 실행 파일 자신도 같다.
+#[test]
+fn a_status_file_that_is_another_word_on_the_command_line_is_refused() {
+    use status::Refusal;
+    assert_eq!(
+        taken(&["run", "--events", "ev.ndjson", "--status-file", "ev.ndjson"]),
+        Err(Refusal::SameAs("ev.ndjson".into()))
+    );
+    assert_eq!(
+        taken(&[
+            "--status-file",
+            "./plan.json",
+            "apply",
+            "--plan",
+            "plan.json"
+        ]),
+        Err(Refusal::SameAs("plan.json".into()))
+    );
+    #[cfg(windows)]
+    assert_eq!(
+        taken(&[
+            "--status-file",
+            "OUT\\PLAN.JSON",
+            "apply",
+            "--plan",
+            "out/plan.json"
+        ]),
+        Err(Refusal::SameAs("out/plan.json".into()))
+    );
+    let exe = std::env::current_exe().expect("시험 실행 파일");
+    assert!(matches!(
+        status::take(vec![
+            "remedy".into(),
+            "--status-file".into(),
+            exe.clone().into_os_string(),
+            "run".into(),
+        ]),
+        Err(Refusal::SameAs(_))
+    ));
+    // 다른 파일이면 받는다 — 같은 폴더여도.
+    assert_eq!(
+        taken(&[
+            "run",
+            "--events",
+            "out/ev.ndjson",
+            "--status-file",
+            "out/st.json"
+        ]),
+        Ok((
+            args(&["run", "--events", "out/ev.ndjson"]),
+            Some("out/st.json".into())
+        ))
+    );
+}
+
+/// `--out-dir` 폴더 바로 안의 상태 파일은 받지 않는다(4 · 아무 파일도 건드리지 않는다) — 그 폴더에 결과 파일을 쓰므로
+/// 끝의 이름 바꾸기가 `result.json` 을 덮는다. 아직 없는 결과 폴더도 같다. 하위 폴더 · 다른 폴더는 받는다.
+#[test]
+fn a_status_file_inside_the_out_dir_is_refused() {
+    use status::Refusal;
+    let run = |status: &str| taken(&["run", "--out-dir", "out", "--status-file", status]);
+    assert_eq!(run("out/result.json"), Err(Refusal::InOutDir("out".into())));
+    assert_eq!(run("./out/st.json"), Err(Refusal::InOutDir("out".into())));
+    assert_eq!(
+        taken(&[
+            "--status-file",
+            "out/./st.json",
+            "scan",
+            "--out-dir",
+            "out/"
+        ]),
+        Err(Refusal::InOutDir("out/".into()))
+    );
+    #[cfg(windows)]
+    assert_eq!(run("OUT\\ST.JSON"), Err(Refusal::InOutDir("out".into())));
+    // 하위 폴더 · 다른 폴더 · `--out-dir` 이 없는 호출은 받는다.
+    for ok in ["out/sub/st.json", "st.json", "other/st.json"] {
+        assert_eq!(
+            run(ok),
+            Ok((args(&["run", "--out-dir", "out"]), Some(ok.to_string()))),
+            "{ok}"
+        );
+    }
+    assert_eq!(
+        taken(&[
+            "run",
+            "--events",
+            "e.ndjson",
+            "--status-file",
+            "out/st.json"
+        ]),
+        Ok((
+            args(&["run", "--events", "e.ndjson"]),
+            Some("out/st.json".into())
+        ))
+    );
+}
+
+/// UTF-8 이 아닌 경로도 상태 파일로 받는다 — 떼기는 UTF-8 로 읽기 전이다.
+#[test]
+fn a_status_file_path_need_not_be_utf8() {
+    #[cfg(windows)]
+    let odd: std::ffi::OsString = {
+        use std::os::windows::ffi::OsStringExt;
+        std::ffi::OsString::from_wide(&[0x73, 0xD800, 0x2E, 0x6A])
+    };
+    #[cfg(unix)]
+    let odd: std::ffi::OsString = {
+        use std::os::unix::ffi::OsStringExt;
+        std::ffi::OsString::from_vec(vec![b's', 0xff, b'.', b'j'])
+    };
+    let (rest, path) = status::take(vec![
+        "remedy".into(),
+        "--status-file".into(),
+        odd.clone(),
+        "scan".into(),
+    ])
+    .expect("받는다");
+    assert_eq!(rest, vec![std::ffi::OsString::from("scan")]);
+    assert_eq!(path, Some(odd));
+}
+
+fn status_lab(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join("remedy-cli-status").join(name);
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("시험 폴더");
+    d
+}
+
+fn names_in(d: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(d)
+        .expect("폴더")
+        .map(|e| e.expect("항목").file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
+}
+
+/// **시작에 지난 상태 파일을 지우고, 같은 폴더에 쓸 수 있는지 본다** — 남은 지난 파일을 이번 끝으로 읽지 않게. 확인에
+/// 쓴 임시 파일은 남기지 않는다. 쓸 수 없는 자리(없는 폴더 · 폴더인 경로)는 실패이고 아무것도 만들지 않는다.
+#[test]
+fn starting_removes_the_old_status_file_and_checks_the_folder() {
+    let d = status_lab("begin");
+    let st = d.join("st.json");
+    std::fs::write(&st, b"{\"code\":0}").expect("지난 파일");
+    status::prepare(&st).expect("시작");
+    assert!(!st.exists(), "지난 상태 파일이 남았다");
+    assert!(
+        names_in(&d).is_empty(),
+        "확인 파일이 남았다: {:?}",
+        names_in(&d)
+    );
+    // 없으면 괜찮다.
+    status::prepare(&st).expect("없는 지난 파일");
+
+    let missing = d.join("no-such-folder").join("st.json");
+    assert!(status::prepare(&missing).is_err(), "없는 폴더를 받았다");
+    assert!(!d.join("no-such-folder").exists(), "폴더를 만들었다");
+
+    let folder = d.join("a-folder");
+    std::fs::create_dir(&folder).expect("폴더");
+    assert!(status::prepare(&folder).is_err(), "폴더인 경로를 받았다");
+    assert!(folder.is_dir(), "폴더를 지웠다");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **보통 파일의 자리가 아니면 아무것도 지우지 않고 받지 않는다** — 링크 · 장치 · 소켓 같은 것을 시작에 지우고 끝에 보통
+/// 파일로 바꿔 놓으면 안 된다(root 로 부른 리눅스의 `/dev/null`). 파일 이름으로 끝나지 않는 경로(구분자 · `.` · `..`)도
+/// 받지 않는다 — 리눅스에서는 끝의 이름 바꾸기가 늘 실패한다.
+#[test]
+fn starting_refuses_a_place_that_is_not_a_plain_file() {
+    let d = status_lab("not-plain");
+    let target = d.join("target.txt");
+    std::fs::write(&target, b"keep").expect("링크가 가리킬 파일");
+
+    // 파일 이름으로 끝나지 않는 경로 — 경로 해석이 끝의 구분자 · `.` 을 지워 다른 자리를 보게 된다.
+    let st = d.join("st.json").display().to_string();
+    let sub = d.join("sub").display().to_string();
+    for odd in [format!("{st}/"), format!("{st}/."), format!("{sub}/..")] {
+        assert!(
+            status::prepare(std::path::Path::new(&odd)).is_err(),
+            "파일 이름으로 끝나지 않는 경로를 받았다: {odd}"
+        );
+    }
+    assert_eq!(names_in(&d), ["target.txt"], "무언가를 만들었다");
+
+    #[cfg(unix)]
+    {
+        let link = d.join("link.json");
+        std::os::unix::fs::symlink(&target, &link).expect("링크");
+        assert!(status::prepare(&link).is_err(), "링크를 받았다");
+        assert!(
+            std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()),
+            "링크를 지웠다"
+        );
+        let sock = d.join("sock.json");
+        let _listener = std::os::unix::net::UnixListener::bind(&sock).expect("소켓 파일");
+        assert!(status::prepare(&sock).is_err(), "소켓 파일을 받았다");
+        assert!(
+            std::fs::symlink_metadata(&sock).is_ok(),
+            "소켓 파일을 지웠다"
+        );
+    }
+    #[cfg(windows)]
+    {
+        // 파일 링크는 개발자 모드나 관리자에서만 만들 수 있다 — 못 만들면 이 갈래는 건너뛴다.
+        let link = d.join("link.json");
+        if std::os::windows::fs::symlink_file(&target, &link).is_ok() {
+            assert!(status::prepare(&link).is_err(), "링크를 받았다");
+            assert!(
+                std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()),
+                "링크를 지웠다"
+            );
+        }
+    }
+    assert_eq!(
+        std::fs::read(&target).ok().as_deref(),
+        Some(&b"keep"[..]),
+        "링크가 가리킨 파일이 바뀌었다"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// **끝은 한 줄 JSON 을 이름 바꾸기로 쓴다** — 지난 파일을 덮어쓰고, 임시 파일을 남기지 않는다. 폴더가 없으면 실패하고
+/// 아무것도 만들지 않는다.
+#[test]
+fn the_status_file_is_written_whole_with_no_temp_left() {
+    let d = status_lab("write");
+    let st = d.join("st.json");
+    std::fs::write(&st, b"old").expect("지난 파일");
+    let s =
+        remedy_sdk::artifact::StatusFile::new(Reason::RunLocked, Some("busy"), Some("run-1-a-b"));
+    status::write_to(&st, &s).expect("쓰기");
+    assert_eq!(
+        std::fs::read_to_string(&st).expect("읽기"),
+        "{\"code\":5,\"name\":\"guard_stop\",\"reason\":\"run_locked\",\"detail\":\"busy\",\"run_id\":\"run-1-a-b\"}\n"
+    );
+    assert_eq!(names_in(&d), ["st.json"]);
+    let gone = d.join("no-such-folder").join("st.json");
+    assert!(status::write_to(&gone, &s).is_err());
+    assert!(!d.join("no-such-folder").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// ───────────────────────────────────────────── 원인(`reason` · `detail`)
+
+/// **글만 든 실패는 원인을 달아야 `Failure` 가 된다**(`Because`) — 번호는 원인에서 오고 글은 그대로다.
+#[test]
+fn a_plain_message_failure_gets_its_reason_attached() {
+    let r: Result<(), String> = Err("out: denied".into());
+    let f = r
+        .because(Reason::OutputUnwritable, "out_dir")
+        .expect_err("실패");
+    assert_eq!(
+        (f.reason, f.detail, f.message.as_str(), f.code()),
+        (
+            Reason::OutputUnwritable,
+            Some("out_dir"),
+            "out: denied",
+            Code::UsageError
+        )
+    );
+    assert_eq!(f.to_string(), "out: denied");
+}
+
+/// 명령줄 해석의 거절은 모두 `bad_arguments` 이고 갈래가 그 까닭이다 — 받는 쪽은 명령줄을 고친다.
+#[test]
+fn argument_refusals_are_bad_arguments_with_their_detail() {
+    for (words, detail) in [
+        (&["bare"][..], "not_option"),
+        (&["--dryrun"][..], "unknown_option"),
+        (&["--out"][..], "no_value"),
+        (&["--lang", "--yes"][..], "no_value"),
+        (&["--out", "a", "--out", "b"][..], "option_twice"),
+        (&["--plugin", "a", "--plugin", "b"][..], "plugin_twice"),
+    ] {
+        let Err(f) = parse_args(&args(words)) else {
+            panic!("해석이 받았다: {words:?}");
+        };
+        assert_eq!(
+            (f.reason, f.detail),
+            (Reason::BadArguments, Some(detail)),
+            "{words:?}: {f}"
+        );
+    }
+    let none = parse_args(&args(&["--yes"])).expect("스위치");
+    assert_eq!(
+        none.need("out").expect_err("없다").detail,
+        Some("missing_option")
+    );
+    assert_eq!(
+        none.need("yes").expect_err("값이 없다").detail,
+        Some("no_value")
+    );
+    let odd = parse_args(&args(&["--run", "../x"])).expect("해석");
+    let f = run_shape(&odd).expect_err("꼴 밖의 --run");
+    assert_eq!(
+        (f.reason, f.detail),
+        (Reason::BadArguments, Some("run_id_shape"))
+    );
+    // `--plugin` 둘은 갈림길(scan · run)과 권한 문 앞(verify · resume · apply)도 같은 원인이다.
+    let twice = discover::plugin_once(&args(&["--plugin", "a", "--plugin", "b"])).expect_err("둘");
+    assert_eq!(
+        (twice.reason, twice.detail),
+        (Reason::BadArguments, Some("plugin_twice"))
+    );
+}
+
+fn review_note() -> remedy_sdk::artifact::UnconfirmedNote {
+    remedy_sdk::artifact::UnconfirmedNote {
+        why: [("ko".to_string(), "룰의 사유".to_string())].into(),
+        groups: vec!["g0".into()],
+        rules: vec!["r".into()],
+    }
+}
+
+/// **검사 · 확인의 끝** — 찾았으면 `found`, 다 봤고 없으면 `done`, 다 보지 못했으면 6 이고 갈래는 다 보지 못한 **첫** 까닭의
+/// 칸 이름이다(사유 줄의 차례). 그 까닭이 룰이 선언한 확인 필요뿐이면 `needs_review` 다. 종류의 면제(점검 룰의 '선언한
+/// 자리 전부 없음')는 번호와 같게 따른다.
+#[test]
+fn the_end_of_a_scan_names_the_first_field_not_seen() {
+    let check = Some(PluginKind::Check);
+    let found = vec!["g0".to_string()];
+    let clean = Observation::default();
+    assert_eq!(
+        outcome_end(&found, &clean, None),
+        End::new(Reason::Found, None)
+    );
+    assert_eq!(outcome_end(&[], &clean, None), End::new(Reason::Done, None));
+
+    let one = |obs: Observation, want: &'static str| {
+        let end = outcome_end(&[], &obs, None);
+        assert_eq!(end, End::new(Reason::NotAllSeen, Some(want)));
+        assert_eq!(end.code(), Code::IncompleteObservation);
+        assert!(remedy_sdk::artifact::is_detail_word(want), "{want}");
+    };
+    one(
+        Observation {
+            truncated: true,
+            ..Default::default()
+        },
+        "truncated",
+    );
+    one(
+        Observation {
+            unreadable_records: vec!["/var/lib/rpm".into()],
+            ..Default::default()
+        },
+        "unreadable_records",
+    );
+    one(
+        Observation {
+            denied_dirs: 1,
+            ..Default::default()
+        },
+        "denied_dirs",
+    );
+    one(
+        Observation {
+            uncollected_subjects: vec![remedy_sdk::catalog::Subject::File],
+            ..Default::default()
+        },
+        "uncollected_subjects",
+    );
+    let gone = Observation {
+        declared_roots: 1,
+        missing_roots: vec!["/opt/none-0".into()],
+        ..Default::default()
+    };
+    one(gone.clone(), "missing_roots");
+    one(
+        Observation {
+            unreadable_roots: vec!["\\\\host\\share".into()],
+            ..Default::default()
+        },
+        "unreadable_roots",
+    );
+    one(
+        Observation {
+            unevaluated_rules: vec!["rules/a.yar:r".into()],
+            ..Default::default()
+        },
+        "unevaluated_rules",
+    );
+    one(
+        Observation {
+            unreadable_versions: vec!["8.2.29-1ubuntu1".into()],
+            ..Default::default()
+        },
+        "unreadable_versions",
+    );
+    // 차례 — 잘림이 거부보다 앞이다(사유 줄과 같다).
+    let both = Observation {
+        truncated: true,
+        denied_dirs: 3,
+        ..Default::default()
+    };
+    assert_eq!(outcome_end(&[], &both, None).detail, Some("truncated"));
+    // 점검 룰은 선언한 자리 전부 없음을 세지 않는다 — 해당 없음(0)이다. 다른 까닭과 섞여 6 이어도 갈래는 번호를 낸
+    // 그 까닭이다(치료 룰은 선언한 자리 전부 없음이 앞이다).
+    assert_eq!(outcome_end(&[], &gone, check), End::new(Reason::Done, None));
+    let gone_unread = Observation {
+        unevaluated_rules: vec!["rules/a.yar:r".into()],
+        ..gone.clone()
+    };
+    assert_eq!(
+        outcome_end(&[], &gone_unread, check),
+        End::new(Reason::NotAllSeen, Some("unevaluated_rules"))
+    );
+    assert_eq!(
+        outcome_end(&[], &gone_unread, None).detail,
+        Some("missing_roots")
+    );
+
+    // 룰이 선언한 확인 필요뿐이면 사람이 본다 — 다른 까닭이 섞이면 다 보지 못한 것이다.
+    let review = Observation {
+        unconfirmed: vec![review_note()],
+        ..Default::default()
+    };
+    assert_eq!(
+        outcome_end(&[], &review, check),
+        End::new(Reason::NeedsReview, Some("unconfirmed"))
+    );
+    let mixed = Observation {
+        unevaluated_rules: vec!["rules/a.yar:r".into()],
+        unconfirmed: vec![review_note()],
+        ..Default::default()
+    };
+    assert_eq!(
+        outcome_end(&[], &mixed, check),
+        End::new(Reason::NotAllSeen, Some("unevaluated_rules"))
+    );
+}
+
+/// **바꿀 것이 없는 계획의 2 는 그 까닭을 단다** — 점검 룰(`check`) · 무인 실행에서 모두 미뤄짐(`deferred`) · 그 밖
+/// (`nothing_to_change`). 판정이 없으면 검사의 끝과 같다.
+#[test]
+fn a_plan_with_nothing_to_do_says_why() {
+    let found = hand_plan(serde_json::json!([]));
+    assert_eq!(
+        nothing_to_do(&found, Some(PluginKind::Check)),
+        End::new(Reason::Found, Some("check"))
+    );
+    assert_eq!(
+        nothing_to_do(&found, None),
+        End::new(Reason::Found, Some("nothing_to_change"))
+    );
+    let mut deferred = found.clone();
+    deferred.body.deferred.push(
+        serde_json::from_value(serde_json::json!({
+            "at": "remediate[0]", "op": "file.quarantine_only", "arrives_in": "x", "reason": "unattended"
+        }))
+        .expect("미룬 항목"),
+    );
+    assert_eq!(
+        nothing_to_do(&deferred, None),
+        End::new(Reason::Found, Some("deferred"))
+    );
+    let mut clean = found;
+    clean.body.verdicts.clear();
+    assert_eq!(nothing_to_do(&clean, None), End::new(Reason::Done, None));
+}
+
+/// **수행을 마친 끝** — 번호는 실행기의 것(1 · 3)이고 갈래는 다시 시작해야 끝나는가가 먼저, 그다음 결과 파일을 쓰지
+/// 못했는가다.
+#[test]
+fn a_finished_treatment_names_restart_then_an_unwritten_result() {
+    assert_eq!(
+        treated(Code::Remediated, false, true),
+        End::new(Reason::Treated, None)
+    );
+    assert_eq!(
+        treated(Code::Remediated, true, false),
+        End::new(Reason::Treated, Some("reboot_required"))
+    );
+    assert_eq!(
+        treated(Code::Remediated, false, false),
+        End::new(Reason::Treated, Some("result_file_unwritten"))
+    );
+    assert_eq!(
+        treated(Code::PartialFailure, false, true),
+        End::new(Reason::Partial, None)
+    );
+    assert_eq!(
+        treated(Code::PartialFailure, false, true).code(),
+        Code::PartialFailure
+    );
+}
+
+/// **E4** — 실행기의 진행을 늘 감싸(`Watch`), `backed_up` · `resumed` 를 본 뒤의 상태 폴더 실패는
+/// `treatment_interrupted`(바꿨을 수 있다), 그 앞은 `state_dir_error` 다. 이벤트는 그대로 넘기고, `--events` 가 없어도
+/// 감싼다. 백업 뒤 저널이 실패해야 닿는 원인이라 개발 빌드를 띄워 잴 수 없다 — 이 시험이 계약 시험을 갈음한다.
+#[test]
+fn a_state_failure_after_backup_is_an_interrupted_treatment() {
+    use remedy_core::apply::{ApplyError, Event, Progress};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Count(AtomicUsize);
+    impl Progress for Count {
+        fn emit(&self, _: &Event<'_>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let journal = || ApplyError::Journal(std::io::Error::other("disk"));
+    let seen = Count(AtomicUsize::new(0));
+    let w = Watch::new(Some(&seen));
+    w.emit(&Event::Started {
+        run_id: "r",
+        actions: 1,
+    });
+    assert!(!w.changed(), "시작만으로 바꿨다고 읽었다");
+    assert_eq!(
+        apply_failure(&journal(), w.changed()).reason,
+        Reason::StateDirError
+    );
+    w.emit(&Event::BackedUp {
+        entries: 1,
+        container: None,
+    });
+    assert!(w.changed(), "백업 뒤를 보지 못했다");
+    let f = apply_failure(&journal(), w.changed());
+    assert_eq!(
+        (f.reason, f.detail, f.code()),
+        (
+            Reason::TreatmentInterrupted,
+            Some("journal_write"),
+            Code::UsageError
+        )
+    );
+    assert_eq!(seen.0.load(Ordering::SeqCst), 2, "이벤트를 넘기지 않았다");
+
+    let bare = Watch::new(None);
+    bare.emit(&Event::Resumed {
+        already: 1,
+        remaining: 1,
+        redo_backup: true,
+    });
+    assert!(bare.changed(), "이어받기를 보지 못했다");
+    // 막은 것(5)은 진행과 상관없다.
+    assert_eq!(
+        apply_failure(&ApplyError::AlreadyApplied("r".into()), true).reason,
+        Reason::AlreadyApplied
+    );
+}
+
+/// **신뢰할 수 없는 실행 파일은 `binary_untrusted`(5)다** — 개발 빌드는 서명이 없어 늘 지나므로(`Unsigned` → 전부) 실행
+/// 파일 끝에서 잴 수 없다. 이 시험이 계약 시험을 갈음한다.
+#[test]
+fn an_untrusted_binary_stops_with_its_own_reason() {
+    use remedy_core::integrity::SelfIntegrity;
+    let f = integrity_gate(&SelfIntegrity::Untrusted { subject: None })
+        .expect_err("신뢰할 수 없는 서명이 지나갔다");
+    assert_eq!(
+        (f.reason, f.detail, f.code()),
+        (Reason::BinaryUntrusted, None, Code::GuardStop)
+    );
+    assert!(integrity_gate(&SelfIntegrity::Unsigned).is_ok());
+}
+
+/// 무인 승인의 거절과 대화형 승인을 받지 못한 까닭 — `unattended_refused` 의 갈래는 앞에 적은 것(이동식 매체)이다.
+#[test]
+fn unattended_refusals_name_what_needs_a_person() {
+    let usb = serde_json::json!({
+        "seq": 1, "op": "file.quarantine_only", "target": "E:\\on-usb.exe",
+        "because": ["payload#0"], "reversible": true, "risk": "low",
+        "user_impact": { "kind": "removable_media" }
+    });
+    let cert = serde_json::json!({
+        "seq": 2, "op": "cert_store.remove", "target": "/usr/local/share/ca-certificates/lab-ca.crt",
+        "because": ["cert#0"], "reversible": true, "risk": "high"
+    });
+    for (plan, detail) in [
+        (serde_json::json!([usb.clone()]), "removable_media"),
+        (serde_json::json!([cert.clone()]), "root_certificate"),
+        (serde_json::json!([usb, cert]), "removable_media"),
+    ] {
+        let f = refused_unattended(&hand_plan(plan));
+        assert_eq!(
+            (f.reason, f.detail),
+            (Reason::UnattendedRefused, Some(detail))
+        );
+    }
 }

@@ -46,6 +46,27 @@ pub enum ConfigError {
     Invalid { path: String, message: String },
 }
 
+impl ConfigError {
+    /// 이 실패의 원인 — 상태 파일의 `reason`. 셋 다 준 설정 파일(`--config`)을 쓸 수 없는 것이다(4 · 그 파일을 고친다).
+    /// 와일드카드를 쓰지 않는다 — 변형을 더하면 여기서 컴파일이 멈춘다.
+    pub fn reason(&self) -> remedy_sdk::artifact::Reason {
+        match self {
+            ConfigError::Io { .. } | ConfigError::Parse { .. } | ConfigError::Invalid { .. } => {
+                remedy_sdk::artifact::Reason::BadInput
+            }
+        }
+    }
+
+    /// 원인 안의 갈래 — 상태 파일의 `detail`.
+    pub fn detail(&self) -> Option<&'static str> {
+        match self {
+            ConfigError::Io { .. } | ConfigError::Parse { .. } | ConfigError::Invalid { .. } => {
+                Some("config")
+            }
+        }
+    }
+}
+
 /// 설정 파일 전체.
 ///
 /// `deny_unknown_fields` 를 건다. 오타 난 키를 조용히 무시하면 운영자는 값을
@@ -197,5 +218,37 @@ mod tests {
         // 경로를 명시했는데 없으면 오타다. 기본값으로 조용히 도는 것이 가장 나쁘다.
         let p = std::env::temp_dir().join("remedy-core-config/없는파일.yaml");
         assert!(Config::load(&p).is_err());
+    }
+
+    /// **설정 실패의 원인은 늘 준 파일이다** — 없음 · 해석 · 모순 셋 다 `bad_input`(4)이고 갈래는 `config` 다.
+    #[test]
+    fn every_config_failure_is_bad_input() {
+        use remedy_sdk::artifact::{ExitCode, Reason};
+        let missing = std::env::temp_dir().join("remedy-core-config/없는파일.yaml");
+        let typo = write("reason-typo.yaml", "limits:\n  total_file: 250\n");
+        let bad = write(
+            "reason-bad.yaml",
+            "limits:\n  total_files: 100\n  recursive_children: 500\n",
+        );
+        let errors = [missing, typo, bad].map(|p| Config::load(&p).expect_err("거부해야 한다"));
+        assert!(
+            matches!(errors[0], ConfigError::Io { .. }),
+            "{:?}",
+            errors[0]
+        );
+        assert!(
+            matches!(errors[1], ConfigError::Parse { .. }),
+            "{:?}",
+            errors[1]
+        );
+        assert!(
+            matches!(errors[2], ConfigError::Invalid { .. }),
+            "{:?}",
+            errors[2]
+        );
+        for e in &errors {
+            assert_eq!((e.reason(), e.detail()), (Reason::BadInput, Some("config")));
+            assert_eq!(e.reason().code(), ExitCode::UsageError);
+        }
     }
 }

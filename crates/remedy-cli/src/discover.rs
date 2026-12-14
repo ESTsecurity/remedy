@@ -31,7 +31,8 @@
 //! 표시에만 쓰는 다시 읽기는 [`peek`] 하나다 — 고르는 화면의 이름 · 차례를 정할 뿐 무엇을 돌릴지는 정하지 않는다.
 //! 작성자 도구 `plugin lint` 는 룰을 실행하지 않고 진단만 내므로 이 문 밖이다(서명 전의 룰에 돈다).
 
-use crate::{ui, Code, Failure};
+use crate::{ui, Failure};
+use remedy_sdk::artifact::Reason;
 use remedy_sdk::catalog::Platform;
 use remedy_sdk::i18n::Lang;
 use remedy_sdk::manifest::{PluginKind, PluginManifest};
@@ -102,6 +103,15 @@ impl Unusable {
         match self {
             Unusable::NoAnchor => None,
             Unusable::NotSigned(d) | Unusable::Tampered(d) => Some(d),
+        }
+    }
+
+    /// 상태 파일의 `detail` 낱말 — 원인은 `rule_signature_refused` 다.
+    pub(crate) fn word(&self) -> &'static str {
+        match self {
+            Unusable::NoAnchor => "no_anchor",
+            Unusable::NotSigned(_) => "not_signed",
+            Unusable::Tampered(_) => "tampered",
         }
     }
 }
@@ -354,30 +364,41 @@ pub(crate) fn open_local(path: &str, anchor: Option<&str>) -> Result<Rule, Failu
     // 데이터 룰(코어 1.12.0)은 판정 기준을 담을 뿐 이 기계에서 볼 것이 없다 — 빈 결과가 *깨끗함* 으로
     // 읽히지 않게 무엇인지 말하고 멈춘다.
     if m.kind == Some(PluginKind::Data) {
-        return Err(Failure::from(ui().lang.pick(
-            format!(
-                "이 룰은 동반 프로그램(remedy-net)이 읽는 판정 기준만 담았습니다 — 검사하는 룰이 아닙니다: {path}"
+        return Err(unusable(
+            "data_rule",
+            ui().lang.pick(
+                format!(
+                    "이 룰은 동반 프로그램(remedy-net)이 읽는 판정 기준만 담았습니다 — 검사하는 룰이 아닙니다: {path}"
+                ),
+                format!(
+                    "This rule only holds the criteria the companion program (remedy-net) reads — it is not a rule that checks anything: {path}"
+                ),
             ),
-            format!(
-                "This rule only holds the criteria the companion program (remedy-net) reads — it is not a rule that checks anything: {path}"
-            ),
-        )));
+        ));
     }
     if m.network.is_some() {
-        return Err(Failure::from(ui().lang.pick(
-            format!(
-                "이 룰은 네트워크로 점검합니다 — 이 명령으로는 돌릴 수 없습니다.\n  \
-                 remedy scan --plugin {path} --out-dir <폴더> --url <주소> 로 실행하거나, \
-                 인자 없이 띄워 메뉴에서 고르십시오."
+        return Err(unusable(
+            "network_rule",
+            ui().lang.pick(
+                format!(
+                    "이 룰은 네트워크로 점검합니다 — 이 명령으로는 돌릴 수 없습니다.\n  \
+                     remedy scan --plugin {path} --out-dir <폴더> --url <주소> 로 실행하거나, \
+                     인자 없이 띄워 메뉴에서 고르십시오."
+                ),
+                format!(
+                    "This rule checks over the network — this command cannot run it.\n  \
+                     Use remedy scan --plugin {path} --out-dir <folder> --url <address>, \
+                     or start remedy without arguments and pick it from the menu."
+                ),
             ),
-            format!(
-                "This rule checks over the network — this command cannot run it.\n  \
-                 Use remedy scan --plugin {path} --out-dir <folder> --url <address>, \
-                 or start remedy without arguments and pick it from the menu."
-            ),
-        )));
+        ));
     }
     Ok(rule)
+}
+
+/// 준 룰을 이 엔진 · 이 기계에서 돌릴 수 없다(4 · `rule_unusable`) — `detail` 은 그 까닭의 낱말이다.
+fn unusable(detail: &'static str, message: String) -> Failure {
+    Failure::new(Reason::RuleUnusable, Some(detail), message)
 }
 
 /// **이 기계에서 돌릴 룰**을 연다 — [`open_local`] 에 더해 지금 OS 가 그 룰의 `platforms` 에 드는지 본다. 이 기계를
@@ -397,15 +418,18 @@ pub(crate) fn open_here(path: &str, anchor: Option<&str>) -> Result<Rule, Failur
     let here = this_platform();
     if !rule.manifest.platforms.contains(&here) {
         let os = here.id();
-        return Err(Failure::from(ui().lang.pick(
-            format!(
-                "이 룰의 platforms 에 이 기계의 OS({os})가 없어 돌리지 않습니다 — {os} 용 룰을 쓰십시오: {path}"
+        return Err(unusable(
+            "other_os",
+            ui().lang.pick(
+                format!(
+                    "이 룰의 platforms 에 이 기계의 OS({os})가 없어 돌리지 않습니다 — {os} 용 룰을 쓰십시오: {path}"
+                ),
+                format!(
+                    "This rule's platforms do not include this machine's OS ({os}), so it does not run here — \
+                     use a rule made for {os}: {path}"
+                ),
             ),
-            format!(
-                "This rule's platforms do not include this machine's OS ({os}), so it does not run here — \
-                 use a rule made for {os}: {path}"
-            ),
-        )));
+        ));
     }
     Ok(rule)
 }
@@ -434,7 +458,11 @@ pub(crate) enum Route {
 /// 수 없으므로(`parse_args`) `--plugin` 낱말은 늘 옵션 이름이고, 여기서 거절하는 호출은 해석도 거절한다.
 pub(crate) fn plugin_once(raw: &[String]) -> Result<(), Failure> {
     if raw.iter().filter(|w| *w == "--plugin").count() > 1 {
-        return Err(Failure::from(crate::plugin_twice()));
+        return Err(Failure::new(
+            Reason::BadArguments,
+            Some("plugin_twice"),
+            crate::plugin_twice(),
+        ));
     }
     Ok(())
 }
@@ -455,15 +483,15 @@ pub(crate) fn anchor_only(raw: &[String], anchor: Option<&str>) -> Result<(), Fa
     if anchor.is_none() && !anchored_for_test() {
         return Ok(());
     }
-    Err(Failure::from(
-        ui().lang
-            .t(
-                "--public-key 옵션은 이 명령에서 받지 않습니다 — 이 프로그램은 룰과 폐기 · 허용 목록의 서명을 박힌 \
-                 신뢰 앵커로만 확인합니다. --public-key 옵션을 빼고 다시 부르십시오",
-                "--public-key is not accepted by this command — this program checks the signatures of rules and of \
-                 the revocation and allow lists only with its built-in trust anchor. Run again without --public-key",
-            )
-            .to_string(),
+    Err(Failure::new(
+        Reason::BadArguments,
+        Some("public_key_refused"),
+        ui().lang.t(
+            "--public-key 옵션은 이 명령에서 받지 않습니다 — 이 프로그램은 룰과 폐기 · 허용 목록의 서명을 박힌 \
+             신뢰 앵커로만 확인합니다. --public-key 옵션을 빼고 다시 부르십시오",
+            "--public-key is not accepted by this command — this program checks the signatures of rules and of \
+             the revocation and allow lists only with its built-in trust anchor. Run again without --public-key",
+        ),
     ))
 }
 
@@ -521,7 +549,7 @@ pub(crate) fn route(raw: &[String], anchor: Option<&str>) -> Route {
         },
         Some(b64) => match open_signed(plugin, b64) {
             Ok((_, text)) => text,
-            Err(Shut::Usage(_)) => return Route::Local,
+            Err(Shut::Unusable(_)) => return Route::Local,
             Err(shut) => return Route::Refused(refuse(shut)),
         },
     };
@@ -540,7 +568,7 @@ pub(crate) fn schedulable(path: &str, anchor: Option<&str>) -> Result<(), String
     };
     match open_signed(path, b64) {
         Ok(_) => Ok(()),
-        Err(Shut::Usage(m)) => Err(m),
+        Err(Shut::Unusable(f)) => Err(f.message),
         Err(Shut::Refused { why, folder }) => Err(why.short(ui().lang, &folder)),
     }
 }
@@ -555,8 +583,8 @@ pub(crate) fn peek(path: &Path) -> Option<PluginManifest> {
 
 /// 박힌 빌드가 룰 폴더를 열지 못한 까닭.
 enum Shut {
-    /// 준 파일을 읽을 수 없다 — 지금처럼 종료 4.
-    Usage(String),
+    /// 준 파일을 읽을 수 없다 — 지금처럼 종료 4(`rule_unusable` · 원인은 그 자리가 단다).
+    Unusable(Failure),
     /// 서명 사슬이 받지 않았다 — 종료 5. `folder` 는 화면에 적을 그 룰 폴더다.
     Refused { why: Unusable, folder: PathBuf },
 }
@@ -564,7 +592,7 @@ enum Shut {
 /// [`Shut`] 을 실패로 — 받지 않은 것이면 어긋난 자리를 `--verbose` 화면과 회차 로그에 적고 까닭 한 문장으로 멈춘다.
 fn refuse(s: Shut) -> Failure {
     match s {
-        Shut::Usage(m) => Failure::from(m),
+        Shut::Unusable(f) => f,
         Shut::Refused { why, folder } => {
             if let Some(d) = why.detail() {
                 let line = format!("  {d}");
@@ -574,10 +602,11 @@ fn refuse(s: Shut) -> Failure {
                     crate::tee::log_only(|| errln!("{line}"));
                 }
             }
-            Failure {
-                code: Code::GuardStop,
-                message: why.reason(ui().lang, &folder),
-            }
+            Failure::new(
+                Reason::RuleSignatureRefused,
+                Some(why.word()),
+                why.reason(ui().lang, &folder),
+            )
         }
     }
 }
@@ -585,11 +614,12 @@ fn refuse(s: Shut) -> Failure {
 /// `path`(그 룰의 `plugin.yaml`)의 폴더를 박힌 앵커로 확인하고, 확인한 바이트의 `plugin.yaml` 글과 그 폴더를 돌려준다.
 fn open_signed(path: &str, b64: &str) -> Result<(remedy_trust::SignedDir, String), Shut> {
     // 없는 입력 파일은 지금처럼 4 다 — 서명을 묻기 전에 가른다.
-    let meta = std::fs::metadata(path).map_err(|e| Shut::Usage(format!("{path}: {e}")))?;
+    let meta = std::fs::metadata(path)
+        .map_err(|e| Shut::Unusable(unusable("not_found", format!("{path}: {e}"))))?;
     if !meta.is_file() {
-        return Err(Shut::Usage(format!(
-            "{path}: {}",
-            ui().lang.t("파일이 아닙니다", "not a file")
+        return Err(Shut::Unusable(unusable(
+            "not_found",
+            format!("{path}: {}", ui().lang.t("파일이 아닙니다", "not a file")),
         )));
     }
     let p = Path::new(path);
@@ -613,7 +643,7 @@ fn open_signed(path: &str, b64: &str) -> Result<(remedy_trust::SignedDir, String
         });
     };
     let text = std::str::from_utf8(bytes)
-        .map_err(|e| Shut::Usage(format!("{path}: {e}")))?
+        .map_err(|e| Shut::Unusable(unusable("manifest_invalid", format!("{path}: {e}"))))?
         .to_string();
     Ok((signed, text))
 }
@@ -641,8 +671,12 @@ fn signed_rules(
         if name.contains('/') || !is_yar(Path::new(name)) {
             continue;
         }
-        let text = std::str::from_utf8(bytes)
-            .map_err(|e| Failure::from(format!("{}: {e}", folder.join(key).display())))?;
+        let text = std::str::from_utf8(bytes).map_err(|e| {
+            unusable(
+                "rule_files_unreadable",
+                format!("{}: {e}", folder.join(key).display()),
+            )
+        })?;
         out.push((key.clone(), text.to_string()));
     }
     Ok(out)
@@ -656,8 +690,9 @@ fn is_yar(p: &Path) -> bool {
 
 /// 디스크에서 `plugin.yaml` 을 읽는다 — 앵커가 없는 빌드의 길이다. 신원 재료(부른 경로의 파일 이름과 읽은 글의
 /// sha256)도 함께 낸다 — 다시 읽지 않는다. **이 모듈 밖에서 부르지 않는다**(모듈 문서).
-fn load_manifest(path: &str) -> Result<(PluginManifest, Origin), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+fn load_manifest(path: &str) -> Result<(PluginManifest, Origin), Failure> {
+    let text =
+        std::fs::read_to_string(path).map_err(|e| unusable("not_found", format!("{path}: {e}")))?;
     let manifest = parse_manifest(path, &text)?;
     let name = Path::new(path)
         .file_name()
@@ -671,7 +706,7 @@ fn load_manifest(path: &str) -> Result<(PluginManifest, Origin), String> {
 }
 
 /// `plugin.yaml` 의 글을 해석하고 의미 검사를 한다 — 두 빌드가 같은 코드를 쓴다.
-fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
+fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, Failure> {
     let lang = ui().lang;
     let m: PluginManifest = serde_yaml_ng::from_str(text).map_err(|e| {
         // 틀린 술어를 이름으로 짚는다 — serde 의 문구만으로는 모르는 연산자가 보이지 않는다.
@@ -679,11 +714,20 @@ fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
             .iter()
             .map(|h| h.get(lang).to_string())
             .collect();
-        if hints.is_empty() {
-            format!("{path}: {e}")
+        // 새 엔진의 칸을 쓴 룰은 모르는 칸으로 해석이 실패한다 — 그래도 받는 쪽이 할 일은 엔진을 올리는 것이다.
+        let why = if declared_min_core(text).is_some_and(|v| wants_newer_engine(&v)) {
+            "engine_too_old"
         } else {
-            format!("{path}: {e}\n  {}", hints.join("\n  "))
-        }
+            "manifest_invalid"
+        };
+        unusable(
+            why,
+            if hints.is_empty() {
+                format!("{path}: {e}")
+            } else {
+                format!("{path}: {e}\n  {}", hints.join("\n  "))
+            },
+        )
     })?;
 
     // 스키마는 통과했지만 의미가 어긋난 것들. 여기서 막지 않으면 결과가 조용히
@@ -694,12 +738,45 @@ fn parse_manifest(path: &str, text: &str) -> Result<PluginManifest, String> {
         errln!("  {} {}", lang.t("주의", "Note"), i.render(lang));
     }
     if blocking > 0 {
-        return Err(lang.pick(
-            format!("매니페스트에 문제 {blocking}건"),
-            format!("{blocking} problem(s) in the manifest"),
+        // 받는 쪽이 할 일이 다르다 — 엔진이 낮으면 엔진을 올리고, 아니면 룰을 고친다.
+        let why = if wants_newer_engine(&m.min_core) {
+            "engine_too_old"
+        } else {
+            "manifest_invalid"
+        };
+        return Err(unusable(
+            why,
+            lang.pick(
+                format!("매니페스트에 문제 {blocking}건"),
+                format!("{blocking} problem(s) in the manifest"),
+            ),
         ));
     }
     Ok(m)
+}
+
+/// 해석에 실패한 매니페스트에서 `min_core` 만 꺼낸다(글이 아니거나 없으면 `None`).
+fn declared_min_core(text: &str) -> Option<String> {
+    let v: serde_yaml_ng::Value = serde_yaml_ng::from_str(text).ok()?;
+    v.get("min_core")?.as_str().map(str::to_string)
+}
+
+/// 룰의 `min_core` 가 이 엔진보다 높은가 — 의미 검사(`remedy_sdk::validate` 의 `check_min_core`)와 같은 꼴(`주.부.수`
+/// 세 자리 수)로 견준다. 읽지 못하는 값은 높지 않다(그 값은 '버전으로 읽지 못했다' 는 룰의 결함이다).
+fn wants_newer_engine(min_core: &str) -> bool {
+    fn three(v: &str) -> Option<(u64, u64, u64)> {
+        let mut it = v.split('.');
+        let v = (
+            it.next()?.parse().ok()?,
+            it.next()?.parse().ok()?,
+            it.next()?.parse().ok()?,
+        );
+        it.next().is_none().then_some(v)
+    }
+    matches!(
+        (three(min_core), three(env!("CARGO_PKG_VERSION"))),
+        (Some(want), Some(have)) if want > have
+    )
 }
 
 /// 플러그인 옆의 `rules/*.yar` 을 디스크에서 읽는다 — 앵커가 없는 빌드의 길이다. **이 모듈 밖에서 부르지 않는다.**
@@ -717,7 +794,7 @@ fn load_rules(plugin_path: &str) -> Result<Vec<(String, String)>, Failure> {
     }
     let mut out = Vec::new();
     let mut entries: Vec<_> = std::fs::read_dir(&dir)
-        .map_err(|e| Failure::from(format!("{}: {e}", dir.display())))?
+        .map_err(|e| unusable("rule_files_unreadable", format!("{}: {e}", dir.display())))?
         .flatten()
         .map(|e| e.path())
         .filter(|p| is_yar(p))
@@ -731,7 +808,7 @@ fn load_rules(plugin_path: &str) -> Result<Vec<(String, String)>, Failure> {
             path.file_name().unwrap_or_default().to_string_lossy()
         );
         let text = std::fs::read_to_string(&path)
-            .map_err(|e| Failure::from(format!("{}: {e}", path.display())))?;
+            .map_err(|e| unusable("rule_files_unreadable", format!("{}: {e}", path.display())))?;
         out.push((name, text));
     }
     Ok(out)
@@ -740,6 +817,7 @@ fn load_rules(plugin_path: &str) -> Result<Vec<(String, String)>, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Code;
 
     /// 실행 파일 하나와 그 옆의 자리들.
     fn lab(name: &str) -> PathBuf {
@@ -1033,7 +1111,9 @@ mod tests {
         let lang = ui().lang;
         match r {
             Ok(_) => "ok".into(),
-            Err(f) if f.code != Code::GuardStop => format!("종료 {}: {}", f.code.code(), f.message),
+            Err(f) if f.code() != Code::GuardStop => {
+                format!("종료 {}: {}", f.code().code(), f.message)
+            }
             Err(f)
                 if f.message == Unusable::NotSigned(String::new()).reason(lang, &shown(plugin)) =>
             {
@@ -1168,7 +1248,7 @@ mod tests {
         let key = anchor(&keypair());
         for anchor in [None, Some(key.as_str())] {
             match open_rule(&missing, anchor) {
-                Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
+                Err(f) => assert_eq!(f.code(), Code::UsageError, "{}", f.message),
                 Ok(_) => panic!("없는 파일을 열었다"),
             }
         }
@@ -1197,7 +1277,7 @@ mod tests {
     fn without_an_anchor_a_rule_is_read_as_before() {
         let plugin = put_rule("open-dev", LOCAL);
         let rule = ok(open_rule(&s(&plugin), None));
-        let m = ok(load_manifest(&s(&plugin)).map_err(Failure::from)).0;
+        let m = ok(load_manifest(&s(&plugin))).0;
         assert_eq!(
             serde_json::to_value(&rule.manifest).expect("직렬화"),
             serde_json::to_value(&m).expect("직렬화")
@@ -1207,7 +1287,7 @@ mod tests {
         assert!(open_local(&s(&plugin), None).is_ok());
         let net = put_rule("open-dev-net", NETWORK);
         match open_local(&s(&net), None) {
-            Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
+            Err(f) => assert_eq!(f.code(), Code::UsageError, "{}", f.message),
             Ok(_) => panic!("네트워크 점검 룰을 이 기계의 룰로 열었다"),
         }
     }
@@ -1234,7 +1314,7 @@ mod tests {
                 ..
             }) => d,
             Err(Shut::Refused { why, .. }) => panic!("다른 까닭: {why:?}"),
-            Err(Shut::Usage(m)) => panic!("입력 오류로 갈렸다: {m}"),
+            Err(Shut::Unusable(f)) => panic!("입력 오류로 갈렸다: {f}"),
             Ok(_) => panic!("서명 목록에 없는 파일을 열었다"),
         };
         assert!(
@@ -1278,7 +1358,7 @@ mod tests {
         assert!(matches!(route(&args(&missing), Some(&key)), Route::Local));
         match route(&args(&unsigned), Some(&key)) {
             Route::Refused(f) => {
-                assert_eq!(f.code, Code::GuardStop);
+                assert_eq!(f.code(), Code::GuardStop);
                 assert_eq!(
                     f.message,
                     Unusable::NotSigned(String::new()).reason(ui().lang, &shown(&unsigned))
@@ -1330,7 +1410,7 @@ mod tests {
         for p in [&net, &local, &unsigned] {
             match route(&keyed(p), Some(&key)) {
                 Route::Refused(f) => {
-                    assert_eq!(f.code, Code::UsageError, "{}: {}", p.display(), f.message);
+                    assert_eq!(f.code(), Code::UsageError, "{}: {}", p.display(), f.message);
                     assert!(f.message.contains("--public-key"), "{}", f.message);
                 }
                 _ => panic!("앵커 박힌 빌드가 --public-key 를 받았다: {}", p.display()),
@@ -1342,7 +1422,7 @@ mod tests {
         assert!(matches!(route(&bare, Some(&key)), Route::Local));
 
         match anchor_only(&keyed(&local), Some(&key)) {
-            Err(f) => assert_eq!(f.code, Code::UsageError, "{}", f.message),
+            Err(f) => assert_eq!(f.code(), Code::UsageError, "{}", f.message),
             Ok(()) => panic!("검사 함수가 앵커 박힌 빌드의 --public-key 를 받았다"),
         }
         assert!(anchor_only(&keyed(&local), None).is_ok(), "개발 빌드");
@@ -1381,7 +1461,7 @@ mod tests {
                 match (open_here(&s(&plugin), anchor), opens) {
                     (Ok(_), true) => {}
                     (Err(f), false) => {
-                        assert_eq!(f.code, Code::UsageError, "{what}: {}", f.message);
+                        assert_eq!(f.code(), Code::UsageError, "{what}: {}", f.message);
                         assert!(
                             f.message.contains("platforms") && f.message.contains(&s(&plugin)),
                             "{what}: {}",
@@ -1426,7 +1506,7 @@ mod tests {
         let broken = LOCAL.replace("value: '.evil' }", "value: '.evil', foo: 1 }");
         assert_ne!(broken, LOCAL, "모르는 칸을 넣지 못했다");
         let e = parse_manifest("hinted.yaml", &broken).expect_err("모르는 칸이 통과했다");
-        let hints: Vec<&str> = e.lines().skip(1).collect();
+        let hints: Vec<&str> = e.message.lines().skip(1).collect();
         assert!(
             hints.iter().any(|h| h.contains("unknown key 'foo'")),
             "영어 힌트가 없다: {e}"
