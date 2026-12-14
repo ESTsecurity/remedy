@@ -35,7 +35,7 @@ pub mod quarantine {
 }
 pub mod apply {
     /// 실행 전 다시 검사 — 실행기에 계획을 넘기기 전에 부른다(`crate::admit` 의 모듈 문서).
-    pub use crate::admit::{admit, run_id_problem, Admission, RUN_ID_MAX};
+    pub use crate::admit::{admit, run_id_problem, Admission, NextStep, RUN_ID_MAX};
     pub use remedy_apply::{
         plan_path, Event, Executor, KeyPolicy, Progress, Report, Restart, Resume, ScheduledVerify,
         VerifyRequest,
@@ -121,6 +121,9 @@ pub mod verify_log;
 pub use pipeline::{
     collect_only, evaluate, plan, plan_with, scan, Pipeline, PipelineError, RunMeta,
 };
+/// 사람이 승인해야만 수행하는 Op 인가 — 계획기가 무인 계획에서 미루는 기준과 CLI 의 `--yes` 승인이 막는 기준이 같은
+/// 함수다(CLI 는 remedy-plan 을 직접 의존하지 않는다).
+pub use remedy_plan::derive::needs_a_human;
 pub use remedy_plan::{Allowed, Limits, Mode};
 
 /// 해소하지 못한 `collect_extra` 항목.

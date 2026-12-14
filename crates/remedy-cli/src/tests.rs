@@ -2227,6 +2227,89 @@ fn plugin_lint_frame_holds_the_korean_text() {
     );
 }
 
+/// 손으로 지은 계획 하나 — 무인 승인(`approved` 의 `--yes` 갈래)을 잰다. 대상은 손으로 적은 글일 뿐 열지 않는다.
+fn hand_plan(actions: serde_json::Value) -> remedy_sdk::artifact::PlanEnvelope {
+    serde_json::from_value(serde_json::json!({
+        "schema_version": 1, "kind": "remedy.plan", "run_id": "run-approve",
+        "created": "2026-12-14T00:00:00Z",
+        "host": { "hostname": "h", "os": "linux", "version": "1", "arch": "amd64" },
+        "core": { "version": "0", "build": "d" }, "plugins": [],
+        "actions": actions, "verdicts": ["g0"]
+    }))
+    .expect("손 계획")
+}
+
+/// 무인 승인이 거절한 까닭 — 승인되면 실패다. 시험은 화면 언어를 정하지 않아 영어로 돈다(`ui` 의 기본값).
+fn refused_unattended(plan: &remedy_sdk::artifact::PlanEnvelope) -> Failure {
+    let yes = parse_args(&args(&["--yes"])).expect("--yes");
+    match approved(&yes, plan) {
+        Ok(go) => panic!("무인 승인이 거절하지 않았다(승인 {go})"),
+        Err(f) => f,
+    }
+}
+
+/// 신뢰 루트 인증서 제거(`cert_store.remove`)가 든 계획은 `--yes` 로 승인되지 않는다 — 5. 기준은 Op 이라 사람이 볼
+/// 메모(`user_impact`)가 없는 고친 계획도 걸린다. 그 동작이 없는 계획은 무인 승인을 그대로 지난다.
+#[test]
+fn unattended_approved_refuses_a_certificate_removal_by_op() {
+    let cert = hand_plan(serde_json::json!([
+        { "seq": 1, "op": "file.quarantine_only", "target": "/opt/x/evil",
+          "because": ["junk#0"], "reversible": true, "risk": "low" },
+        { "seq": 2, "op": "cert_store.remove", "target": "/usr/local/share/ca-certificates/lab-ca.crt",
+          "because": ["cert#0"], "reversible": true, "risk": "high" }
+    ]));
+    let f = refused_unattended(&cert);
+    assert_eq!(f.code, Code::GuardStop);
+    assert_eq!(
+        f.message,
+        "Removing a trusted root certificate cannot be approved in unattended mode"
+    );
+    assert_eq!(
+        needs_a_human_in(&cert),
+        ["seq 2 cert_store.remove /usr/local/share/ca-certificates/lab-ca.crt"]
+    );
+
+    let plain = hand_plan(serde_json::json!([
+        { "seq": 1, "op": "file.quarantine_only", "target": "/opt/x/evil",
+          "because": ["junk#0"], "reversible": true, "risk": "low" }
+    ]));
+    let yes = parse_args(&args(&["--yes"])).expect("--yes");
+    assert!(
+        matches!(approved(&yes, &plain), Ok(true)),
+        "인증서 · 이동식 매체가 없는 계획을 무인 승인이 막았다"
+    );
+}
+
+/// 이동식 매체 대상과 인증서 제거가 **함께** 있으면 한 번에 둘 다 말한다 — 하나만 말하면 무인 운영자가 하나를 고친 뒤
+/// 다른 하나에 또 멈춘다. 이동식 매체만 있으면 거절 글은 전과 같다(`tests/apply.rs` 가 그 글을 본다).
+#[test]
+fn unattended_approved_names_removable_media_and_certificates_together() {
+    let usb = serde_json::json!({
+        "seq": 1, "op": "file.quarantine_only", "target": "E:\\on-usb.exe",
+        "because": ["payload#0"], "reversible": true, "risk": "low",
+        "user_impact": { "kind": "removable_media" }
+    });
+    let cert = serde_json::json!({
+        "seq": 2, "op": "cert_store.remove", "target": "/usr/local/share/ca-certificates/lab-ca.crt",
+        "because": ["cert#0"], "reversible": true, "risk": "high"
+    });
+    let both = refused_unattended(&hand_plan(serde_json::json!([usb.clone(), cert])));
+    assert_eq!(both.code, Code::GuardStop);
+    assert_eq!(
+        both.message,
+        "Targets on removable media and removing a trusted root certificate cannot be approved in \
+         unattended mode"
+    );
+    assert!(!has_hangul(&both.message), "{}", both.message);
+
+    let only_usb = refused_unattended(&hand_plan(serde_json::json!([usb])));
+    assert_eq!(only_usb.code, Code::GuardStop);
+    assert_eq!(
+        only_usb.message,
+        "Targets on removable media cannot be approved in unattended mode"
+    );
+}
+
 /// **권한을 재지 못한 멈춤 글도 화면 언어다**(목표 remedy_언어통일_콘솔안내 L4 · 2026-12-09) — 한국어는 바뀌기 전 글
 /// 그대로(두 줄 · 둘째 줄 들여쓰기 두 칸)이고 영어에는 한글이 없으며 같은 꼴(두 줄 · 들여쓰기)이다.
 #[test]

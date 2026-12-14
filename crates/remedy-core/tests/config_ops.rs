@@ -65,6 +65,7 @@ fn plan_of(run: &str, actions: Vec<Action>) -> PlanEnvelope {
             deferred: Vec::new(),
             verify_after_reboot: false,
             submit_hint: None,
+            scan_roots: Vec::new(),
         },
     }
 }

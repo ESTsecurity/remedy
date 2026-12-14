@@ -22,5 +22,8 @@
     "truncated": false,
     "denied_dirs": 0,
     "declared_roots": 1
-  }
+  },
+  "scan_roots": [
+    "/etc/php"
+  ]
 }

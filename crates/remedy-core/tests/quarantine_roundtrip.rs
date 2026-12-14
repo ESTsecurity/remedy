@@ -87,6 +87,7 @@ fn plan_for(targets: &[&str]) -> PlanEnvelope {
             deferred: Vec::new(),
             verify_after_reboot: false,
             submit_hint: None,
+            scan_roots: Vec::new(),
         },
     }
 }

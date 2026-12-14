@@ -1210,6 +1210,31 @@ fn an_unattended_run_does_not_remove_certificates() {
     assert!(d.deferred.is_empty());
 }
 
+/// 무인 계획에서 미루는 Op 이 [`needs_a_human`] 과 **같다** — CLI 의 `apply` · `resume --yes` 는 같은 함수로 5 를 낸다.
+/// 계획기와 CLI 가 목록을 따로 들면 둘이 갈라진다(1.36.0 까지 `apply --plan --yes` 는 인증서 제거를 수행했다).
+#[test]
+fn the_unattended_planner_defers_exactly_what_needs_a_human() {
+    let s = scan(Vec::new(), Vec::new());
+    for op in Op::ALL {
+        let mut d = Derived {
+            actions: vec![action(op, Some(r"C:\a\x".into()), vec!["e#0".into()])],
+            deferred: Vec::new(),
+        };
+        gate_needs_a_human(&mut d, &s, Mode::Unattended);
+        assert_eq!(
+            d.deferred.len() == 1,
+            needs_a_human(op),
+            "{op:?}: {:?}",
+            d.deferred
+        );
+        assert_eq!(d.actions.is_empty(), needs_a_human(op), "{op:?}");
+    }
+    // 기준은 Op 이다 — 같은 인증서 키를 지우더라도 다른 Op 은 이 문이 보지 않는다(실행기가 인증서를 지우는 갈래도 Op
+    // 로 정해진다).
+    assert!(needs_a_human(Op::CertStoreRemove));
+    assert!(!needs_a_human(Op::RegistryDeleteKey));
+}
+
 /// 사람이 있는 실행의 부작용 메모(`user_impact.note`)와 guard 미룸 사유가 **영어 화면에서 영어다.**
 ///
 /// 메모는 화면이 부작용 줄의 괄호에 그대로 붙인다(`remedy_report::impact_line`). 위 `derive` 감싸개는 미룸 사유만

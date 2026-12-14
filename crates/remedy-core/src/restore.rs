@@ -255,6 +255,161 @@ pub fn vouched(state_dir: &Path, run_id: &str) -> BTreeMap<String, String> {
     out
 }
 
+/// [`close_unfinished`] 가 한 일.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    /// 끝나지 않은 저널 끝에 `End{by:"restore"}` 를 붙였다 — 이 회차는 이어받기 대상에서 빠진다.
+    Closed,
+    /// 이미 끝난 회차다. 붙이지 않았다 — `End` 뒤에 줄이 붙으면 끝난 회차가 꼬리에서 멈춘 회차로 되살아난다.
+    AlreadyEnded,
+    /// 이 기계에 그 회차의 저널이 없다(없음 · 0바이트). 파일을 만들지 않았다.
+    NoJournal,
+}
+
+/// 되돌린 회차를 **닫지 못했다.** 부르는 쪽은 아무것도 되돌리지 않고 멈춘다 — 닫지 못한 채 되돌리면 다음
+/// `resume` 이 되돌린 대상을 다시 지운다.
+#[derive(Debug)]
+pub enum CloseError {
+    /// 같은 상태 폴더를 다른 remedy 가 쥐고 있다(그 잠금 파일).
+    Locked(String),
+    /// 개행으로 끝난 온전한 줄이 읽히지 않는다 — 더 새 엔진이 쓴 기록일 수 있다. 감사 로그라 자르지 않는다(그 저널).
+    Unreadable(String),
+    /// 읽거나 쓰지 못했다(그 저널).
+    Io(String, std::io::Error),
+}
+
+impl std::fmt::Display for CloseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let lang = remedy_sdk::i18n::current();
+        let text = match self {
+            CloseError::Locked(lock) => lang.pick(
+                format!(
+                    "같은 상태 폴더에서 다른 remedy 작업이 돌고 있어 아무것도 복원하지 않았습니다 — \
+                     그 작업이 끝난 뒤 다시 복원하십시오 ({lock})"
+                ),
+                format!(
+                    "another remedy task is running on the same state folder, so nothing was \
+                     restored — restore again after it ends ({lock})"
+                ),
+            ),
+            CloseError::Unreadable(journal) => lang.pick(
+                format!(
+                    "이 작업의 기록에 이 엔진이 읽지 못하는 줄이 있어 아무것도 복원하지 \
+                     않았습니다 — 더 새 버전의 remedy 가 남긴 기록이면 그 버전으로 복원하십시오. \
+                     파일만 꺼내려면 --extract-to <폴더> 를 함께 주십시오 ({journal})"
+                ),
+                format!(
+                    "the journal of this run has a line this engine cannot read, so nothing was \
+                     restored — if a newer remedy wrote it, restore with that version. \
+                     To take the files out only, add --extract-to <folder> ({journal})"
+                ),
+            ),
+            CloseError::Io(journal, e) => lang.pick(
+                format!(
+                    "이 작업의 기록을 닫지 못해 아무것도 복원하지 않았습니다 ({journal}): {e}"
+                ),
+                format!("could not close the journal of this run, so nothing was restored ({journal}): {e}"),
+            ),
+        };
+        f.write_str(&text)
+    }
+}
+
+impl std::error::Error for CloseError {}
+
+impl CloseError {
+    /// 잠금은 **막은 것**(5)이다 — 그 작업이 끝나면 다시 부를 수 있다. 읽지 못함 · 입출력은 입력 오류(4)다.
+    pub fn exit_code(&self) -> remedy_sdk::artifact::ExitCode {
+        use remedy_sdk::artifact::ExitCode;
+        match self {
+            CloseError::Locked(_) => ExitCode::GuardStop,
+            CloseError::Unreadable(_) | CloseError::Io(..) => ExitCode::UsageError,
+        }
+    }
+}
+
+/// 제자리로 되돌리기 **전에** 그 회차의 끝나지 않은 저널을 닫는다 — 끝에 `End{by:"restore"}` 한 줄.
+///
+/// # 왜 닫는가
+///
+/// 파괴 도중에 멈춘 회차를 되돌린 뒤 이어받으면, 결과가 남지 않은 Action 부터 다시 파괴한다 — **사람이 되돌린
+/// 대상을 또 지운다.** 닫으면 이어받기 목록(`unfinished`)에서 빠지고, `--run` · 같은 계획은 실행기가 5 로
+/// 거절한다(`Reading::undone`).
+///
+/// # 무엇을 하지 않는가
+///
+/// - **끝난 저널에는 붙이지 않는다**(`AlreadyEnded`) — `End` 뒤에 줄이 붙으면 끝난 회차가 되살아난다.
+/// - **저널을 만들지 않는다**(`NoJournal`) — 없거나 0바이트면 닫을 것이 없다. 잠금 파일도 만들지 않는다.
+/// - **개행 없는 크래시 조각만 자른다.** 개행으로 끝난 온전한 줄이 읽히지 않으면 더 새 엔진의 기록일 수 있다 —
+///   자르면 감사 로그를 지우므로 닫지도 않는다(`Unreadable`).
+///
+/// `run_id` 는 격리물 머리의 값이다(`vouched` 와 같다) — 이름을 바꾼 격리물로 엉뚱한 저널을 닫지 않는다.
+/// 계획기가 만들 수 없는 모양이면 이 기계에 그 저널이 있을 수 없으므로 경로로 쓰지 않는다.
+///
+/// 닫는 쓰기는 상태 폴더 잠금(기다리지 않음) 안에서 한다 — 같은 폴더에서 도는 실행과 저널 줄이 섞이지 않게.
+pub fn close_unfinished(state_dir: &Path, run_id: &str) -> Result<Closing, CloseError> {
+    if crate::admit::run_id_problem(run_id).is_some() {
+        return Ok(Closing::NoJournal);
+    }
+    let path = remedy_journal::journal_path(state_dir, run_id);
+    // 잠그기 전에 한 번 본다 — 닫을 것이 없으면 잠금 파일도 만들지 않는다.
+    if let Unfinished::No(c) = unfinished_journal(&path)? {
+        return Ok(c);
+    }
+    let _lock = crate::lock::RunLock::acquire(state_dir).map_err(|e| match e {
+        crate::lock::LockError::Busy(lock) => CloseError::Locked(lock),
+        crate::lock::LockError::Io { path, source } => CloseError::Io(path, source),
+    })?;
+    // 잠근 뒤 다시 읽는다 — 그 사이에 다른 실행이 이 회차를 끝냈을 수 있다.
+    let reading = match unfinished_journal(&path)? {
+        Unfinished::No(c) => return Ok(c),
+        Unfinished::Yes(r) => r,
+    };
+    let io = |e| CloseError::Io(path.display().to_string(), e);
+    remedy_journal::Journal::resume(&path, &reading)
+        .and_then(|mut j| {
+            j.append(&remedy_journal::Record::End {
+                run_id: run_id.to_string(),
+                at: remedy_sdk::utc::now_rfc3339(),
+                by: Some(remedy_journal::END_BY_RESTORE.to_string()),
+            })
+        })
+        .map_err(io)?;
+    Ok(Closing::Closed)
+}
+
+enum Unfinished {
+    No(Closing),
+    Yes(remedy_journal::Reading),
+}
+
+/// 닫을 저널인가. 꼬리가 개행으로 끝난 온전한 줄이면(읽히지 않는 줄) 멈춘다.
+fn unfinished_journal(path: &Path) -> Result<Unfinished, CloseError> {
+    let io = |e| CloseError::Io(path.display().to_string(), e);
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Unfinished::No(Closing::NoJournal))
+        }
+        Err(e) => return Err(io(e)),
+    };
+    if bytes.is_empty() {
+        return Ok(Unfinished::No(Closing::NoJournal));
+    }
+    let reading = remedy_journal::Journal::read(path).map_err(io)?;
+    if reading.finished() {
+        return Ok(Unfinished::No(Closing::AlreadyEnded));
+    }
+    let tail = usize::try_from(reading.complete_bytes)
+        .ok()
+        .and_then(|n| bytes.get(n..))
+        .unwrap_or_default();
+    if tail.contains(&b'\n') {
+        return Err(CloseError::Unreadable(path.display().to_string()));
+    }
+    Ok(Unfinished::Yes(reading))
+}
+
 /// 이 자리에 **되돌려도 되는가**. 안 되면 그 사유.
 ///
 /// # 계획기와 같은 두 겹이어야 한다
@@ -3111,5 +3266,168 @@ mod tests {
         .unwrap();
         let out = apply(&p, &opened, &ck, &FsRestore).unwrap();
         assert!(out.is_empty(), "막힌 항목이 수행됐다");
+    }
+
+    // ── 되돌린 회차를 닫는다 (`close_unfinished`) ─────────────────
+
+    /// 닫기 시험의 상태 폴더 — 이름마다 따로, 비운 채.
+    fn close_lab(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("remedy-core-close-{name}"));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    /// 파괴 직전에 멈춘 회차의 저널 — Start · Intent · Backup.
+    fn stopped_journal(state: &Path, run_id: &str) -> std::path::PathBuf {
+        use remedy_journal::{Journal, Record};
+        let p = remedy_journal::journal_path(state, run_id);
+        let mut j = Journal::open(&p).unwrap();
+        j.append(&Record::Start {
+            run_id: run_id.into(),
+            plugin_id: "p".into(),
+            plan_sha256: "a".repeat(64),
+            created: "2026-12-14T00:00:00Z".into(),
+            self_integrity: None,
+        })
+        .unwrap();
+        j.append(&Record::Intent {
+            seq: 1,
+            op: remedy_sdk::catalog::Op::FileQuarantineOnly,
+            target: "/x".into(),
+        })
+        .unwrap();
+        j.append(&Record::Backup {
+            seq: 1,
+            entry_id: "e0".into(),
+        })
+        .unwrap();
+        p
+    }
+
+    fn append_raw(p: &Path, bytes: &[u8]) {
+        use std::io::Write;
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(p)
+            .unwrap()
+            .write_all(bytes)
+            .unwrap();
+    }
+
+    fn no_hangul(s: &str) -> bool {
+        !s.chars().any(|c| ('가'..='힣').contains(&c))
+    }
+
+    #[test]
+    fn closing_touches_only_an_unfinished_journal() {
+        use remedy_journal::{Journal, Record};
+        let state = close_lab("only");
+
+        // 끝나지 않은 저널 — 크래시 조각(개행 없음)을 자르고 닫는다. 자르지 않고 붙이면 End 가 깨진 줄에 붙어
+        // 읽히지 않는다.
+        let open = stopped_journal(&state, "run-open");
+        append_raw(&open, br#"{"rec":"outcome","seq":1,"out"#);
+        let before = Journal::read(&open).unwrap();
+        assert!(before.truncated);
+        assert_eq!(
+            close_unfinished(&state, "run-open").unwrap(),
+            Closing::Closed
+        );
+        let after = Journal::read(&open).unwrap();
+        assert!(!after.truncated, "크래시 조각이 남았다");
+        assert_eq!(after.records.len(), before.records.len() + 1);
+        assert!(after.finished() && after.undone(), "{:?}", after.records);
+        assert!(
+            remedy_journal::unfinished(&state).unwrap().is_empty(),
+            "닫은 회차가 이어받기 목록에 남았다"
+        );
+        // 다시 불러도 다시 붙이지 않는다.
+        let closed = std::fs::read(&open).unwrap();
+        assert_eq!(
+            close_unfinished(&state, "run-open").unwrap(),
+            Closing::AlreadyEnded
+        );
+        assert_eq!(std::fs::read(&open).unwrap(), closed);
+
+        // 끝까지 돈 회차 — 붙이면 꼬리에서 멈춘 회차로 되살아난다. 바이트 그대로다.
+        let done = stopped_journal(&state, "run-done");
+        Journal::open(&done)
+            .unwrap()
+            .append(&Record::End {
+                run_id: "run-done".into(),
+                at: "2026-12-14T00:00:01Z".into(),
+                by: None,
+            })
+            .unwrap();
+        let bytes = std::fs::read(&done).unwrap();
+        assert_eq!(
+            close_unfinished(&state, "run-done").unwrap(),
+            Closing::AlreadyEnded
+        );
+        assert_eq!(std::fs::read(&done).unwrap(), bytes, "끝난 저널에 썼다");
+
+        // 0바이트 — 닫을 것이 없다.
+        let empty = remedy_journal::journal_path(&state, "run-empty");
+        std::fs::write(&empty, b"").unwrap();
+        assert_eq!(
+            close_unfinished(&state, "run-empty").unwrap(),
+            Closing::NoJournal
+        );
+        assert_eq!(std::fs::metadata(&empty).unwrap().len(), 0);
+
+        // 저널 없음 — 파일도 상태 폴더도 만들지 않는다(넘겨받은 격리물이 그렇다).
+        let none = close_lab("none");
+        assert_eq!(
+            close_unfinished(&none, "run-none").unwrap(),
+            Closing::NoJournal
+        );
+        assert!(!none.exists(), "없는 저널을 닫으며 상태 폴더를 만들었다");
+
+        // 계획기가 만들 수 없는 이름은 경로로 쓰지 않는다 — 상태 폴더 밖의 저널 꼴 파일을 닫지 않는다.
+        let outside = state.join("victim.jsonl");
+        std::fs::copy(stopped_journal(&state, "run-copy"), &outside).unwrap();
+        let bytes = std::fs::read(&outside).unwrap();
+        assert_eq!(
+            close_unfinished(&state, "../victim").unwrap(),
+            Closing::NoJournal
+        );
+        assert_eq!(std::fs::read(&outside).unwrap(), bytes);
+
+        std::fs::remove_dir_all(&state).ok();
+    }
+
+    #[test]
+    fn closing_for_restore_stops_with_five_while_another_run_holds_the_state_folder() {
+        let state = close_lab("locked");
+        let p = stopped_journal(&state, "run-locked");
+        let bytes = std::fs::read(&p).unwrap();
+        let held = crate::lock::RunLock::acquire(&state).unwrap();
+        let err = close_unfinished(&state, "run-locked").expect_err("잡힌 잠금을 지나 썼다");
+        assert!(matches!(err, CloseError::Locked(_)), "{err:?}");
+        assert_eq!(err.exit_code(), remedy_sdk::artifact::ExitCode::GuardStop);
+        assert!(no_hangul(&err.to_string()), "{err}");
+        assert_eq!(std::fs::read(&p).unwrap(), bytes, "잠긴 채 저널에 썼다");
+        // 그 작업이 끝나면 닫는다.
+        drop(held);
+        assert_eq!(
+            close_unfinished(&state, "run-locked").unwrap(),
+            Closing::Closed
+        );
+        std::fs::remove_dir_all(&state).ok();
+    }
+
+    #[test]
+    fn closing_for_restore_stops_with_four_on_a_whole_line_it_cannot_read() {
+        // 개행으로 끝난 온전한 줄이 읽히지 않는다 — 더 새 엔진의 기록일 수 있다. 자르면 감사 로그를 지운다.
+        let state = close_lab("unreadable");
+        let p = stopped_journal(&state, "run-newer");
+        append_raw(&p, b"{\"rec\":\"from_a_newer_engine\",\"seq\":1}\n");
+        let bytes = std::fs::read(&p).unwrap();
+        let err = close_unfinished(&state, "run-newer").expect_err("읽지 못한 줄을 잘랐다");
+        assert!(matches!(err, CloseError::Unreadable(_)), "{err:?}");
+        assert_eq!(err.exit_code(), remedy_sdk::artifact::ExitCode::UsageError);
+        assert!(no_hangul(&err.to_string()), "{err}");
+        assert_eq!(std::fs::read(&p).unwrap(), bytes, "감사 로그를 바꿨다");
+        std::fs::remove_dir_all(&state).ok();
     }
 }

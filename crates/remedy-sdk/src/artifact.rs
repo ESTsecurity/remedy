@@ -1232,6 +1232,17 @@ pub struct PlanBody {
     /// 만들면 그 경로는 있는데 쓰이지 않는 경로가 된다.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit_hint: Option<crate::manifest::SubmitHint>,
+    /// 이 계획을 만든 검사의 **읽기 상한** — `scan.json` 의 [`ScanBody::scan_roots`] 를 옮겨 실은 것이다.
+    ///
+    /// 실행 전 다시 검사가 이것으로 상한을 댄다 — `apply --plan` 은 `--plugin` 이 없을 때(있으면 그 룰이 앞선다),
+    /// `resume` 은 저장된 계획에 이 값이 있으면 늘. **계획 파일에는 서명이 없다** — 계획을 고칠 수 있는 사람은 이 칸도
+    /// 고친다. 그래서 이 칸은 실수(대상만 고친 계획 · 다른 룰의 계획)를 막는 레일이지 공격 경계가 아니다
+    /// (연동 계약 §5).
+    ///
+    /// 비어 있으면 직렬화하지 않는다 — 이 칸이 없던 엔진이 남긴 저장 계획의 다시 직렬화 해시(이어받기의 열쇠)를
+    /// 지킨다. 비어 있는 것은 상한을 **알 수 없는** 것이고, 상한을 대야 하는 동작은 막힌다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scan_roots: Vec<String>,
 }
 
 impl PlanBody {

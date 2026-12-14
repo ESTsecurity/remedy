@@ -56,6 +56,7 @@ fn plan(actions: Vec<Action>, deferred: Vec<DeferredItem>) -> PlanEnvelope {
             deferred,
             verify_after_reboot: false,
             submit_hint: None,
+            scan_roots: Vec::new(),
         },
     }
 }

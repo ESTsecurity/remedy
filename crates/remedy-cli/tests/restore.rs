@@ -142,6 +142,226 @@ fn yes_restores_the_exact_bytes_and_exits_zero() {
     ]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(std::fs::read(&dest).unwrap(), body, "바이트가 달라졌다");
+    // 이 기계에 그 회차의 저널이 없다(넘겨받은 격리물) — 닫을 것이 없으니 저널도 잠금 파일도 만들지 않는다.
+    assert!(
+        !lab.path("state").join("journal").exists(),
+        "없는 저널을 만들었다"
+    );
+    assert!(
+        !lab.path("state").join("remedy.lock").exists(),
+        "닫을 것이 없는데 상태 폴더를 잠갔다"
+    );
+}
+
+/// [`make_container`] 의 회차 — 파괴를 적기 전에 멈춘 저널(Start · Intent · Backup)을 상태 폴더에 둔다.
+const STOPPED_RUN: &str = "01JTEST0000000000000000A";
+
+fn stopped_journal(lab: &Lab, dest: &str) -> PathBuf {
+    stopped_journal_in(&lab.path("state"), dest)
+}
+
+/// [`stopped_journal`] 을 상태 폴더 `state` 에 둔다.
+fn stopped_journal_in(state: &Path, dest: &str) -> PathBuf {
+    let p = state.join("journal").join(format!("{STOPPED_RUN}.jsonl"));
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    let lines = [
+        serde_json::json!({"rec": "start", "run_id": STOPPED_RUN, "plugin_id": "p",
+            "plan_sha256": "a".repeat(64), "created": "2026-08-21T00:00:00Z"}),
+        serde_json::json!({"rec": "intent", "seq": 1, "op": "file.quarantine_only", "target": dest}),
+        serde_json::json!({"rec": "backup", "seq": 1, "entry_id": "e0"}),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(&p, text).unwrap();
+    p
+}
+
+/// 끝나지 않은 회차의 격리물 하나와 그 저널 — 되돌릴 자리 · 저널 경로를 돌려준다.
+fn stopped_run(lab: &Lab) -> (String, PathBuf) {
+    let dest = lab.s("payload.bin");
+    std::fs::write(lab.path("pass.txt"), "열쇠말").unwrap();
+    make_container(
+        &lab.path("c.rq"),
+        vec![(dest.as_str(), b"original", serde_json::json!({}))],
+        "열쇠말",
+    );
+    let journal = stopped_journal(lab, &dest);
+    (dest, journal)
+}
+
+fn restore_yes(lab: &Lab, lang: &str) -> (i32, String) {
+    run_in(
+        lang,
+        &[
+            "restore",
+            "--container",
+            &lab.s("c.rq"),
+            "--passphrase-file",
+            &lab.s("pass.txt"),
+            "--state-dir",
+            &lab.s("state"),
+            "--yes",
+        ],
+    )
+}
+
+#[test]
+fn restore_takes_the_unfinished_run_it_puts_back_out_of_resume() {
+    // 파괴 도중에 멈춘 회차를 되돌린 뒤 이어받으면 되돌린 대상을 다시 지운다 — 되돌리기 전에 그 저널을 닫는다.
+    let lab = Lab::new("closes");
+    let (dest, journal) = stopped_run(&lab);
+    let (code, out) = restore_yes(&lab, "ko");
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(std::fs::read(&dest).unwrap(), b"original");
+    assert!(
+        out.contains("이 작업은 이어서 하기 대상에서 뺐습니다."),
+        "{out}"
+    );
+    let text = std::fs::read_to_string(&journal).unwrap();
+    let last = text.lines().last().unwrap_or_default();
+    assert!(
+        last.contains(r#""rec":"end""#) && last.contains(r#""by":"restore""#),
+        "{text}"
+    );
+
+    // 다시 되돌려도 다시 닫지 않는다 — 이미 끝난 회차다.
+    let (code, out) = restore_yes(&lab, "ko");
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("이어서 하기 대상에서"), "{out}");
+    assert_eq!(std::fs::read_to_string(&journal).unwrap(), text);
+
+    // 그 줄도 화면 언어다.
+    let lab = Lab::new("closes-en");
+    stopped_run(&lab);
+    let (code, en) = restore_yes(&lab, "en");
+    assert_eq!(code, 0, "{en}");
+    assert!(
+        en.contains("This run was removed from the runs that can be resumed."),
+        "{en}"
+    );
+    assert_english(&en, &lab);
+}
+
+#[test]
+fn restore_closes_the_run_in_the_state_folder_the_container_sits_in() {
+    // `--state-dir` 를 빠뜨리거나 다른 폴더를 주고 `--container <S>/quarantine/<회차>.rq` 로 되돌려도 그 상태 폴더 S 의
+    // 회차를 닫는다 — 닫지 않으면 S 의 메뉴 · `resume --state-dir <S>` 가 되돌린 대상을 다시 지운다. 적힌 꼴은 셋이다 —
+    // 그 폴더의 경로 · 맨 파일 이름(그 폴더 안에서 부름) · Windows 의 다른 대소문자.
+    let mut ways = vec!["path", "bare"];
+    if cfg!(windows) {
+        ways.push("upper");
+    }
+    for way in ways {
+        let lab = Lab::new(&format!("closes-home-{way}"));
+        let dest = lab.s("payload.bin");
+        std::fs::write(lab.path("pass.txt"), "열쇠말").unwrap();
+        let home = lab.path("home");
+        let file = format!("{STOPPED_RUN}.rq");
+        let container = home.join("quarantine").join(&file);
+        std::fs::create_dir_all(container.parent().unwrap()).unwrap();
+        make_container(
+            &container,
+            vec![(dest.as_str(), b"original", serde_json::json!({}))],
+            "열쇠말",
+        );
+        let journal = stopped_journal_in(&home, &dest);
+        let given = match way {
+            "path" => container.to_string_lossy().to_string(),
+            "bare" => file.clone(),
+            _ => home
+                .join("QUARANTINE")
+                .join(&file)
+                .to_string_lossy()
+                .to_string(),
+        };
+        let mut cmd = Command::new(bin());
+        cmd.args([
+            "restore",
+            "--container",
+            &given,
+            "--passphrase-file",
+            &lab.s("pass.txt"),
+            "--state-dir",
+            &lab.s("state"),
+            "--yes",
+        ])
+        .env("REMEDY_ELEVATION", "yes")
+        .env("REMEDY_LANG", "ko");
+        if way == "bare" {
+            cmd.current_dir(container.parent().unwrap());
+        }
+        let o = cmd.output().expect("실행");
+        let out =
+            String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
+        assert_eq!(o.status.code(), Some(0), "{way}: {out}");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"original", "{way}");
+        let text = std::fs::read_to_string(&journal).unwrap();
+        let last = text.lines().last().unwrap_or_default();
+        assert!(
+            last.contains(r#""rec":"end""#) && last.contains(r#""by":"restore""#),
+            "{way}: 격리물이 놓인 상태 폴더의 회차를 닫지 않았다\n{text}\n{out}"
+        );
+        // 준 상태 폴더에는 그 회차가 없다 — 저널을 만들지 않는다.
+        assert!(!lab.path("state").join("journal").exists(), "{way}: {out}");
+    }
+}
+
+#[test]
+fn restore_stops_with_five_and_restores_nothing_while_the_state_folder_is_locked() {
+    // 같은 상태 폴더에서 다른 remedy 가 돈다 — 닫는 줄이 그 실행의 줄과 섞이지 않게 기다리지 않고 멈춘다.
+    let lab = Lab::new("locked");
+    let (dest, journal) = stopped_run(&lab);
+    let before = std::fs::read(&journal).unwrap();
+    let held = remedy_core::RunLock::acquire(&lab.path("state")).unwrap();
+    for lang in ["ko", "en"] {
+        let (code, out) = restore_yes(&lab, lang);
+        assert_eq!(code, 5, "{lang}: {out}");
+        assert!(
+            !Path::new(&dest).exists(),
+            "{lang}: 잠긴 채 되돌렸다\n{out}"
+        );
+        assert_eq!(
+            std::fs::read(&journal).unwrap(),
+            before,
+            "{lang}: 저널에 썼다"
+        );
+        if lang == "en" {
+            assert_english(&out, &lab);
+        }
+    }
+    drop(held);
+}
+
+#[test]
+fn restore_stops_with_four_and_restores_nothing_on_a_journal_line_it_cannot_read() {
+    // 개행으로 끝난 온전한 줄이 읽히지 않는다(더 새 엔진의 기록일 수 있다) — 자르지 않고, 닫지 못하니 되돌리지도 않는다.
+    let lab = Lab::new("unreadable");
+    let (dest, journal) = stopped_run(&lab);
+    {
+        use std::io::Write;
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&journal)
+            .unwrap()
+            .write_all(b"{\"rec\":\"from_a_newer_engine\",\"seq\":1}\n")
+            .unwrap();
+    }
+    let before = std::fs::read(&journal).unwrap();
+    for lang in ["ko", "en"] {
+        let (code, out) = restore_yes(&lab, lang);
+        assert_eq!(code, 4, "{lang}: {out}");
+        assert!(
+            !Path::new(&dest).exists(),
+            "{lang}: 닫지 못한 채 되돌렸다\n{out}"
+        );
+        assert_eq!(
+            std::fs::read(&journal).unwrap(),
+            before,
+            "{lang}: 저널을 바꿨다"
+        );
+        if lang == "en" {
+            assert_english(&out, &lab);
+        }
+    }
 }
 
 #[test]

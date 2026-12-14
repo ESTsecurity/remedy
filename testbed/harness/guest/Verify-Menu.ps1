@@ -434,6 +434,9 @@ function New-InterruptedRun {
             host = [ordered]@{ hostname = "lab"; os = "windows"; version = "10"; arch = "amd64" }
             core = [ordered]@{ version = "0"; build = "lab" }; plugins = @()
             actions = $actions.ToArray(); verdicts = @("g0")
+            # 읽기 상한 — 계획기가 싣는 칸이다. 없으면 실행 전 다시 검사가 파일 대상을 막아(5 · 1.37.0~) 메뉴
+            # '이어서 하기' 로 이을 회차가 서지 않는다.
+            scan_roots = @($Dir)
         }
         $planFile = Join-Path $Dir "plan.json"
         $events = Join-Path $Dir "events.ndjson"

@@ -334,6 +334,14 @@ pub(super) fn cmd_resume(
         );
         // 저장된 계획이 **이 회차의 것**이어야 한다 — 다시 검사가 이름을 견준다.
         gate.expect_run = Some(run.clone());
+        // 읽기 상한의 차례 — 저장된 계획의 값 → `--plugin` 룰 → 없음(상한을 대야 하는 동작은 5). `apply` 와 달리
+        // 계획이 앞선다: 잇는 회차는 그 계획을 지은 룰의 상한으로 끝까지 간다 — 재부팅 예약용으로 준 다른(더 새) 룰의
+        // `--plugin` 이나 여러 회차를 잇는 `resume` 이 새 5 를 만들지 않는다. 저장된 계획이 고쳐졌으면 동작 자체가
+        // 고쳐진 것이라 룰이 앞서도 막는 것이 없다 — 상태 폴더를 고르는 쪽(`--state-dir`)이 그 폴더를 믿어야 한다.
+        gate.ceiling = match Ceiling::of_plan(&plan) {
+            Some(saved) => Some(saved),
+            None => rule_ceiling(&a)?,
+        };
         let code = run_apply(
             &a,
             &plan,

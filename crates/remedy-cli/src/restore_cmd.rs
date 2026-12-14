@@ -158,6 +158,69 @@ pub(super) fn state_hint(dir: &std::path::Path) -> Option<String> {
     })
 }
 
+/// 되돌리기 **바로 앞에서** 그 회차를 이어받기 대상에서 뺀다(`remedy_core::restore::close_unfinished`).
+///
+/// 파괴 도중에 멈춘 회차를 되돌린 뒤 이어받으면 되돌린 대상을 다시 지운다. 닫지 못하면 아무것도 되돌리지 않고
+/// 멈춘다 — 잠금은 5(다른 작업이 끝난 뒤 다시), 읽지 못함 · 입출력은 4. `run_id` 는 격리물 머리의 값이다
+/// (`vouched` 와 같다).
+fn close_before_restoring(state_dir: &std::path::Path, run_id: &str) -> Result<(), Failure> {
+    match remedy_core::restore::close_unfinished(state_dir, run_id) {
+        Ok(remedy_core::restore::Closing::Closed) => {
+            outln!(
+                "{}",
+                ui().lang.t(
+                    "이 작업은 이어서 하기 대상에서 뺐습니다.",
+                    "This run was removed from the runs that can be resumed."
+                )
+            );
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(e) => Err(Failure {
+            code: e.exit_code(),
+            message: e.to_string(),
+        }),
+    }
+}
+
+/// 격리물이 놓인 상태 폴더 — `<S>/quarantine/<파일>` 꼴이면 `S` 다. 넘겨받아 다른 자리에 둔 격리물은 `None` 이다.
+///
+/// 적힌 글자가 아니라 **디스크의 자리**로 본다 — 맨 파일 이름(`quarantine` 폴더 안에서 부름) · 대소문자나 짧은
+/// 이름이 다른 폴더(Windows)도 같은 폴더다. 그 폴더 이름도 Windows 에서는 대소문자를 가리지 않는다.
+fn home_state_dir(container: &std::path::Path) -> Option<std::path::PathBuf> {
+    let full = plain(std::fs::canonicalize(container).ok()?);
+    let quarantine = full.parent()?;
+    let name = quarantine.file_name()?.to_str()?;
+    let named = if cfg!(windows) {
+        name.eq_ignore_ascii_case("quarantine")
+    } else {
+        name == "quarantine"
+    };
+    if !named {
+        return None;
+    }
+    quarantine.parent().map(std::path::Path::to_path_buf)
+}
+
+/// Windows 의 `canonicalize` 가 붙이는 `\\?\` 를 드라이브 경로에서 뗀다 — 그 폴더의 저널 · 잠금 경로가 화면에 그 꼴로
+/// 나가지 않게. 그 밖의 꼴(UNC 등)은 그대로 둔다.
+fn plain(p: std::path::PathBuf) -> std::path::PathBuf {
+    let drive = p
+        .to_str()
+        .and_then(|s| s.strip_prefix(r"\\?\"))
+        .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
+        .map(std::path::PathBuf::from);
+    drive.unwrap_or(p)
+}
+
+/// 두 경로가 같은 폴더인가 — 둘 다 풀리면 푼 경로로, 아니면 적힌 그대로 견준다.
+fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
 pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
     let a = parse_args(raw)?;
     // **`--dry-run` 은 받지 않는다**(종료 4) — 전에는 읽지 않고 지나가 `restore --run X --dry-run --yes` 가 실제로
@@ -480,6 +543,16 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<Code, Failure> {
     }
 
     outln!();
+    // 제자리로 되돌리면 **그 회차를 이어받지 않는다** — 쓰기 바로 앞에서 끝나지 않은 저널을 닫는다. 꺼내기는 제자리를
+    // 바꾸지 않으므로 닫지 않는다.
+    if extract_to.is_none() {
+        close_before_restoring(&state_dir, &sealed.header.run_id)?;
+        // 격리물이 다른 상태 폴더(`<S>/quarantine/<파일>`)에 놓였으면 그 폴더의 회차도 닫는다 — `--state-dir` 를 빠뜨리고
+        // `--container` 로 되돌리면 S 의 메뉴 · `resume --state-dir <S>` 가 되돌린 대상을 다시 지운다.
+        if let Some(home) = home_state_dir(&container_path).filter(|h| !same_dir(h, &state_dir)) {
+            close_before_restoring(&home, &sealed.header.run_id)?;
+        }
+    }
     let outcomes =
         remedy_core::restore::apply(&plan, &opened, &key, &backend).map_err(|e| Failure {
             code: e.exit_code(),

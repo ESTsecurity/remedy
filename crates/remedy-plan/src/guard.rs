@@ -88,8 +88,9 @@ pub struct Recheck<'a> {
     pub protected: &'a Protected,
     /// 경로 비교 규칙 — 이 기계의 것.
     pub platform: Platform,
-    /// 읽기 상한. 믿을 수 있는 자리(같은 실행의 검사 · 서명을 확인한 룰)에서 다시 만든 값이
-    /// 있을 때만 `Some` 이다. `None` 이면 상한 대조와 재귀 삭제 조건 5 를 대지 않는다.
+    /// 읽기 상한. 어느 자리에서 왔는지(같은 실행의 검사 · `--plugin` 룰 · 계획에 실린 값)는 부르는 쪽이
+    /// 가른다 — 자리마다 믿는 정도가 다르다. **`None` 과 빈 목록은 같다** — 상한이 없는 것이 아니라 알 수
+    /// 없는 것이고, 상한을 대야 하는 동작([`needs_read_ceiling`])은 모두 막힌다.
     pub scan_roots: Option<&'a [String]>,
 }
 
@@ -302,12 +303,93 @@ fn collected_from_a_fixed_place(op: Op) -> bool {
     )
 }
 
-/// 대상의 모양과 읽기 상한. `roots` 가 `None`(실행 단계에서 상한을 다시 만들 수 없을 때)이면
-/// **모양만** 본다 — 모르는 모양은 그때도 막는다.
+/// 실행기가 대상을 **파일 시스템 경로로** 여는 Op 인가 — 이 Op 의 대상은 절대 경로 모양이어야 한다([`check_ceiling`]).
+///
+/// 갈래를 모두 적는다(`_` 없음) — 새 Op 을 더하면 여기서 정하지 않고는 컴파일되지 않는다. 플랫폼마다 대상이 레지스트리
+/// 값 · 예약 작업 · 파일로 갈리는 Op(지속성 · 서비스 · 자동 실행 · 인증서 · 프록시 · 방화벽 · PATH)은 거짓이다.
+fn opens_a_file(op: Op) -> bool {
+    match op {
+        Op::FileQuarantineOnly
+        | Op::FileDelete
+        | Op::FileDeleteOnReboot
+        | Op::FileDeleteStream
+        | Op::DirDeleteRecursive
+        | Op::ShortcutStripArgs
+        | Op::TextConfigRemoveLine
+        | Op::HostsRestoreLine
+        | Op::StructuredConfigRemoveKey
+        | Op::StructuredConfigRestoreDefault
+        | Op::BrowserExtRemove => true,
+        Op::AvRestoreExclusions
+        | Op::ProxyRestore
+        | Op::FirewallRestoreRule
+        | Op::RegistryDeleteValue
+        | Op::RegistryStripValue
+        | Op::RegistryRestoreDefault
+        | Op::RegistryDeleteKey
+        | Op::PersistenceDisable
+        | Op::PersistenceDelete
+        | Op::AutorunRemove
+        | Op::EnvStripPath
+        | Op::ProcessKill
+        | Op::ServiceClearRecovery
+        | Op::ServiceStop
+        | Op::ServiceDisable
+        | Op::ServiceDelete
+        | Op::CertStoreRemove
+        | Op::BootRestoreDefault => false,
+    }
+}
+
+/// 경로에 `.` · `..` 성분이 있는가. Windows 는 점과 빈칸만으로 된 성분도 본다 — Win32 가 성분 끝의 점 · 빈칸을 떼고
+/// 읽어(`.. ` → `..`) 같은 일이 난다. 리눅스는 그 둘만 본다 — `...` · `. ` 은 실제로 쓰이는 숨은 폴더 이름이다.
+fn dotted(target: &str, platform: Platform) -> bool {
+    if platform == Platform::Windows {
+        target
+            .split(['\\', '/'])
+            .any(|c| !c.is_empty() && c.contains('.') && c.chars().all(|ch| ch == '.' || ch == ' '))
+    } else {
+        target.split('/').any(|c| c == "." || c == "..")
+    }
+}
+
+/// 이 동작이 읽기 상한(`scan_roots`)을 대야 하는가 — 대상이 파일 경로이고, 고정 자리에서 수집되는 Op 이
+/// 아니다([`check_ceiling`] 이 상한을 대조하는 그 동작들이다). 레지스트리 값 · 예약 작업 · 대상 없는 동작 ·
+/// 고정 자리 Op 은 상한을 쓰지 않는다.
+///
+/// 상한을 세우지 못한 실행 전 다시 검사가 이것으로 할 일 안내를 가른다.
+pub fn needs_read_ceiling(a: &Action, platform: Platform) -> bool {
+    a.target
+        .as_deref()
+        .is_some_and(|t| shape_of(t, platform) == Shape::Path)
+        && !collected_from_a_fixed_place(a.op)
+}
+
+/// 대상의 모양과 읽기 상한. `roots` 가 `None`(실행 단계에서 상한을 세우지 못했을 때)이면 빈 목록과 같다 —
+/// 모양은 그대로 보고, 상한을 대야 하는 동작은 막는다.
 fn check_ceiling(a: &Action, roots: Option<&[String]>, platform: Platform) -> Option<Violation> {
     let target = a.target.as_deref()?;
 
     match shape_of(target, platform) {
+        // 모양은 글자로 가른다 — 파일을 여는 Op 의 대상이 레지스트리 · 예약 작업 모양(`\Users\…` · `HKLM\..\…`)이면
+        // 상한 대조를 비켜 가는데 실행기는 그것을 파일 경로로 연다(Windows 는 지금 드라이브의 뿌리에서 푼다).
+        Shape::Registry | Shape::Task if opens_a_file(a.op) => {
+            let op = a.op.info().id;
+            return Some(Violation {
+                gate: "G6",
+                seq: Some(a.seq),
+                message: ko_en(
+                    format!(
+                        "'{target}' — 파일을 다루는 동작({op})의 대상이 절대 경로가 아닙니다. \
+                         상한을 대조할 수 없는 대상은 지우지 않습니다"
+                    ),
+                    format!(
+                        "'{target}' — the target of a file action ({op}) is not an absolute path; \
+                         a target whose ceiling cannot be checked is not deleted"
+                    ),
+                ),
+            });
+        }
         Shape::Registry | Shape::Task => return None,
         Shape::Unknown => {
             return Some(Violation {
@@ -328,6 +410,26 @@ fn check_ceiling(a: &Action, roots: Option<&[String]>, platform: Platform) -> Op
         Shape::Path => {}
     }
 
+    // **`.` · `..` 성분은 받지 않는다** — 상한 · 보호 목록은 글자로 견주는데(`normalize::is_within`) 운영체제는 그
+    // 성분을 풀어 다른 자리를 연다(`<상한>\..\<밖>` 이 상한 '안' 으로 읽힌다). 고정 자리 Op 도 보호 목록을 같은
+    // 글자 대조로 지나므로 아래 갈림보다 앞에 둔다.
+    if dotted(target, platform) {
+        return Some(Violation {
+            gate: "G6",
+            seq: Some(a.seq),
+            message: ko_en(
+                format!(
+                    "'{target}' 에 '.' · '..' 성분이 있습니다. 운영체제가 그 성분을 풀어 다른 자리를 열 수 있어, \
+                     상한 · 보호 목록과 견줄 수 없는 대상은 지우지 않습니다"
+                ),
+                format!(
+                    "'{target}' has a '.' or '..' component. The system may resolve it to another place, \
+                     so a target that cannot be compared with the ceiling and the protected list is not deleted"
+                ),
+            ),
+        });
+    }
+
     // **고정 자리에서 오는 subject 는 `scan_roots` 가 상한이 아니다** (설계-09
     // P12 마감).
     //
@@ -346,10 +448,11 @@ fn check_ceiling(a: &Action, roots: Option<&[String]>, platform: Platform) -> Op
     if collected_from_a_fixed_place(a.op) {
         return None;
     }
-    let roots = roots?;
-
     // 상한을 모르면 아무것도 허용하지 않는다. "상한이 없다" 가 아니라
-    // "알 수 없다" 이고, 알 수 없으면 막는 편이 옳다.
+    // "알 수 없다" 이고, 알 수 없으면 막는 편이 옳다. 상한을 세우지 못한
+    // 실행 전 다시 검사(`None`)도 같다 — 1.36.0 까지는 `None` 이면 이 대조를
+    // 건너뛰어, `--plugin` 없는 `apply --plan` · `resume` 이 상한 밖 대상을 지웠다.
+    let roots = roots.unwrap_or_default();
     let inside = roots
         .iter()
         .any(|r| normalize::is_within(target, r, platform));
@@ -1578,7 +1681,9 @@ mod tests {
 
     #[test]
     fn recheck_refuses_protected_directories_roots_and_homes() {
+        // 상한은 대상을 모두 품는다 — 상한 G6('알 수 없음' · '밖')이 함께 서면 보호 목록 대조를 꺼도 이 시험이 지난다.
         let f = Fixture::new();
+        let whole = [r"C:\".to_string()];
         for (op, target) in [
             (Op::FileQuarantineOnly, r"C:\Windows\System32"),
             (Op::FileQuarantineOnly, r"C:\"),
@@ -1587,10 +1692,14 @@ mod tests {
             // 대상 자체는 목록에 없지만 그 안에 보호 디렉터리가 있다.
             (Op::DirDeleteRecursive, r"C:\Windows"),
         ] {
-            let v = recheck(&[action(1, op, target)], &rx(&f, None));
+            let v = recheck(&[action(1, op, target)], &rx(&f, Some(&whole)));
             assert!(
                 v.iter().any(|x| x.gate == "G6" && x.seq == Some(1)),
                 "{op:?} '{target}' 를 받았다: {v:?}"
+            );
+            assert!(
+                !says(&v, "G6", "읽기 상한", "read ceiling"),
+                "{op:?} '{target}' 를 보호 목록이 아니라 읽기 상한이 막았다: {v:?}"
             );
         }
     }
@@ -1599,8 +1708,9 @@ mod tests {
     fn recheck_allows_an_individual_file_below_a_protected_directory_like_the_planner() {
         let f = Fixture::new();
         let a = action(1, Op::FileQuarantineOnly, r"C:\Windows\System32\evil.dll");
-        assert!(recheck(std::slice::from_ref(&a), &rx(&f, None)).is_empty());
-        assert!(check(&[a], &f.cx(&[], 1)).is_empty());
+        let cx = f.cx(&[], 1);
+        assert!(recheck(std::slice::from_ref(&a), &cx.shared()).is_empty());
+        assert!(check(&[a], &cx).is_empty());
     }
 
     #[test]
@@ -1626,7 +1736,8 @@ mod tests {
     #[test]
     fn recheck_needs_each_written_ceiling_within_this_machines_limit() {
         let f = Fixture::new();
-        let cx = rx(&f, None);
+        let roots = vec![r"C:\a".to_string()];
+        let cx = rx(&f, Some(&roots));
 
         let mut k = kill(1, Some(r"C:\a\evil.exe"));
         assert!(
@@ -1696,13 +1807,14 @@ mod tests {
                 a
             })
             .collect();
-        let v = recheck(&acts, &rx(&f, None));
+        let roots = vec![r"C:\a".to_string()];
+        let v = recheck(&acts, &rx(&f, Some(&roots)));
         assert!(
             says(&v, "G5", "서로 다른 파일 1001개", "1001 distinct files"),
             "{v:?}"
         );
         // 하나 적으면 받는다 — 상한 자체는 그대로다.
-        assert!(recheck(&acts[1..], &rx(&f, None)).is_empty());
+        assert!(recheck(&acts[1..], &rx(&f, Some(&roots))).is_empty());
     }
 
     #[test]
@@ -1722,7 +1834,8 @@ mod tests {
         bare.because.clear();
         acts.push(bare);
 
-        let v = recheck(&acts, &rx(&f, None));
+        let roots: Vec<String> = (0..6).map(|i| format!(r"C:\top{i}")).collect();
+        let v = recheck(&acts, &rx(&f, Some(&roots)));
         assert!(
             says(&v, "G5", "최상위 디렉터리", "top-level directories"),
             "{v:?}"
@@ -1738,11 +1851,27 @@ mod tests {
     }
 
     #[test]
-    fn recheck_measures_the_read_ceiling_only_when_it_is_known() {
+    fn recheck_measures_the_read_ceiling_and_an_unknown_one_allows_nothing() {
         let f = Fixture::new();
         let roots = vec![r"C:\a".to_string()];
         let outside = action(1, Op::FileQuarantineOnly, r"C:\b\evil.exe");
-        assert!(recheck(std::slice::from_ref(&outside), &rx(&f, None)).is_empty());
+        let inside = action(1, Op::FileQuarantineOnly, r"C:\a\evil.exe");
+        assert!(recheck(std::slice::from_ref(&inside), &rx(&f, Some(&roots))).is_empty());
+
+        // 상한을 세우지 못한 실행(`None`)과 빈 상한은 같다 — 상한 안이었을 대상도 막는다. 1.36.0 까지는
+        // `None` 이면 대조를 건너뛰어 받았다.
+        let empty: Vec<String> = Vec::new();
+        for unknown in [None, Some(empty.as_slice())] {
+            for a in [&outside, &inside] {
+                let v = recheck(std::slice::from_ref(a), &rx(&f, unknown));
+                assert!(
+                    says(&v, "G6", "알 수 없습니다", "is unknown"),
+                    "{unknown:?} {:?}: {v:?}",
+                    a.target
+                );
+            }
+        }
+
         let v = recheck(&[outside], &rx(&f, Some(&roots)));
         assert!(
             says(&v, "G6", "읽기 상한 밖", "outside the read ceiling"),
@@ -1779,6 +1908,138 @@ mod tests {
         let cx = f.cx(&[dir], 1);
         assert!(super::check(&acts, &cx).is_empty());
         assert!(super::recheck(&acts, &cx.shared()).is_empty());
-        assert!(super::recheck(&acts, &rx(&f, None)).is_empty());
+
+        // 상한을 세우지 못하면 **상한을 대야 하는 동작만** 막힌다 — 파일 경로 대상(1 · 2 · 4). 종료 ·
+        // 레지스트리 값 · 예약 작업(3 · 5 · 6)은 상한을 쓰지 않아 그대로 지난다. 그 갈래는
+        // `needs_read_ceiling` 과 같다.
+        let refused: Vec<u32> = super::recheck(&acts, &rx(&f, None))
+            .iter()
+            .filter_map(|v| v.seq)
+            .collect();
+        assert_eq!(refused, [1, 2, 4]);
+        let needs: Vec<u32> = acts
+            .iter()
+            .filter(|a| needs_read_ceiling(a, Platform::Windows))
+            .map(|a| a.seq)
+            .collect();
+        assert_eq!(needs, refused);
+    }
+
+    #[test]
+    fn a_fixed_place_op_does_not_need_the_read_ceiling() {
+        // 고정 자리에서 수집되는 Op 은 리눅스에서 대상이 파일 경로여도 상한을 쓰지 않는다 — 상한을 세우지 못해도
+        // 막히지 않는다.
+        let hosts = action(1, Op::HostsRestoreLine, "/etc/hosts");
+        assert!(!needs_read_ceiling(&hosts, Platform::Linux));
+        assert_eq!(check_ceiling(&hosts, None, Platform::Linux), None);
+        let file = action(1, Op::FileQuarantineOnly, "/opt/x/evil");
+        assert!(needs_read_ceiling(&file, Platform::Linux));
+        assert!(check_ceiling(&file, None, Platform::Linux).is_some());
+    }
+
+    #[test]
+    fn a_file_action_on_a_registry_or_task_shaped_target_is_refused() {
+        // 모양을 글자로 가르므로, 파일을 여는 Op 의 대상을 레지스트리 · 예약 작업 모양으로 적으면 상한 대조를 비켜 간다 —
+        // 실행기는 그것을 파일 경로로 연다. 상한이 무엇이든(전체 · 없음) 막는다.
+        let whole = [r"C:\".to_string()];
+        for target in [
+            r"\Users\alice\Documents\thesis.docx",
+            r"HKLM\..\..\Users\alice\Documents\thesis.docx",
+        ] {
+            for op in [
+                Op::FileQuarantineOnly,
+                Op::DirDeleteRecursive,
+                Op::HostsRestoreLine,
+            ] {
+                let a = action(1, op, target);
+                for roots in [Some(&whole[..]), None] {
+                    let v = check_ceiling(&a, roots, Platform::Windows);
+                    assert!(
+                        v.as_ref().is_some_and(|x| x.gate == "G6"),
+                        "{op:?} '{target}' 를 받았다"
+                    );
+                }
+            }
+        }
+        // 리눅스도 같다 — 역슬래시는 보통 글자라 실행기는 지금 폴더의 상대 경로로 연다.
+        let linux = action(1, Op::FileDelete, r"HKLM\evil");
+        assert!(check_ceiling(&linux, Some(&["/".to_string()]), Platform::Linux).is_some());
+        // 대상이 플랫폼마다 레지스트리 · 예약 작업인 Op 은 그 모양 그대로 지난다.
+        for (op, target) in [
+            (Op::RegistryDeleteValue, r"HKLM\Software\Evil\Run"),
+            (Op::PersistenceDelete, r"\Evil\Updater"),
+            (
+                Op::CertStoreRemove,
+                r"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\AB",
+            ),
+        ] {
+            assert_eq!(
+                check_ceiling(&action(1, op, target), None, Platform::Windows),
+                None,
+                "{op:?} '{target}'"
+            );
+        }
+    }
+
+    #[test]
+    fn a_dotted_path_is_refused_whatever_the_ceiling() {
+        // 상한 · 보호 목록은 글자로 견준다 — `<상한>\..\<밖>` 은 글자로는 상한 '안' 이다. 고정 자리 Op 도 막는다(보호
+        // 목록이 같은 글자 대조다).
+        let tree = [r"C:\lab\tree".to_string()];
+        for target in [
+            r"C:\lab\tree\..\outside\victim.evil",
+            r"C:\lab\tree\.\x.evil",
+            r"C:\lab\tree\.. \outside\victim.evil",
+            r"C:\lab\tree\...\x.evil",
+        ] {
+            let v = check_ceiling(
+                &action(1, Op::FileQuarantineOnly, target),
+                Some(&tree),
+                Platform::Windows,
+            );
+            assert!(
+                v.as_ref()
+                    .is_some_and(|x| x.gate == "G6" && x.message.contains("'..'")),
+                "'{target}' 를 받았다: {v:?}"
+            );
+        }
+        let srv = ["/srv/lab/tree".to_string()];
+        for (op, target) in [
+            (Op::FileQuarantineOnly, "/srv/lab/tree/../outside/victim"),
+            (Op::FileQuarantineOnly, "/srv/lab/tree/./x"),
+            (
+                Op::PersistenceDelete,
+                "/etc/systemd/system/../../../home/alice/thesis",
+            ),
+        ] {
+            assert!(
+                check_ceiling(&action(1, op, target), Some(&srv), Platform::Linux).is_some(),
+                "{op:?} '{target}' 를 받았다"
+            );
+        }
+        // 이름 안의 점은 성분이 아니다 — 리눅스의 숨은 폴더 이름(`...` · `. `)도 그대로 받는다.
+        for target in [
+            "/srv/lab/tree/a..b",
+            "/srv/lab/tree/.../x",
+            "/srv/lab/tree/. /x",
+        ] {
+            assert_eq!(
+                check_ceiling(
+                    &action(1, Op::FileQuarantineOnly, target),
+                    Some(&srv),
+                    Platform::Linux
+                ),
+                None,
+                "'{target}'"
+            );
+        }
+        assert_eq!(
+            check_ceiling(
+                &action(1, Op::FileQuarantineOnly, r"C:\lab\tree\a..b.evil"),
+                Some(&tree),
+                Platform::Windows
+            ),
+            None
+        );
     }
 }
