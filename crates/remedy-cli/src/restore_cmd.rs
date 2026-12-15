@@ -191,9 +191,87 @@ fn close_before_restoring(state_dir: &std::path::Path, run_id: &str) -> Result<(
     }
 }
 
+/// `--events` 를 받지 않는 자리 — 이 복원이 읽거나 쓰는 파일 · 폴더(2026-12-15).
+///
+/// 이벤트 파일은 열 때 비운다. 그 자리가 격리물이면 치료 전 원본의 하나뿐인 사본이, 상태 폴더의 `machine.key` 면 그
+/// 폴더의 모든 격리물을 여는 열쇠가, 저널이면 그 회차의 기록이 0 바이트가 된다. 되돌릴 자리면 되돌린 바이트 위에 줄을
+/// 덮어쓴다. 그래서 상태 폴더(`--state-dir` · 격리물이 놓인 상태 폴더) 안이면 `events_in_state_dir`, 격리물 · 키 파일 ·
+/// 되돌릴 자리(`written` — [`remedy_core::restore::written_places`] · 폴더 항목이면 그 안)이면 `events_same_file` 로
+/// 아무것도 바꾸지 않은 4 다. `-`(표준 출력)는 파일을 비우지 않으므로 보지 않는다.
+///
+/// 격리물이 놓인 폴더는 이름이 `quarantine` 이고 그 위 폴더가 상태 폴더의 꼴(`machine.key` 나 `journal`)일 때만 상태
+/// 폴더로 본다 — 넘겨받은 격리물을 사람이 만든 `quarantine` 폴더에 두었으면 그 위는 상태 폴더가 아니다.
+pub(super) fn events_place_refused(
+    spec: &str,
+    container: &std::path::Path,
+    state_dir: &std::path::Path,
+    plan: &remedy_core::restore::Plan,
+    written: &[String],
+    a: &Args,
+) -> Result<(), Failure> {
+    if spec == "-" {
+        return Ok(());
+    }
+    let spec_os = std::ffi::OsStr::new(spec);
+    let homes = [Some(state_dir.to_path_buf()), state_home_of(container)];
+    if homes
+        .iter()
+        .flatten()
+        .any(|h| crate::status::inside(spec_os, h))
+    {
+        return Err(Failure::new(
+            Reason::BadArguments,
+            Some("events_in_state_dir"),
+            ui().lang.t(
+                "--events 에 상태 폴더 안의 경로를 주었습니다. 그 폴더의 키 · 기록 · 격리물을 비울 수 있으므로 \
+                 아무것도 하지 않았습니다 — 상태 폴더 밖의 새 파일 경로를 주십시오",
+                "--events names a path inside the state folder. It could empty the key, records or quarantine \
+                 there, so nothing was done; give a new file path outside the state folder",
+            ),
+        ));
+    }
+    let read = [
+        Some(container.as_os_str()),
+        a.get("passphrase-file").map(std::ffi::OsStr::new),
+        a.get("org-key-file").map(std::ffi::OsStr::new),
+    ];
+    let reads = read
+        .into_iter()
+        .flatten()
+        .any(|p| crate::status::same_file(spec_os, p));
+    let writes = written
+        .iter()
+        .any(|p| crate::status::same_file(spec_os, std::ffi::OsStr::new(p)))
+        || plan.allowed().any(|i| {
+            i.kind == remedy_sdk::EntryKind::Directory
+                && crate::status::inside(spec_os, std::path::Path::new(&i.dest))
+        });
+    if reads || writes {
+        return Err(Failure::new(
+            Reason::BadArguments,
+            Some("events_same_file"),
+            ui().lang.t(
+                "--events 에 이 복원이 읽거나 쓰는 파일(격리물 · 키 파일 · 되돌릴 자리)을 주었습니다. \
+                 그 파일을 비우거나 덮어쓰게 되므로 아무것도 하지 않았습니다 — 새 파일 경로를 주십시오",
+                "--events names a file this restore reads or writes (the quarantine, a key file or a place \
+                 being restored). It would be emptied or overwritten, so nothing was done; give a new file path",
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// 복원 쪽 실패 — 원인과 갈래는 그 오류의 정의 곁에서 온다(`RestoreError::reason`).
 fn restore_failure(e: &remedy_core::restore::RestoreError) -> Failure {
     Failure::new(e.reason(), e.detail(), e.to_string())
+}
+
+/// 격리물이 놓인 **상태 폴더** — [`home_state_dir`] 이 그 위 폴더를 가리키고 그 폴더가 상태 폴더의 꼴(`machine.key` 나
+/// `journal`)일 때만이다. 넘겨받은 격리물을 사람이 만든 `quarantine` 폴더에 두었으면 그 위는 상태 폴더가 아니다 —
+/// `--events` · `--status-file` 이 받지 않는 자리를 이것으로 넓힌다(2026-12-15).
+pub(crate) fn state_home_of(container: &std::path::Path) -> Option<std::path::PathBuf> {
+    home_state_dir(container)
+        .filter(|h| h.join("machine.key").is_file() || h.join("journal").is_dir())
 }
 
 /// 격리물이 놓인 상태 폴더 — `<S>/quarantine/<파일>` 꼴이면 `S` 다. 넘겨받아 다른 자리에 둔 격리물은 `None` 이다.
@@ -595,6 +673,27 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
         return Ok(End::new(Reason::NotApproved, Some("list_only")));
     }
 
+    // **이벤트 파일은 되돌리기에 들어갈 때 연다**(2026-12-15 · 연동 계약 §2) — 목록 · 가드 · 여유 공간 · 승인을 지난
+    // 뒤, 회차를 닫기 앞이다. 그 전에 끝난 호출(미리 보기 2 · 가드 5 · 4)은 파일을 만들지도 비우지도 않는다 — `run` 과
+    // 같은 규칙이다. 열지 못하면 아무것도 바꾸지 않은 4 다.
+    let sink = match a.get("events") {
+        Some(spec) => {
+            let written = remedy_core::restore::written_places(&plan, &opened);
+            events_place_refused(spec, &container_path, &state_dir, &plan, &written, &a)?;
+            Some(NdjsonSink::open(spec).because(Reason::OutputUnwritable, "events_file")?)
+        }
+        None => None,
+    };
+    let emit = |e: &remedy_core::apply::Event<'_>| {
+        if let Some(s) = &sink {
+            remedy_core::apply::Progress::emit(s, e);
+        }
+    };
+    emit(&remedy_core::apply::Event::RestoreStarted {
+        run_id: &sealed.header.run_id,
+        items: plan.allowed().count(),
+    });
+
     outln!();
     // 제자리로 되돌리면 **그 회차를 이어받지 않는다** — 쓰기 바로 앞에서 끝나지 않은 저널을 닫는다. 꺼내기는 제자리를
     // 바꾸지 않으므로 닫지 않는다.
@@ -606,7 +705,20 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
             close_before_restoring(&home, &sealed.header.run_id)?;
         }
     }
-    let outcomes = remedy_core::restore::apply(&plan, &opened, &key, &backend)
+    // 항목마다의 줄은 쓸 때마다 낸다 — 도중에 끊겨도 어느 항목을 썼는지 남는다(차례는 쓴 차례다).
+    let outcomes =
+        remedy_core::restore::apply_reporting(&plan, &opened, &key, &backend, &mut |o| {
+            let (outcome, error) = match &o.result {
+                Ok(_) => ("done", None),
+                Err(e) => ("failed", Some(e.as_str())),
+            };
+            emit(&remedy_core::apply::Event::RestoreEntry {
+                id: &o.id,
+                dest: &o.dest,
+                outcome,
+                error,
+            });
+        })
         .map_err(|e| restore_failure(&e))?;
     let mut failed = 0;
     for o in &outcomes {
@@ -648,6 +760,10 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
             }
         }
     }
+    emit(&remedy_core::apply::Event::RestoreFinished {
+        done: outcomes.len() - failed,
+        failed,
+    });
 
     if failed > 0 {
         errln!(

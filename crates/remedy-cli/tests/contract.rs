@@ -1610,6 +1610,769 @@ fn restore_unknown_run_is_usage_error() {
     );
 }
 
+/// NDJSON 파일의 줄 — 빈 줄은 건너뛴다.
+fn ndjson(p: &Path) -> Vec<serde_json::Value> {
+    let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("NDJSON 이 아니다: {l}: {e}")))
+        .collect()
+}
+
+/// 그 종류(`event` 칸)의 줄만.
+fn of_kind<'a>(lines: &'a [serde_json::Value], kind: &str) -> Vec<&'a serde_json::Value> {
+    lines.iter().filter(|l| l["event"] == kind).collect()
+}
+
+/// 치료한 대상 하나 — 경로 · 치료 이벤트의 `action.target` · `action.entry`.
+struct Treated {
+    path: PathBuf,
+    target: String,
+    entry: String,
+}
+
+impl Lab {
+    /// 대상 둘(`payload.evil` · `second.evil`)을 `run --yes --events` 로 치료한다. 회차 번호와, 대상마다 그 이벤트 파일의
+    /// `action` 결과 줄이 실은 `target` · `entry` 를 돌려준다 — 대상마다 결과 줄이 하나이고 `entry` 가 서로 다른지도 본다.
+    fn treat_two(&self) -> (String, Vec<Treated>) {
+        let first = self.infected_tree();
+        let second = self.path("tree").join("app").join("second.evil");
+        std::fs::write(&second, BODY).expect("둘째 대상");
+        let rule = self.rule();
+        let events = self.path("treat.ndjson");
+        let o = remedy(
+            "ko",
+            &[
+                "run",
+                "--plugin",
+                &rule,
+                "--yes",
+                "--out-dir",
+                &self.s("treat-out"),
+                "--events",
+                &events.to_string_lossy(),
+                "--state-dir",
+                &self.state(),
+            ],
+        );
+        assert_eq!(o.code, 1, "치료가 서지 않았다\n{}", o.text);
+        let lines = ndjson(&events);
+        let actions = of_kind(&lines, "action");
+        let treated: Vec<Treated> = [first, second]
+            .into_iter()
+            .map(|path| {
+                assert!(!path.exists(), "치료했는데 대상이 남았다\n{}", o.text);
+                let name = path.file_name().unwrap().to_string_lossy().to_string();
+                let hits: Vec<&&serde_json::Value> = actions
+                    .iter()
+                    .filter(|l| l["target"].as_str().is_some_and(|t| t.ends_with(&name)))
+                    .collect();
+                assert_eq!(hits.len(), 1, "{name} 의 action 줄: {lines:?}");
+                let entry = hits[0]["entry"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{name} 의 action 줄에 entry 가 없다: {lines:?}"));
+                Treated {
+                    target: hits[0]["target"].as_str().unwrap().to_string(),
+                    entry: entry.to_string(),
+                    path,
+                }
+            })
+            .collect();
+        assert_ne!(
+            treated[0].entry, treated[1].entry,
+            "두 대상의 entry 가 같다: {lines:?}"
+        );
+        (
+            run_id_of(&self.path("treat-out").join("plan.json")),
+            treated,
+        )
+    }
+
+    /// 넘겨받은 격리물을 봉인한다 — 이 기계의 저널에 그 회차(`run-handed-over`)의 기록이 없다. 항목마다 (되돌릴 자리,
+    /// 바이트)이고 열쇠말 `contract` 로 연다. (격리물 파일, 열쇠말 파일)을 돌려준다.
+    fn seal_handed(&self, entries: &[(&str, &[u8])]) -> (String, String) {
+        let files: Vec<_> = entries
+            .iter()
+            .map(|(o, c)| (remedy_sdk::EntryKind::File, *o, *c))
+            .collect();
+        self.seal_handed_as(&files)
+    }
+
+    /// [`Lab::seal_handed`] 와 같되 항목마다 종류를 준다.
+    fn seal_handed_as(&self, entries: &[(remedy_sdk::EntryKind, &str, &[u8])]) -> (String, String) {
+        let key = remedy_core::quarantine::ContentKey::generate().expect("내용 키");
+        let header = remedy_core::quarantine::Header {
+            run_id: "run-handed-over".into(),
+            created: "2026-12-15T00:00:00Z".into(),
+            core_version: VERSION.into(),
+            cipher: "xchacha20poly1305".into(),
+            wraps: vec![remedy_quarantine::wrap_with_passphrase("contract", &key).expect("열쇠말")],
+        };
+        let mut b = remedy_quarantine::Builder::new(header, "contract-fixture");
+        for (kind, origin, content) in entries {
+            b.add(remedy_quarantine::Entry {
+                kind: *kind,
+                origin: (*origin).to_string(),
+                meta: serde_json::json!({}),
+                content: content.to_vec(),
+            });
+        }
+        std::fs::write(self.path("handed.rq"), b.seal(&key).expect("봉인")).expect("격리물");
+        std::fs::write(self.path("pass.txt"), "contract").expect("열쇠말 파일");
+        (self.s("handed.rq"), self.s("pass.txt"))
+    }
+}
+
+#[test]
+fn restore_events_report_each_entry() {
+    // 1.37.0 까지 restore 는 --events 를 받고 아무것도 쓰지 않았다 — 항목마다의 결과는 화면에만 있었다.
+    let lab = Lab::new("restore_events_report_each_entry");
+    let (run_id, treated) = lab.treat_two();
+    let events = lab.path("restore.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "restore",
+            "--run",
+            &run_id,
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 0, "{}", o.text);
+    for t in &treated {
+        assert!(lab.intact(&t.path), "되돌리지 않았다\n{}", o.text);
+    }
+    let lines = ndjson(&events);
+    assert_eq!(lines.len(), 4, "시작 · 항목 둘 · 끝: {lines:?}");
+    assert_eq!(lines[0]["event"], "restore_started", "{lines:?}");
+    assert_eq!(
+        lines[0]["run_id"].as_str(),
+        Some(run_id.as_str()),
+        "{lines:?}"
+    );
+    assert_eq!(lines[0]["items"].as_u64(), Some(2), "{lines:?}");
+    let entries = of_kind(&lines, "restore_entry");
+    for t in &treated {
+        let hit: Vec<_> = entries
+            .iter()
+            .filter(|e| e["id"] == t.entry.as_str())
+            .collect();
+        assert_eq!(hit.len(), 1, "{} 의 restore_entry: {lines:?}", t.entry);
+        assert_eq!(hit[0]["outcome"], "done", "{lines:?}");
+        assert_eq!(
+            hit[0]["dest"].as_str(),
+            Some(t.target.as_str()),
+            "{lines:?}"
+        );
+        assert!(hit[0].get("error").is_none(), "{lines:?}");
+    }
+    let last = &lines[3];
+    assert_eq!(last["event"], "restore_finished", "{lines:?}");
+    assert_eq!(
+        (last["done"].as_u64(), last["failed"].as_u64()),
+        (Some(2), Some(0)),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn restore_entry_from_events_puts_back_only_that_entry() {
+    // 1.37.0 까지 치료의 --events 에는 격리물 항목 id 가 없어, --entry 에 줄 값을 사람용 미리 보기 화면에서만 얻었다.
+    let lab = Lab::new("restore_entry_from_events_puts_back_only_that_entry");
+    let (run_id, treated) = lab.treat_two();
+    let (stay, back) = (&treated[0], &treated[1]);
+    let events = lab.path("restore.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "restore",
+            "--run",
+            &run_id,
+            "--entry",
+            &back.entry,
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 0, "{}", o.text);
+    assert!(
+        lab.intact(&back.path),
+        "고른 항목을 되돌리지 않았다\n{}",
+        o.text
+    );
+    assert!(
+        !stay.path.exists(),
+        "고르지 않은 항목을 되돌렸다\n{}",
+        o.text
+    );
+    let lines = ndjson(&events);
+    assert_eq!(lines.len(), 3, "시작 · 항목 하나 · 끝: {lines:?}");
+    assert_eq!(lines[0]["event"], "restore_started", "{lines:?}");
+    assert_eq!(lines[0]["items"].as_u64(), Some(1), "{lines:?}");
+    assert_eq!(lines[2]["event"], "restore_finished", "{lines:?}");
+    assert_eq!(
+        (lines[2]["done"].as_u64(), lines[2]["failed"].as_u64()),
+        (Some(1), Some(0)),
+        "{lines:?}"
+    );
+    let entries = of_kind(&lines, "restore_entry");
+    assert_eq!(entries.len(), 1, "{lines:?}");
+    assert_eq!(
+        entries[0]["id"].as_str(),
+        Some(back.entry.as_str()),
+        "{lines:?}"
+    );
+    assert_eq!(
+        entries[0]["dest"].as_str(),
+        Some(back.target.as_str()),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn resumed_run_events_carry_the_entry() {
+    // 이어받은 실행은 백업을 다시 하지 않는다 — 항목 id 를 앞 시도의 백업 기록에서 읽어야 action 줄에 실린다.
+    let lab = Lab::new("resumed_run_events_carry_the_entry");
+    let (run_id, treated) = lab.treat_two();
+    lab.stop_before_destroying(&run_id);
+    for t in &treated {
+        std::fs::write(&t.path, BODY).expect("대상을 되살리기");
+    }
+    let events = lab.path("resume.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "resume",
+            "--run",
+            &run_id,
+            "--yes",
+            "--plugin",
+            &lab.rule(),
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 1, "{}", o.text);
+    let lines = ndjson(&events);
+    assert_eq!(
+        of_kind(&lines, "resumed").len(),
+        1,
+        "이어받지 않았다: {lines:?}"
+    );
+    let actions = of_kind(&lines, "action");
+    for t in &treated {
+        let hit: Vec<_> = actions
+            .iter()
+            .filter(|l| l["target"] == t.target.as_str())
+            .collect();
+        assert_eq!(hit.len(), 1, "{lines:?}");
+        assert_eq!(
+            hit[0]["entry"].as_str(),
+            Some(t.entry.as_str()),
+            "{lines:?}"
+        );
+    }
+}
+
+#[test]
+fn restore_writes_no_events_before_restoring() {
+    // run 과 같은 규칙 — 되돌리기에 들어가기 전에 끝난 호출은 이벤트 파일을 만들지도 비우지도 않는다. 호출마다 앞 회차의
+    // 파일(그대로여야 한다)과 없는 자리(생기지 않아야 한다) 둘로 잰다.
+    let lab = Lab::new("restore_writes_no_events_before_restoring");
+    let (run_id, treated) = lab.treat_two();
+    let stale_path = lab.path("stale.ndjson");
+    let fresh_path = lab.path("fresh.ndjson");
+    let stale = "stale\n";
+    std::fs::write(&stale_path, stale).expect("앞 회차의 이벤트 파일");
+    let state = lab.state();
+    let bait = if cfg!(windows) {
+        "C:\\Windows\\System32\\remedy-contract-events-must-not-write.dll"
+    } else {
+        "/etc/remedy-contract-events-must-not-write"
+    };
+    let (container, pass) = lab.seal_handed(&[(bait, b"bait")]);
+    for events in [&stale_path, &fresh_path] {
+        let ev = events.to_string_lossy().to_string();
+        let preview = remedy(
+            "ko",
+            &[
+                "restore",
+                "--run",
+                &run_id,
+                "--events",
+                &ev,
+                "--state-dir",
+                &state,
+            ],
+        );
+        assert_eq!(preview.code, 2, "미리 보기: {}", preview.text);
+        let list = remedy(
+            "ko",
+            &["restore", "--list", "--events", &ev, "--state-dir", &state],
+        );
+        assert_eq!(list.code, 0, "목록: {}", list.text);
+        // 있는 항목과 함께 준 없는 항목 — 없는 것만 주면 고르는 검사가 없어도 '복원할 항목 없음' 4 가 된다.
+        let unknown = remedy(
+            "ko",
+            &[
+                "--status-file",
+                &lab.st(),
+                "restore",
+                "--run",
+                &run_id,
+                "--entry",
+                &treated[0].entry,
+                "--entry",
+                "no-such-entry",
+                "--yes",
+                "--events",
+                &ev,
+                "--state-dir",
+                &state,
+            ],
+        );
+        assert_ended(&unknown, &lab.status(), "bad_input", Some("unknown_entry"));
+        let guard = remedy(
+            "ko",
+            &[
+                "--status-file",
+                &lab.st(),
+                "restore",
+                "--container",
+                &container,
+                "--passphrase-file",
+                &pass,
+                "--yes",
+                "--events",
+                &ev,
+                "--state-dir",
+                &state,
+            ],
+        );
+        let wrote_bait = Path::new(bait).exists();
+        if wrote_bait {
+            let _ = std::fs::remove_file(bait);
+        }
+        assert!(!wrote_bait, "가드가 보호 경로에 썼다\n{}", guard.text);
+        assert_ended(&guard, &lab.status(), "restore_blocked", Some("protected"));
+    }
+    assert_eq!(
+        std::fs::read_to_string(&stale_path).ok().as_deref(),
+        Some(stale),
+        "되돌리기 전에 끝난 호출이 이벤트 파일을 비웠다"
+    );
+    assert!(
+        !fresh_path.exists(),
+        "되돌리기 전에 끝난 호출이 이벤트 파일을 만들었다"
+    );
+    for t in &treated {
+        assert!(!t.path.exists(), "되돌리지 않을 호출이 되돌렸다");
+    }
+}
+
+#[test]
+fn restore_stopped_after_opening_events_leaves_only_the_start_line() {
+    // 되돌리기에 들어가 이벤트 파일을 연 뒤, 끝나지 않은 회차를 닫으려는데 같은 상태 폴더를 다른 작업이 쥐었다(5). 그
+    // 파일에는 restore_started 한 줄만 남고 항목은 하나도 쓰지 않았다.
+    let lab = Lab::new("restore_stopped_after_opening_events_leaves_only_the_start_line");
+    let (run_id, treated) = lab.treat_two();
+    lab.stop_before_destroying(&run_id);
+    let events = lab.path("restore.ndjson");
+    let held = remedy_core::RunLock::acquire(&lab.path("state")).expect("잠금");
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "restore",
+            "--run",
+            &run_id,
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    drop(held);
+    assert_ended(&o, &lab.status(), "run_locked", Some("restore_close"));
+    let lines = ndjson(&events);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0]["event"], "restore_started", "{lines:?}");
+    assert_eq!(lines[0]["items"].as_u64(), Some(2), "{lines:?}");
+    for t in &treated {
+        assert!(!t.path.exists(), "항목을 썼다\n{}", o.text);
+    }
+}
+
+#[test]
+fn restore_events_inside_the_state_folder_is_four_and_touches_nothing() {
+    // 이벤트 파일은 열 때 비운다 — 상태 폴더의 격리물이면 치료 전 원본의 하나뿐인 사본이, machine.key 면 그 폴더의 모든
+    // 격리물을 여는 키가, 저널이면 그 회차의 기록이 0 바이트가 된다. 끝나지 않은 회차로 잰다 — 4 는 그 회차를 닫지도
+    // 않는다(저널 그대로). 격리물을 다른 상태 폴더로 주어도(--container) 그 격리물이 놓인 상태 폴더는 같다.
+    let lab = Lab::new("restore_events_inside_the_state_folder_is_four_and_touches_nothing");
+    let (run_id, treated) = lab.treat_two();
+    lab.stop_before_destroying(&run_id);
+    let state = lab.path("state");
+    let container = state.join("quarantine").join(format!("{run_id}.rq"));
+    let journal = state.join("journal").join(format!("{run_id}.jsonl"));
+    let key = state.join("machine.key");
+    let fresh = state.join(".").join("new.ndjson");
+    // 아직 없는 하위 폴더 아래 — 있는 폴더와 같은 꼴로 펴야 상태 폴더 안으로 읽힌다(Windows 의 `\\?\` 꼴).
+    let deeper = state.join("newsub").join("ev.ndjson");
+    let journal_before = std::fs::read(&journal).expect("저널");
+    // 다른 상태 폴더(`elsewhere`)의 격리소에 놓인 넘겨받은 격리물 — `--state-dir` 은 이 시험의 상태 폴더다.
+    let (handed, pass) = lab.seal_handed(&[(&lab.s("put/x.bin"), b"x")]);
+    let elsewhere = lab.path("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("quarantine")).expect("다른 상태 폴더");
+    std::fs::create_dir_all(elsewhere.join("journal")).expect("다른 상태 폴더의 저널 폴더");
+    let moved = elsewhere.join("quarantine").join("handed.rq");
+    std::fs::copy(&handed, &moved).expect("격리물 옮기기");
+    let beside = elsewhere.join("beside.ndjson");
+    // 격리소 밖에 둔 넘겨받은 격리물 — 상태 폴더는 `--state-dir` 하나뿐이다.
+    let loose = lab.path("state").join("loose.ndjson");
+    let by_run = |r: &str| vec!["--run".to_string(), r.to_string()];
+    let cases: Vec<(&Path, Vec<String>)> = vec![
+        (&container, by_run(&run_id)),
+        (&key, by_run(&run_id)),
+        (&journal, by_run(&run_id)),
+        (&fresh, by_run(&run_id)),
+        (&deeper, by_run(&run_id)),
+        (
+            &beside,
+            vec![
+                "--container".into(),
+                moved.to_string_lossy().to_string(),
+                "--passphrase-file".into(),
+                pass.clone(),
+            ],
+        ),
+        (
+            &loose,
+            vec![
+                "--container".into(),
+                handed.clone(),
+                "--passphrase-file".into(),
+                pass.clone(),
+            ],
+        ),
+    ];
+    for (events, pick) in cases {
+        let before = std::fs::read(events).ok();
+        let mut args: Vec<String> = vec![
+            "--status-file".into(),
+            lab.st(),
+            "restore".into(),
+            "--yes".into(),
+            "--events".into(),
+            events.to_string_lossy().to_string(),
+            "--state-dir".into(),
+            lab.state(),
+        ];
+        args.extend(pick);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let o = remedy("ko", &refs);
+        assert_ended(
+            &o,
+            &lab.status(),
+            "bad_arguments",
+            Some("events_in_state_dir"),
+        );
+        assert_eq!(
+            std::fs::read(events).ok(),
+            before,
+            "--events {} 를 건드렸다\n{}",
+            events.display(),
+            o.text
+        );
+    }
+    assert_eq!(
+        std::fs::read(&journal).ok(),
+        Some(journal_before),
+        "4 로 멈출 restore 가 회차를 닫았다"
+    );
+    for t in &treated {
+        assert!(!t.path.exists(), "4 로 멈출 restore 가 되돌렸다");
+    }
+    assert!(
+        !lab.path("put").join("x.bin").exists(),
+        "4 로 멈출 restore 가 되돌렸다"
+    );
+}
+
+#[test]
+fn restore_events_on_a_file_it_reads_or_writes_is_four_and_touches_nothing() {
+    // 상태 폴더 밖이어도 이 복원이 읽는 파일(넘겨받은 격리물 · 열쇠말 파일 · 조직 키 파일)이나 쓰는 자리(되돌릴 자리 —
+    // 다른 꼴로 적은 같은 경로 포함)면 비우거나 덮어쓰게 된다.
+    let lab = Lab::new("restore_events_on_a_file_it_reads_or_writes_is_four_and_touches_nothing");
+    std::fs::create_dir_all(lab.path("put")).expect("되돌릴 폴더");
+    let put = lab.path("put").join("x.bin");
+    // cron 줄 항목의 자리는 `<파일>:<줄 번호>`, 파일 스트림은 `<파일>:<스트림>` 이다 — 쓰는 파일은 그 앞이다.
+    let crontab = lab.path("put").join("tab");
+    let host = lab.path("put").join("host.txt");
+    std::fs::write(&crontab, b"* * * * * keep\n").expect("크론탭");
+    std::fs::write(&host, b"host body\n").expect("스트림의 파일");
+    let cron_at = format!("{}:2", crontab.to_string_lossy());
+    let stream_at = format!("{}:s", host.to_string_lossy());
+    let (handed, pass) = lab.seal_handed_as(&[
+        (remedy_sdk::EntryKind::File, &put.to_string_lossy(), b"x"),
+        (remedy_sdk::EntryKind::Cron, &cron_at, b"* * * * * back"),
+        (remedy_sdk::EntryKind::FileStream, &stream_at, b"stream"),
+    ]);
+    let org = lab.path("org.sk");
+    std::fs::write(&org, [7u8; 32]).expect("조직 키 파일");
+    let org_s = org.to_string_lossy().to_string();
+    let put_other = lab
+        .path("put")
+        .join(".")
+        .join("x.bin")
+        .to_string_lossy()
+        .to_string();
+    let crontab_s = crontab.to_string_lossy().to_string();
+    let host_s = host.to_string_lossy().to_string();
+    let mut places = vec![
+        handed.clone(),
+        pass.clone(),
+        org_s.clone(),
+        put.to_string_lossy().to_string(),
+        put_other,
+        crontab_s,
+        host_s,
+    ];
+    if cfg!(windows) {
+        // Windows 는 대소문자를 가리지 않는다 — 대문자로 적은 같은 열쇠말 파일.
+        places.push(pass.to_uppercase());
+    }
+    for events in places.iter().map(String::as_str) {
+        let before = std::fs::read(events).ok();
+        let o = remedy(
+            "ko",
+            &[
+                "--status-file",
+                &lab.st(),
+                "restore",
+                "--container",
+                &handed,
+                "--passphrase-file",
+                &pass,
+                "--org-key-file",
+                &org_s,
+                "--yes",
+                "--events",
+                events,
+                "--state-dir",
+                &lab.state(),
+            ],
+        );
+        assert_ended(&o, &lab.status(), "bad_arguments", Some("events_same_file"));
+        assert_eq!(
+            std::fs::read(events).ok(),
+            before,
+            "--events {events} 를 건드렸다\n{}",
+            o.text
+        );
+        assert!(!put.exists(), "4 로 멈출 restore 가 되돌렸다\n{}", o.text);
+    }
+}
+
+#[test]
+fn restore_unknown_entry_is_four_and_restores_nothing() {
+    // 1.37.0 까지 격리물에 없는 --entry 는 건너뛰고 나머지만 되돌렸다(0) — 준 항목을 모두 되돌린 것으로 읽혔다.
+    let lab = Lab::new("restore_unknown_entry_is_four_and_restores_nothing");
+    let (run_id, treated) = lab.treat_two();
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "restore",
+            "--run",
+            &run_id,
+            "--entry",
+            &treated[0].entry,
+            "--entry",
+            "no-such-entry",
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    let v = assert_ended(&o, &lab.status(), "bad_input", Some("unknown_entry"));
+    assert_eq!(run_id_in(&v), Some(run_id.as_str()), "run_id: {v}");
+    // 미리 보기(--yes 없음)도 같은 4 다 — 목록을 세우는 단계에서 본다.
+    let preview = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "restore",
+            "--run",
+            &run_id,
+            "--entry",
+            "no-such-entry",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_ended(&preview, &lab.status(), "bad_input", Some("unknown_entry"));
+    for t in &treated {
+        assert!(
+            !t.path.exists(),
+            "없는 항목이 섞인 restore 가 되돌렸다\n{}",
+            o.text
+        );
+    }
+}
+
+#[test]
+fn restore_events_dest_is_the_extracted_place() {
+    // --extract-to 면 restore_entry.dest 는 원래 자리가 아니라 꺼낸 자리다 — 그 자리에 그 바이트가 있다.
+    let lab = Lab::new("restore_events_dest_is_the_extracted_place");
+    let origin = lab.path("orig").join("y.bin");
+    let (handed, pass) = lab.seal_handed(&[(&origin.to_string_lossy(), b"y-bytes")]);
+    let out = lab.path("out");
+    // 꺼낼 폴더 자체를 이벤트 파일로 주면 받지 않는다 — 그 자리에 파일을 만들면 꺼내기가 막힌다.
+    let on_out = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "restore",
+            "--container",
+            &handed,
+            "--passphrase-file",
+            &pass,
+            "--extract-to",
+            &out.to_string_lossy(),
+            "--yes",
+            "--events",
+            &out.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_ended(
+        &on_out,
+        &lab.status(),
+        "bad_arguments",
+        Some("events_same_file"),
+    );
+    assert!(
+        !out.exists(),
+        "꺼낼 폴더 자리에 무언가를 만들었다\n{}",
+        on_out.text
+    );
+    let events = lab.path("restore.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "restore",
+            "--container",
+            &handed,
+            "--passphrase-file",
+            &pass,
+            "--extract-to",
+            &out.to_string_lossy(),
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 0, "{}", o.text);
+    assert!(!origin.exists(), "꺼내기가 원래 자리에 썼다\n{}", o.text);
+    let lines = ndjson(&events);
+    let entries = of_kind(&lines, "restore_entry");
+    assert_eq!(entries.len(), 1, "{lines:?}");
+    assert_eq!(entries[0]["outcome"], "done", "{lines:?}");
+    let dest = entries[0]["dest"].as_str().expect("dest");
+    assert_ne!(dest, origin.to_string_lossy(), "{lines:?}");
+    assert_eq!(
+        std::fs::read(dest).ok().as_deref(),
+        Some(&b"y-bytes"[..]),
+        "dest 에 꺼낸 바이트가 없다: {lines:?}"
+    );
+}
+
+#[test]
+fn failed_restore_entry_is_three_and_counted_in_events() {
+    // 항목 하나를 쓰지 못한다 — 되돌릴 자리의 부모가 폴더가 아니라 보통 파일이다. 나머지는 되돌리고 3 이다.
+    let lab = Lab::new("failed_restore_entry_is_three_and_counted_in_events");
+    std::fs::create_dir_all(lab.path("put")).expect("되돌릴 폴더");
+    std::fs::write(lab.path("blocker"), b"not a folder\n").expect("막는 파일");
+    let ok = lab.s("put/ok.bin");
+    let bad = lab
+        .path("blocker")
+        .join("inner.bin")
+        .to_string_lossy()
+        .to_string();
+    let (container, pass) = lab.seal_handed(&[(ok.as_str(), b"ok"), (bad.as_str(), b"bad")]);
+    let events = lab.path("restore.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "restore",
+            "--container",
+            &container,
+            "--passphrase-file",
+            &pass,
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_ended(&o, &lab.status(), "partial", None);
+    assert_eq!(ndjson(&events).len(), 4, "시작 · 항목 둘 · 끝");
+    assert_eq!(
+        std::fs::read(&ok).ok().as_deref(),
+        Some(&b"ok"[..]),
+        "{}",
+        o.text
+    );
+    let lines = ndjson(&events);
+    assert_eq!(lines[0]["event"], "restore_started", "{lines:?}");
+    assert_eq!(lines[0]["run_id"], "run-handed-over", "{lines:?}");
+    assert_eq!(lines[0]["items"].as_u64(), Some(2), "{lines:?}");
+    let entries = of_kind(&lines, "restore_entry");
+    let outcome_of = |dest: &str| -> Vec<&serde_json::Value> {
+        entries
+            .iter()
+            .filter(|e| e["dest"] == dest)
+            .copied()
+            .collect()
+    };
+    let (done, failed) = (outcome_of(&ok), outcome_of(&bad));
+    assert_eq!((done.len(), failed.len()), (1, 1), "{lines:?}");
+    assert_eq!(done[0]["outcome"], "done", "{lines:?}");
+    assert!(done[0].get("error").is_none(), "{lines:?}");
+    assert_eq!(failed[0]["outcome"], "failed", "{lines:?}");
+    assert!(
+        failed[0]["error"].as_str().is_some_and(|e| !e.is_empty()),
+        "{lines:?}"
+    );
+    let last = lines.last().expect("끝 줄");
+    assert_eq!(last["event"], "restore_finished", "{lines:?}");
+    assert_eq!(
+        (last["done"].as_u64(), last["failed"].as_u64()),
+        (Some(1), Some(1)),
+        "{lines:?}"
+    );
+}
+
 #[test]
 fn run_id_outside_name_shape_is_usage_error_and_touches_nothing() {
     // `--run` 은 상태 폴더 안의 파일 이름이 된다(격리 파일 · 계획 · 회차 로그 · 재평가 기록). 1.37.0 까지 restore ·
@@ -3078,15 +3841,14 @@ fn status_file_replaces_a_stale_file() {
 fn status_file_unwritten_at_the_end_keeps_the_exit_code_and_leaves_no_stale_file() {
     // 끝에서 상태 파일을 쓰지 못해도 종료 코드는 그대로다. 그 경로의 지난 파일은 시작에 지웠으므로 남지 않는다 — 끝에
     // 쓰지 못한 호출을 지난 끝으로 읽지 않게. 끝에 쓰지 못하는 자리는 상태 파일 경로에 이 실행이 폴더를 만드는 꼴이다:
-    // 상태 폴더의 `logs`(회차 로그 · 크래시 기록 — 문서 reasons 블록 `crashed`)에 지난 파일을 둔다.
+    // 결과 폴더(`--out-dir`)를 그 아래에 주어 검사가 그 경로를 폴더로 만든다. 상태 폴더 안은 받지 않으므로(4) 그 밖이다.
     let lab =
         Lab::new("status_file_unwritten_at_the_end_keeps_the_exit_code_and_leaves_no_stale_file");
     lab.clean_tree();
     let rule = lab.rule();
-    let logs = lab.path("state").join("logs");
-    std::fs::create_dir_all(lab.path("state")).expect("상태 폴더");
+    let place = lab.path("o");
     std::fs::write(
-        &logs,
+        &place,
         b"{\"code\":2,\"name\":\"found_not_remediated\",\"reason\":\"found\"}\n",
     )
     .expect("지난 상태 파일");
@@ -3094,12 +3856,12 @@ fn status_file_unwritten_at_the_end_keeps_the_exit_code_and_leaves_no_stale_file
         "ko",
         &[
             "--status-file",
-            &logs.to_string_lossy(),
+            &place.to_string_lossy(),
             "scan",
             "--plugin",
             &rule,
             "--out-dir",
-            &lab.s("out"),
+            &place.join("deep").to_string_lossy(),
             "--state-dir",
             &lab.state(),
         ],
@@ -3110,12 +3872,12 @@ fn status_file_unwritten_at_the_end_keeps_the_exit_code_and_leaves_no_stale_file
         o.text
     );
     assert!(
-        !logs.is_file(),
-        "끝에 쓰지 못했는데 그 경로에 파일(지난 끝이나 이번 끝)이 있다\n{}",
+        place.is_dir(),
+        "검사가 그 경로를 폴더로 만들지 않아 이 시험이 끝의 쓰기 실패를 재지 못한다\n{}",
         o.text
     );
-    let left: Vec<String> = std::fs::read_dir(lab.path("state"))
-        .expect("상태 폴더")
+    let left: Vec<String> = std::fs::read_dir(&lab.dir)
+        .expect("시험 폴더")
         .map(|e| e.expect("항목").file_name().to_string_lossy().into_owned())
         .filter(|n| n.starts_with(".remedy-status-"))
         .collect();
@@ -3265,6 +4027,75 @@ fn status_file_same_as_another_value_is_four_and_touches_nothing() {
         Some(kept),
         "계획 파일을 건드렸다\n{}",
         o.text
+    );
+}
+
+#[test]
+fn status_file_inside_the_state_folder_is_four_and_touches_nothing() {
+    // 상태 파일은 시작에 지우고 끝에 덮어쓴다 — 상태 폴더의 격리물이면 치료 전 원본의 하나뿐인 사본이, machine.key 면 그
+    // 폴더의 모든 격리물을 여는 키가 사라진다. --container 의 격리물이 놓인 다른 상태 폴더도 같다.
+    let lab = Lab::new("status_file_inside_the_state_folder_is_four_and_touches_nothing");
+    let (run_id, treated) = lab.treat_two();
+    let state = lab.path("state");
+    let container = state.join("quarantine").join(format!("{run_id}.rq"));
+    let journal = state.join("journal").join(format!("{run_id}.jsonl"));
+    let key = state.join("machine.key");
+    let fresh = state.join("status.json");
+    for place in [&container, &key, &journal, &fresh] {
+        let before = std::fs::read(place).ok();
+        let o = remedy(
+            "ko",
+            &[
+                "--status-file",
+                &place.to_string_lossy(),
+                "restore",
+                "--run",
+                &run_id,
+                "--yes",
+                "--state-dir",
+                &lab.state(),
+            ],
+        );
+        assert_eq!(o.code, 4, "--status-file {}: {}", place.display(), o.text);
+        assert_eq!(
+            std::fs::read(place).ok(),
+            before,
+            "--status-file {} 를 건드렸다\n{}",
+            place.display(),
+            o.text
+        );
+    }
+    for t in &treated {
+        assert!(!t.path.exists(), "4 로 멈출 restore 가 되돌렸다");
+    }
+
+    let (handed, pass) = lab.seal_handed(&[(&lab.s("put/x.bin"), b"x")]);
+    let elsewhere = lab.path("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("quarantine")).expect("다른 상태 폴더");
+    std::fs::create_dir_all(elsewhere.join("journal")).expect("다른 상태 폴더의 저널 폴더");
+    let moved = elsewhere.join("quarantine").join("handed.rq");
+    std::fs::copy(&handed, &moved).expect("격리물 옮기기");
+    let beside = elsewhere.join("status.json");
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &beside.to_string_lossy(),
+            "restore",
+            "--container",
+            &moved.to_string_lossy(),
+            "--passphrase-file",
+            &pass,
+            "--yes",
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 4, "{}", o.text);
+    assert!(!beside.exists(), "상태 파일을 만들었다\n{}", o.text);
+    assert!(
+        !lab.path("put").join("x.bin").exists(),
+        "4 로 멈출 restore 가 되돌렸다"
     );
 }
 
