@@ -14,7 +14,7 @@ crates/remedy-apply/src/lib.rs	Executor::restart_pending	2	기록	미뤄진 서�
 crates/remedy-apply/src/lib.rs	Executor::revert_stop	1	기록	되돌린 정지 글은 저널 Note 에 한국어로 적는다. --events note 는 for_events 가 같은 함수의 영어 짝을 고른다
 crates/remedy-cli/src/help.rs	selftest_lines	3	짝	selftest 보고 줄 — 같은 함수 match lang 의 Lang::En 갈래(Linked crates · YARA spike · Build target)가 영어를 낸다
 crates/remedy-cli/src/help.rs	usage	13	짝	--help 의 한국어 say! 묶음 — 같은 함수의 Lang::En 갈래(Usage · Options …)가 같은 줄을 영어로 낸다
-crates/remedy-cli/src/help.rs	usage_all_lines	69	짝	--help-all 의 한국어 say! 묶음 — 같은 함수의 Lang::En 갈래가 같은 차례로 영어 줄을 낸다
+crates/remedy-cli/src/help.rs	usage_all_lines	72	짝	--help-all 의 한국어 say! 묶음 — 같은 함수의 Lang::En 갈래가 같은 차례로 영어 줄을 낸다
 crates/remedy-cli/src/main.rs	approved_all	1	짝	여러 계획을 모두 수행할지 묻는 글 — let ko · let en 을 lang.pick 이 골라 ask_yes 로 낸다
 crates/remedy-cli/src/main.rs	ask_yes	1	출력아님	'예' 는 사람이 친 답을 matches! 로 견주는 입력 낱말이라 화면에 내지 않는다
 crates/remedy-cli/src/main.rs	confirm_restore	2	짝	복원 승인 물음은 let ko · let en 을 lang.t 가 고른다. 1 개('예')는 출력아님 — 사람이 친 답을 견주는 입력 낱말
