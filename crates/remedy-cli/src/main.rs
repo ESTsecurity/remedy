@@ -2108,6 +2108,125 @@ fn output_dir_line(dir: &str) {
 
 // ─────────────────────────────────────────────────── apply · run (P6)
 
+/// `--events` 를 받지 않는 자리인가 — 갈래를 돌려준다(2026-12-15). 이벤트 파일은 열 때 비우므로, 상태 폴더(`homes`) 안이면
+/// `events_in_state_dir`(그 폴더의 `machine.key` · 격리물 · 저널 · 저장된 계획), 그 명령이 읽거나 쓰는 파일(`same`)과 같거나
+/// 쓰는 폴더(`within`) 안이면 `events_same_file` 다. `-`(표준 출력)는 파일을 비우지 않으므로 보지 않는다.
+fn events_place_problem(
+    spec: &str,
+    homes: &[std::path::PathBuf],
+    same: &[&std::ffi::OsStr],
+    within: &[&std::path::Path],
+) -> Option<&'static str> {
+    if spec == "-" {
+        return None;
+    }
+    let spec = std::ffi::OsStr::new(spec);
+    if homes.iter().any(|h| status::inside(spec, h)) {
+        return Some("events_in_state_dir");
+    }
+    if same.iter().any(|p| status::same_file(spec, p))
+        || within.iter().any(|d| status::inside(spec, d))
+    {
+        return Some("events_same_file");
+    }
+    None
+}
+
+/// 치료의 `--events` 와 같은 파일인지 견주는 옵션 — 경로를 받는 값만이다(회차 번호 같은 값은 파일이 아니다).
+const EVENTS_PATH_OPTIONS: &[&str] = &[
+    "passphrase-file",
+    "org-public-file",
+    "plan",
+    "config",
+    "plugin",
+    "out-dir",
+    "cacert",
+];
+
+/// `--events` 가 상태 폴더 안이라 받지 않는다 — `restore` 와 치료가 같은 글을 낸다.
+fn events_in_state_dir() -> Failure {
+    Failure::new(
+        Reason::BadArguments,
+        Some("events_in_state_dir"),
+        ui().lang.t(
+            "--events 에 상태 폴더 안의 경로를 주었습니다. 그 폴더의 키 · 기록 · 격리물을 비울 수 있으므로 \
+             아무것도 하지 않았습니다 — 상태 폴더 밖의 새 파일 경로를 주십시오",
+            "--events names a path inside the state folder. It could empty the key, records or quarantine \
+             there, so nothing was done; give a new file path outside the state folder",
+        ),
+    )
+}
+
+/// 치료(`run` · `apply` · `resume`)의 `--events` 를 받지 않는 자리(2026-12-15) — `restore` 와 같은 판정이다
+/// ([`events_place_problem`]). 이 실행이 읽거나 쓰는 파일은 경로를 받는 옵션의 값([`EVENTS_PATH_OPTIONS`]) · 결과 폴더의
+/// 결과 파일(`artifacts.json` · `scan.json` · `plan.json` · `result.json`) · 계획의 치료 대상 · 룰 폴더 안이다. 결과 폴더 안의
+/// 다른 이름(운영 예시 `out\run.ndjson`)은 받는다. 아무것도 바꾸지 않은 4 다.
+fn treatment_events_place(
+    spec: &str,
+    state_dir: &std::path::Path,
+    a: &Args,
+    plan: &remedy_sdk::artifact::PlanEnvelope,
+) -> Result<(), Failure> {
+    let results: Vec<std::path::PathBuf> = a
+        .get("out-dir")
+        .map(std::path::Path::new)
+        .into_iter()
+        .flat_map(|d| ["artifacts.json", "scan.json", "plan.json", RESULT_FILE].map(|n| d.join(n)))
+        .collect();
+    // 치료 대상 — 이벤트 파일로 비운 뒤 그 바이트를 격리물에 담으면 원본이 사라진다.
+    let targets: Vec<&str> = plan
+        .body
+        .actions
+        .iter()
+        .filter_map(|x| x.target.as_deref())
+        .collect();
+    let same: Vec<&std::ffi::OsStr> = EVENTS_PATH_OPTIONS
+        .iter()
+        .filter_map(|k| a.get(k))
+        .map(std::ffi::OsStr::new)
+        .chain(results.iter().map(|p| p.as_os_str()))
+        .chain(targets.iter().map(std::ffi::OsStr::new))
+        .collect();
+    // 룰 폴더 — 서명된 폴더(MANIFEST 가 있다)면 그 안 전부다(파일 하나만 생겨도 다음 실행이 서명 불일치로 멈춘다). 서명
+    // 없는 룰은 `rules` 폴더 안만 본다 — plugin.yaml 옆의 이벤트 파일은 받는다. 폴더 대상(폴더째 격리)은 그 안도 본다.
+    let rule_dir = a.get("plugin").map(|p| {
+        let folder = match std::path::Path::new(p).parent() {
+            Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+            _ => std::path::PathBuf::from("."),
+        };
+        if folder.join(remedy_trust::MANIFEST_NAME).is_file() {
+            folder
+        } else {
+            folder.join("rules")
+        }
+    });
+    let within: Vec<&std::path::Path> = rule_dir
+        .as_deref()
+        .into_iter()
+        .chain(
+            targets
+                .iter()
+                .map(std::path::Path::new)
+                .filter(|t| t.is_dir()),
+        )
+        .collect();
+    match events_place_problem(spec, &[state_dir.to_path_buf()], &same, &within) {
+        None => Ok(()),
+        Some("events_in_state_dir") => Err(events_in_state_dir()),
+        Some(detail) => Err(Failure::new(
+            Reason::BadArguments,
+            Some(detail),
+            ui().lang.t(
+                "--events 에 이 실행이 읽거나 쓰는 파일(키 파일 · 계획 · 설정 · 룰 · 결과 파일 · 치료 대상)을 주었습니다. \
+                 그 파일을 비우거나 덮어쓰게 되므로 아무것도 하지 않았습니다 — 새 파일 경로를 주십시오",
+                "--events names a file this run reads or writes (a key file, the plan, the config, the rule, a \
+                 result file or a treatment target). It would be emptied or overwritten, so nothing was done; give a new \
+                 file path",
+            ),
+        )),
+    }
+}
+
 /// NDJSON 진행 이벤트를 내보내는 곳.
 ///
 /// **사람이 읽는 출력과 섞지 않는다.** 한 스트림에 섞으면 기계가 파싱할 수 없고,
@@ -2883,6 +3002,7 @@ fn execute(
 
     let sink = match a.get("events") {
         Some(spec) => {
+            treatment_events_place(spec, &state_dir, a, plan)?;
             Some(NdjsonSink::open(spec).because(Reason::OutputUnwritable, "events_file")?)
         }
         None => None,
