@@ -256,6 +256,8 @@ struct Backup {
     container: Option<PathBuf>,
     /// seq → 담은 바이트의 SHA-256([`whole_file_sha256`] 이 고른 종류만). 이어받은 실행은 비어 있다.
     sha256: BTreeMap<u32, String>,
+    /// seq → 그 대상을 담은 격리물 항목 id — `action` 줄의 `entry` 다. 이어받은 실행은 저널의 백업 기록에서 읽는다.
+    entries: BTreeMap<u32, String>,
 }
 
 /// 다시 시작해야 끝나는 것 — 무엇이 남았는가(2026-11-25 · 이슈 #172 ⑥).
@@ -325,6 +327,10 @@ pub enum Event<'a> {
         outcome: &'a str,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<&'a str>,
+        /// 이 Action 의 대상을 담은 격리물 항목 — `restore --entry` 에 줄 값이다(2026-12-15). 격리물에 담은 Action 의
+        /// 결과 줄(`done` · `failed`)에만 실린다 — 담지 않는 Op · 건너뛴 줄(`skipped`)에는 없다.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        entry: Option<&'a str>,
     },
     Finished {
         done: usize,
@@ -356,6 +362,26 @@ pub enum Event<'a> {
     /// 없는 것이 Action 으로 나가면 우리 하네스만 틀리는 것이 아니다.
     Note {
         text: &'a str,
+    },
+    /// `restore` 가 되돌리기에 들어갔다 — 실행기는 내지 않는다(2026-12-15). `items` 는 되돌릴 항목 수다 — 뒤의
+    /// `RestoreEntry` 가 그보다 적으면 읽는 쪽은 끝나지 않은 되돌리기로 읽는다.
+    RestoreStarted {
+        run_id: &'a str,
+        items: usize,
+    },
+    /// 격리물 항목 하나를 되돌린 결과 — `outcome` 은 `done` · `failed` 다. `id` 는 `--entry` 에 줄 값, `dest` 는 쓴
+    /// 자리(꺼내기면 꺼낸 자리)다.
+    RestoreEntry {
+        id: &'a str,
+        dest: &'a str,
+        outcome: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<&'a str>,
+    },
+    /// 되돌리기를 마쳤다 — `failed` 가 0 이면 종료 0, 아니면 3 이다.
+    RestoreFinished {
+        done: usize,
+        failed: usize,
     },
 }
 
@@ -727,7 +753,8 @@ impl<'a> Executor<'a> {
         let Backup {
             container,
             mut sha256,
-        } = match self.secure_backup(plan, &mut journal, resume) {
+            entries,
+        } = match self.secure_backup(plan, &mut journal, resume, &reading) {
             Ok(v) => v,
             Err(e) => {
                 // 여기서 멈추면 **아직 아무것도 파괴되지 않았다.**
@@ -822,6 +849,7 @@ impl<'a> Executor<'a> {
                     "failed"
                 },
                 error: error.as_deref(),
+                entry: entries.get(&a.seq).map(String::as_str),
             });
             results.push(ActionResult {
                 seq: a.seq,
@@ -1050,12 +1078,14 @@ impl<'a> Executor<'a> {
     /// "아무것도 바꾸지 않았습니다" 는 문구를 달고 나오는데, 그것은 **거짓말**이다 —
     /// 이전 시도가 이미 바꿨다.
     ///
-    /// 이어받은 실행은 담은 바이트를 손에 들고 있지 않으므로 항목 해시가 없다([`Backup::sha256`]).
+    /// 이어받은 실행은 담은 바이트를 손에 들고 있지 않으므로 항목 해시가 없다([`Backup::sha256`]). 항목 id 는 앞 시도의
+    /// 백업 기록(`earlier`)에서 읽는다([`Backup::entries`]).
     fn secure_backup(
         &self,
         plan: &PlanEnvelope,
         journal: &mut Journal,
         resume: Resume,
+        earlier: &Reading,
     ) -> Result<Backup, ApplyError> {
         // 꼬리만 남은 회차([`Resume::Tail`])도 다시 백업하지 않는다 — 원본은 이미
         // 지워졌고, 다시 읽으려 들면 "아무것도 바꾸지 않았습니다" 는 거짓 중단이 난다.
@@ -1082,6 +1112,7 @@ impl<'a> Executor<'a> {
         Ok(Backup {
             container: Some(path),
             sha256: BTreeMap::new(),
+            entries: earlier.backup_entries(),
         })
     }
 
@@ -1188,6 +1219,7 @@ impl<'a> Executor<'a> {
         Ok(Backup {
             container: Some(path),
             sha256,
+            entries: entry_of.into_iter().collect(),
         })
     }
 
@@ -1252,6 +1284,7 @@ impl<'a> Executor<'a> {
                     target: &t.image_path,
                     outcome: "skipped",
                     error: Some(&shown),
+                    entry: None,
                 });
                 // 같은 술어를 여러 번 돌 수 있다(`max_retries`). 같은 줄을
                 // 두 번 적지 않는다 — 저널을 읽는 사람이 두 번 걸렀다고 읽는다.

@@ -3209,3 +3209,70 @@ fn unattended_refusals_name_what_needs_a_person() {
         );
     }
 }
+
+/// `restore` 의 `--events` 가 되돌릴 **폴더 항목 안**이면 받지 않는다(2026-12-15) — 폴더를 되돌리면 그 안을 쓰므로, 그
+/// 자리의 이벤트 파일은 되돌린 파일과 부딪힌다. 폴더 항목의 격리물은 계약 시험에서 짓기 어려워 여기서 계획을 직접 세운다.
+/// 폴더 밖 · 파일 항목 안 같은 자리는 받는다.
+#[test]
+fn restore_events_inside_a_folder_being_restored_is_refused() {
+    use remedy_core::restore::{Item, Plan};
+    let root = std::env::temp_dir().join("remedy-cli-events-in-restored-folder");
+    let folder = root.join("folder");
+    std::fs::create_dir_all(&folder).unwrap();
+    let item = |kind, dest: &std::path::Path| Item {
+        id: "e0".into(),
+        kind,
+        dest: dest.to_string_lossy().to_string(),
+        size: 0,
+        sha256: String::new(),
+        report: Default::default(),
+        blocked: None,
+        restart_first: false,
+        by_link: false,
+    };
+    let plan_of = |i: Item| Plan {
+        run_id: "r".into(),
+        plugin_id: String::new(),
+        threat: None,
+        items: vec![i],
+        extract_to: None,
+        space: vec![],
+    };
+    let a = parse_args(&args(&["--run", "r"])).unwrap();
+    let state = root.join("state");
+    let container = state.join("quarantine").join("r.rq");
+    let inside = folder.join("ev.ndjson");
+    let beside = root.join("ev.ndjson");
+    let refused = |spec: &std::path::Path, p: &Plan| {
+        restore_cmd::events_place_refused(&spec.to_string_lossy(), &container, &state, p, &[], &a)
+            .err()
+            .map(|f| f.detail)
+    };
+    let dir_plan = plan_of(item(remedy_sdk::EntryKind::Directory, &folder));
+    assert_eq!(refused(&inside, &dir_plan), Some(Some("events_same_file")));
+    assert_eq!(refused(&beside, &dir_plan), None);
+    let file_plan = plan_of(item(remedy_sdk::EntryKind::File, &folder));
+    assert_eq!(refused(&inside, &file_plan), None);
+
+    // `-` 는 표준 출력이라 아무 파일도 비우지 않는다 — 지금 폴더가 상태 폴더여도 받는다.
+    let here = std::env::current_dir().unwrap();
+    assert!(
+        restore_cmd::events_place_refused("-", &container, &here, &file_plan, &[], &a).is_ok(),
+        "표준 출력을 상태 폴더 안의 경로로 읽었다"
+    );
+
+    // 이름이 `quarantine` 인 폴더라도 그 위가 상태 폴더의 꼴(machine.key · journal)이 아니면 상태 폴더가 아니다.
+    let handed = root.join("desk").join("quarantine").join("h.rq");
+    std::fs::create_dir_all(handed.parent().unwrap()).unwrap();
+    std::fs::write(&handed, b"RQ").unwrap();
+    let beside = root.join("desk").join("ev.ndjson");
+    let by_home = |p: &Plan| {
+        restore_cmd::events_place_refused(&beside.to_string_lossy(), &handed, &state, p, &[], &a)
+            .err()
+            .map(|f| f.detail)
+    };
+    assert_eq!(by_home(&file_plan), None);
+    std::fs::write(root.join("desk").join("machine.key"), [0u8; 32]).unwrap();
+    assert_eq!(by_home(&file_plan), Some(Some("events_in_state_dir")));
+    std::fs::remove_dir_all(&root).ok();
+}

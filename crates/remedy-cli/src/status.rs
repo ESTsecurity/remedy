@@ -73,6 +73,8 @@ pub(crate) enum Refusal {
     SameAs(String),
     /// `--out-dir` 폴더 바로 안이다(그 폴더) — 그 폴더에 결과 파일(`scan.json` · `plan.json` · `result.json` 등)을 쓴다.
     InOutDir(String),
+    /// 상태 폴더 안이다(그 폴더) — 시작에 지우고 끝에 덮어쓰므로 그 폴더의 격리물 · 키 · 저널을 잃을 수 있다.
+    InStateDir(String),
 }
 
 impl Refusal {
@@ -99,6 +101,9 @@ impl Refusal {
             ),
             Refusal::InOutDir(v) => format!(
                 "{OPTION} 의 경로가 결과 파일을 쓰는 --out-dir 폴더({v}) 안이라 받지 않습니다 — 다른 폴더를 주십시오 / the {OPTION} path is inside the --out-dir folder ({v}), where the result files are written; give another folder"
+            ),
+            Refusal::InStateDir(v) => format!(
+                "{OPTION} 의 경로가 상태 폴더({v}) 안이라 받지 않습니다 — 시작에 지우고 끝에 덮어쓰므로 그 폴더의 파일을 잃을 수 있습니다. 상태 폴더 밖의 경로를 주십시오 / the {OPTION} path is inside the state folder ({v}); it is deleted at the start and overwritten at the end, so files there could be lost. Give a path outside the state folder"
             ),
         }
     }
@@ -156,7 +161,29 @@ pub(crate) fn take(all: Vec<OsString>) -> Result<(Vec<OsString>, Option<OsString
             return Err(Refusal::InOutDir(dir.to_string_lossy().into_owned()));
         }
     }
+    // 상태 폴더 안이면 받지 않는다 — 시작에 지우므로 그 폴더의 격리물 · `machine.key` · 저널을 잃는다(2026-12-15).
+    for dir in state_dirs(&rest) {
+        if inside(&path, &dir) {
+            return Err(Refusal::InStateDir(dir.display().to_string()));
+        }
+    }
     Ok((rest, Some(path)))
+}
+
+/// 이 호출이 쓰는 상태 폴더 — `--state-dir` 의 값(주지 않았으면 기본 상태 폴더)과, `--container` 의 격리물이 놓인 상태
+/// 폴더([`crate::restore_cmd::state_home_of`]).
+fn state_dirs(rest: &[OsString]) -> Vec<PathBuf> {
+    let value_of = |name: &'static str| {
+        rest.windows(2)
+            .filter(move |w| w[0] == name)
+            .map(|w| PathBuf::from(&w[1]))
+    };
+    let mut dirs: Vec<PathBuf> = value_of("--state-dir").collect();
+    if dirs.is_empty() {
+        dirs.push(remedy_core::restore::default_state_dir());
+    }
+    dirs.extend(value_of("--container").filter_map(|c| crate::restore_cmd::state_home_of(&c)));
+    dirs
 }
 
 /// 파일이 그 폴더 바로 안에 있는가 — 파일의 폴더와 그 폴더를 같은 [`resolved`] 로 편 자리가 같다(Windows 는 대소문자를
@@ -178,8 +205,8 @@ fn directly_in(file: &OsStr, dir: &OsStr) -> bool {
 }
 
 /// 두 낱말이 같은 파일을 가리키는가 — 글이 같거나, 절대 경로로 편 꼴이 같거나(Windows 는 대소문자를 가리지 않는다),
-/// 둘 다(또는 그 폴더가) 디스크에 있어 링크를 푼 자리가 같다.
-fn same_file(a: &OsStr, b: &OsStr) -> bool {
+/// 둘 다(또는 그 폴더가) 디스크에 있어 링크를 푼 자리가 같다. `restore` 의 `--events` 도 이것으로 가린다.
+pub(crate) fn same_file(a: &OsStr, b: &OsStr) -> bool {
     if a == b {
         return true;
     }
@@ -192,19 +219,34 @@ fn same_file(a: &OsStr, b: &OsStr) -> bool {
     }
 }
 
-/// 디스크의 자리 — 파일이 있으면 링크를 푼 자리, 없으면 폴더의 링크를 푼 자리 + 이름, 그것도 없으면 절대 경로로 편 꼴.
+/// `p` 가 폴더 `dir` 안(몇 겹 아래든)에 있는가 — 둘 다 [`resolved`] 로 편 자리로 견준다(Windows 는 대소문자를 가리지
+/// 않는다). `restore` 의 `--events` 가 상태 폴더 · 되돌릴 폴더 안인지 이것으로 본다.
+pub(crate) fn inside(p: &OsStr, dir: &Path) -> bool {
+    match (resolved(Path::new(p)), resolved(dir)) {
+        (Some(x), Some(y)) => PathBuf::from(fold(&x)).starts_with(PathBuf::from(fold(&y))),
+        _ => false,
+    }
+}
+
+/// 디스크의 자리 — 파일이 있으면 링크를 푼 자리, 없으면 **있는 가장 가까운 조상**의 링크를 푼 자리 + 나머지 성분,
+/// 조상이 하나도 풀리지 않으면 절대 경로로 편 꼴. 없는 폴더 아래의 경로도 있는 폴더와 같은 꼴(Windows 는 `\\?\`)로 펴
+/// 견준다 — 섞이면 같은 폴더 안이어도 다른 자리로 읽힌다(2026-12-15).
 fn resolved(p: &Path) -> Option<PathBuf> {
     if let Ok(c) = std::fs::canonicalize(p) {
         return Some(c);
     }
     let abs = std::path::absolute(p).ok()?;
-    match (abs.parent(), abs.file_name()) {
-        (Some(dir), Some(name)) => match std::fs::canonicalize(dir) {
-            Ok(d) => Some(d.join(name)),
-            Err(_) => Some(abs),
-        },
-        _ => Some(abs),
+    let mut rest: Vec<&OsStr> = Vec::new();
+    let mut at = abs.as_path();
+    while let (Some(dir), Some(name)) = (at.parent(), at.file_name()) {
+        rest.push(name);
+        if let Ok(mut d) = std::fs::canonicalize(dir) {
+            d.extend(rest.iter().rev());
+            return Some(d);
+        }
+        at = dir;
     }
+    Some(abs)
 }
 
 #[cfg(windows)]

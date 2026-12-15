@@ -104,6 +104,10 @@ pub enum RestoreError {
     Platform(#[from] remedy_platform::PlatformError),
     #[error("{msg}", msg = remedy_sdk::i18n::t("복원할 항목이 하나도 없습니다", "nothing to restore"))]
     Nothing,
+    /// `--entry` 로 고른 id 가 이 격리물에 없다(2026-12-15) — 나머지만 되돌리면 부르는 쪽은 준 항목을 모두 되돌린 것으로
+    /// 읽는다. 아무것도 쓰지 않았다.
+    #[error("{msg}: {ids}", msg = remedy_sdk::i18n::t("이 격리물에 없는 항목입니다 — 아무것도 복원하지 않았습니다", "not an entry of this quarantine — nothing was restored"))]
+    UnknownEntry { ids: String },
     #[error("{msg}", msg = remedy_sdk::i18n::t("보호 목록에 걸린 항목이 있어 복원하지 않습니다", "an item is on the protected list; not restoring"))]
     Blocked,
     #[error("{msg} ({0})", msg = remedy_sdk::i18n::t("이 컨테이너에는 그 wrap 이 없습니다", "this container has no such wrap"))]
@@ -147,9 +151,10 @@ impl RestoreError {
             | RestoreError::LinkOnTheWay { .. }
             | RestoreError::ExtractDir { .. } => Reason::RestoreBlocked,
             // 준 격리물 · 열쇠가 이 복원에 맞지 않는다.
-            RestoreError::Quarantine(_) | RestoreError::Nothing | RestoreError::NoSuchWrap(_) => {
-                Reason::BadInput
-            }
+            RestoreError::Quarantine(_)
+            | RestoreError::Nothing
+            | RestoreError::UnknownEntry { .. }
+            | RestoreError::NoSuchWrap(_) => Reason::BadInput,
         }
     }
 
@@ -176,6 +181,7 @@ impl RestoreError {
                 Q::Corrupt(_) | Q::Encode(_) | Q::NoWrap | Q::NoSuchEntry(_) | Q::Unsupported(_),
             ) => Some("container_corrupt"),
             RestoreError::Nothing => Some("nothing_to_restore"),
+            RestoreError::UnknownEntry { .. } => Some("unknown_entry"),
             RestoreError::NoSuchWrap(_) => Some("key_mismatch"),
         }
     }
@@ -545,6 +551,19 @@ pub fn plan(
     let lang = remedy_sdk::i18n::current();
     let mut items = Vec::new();
 
+    // **고른 항목이 이 격리물에 다 있는가**(2026-12-15). 없는 것을 건너뛰고 나머지만 되돌리면 부르는 쪽은 준 항목을 모두
+    // 되돌린 것으로 읽는다(오타 · 다른 회차의 id) — 하나라도 없으면 아무것도 하지 않는다(4).
+    let unknown: Vec<&str> = only
+        .iter()
+        .filter(|id| !opened.manifest.entries.iter().any(|me| &me.id == *id))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(RestoreError::UnknownEntry {
+            ids: unknown.join(", "),
+        });
+    }
+
     // **꺼낼 폴더를 먼저 묻는다**(이슈 #172) — 남이 바꿀 수 있는 폴더로 꺼내면 그 사람이 미리 둔 이름을 따라 root 가
     // 쓴다([`extract_dir_guard`]). 항목마다가 아니라 폴더 하나의 일이므로 계획 전체를 멈춘다(5).
     if let Some(dir) = extract_to {
@@ -747,6 +766,50 @@ fn extract_path(dir: &str, origin: &str) -> String {
     } else {
         format!("{}/{}", dir.trim_end_matches('/'), flat)
     }
+}
+
+/// 이 복원이 쓰는 파일 시스템 자리 — 제자리면 항목마다 [`write_places`](줄 항목은 그 파일 · 유닛은 활성화 폴더까지)에
+/// 파일 스트림 항목의 그 파일 · 유닛의 활성화 링크를 더하고, 꺼내기면 꺼낼 폴더와 항목마다 꺼낼 자리다. 레지스트리 등 파일 시스템 밖은 없다(2026-12-15).
+///
+/// `restore --events` 가 자기 출력 파일이 이것과 겹치지 않는지 본다 — 이벤트 파일은 열 때 비우므로, 겹치면 되돌릴
+/// 파일(cron 의 크론탭 등)을 비우거나 되돌린 바이트 위에 줄을 덮어쓴다.
+pub fn written_places(plan: &Plan, opened: &Opened<'_>) -> Vec<String> {
+    let none = serde_json::Value::Null;
+    let mut out: Vec<String> = plan.extract_to.iter().cloned().collect();
+    for item in plan.allowed() {
+        if plan.extract_to.is_some() {
+            out.push(item.dest.clone());
+            continue;
+        }
+        let meta = opened
+            .manifest
+            .entries
+            .iter()
+            .find(|m| m.id == item.id)
+            .map_or(&none, |m| &m.meta);
+        out.extend(
+            write_places(item.kind, &item.dest, meta)
+                .into_iter()
+                .map(|(p, _)| p),
+        );
+        if item.kind == EntryKind::FileStream {
+            out.extend(stream_host(&item.dest).map(str::to_string));
+        }
+        // 유닛의 활성화 링크 — [`write_places`] 는 링크 가드를 위해 그 폴더만 싣지만, 복원은 그 자리에 링크를 단다.
+        if item.kind == EntryKind::Unit {
+            let index: remedy_platform::write::PersistenceIndex =
+                serde_json::from_value(meta.clone()).unwrap_or_default();
+            out.extend(index.links);
+        }
+    }
+    out
+}
+
+/// 파일 스트림 자리 `<경로>:<스트림>` 의 그 파일 — 마지막 경로 성분 안의 첫 `:` 앞이다(드라이브 글자의 `:` 는 그 앞
+/// 성분이라 걸리지 않는다). `:` 가 없으면 `None`.
+fn stream_host(dest: &str) -> Option<&str> {
+    let name_at = dest.rfind(['\\', '/']).map_or(0, |i| i + 1);
+    dest[name_at..].find(':').map(|i| &dest[..name_at + i])
 }
 
 /// 제자리 복원이 이 항목에서 **쓰는 파일 시스템 자리**와, 그 자리 자체가 링크일 때 어떻게 보는가 — 링크 가드가
@@ -1008,6 +1071,19 @@ pub fn apply(
     key: &ContentKey,
     backend: &dyn PlatformWrite,
 ) -> Result<Vec<Outcome>, RestoreError> {
+    apply_reporting(plan, opened, key, backend, &mut |_| {})
+}
+
+/// [`apply`] 와 같되, 항목 하나의 결과가 정해질 때마다 `each` 를 부른다(2026-12-15) — `restore --events` 가 쓴 항목을
+/// 그때그때 적어, 도중에 끊겨도 어느 항목을 썼는지 남게 한다. 부르는 차례는 쓴 차례다([`restore_order`] — 돌려주는 목록의
+/// 차례와 다를 수 있다). `Err` 로 끝나면 하나도 부르지 않았다 — 그 오류는 모두 쓰기 전이다.
+pub fn apply_reporting(
+    plan: &Plan,
+    opened: &Opened<'_>,
+    key: &ContentKey,
+    backend: &dyn PlatformWrite,
+    each: &mut dyn FnMut(&Outcome),
+) -> Result<Vec<Outcome>, RestoreError> {
     // **쓰기 전에 다시 잰다.** 계획과 수행 사이에 시간이 흐르고, 그 사이 다른
     // 무언가가 디스크를 채울 수 있다. 도중에 차면 마지막 파일이 잘린 채 남고,
     // 그것은 복원된 것처럼 보인다 (설계-00 §5-2).
@@ -1053,11 +1129,15 @@ pub fn apply(
         let entry = match opened.read(&item.id, key) {
             Ok(e) => e,
             Err(e) => {
-                out.push(Outcome {
-                    id: item.id.clone(),
-                    dest: item.dest.clone(),
-                    result: Err(e.to_string()),
-                });
+                settle(
+                    &mut out,
+                    each,
+                    Outcome {
+                        id: item.id.clone(),
+                        dest: item.dest.clone(),
+                        result: Err(e.to_string()),
+                    },
+                );
                 continue;
             }
         };
@@ -1067,15 +1147,19 @@ pub fn apply(
         // 같은 값을 넣으므로 정직한 컨테이너는 어긋나지 않는다. 아래 경로 검사와 같은 꼴로 그 항목을 실패로 둔다.
         let indexed = opened.manifest.entries.iter().find(|m| m.id == item.id);
         if indexed.is_none_or(|m| m.meta != entry.meta) {
-            out.push(Outcome {
-                id: item.id.clone(),
-                dest: item.dest.clone(),
-                result: Err(remedy_sdk::i18n::current().pick(
-                    "색인과 본문의 메타데이터가 다릅니다 — 쓰지 않았습니다".to_string(),
-                    "the index and the body disagree on the metadata — nothing was written"
-                        .to_string(),
-                )),
-            });
+            settle(
+                &mut out,
+                each,
+                Outcome {
+                    id: item.id.clone(),
+                    dest: item.dest.clone(),
+                    result: Err(remedy_sdk::i18n::current().pick(
+                        "색인과 본문의 메타데이터가 다릅니다 — 쓰지 않았습니다".to_string(),
+                        "the index and the body disagree on the metadata — nothing was written"
+                            .to_string(),
+                    )),
+                },
+            );
             continue;
         }
 
@@ -1085,20 +1169,24 @@ pub fn apply(
             item.dest.clone()
         } else {
             if entry.origin != item.dest {
-                out.push(Outcome {
-                    id: item.id.clone(),
-                    dest: item.dest.clone(),
-                    result: Err(remedy_sdk::i18n::current().pick(
-                        format!(
-                            "색인과 본문의 경로가 다릅니다: 색인 '{}' 본문 '{}'",
-                            item.dest, entry.origin
-                        ),
-                        format!(
-                            "the index and the body disagree on the path: index '{}' body '{}'",
-                            item.dest, entry.origin
-                        ),
-                    )),
-                });
+                settle(
+                    &mut out,
+                    each,
+                    Outcome {
+                        id: item.id.clone(),
+                        dest: item.dest.clone(),
+                        result: Err(remedy_sdk::i18n::current().pick(
+                            format!(
+                                "색인과 본문의 경로가 다릅니다: 색인 '{}' 본문 '{}'",
+                                item.dest, entry.origin
+                            ),
+                            format!(
+                                "the index and the body disagree on the path: index '{}' body '{}'",
+                                item.dest, entry.origin
+                            ),
+                        )),
+                    },
+                );
                 continue;
             }
             item.dest.clone()
@@ -1208,15 +1296,25 @@ pub fn apply(
             }
         }
 
-        out.push(Outcome {
-            id: item.id.clone(),
-            dest,
-            result,
-        });
+        settle(
+            &mut out,
+            each,
+            Outcome {
+                id: item.id.clone(),
+                dest,
+                result,
+            },
+        );
     }
     // 결과는 목록 차례로 낸다 — 화면이 그 차례로 적는다([`restore_order`] 가 바꾼 것은 수행 차례뿐이다).
     out.sort_by_key(|o| plan.items.iter().position(|i| i.id == o.id));
     Ok(out)
+}
+
+/// 항목 하나의 결과를 알리고 모은다([`apply_reporting`]).
+fn settle(out: &mut Vec<Outcome>, each: &mut dyn FnMut(&Outcome), o: Outcome) {
+    each(&o);
+    out.push(o);
 }
 
 /// 되돌릴 차례 — 목록 차례 그대로이되, 줄 엔트리(cron · 텍스트 줄)의 칸만 종류마다 (파일, 줄 번호)
@@ -1940,6 +2038,112 @@ mod tests {
         assert_eq!(p.allowed().count(), 1);
         assert!(!dest.exists(), "계산 단계가 파일을 만들었다");
         assert!(!dir.exists(), "계산 단계가 디렉터리를 만들었다");
+    }
+
+    /// 이 복원이 쓰는 자리 — cron 줄은 그 크론탭, 파일 스트림은 스트림과 그 파일, 유닛은 유닛 파일 · 활성화 폴더 · 그
+    /// 링크, 꺼내기면 꺼낼 폴더와 꺼낼 자리(2026-12-15 · `restore --events` 가 이것과 겹치는 경로를 받지 않는다).
+    #[test]
+    fn the_places_a_restore_writes_name_the_files_it_touches() {
+        let dir = std::env::temp_dir().join("remedy-restore-written");
+        let at = |rel: &str| dir.join(rel).to_string_lossy().to_string();
+        let (tab, host, unit, link) = (
+            at("tab"),
+            at("h.txt"),
+            at("u.service"),
+            at("wants/u.service"),
+        );
+        let entries = vec![
+            Entry {
+                kind: EntryKind::Cron,
+                origin: format!("{tab}:2"),
+                meta: serde_json::json!({}),
+                content: b"* * * * * x".to_vec(),
+            },
+            Entry {
+                kind: EntryKind::FileStream,
+                origin: format!("{host}:s"),
+                meta: serde_json::json!({}),
+                content: b"s".to_vec(),
+            },
+            Entry {
+                kind: EntryKind::Unit,
+                origin: unit.clone(),
+                meta: serde_json::json!({ "links": [link] }),
+                content: b"[Unit]".to_vec(),
+            },
+        ];
+        let (bytes, ck) = build(entries);
+        let sealed = peek(&bytes).unwrap();
+        let opened = sealed.unlock(&ck).unwrap();
+        let guards = Guards {
+            protected: &protected(),
+            vouched: &nothing_vouched(),
+        };
+        let backend = Order::default();
+        let p = plan(&opened, "r1", &backend, &guards, &[], None).unwrap();
+        let written = written_places(&p, &opened);
+        for want in [&tab, &host, &format!("{host}:s"), &unit, &link] {
+            assert!(written.contains(want), "{want} 이 없다: {written:?}");
+        }
+
+        let out = at("out");
+        let p = plan(&opened, "r1", &backend, &guards, &[], Some(&out)).unwrap();
+        let written = written_places(&p, &opened);
+        assert!(written.contains(&out), "꺼낼 폴더가 없다: {written:?}");
+        for i in p.allowed() {
+            assert!(written.contains(&i.dest), "{} 가 없다: {written:?}", i.dest);
+        }
+    }
+
+    /// 파일 스트림 자리의 그 파일 — 드라이브 글자의 `:` 가 아니라 마지막 성분 안의 `:` 앞이다.
+    #[test]
+    fn a_stream_place_names_its_host_file() {
+        assert_eq!(stream_host(r"C:\x\f.txt:s"), Some(r"C:\x\f.txt"));
+        assert_eq!(stream_host(r"C:\x\f.txt:s:$DATA"), Some(r"C:\x\f.txt"));
+        assert_eq!(stream_host("/a/b:c"), Some("/a/b"));
+        assert_eq!(stream_host(r"C:\x\f.txt"), None);
+        assert_eq!(stream_host(r"C:\x:y\f.txt"), None);
+    }
+
+    /// 항목 하나를 쓴 바로 뒤에 알린다(2026-12-15) — 다 쓴 뒤에 몰아 알리면 `restore --events` 가 도중에 끊겼을 때 이미
+    /// 쓴 항목의 줄이 남지 않는다.
+    #[test]
+    fn each_item_is_reported_right_after_it_is_written() {
+        let dir = std::env::temp_dir().join("remedy-restore-report");
+        let (a, b) = (dir.join("a.bin"), dir.join("b.bin"));
+        let entry = |p: &std::path::Path| Entry {
+            kind: EntryKind::File,
+            origin: p.to_str().unwrap().to_string(),
+            meta: serde_json::json!({}),
+            content: b"x".to_vec(),
+        };
+        let (bytes, ck) = build(vec![entry(&a), entry(&b)]);
+        let sealed = peek(&bytes).unwrap();
+        let opened = sealed.unlock(&ck).unwrap();
+        let backend = Order::default();
+        let p = plan(
+            &opened,
+            "r1",
+            &backend,
+            &Guards {
+                protected: &protected(),
+                vouched: &nothing_vouched(),
+            },
+            &[],
+            None,
+        )
+        .unwrap();
+        let out = apply_reporting(&p, &opened, &ck, &backend, &mut |o| {
+            backend.0.borrow_mut().push(format!("알림 {}", o.id))
+        })
+        .unwrap();
+        assert_eq!(out.len(), 2);
+        let (a, b) = (a.to_str().unwrap(), b.to_str().unwrap());
+        assert_eq!(
+            *backend.0.borrow(),
+            vec![a, "알림 e0", b, "알림 e1"],
+            "쓰기와 알림이 번갈아 오지 않는다"
+        );
     }
 
     #[test]
@@ -3571,6 +3775,11 @@ mod tests {
                 RestoreError::Nothing,
                 Reason::BadInput,
                 "nothing_to_restore",
+            ),
+            (
+                RestoreError::UnknownEntry { ids: "e9".into() },
+                Reason::BadInput,
+                "unknown_entry",
             ),
             (RestoreError::Blocked, Reason::RestoreBlocked, "protected"),
             (

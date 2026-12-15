@@ -235,6 +235,20 @@ impl Reading {
             .collect()
     }
 
+    /// 백업이 끝난 Action 과 그 대상을 담은 격리물 항목 — seq → 항목 id(`restore --entry` 에 줄 값).
+    ///
+    /// **나중 기록이 이긴다.** 백업 단계를 다시 돈 실행은 같은 `seq` 를 다시 적는다 — 같은 계획을 같은 차례로 담으므로
+    /// 같은 id 다.
+    pub fn backup_entries(&self) -> BTreeMap<u32, String> {
+        self.records
+            .iter()
+            .filter_map(|r| match r {
+                Record::Backup { seq, entry_id } => Some((*seq, entry_id.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// 결과가 남은 Action. **나중 기록이 이긴다.**
     pub fn decided(&self) -> BTreeMap<u32, Outcome> {
         let mut out = BTreeMap::new();

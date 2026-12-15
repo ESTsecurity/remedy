@@ -49,6 +49,7 @@ fn samples(full: bool) -> Vec<Event<'static>> {
             target: s,
             outcome: s,
             error: some,
+            entry: some,
         },
         Event::Finished {
             done: n,
@@ -57,6 +58,17 @@ fn samples(full: bool) -> Vec<Event<'static>> {
         },
         Event::Stopped { reason: s },
         Event::Note { text: s },
+        Event::RestoreStarted {
+            run_id: s,
+            items: n,
+        },
+        Event::RestoreEntry {
+            id: s,
+            dest: s,
+            outcome: s,
+            error: some,
+        },
+        Event::RestoreFinished { done: n, failed: n },
     ]
 }
 
@@ -71,13 +83,16 @@ fn kind(e: &Event) -> &'static str {
         Event::Finished { .. } => "finished",
         Event::Stopped { .. } => "stopped",
         Event::Note { .. } => "note",
+        Event::RestoreStarted { .. } => "restore_started",
+        Event::RestoreEntry { .. } => "restore_entry",
+        Event::RestoreFinished { .. } => "restore_finished",
     }
 }
 
 /// [`kind`] 의 갈래 수 — 견본이 모든 변형을 덮는지 센다(손 셈). **변형을 더하면 이 수를 올리고 [`samples`] 에도 그
 /// 변형을 더한다** — [`kind`] 의 match 는 컴파일이 멈춰 알려 주지만 [`samples`] 는 알려 주지 않는다. 이 수만 올리고
 /// [`samples`] 에 더하지 않으면 시험이 실패하고, 이 수를 올리지 않으면 새 변형이 견본에서 빠진 채 지나간다.
-const VARIANTS: usize = 7;
+const VARIANTS: usize = 10;
 
 /// 문서의 한 칸 — 없을 수 있는가와 형.
 #[derive(Debug)]
