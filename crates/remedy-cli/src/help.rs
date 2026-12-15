@@ -187,7 +187,7 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("           되돌릴 수 있는 회차를 보여 준다. 키 없이 헤더만 읽는다.");
             say!("  restore  (--run <run_id> | --container <파일>) [--entry <id>]... [--yes]");
             say!("           [--extract-to <디렉터리>] [--passphrase-file <파일>]");
-            say!("           [--org-key-file <파일>] [--state-dir <디렉터리>]");
+            say!("           [--org-key-file <파일>] [--state-dir <디렉터리>] [--events <파일>]");
             say!("           --yes 없이는 계획만 보인다. 복원할 수 없는 항목을");
             say!("           복원 전에 목록으로 고지한다.");
             say!("           --extract-to 는 원래 경로가 아니라 지정한 폴더로 내보낸다.");
@@ -270,6 +270,9 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("                 로케일, 그것도 아니면 영어. 파일 출력은 언제나 UTF-8 이다.");
             say!("  --ascii        장식 문자를 ASCII 로. UTF-8 이 아닌 로케일에서는 자동이다.");
             say!("  --verbose      룰 진단·산출 파일 경로 같은 자세한 출력.");
+            say!("  --status-file <파일>");
+            say!("                 이 호출의 끝(종료 코드 · 원인 · 실행 번호)을 JSON 한 줄로");
+            say!("                 쓴다. 상태 폴더 안 · 다른 옵션의 파일은 받지 않는다.");
             say!();
             say!("종료 코드:");
         }
@@ -292,7 +295,7 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!("           Lists the runs that can be undone. Reads only the headers; no key is needed.");
             say!("  restore  (--run <run_id> | --container <file>) [--entry <id>]... [--yes]");
             say!("           [--extract-to <dir>] [--passphrase-file <file>]");
-            say!("           [--org-key-file <file>] [--state-dir <dir>]");
+            say!("           [--org-key-file <file>] [--state-dir <dir>] [--events <file>]");
             say!("           Without --yes it only shows the plan. Items that cannot be restored");
             say!("           are listed before anything is restored.");
             say!(
@@ -380,6 +383,10 @@ pub(super) fn usage_all_lines(lang: remedy_sdk::i18n::Lang, windows: bool) -> Ve
             say!(
                 "  --verbose      Detailed output such as rule diagnostics and output file paths."
             );
+            say!("  --status-file <file>");
+            say!("                 Writes how this call ended (exit code, reason, run) as one");
+            say!("                 line of JSON. Refuses a path inside the state folder or");
+            say!("                 another option's file.");
             say!();
             say!("Exit codes:");
         }
