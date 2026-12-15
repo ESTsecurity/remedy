@@ -1358,6 +1358,202 @@ fn dry_run_is_two_and_changes_nothing() {
 }
 
 #[test]
+fn treatment_events_in_a_place_it_reads_or_writes_is_four_and_changes_nothing() {
+    // 이벤트 파일은 열 때 비운다 — 1.37.0 까지 run · apply · resume 은 상태 폴더의 파일이나 이 실행이 읽는 파일(열쇠말 ·
+    // 계획 · 룰)과 같은 경로도 받아 그 파일을 비웠다. 이제 수행에 들어가기 전에 4 이고 이 기계와 그 파일을 바꾸지 않는다.
+    // 결과 폴더 안의 다른 이름(운영 예시 `out/run.ndjson`)은 그대로 받는다.
+    let lab =
+        Lab::new("treatment_events_in_a_place_it_reads_or_writes_is_four_and_changes_nothing");
+    let target = lab.infected_tree();
+    let rule = lab.rule();
+    let out = lab.path("out");
+    let pass = lab.path("pass.txt");
+    std::fs::write(&pass, "contract").expect("열쇠말 파일");
+    let state = lab.state();
+    let run = |events: &Path| {
+        remedy(
+            "ko",
+            &[
+                "--status-file",
+                &lab.st(),
+                "run",
+                "--plugin",
+                &rule,
+                "--yes",
+                "--out-dir",
+                &out.to_string_lossy(),
+                "--passphrase-file",
+                &pass.to_string_lossy(),
+                "--events",
+                &events.to_string_lossy(),
+                "--state-dir",
+                &state,
+            ],
+        )
+    };
+    // 치료 대상 · 서명 없는 룰의 rules 폴더 안도 받지 않는다(대상을 비우면 그 바이트가 격리물에 담겨 원본이 사라진다).
+    let cases: [(PathBuf, &str); 6] = [
+        (lab.path("state").join("new.ndjson"), "events_in_state_dir"),
+        (out.join("plan.json"), "events_same_file"),
+        (pass.clone(), "events_same_file"),
+        (PathBuf::from(&rule), "events_same_file"),
+        (target.clone(), "events_same_file"),
+        (lab.path("rules").join("x.ndjson"), "events_same_file"),
+    ];
+    for (events, detail) in &cases {
+        let before = std::fs::read(events).ok();
+        let o = run(events);
+        assert_ended(&o, &lab.status(), "bad_arguments", Some(detail));
+        if events.ends_with("plan.json") {
+            // 검사는 마쳐 계획 파일을 썼다 — 그 파일을 비우지 않는다.
+            let plan = std::fs::read(events).expect("계획 파일");
+            assert!(
+                serde_json::from_slice::<serde_json::Value>(&plan).is_ok(),
+                "계획 파일을 비웠다"
+            );
+        } else {
+            assert_eq!(
+                std::fs::read(events).ok(),
+                before,
+                "--events {} 를 건드렸다",
+                events.display()
+            );
+        }
+        assert!(
+            lab.intact(&target),
+            "4 로 멈출 치료가 대상을 바꿨다\n{}",
+            o.text
+        );
+        assert!(
+            lab.no_quarantine(),
+            "4 로 멈출 치료가 격리물을 만들었다\n{}",
+            o.text
+        );
+    }
+
+    // 서명된 룰 폴더(MANIFEST 가 있다)는 그 안 전부를 받지 않는다 — 파일 하나만 생겨도 다음 실행이 서명 불일치로 멈춘다.
+    // 앵커 없는 개발 빌드는 MANIFEST 를 보지 않고 룰을 열므로 자리 표시 파일로 그 폴더를 꾸민다.
+    let signed = lab.path("signed");
+    std::fs::create_dir_all(&signed).expect("룰 폴더");
+    std::fs::copy(&rule, signed.join("plugin.yaml")).expect("룰 사본");
+    std::fs::write(signed.join("MANIFEST"), b"placeholder\n").expect("자리 표시 MANIFEST");
+    let inside = signed.join("run.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "run",
+            "--plugin",
+            &signed.join("plugin.yaml").to_string_lossy(),
+            "--yes",
+            "--out-dir",
+            &out.to_string_lossy(),
+            "--events",
+            &inside.to_string_lossy(),
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_ended(&o, &lab.status(), "bad_arguments", Some("events_same_file"));
+    assert!(
+        !inside.exists(),
+        "서명된 룰 폴더에 파일을 만들었다\n{}",
+        o.text
+    );
+    assert!(
+        lab.intact(&target),
+        "4 로 멈출 치료가 대상을 바꿨다\n{}",
+        o.text
+    );
+
+    // apply 의 계획 파일 · resume 의 저널.
+    let plan = lab.path("kept-plan.json");
+    std::fs::copy(out.join("plan.json"), &plan).expect("계획 사본");
+    let plan_before = std::fs::read(&plan).ok();
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "apply",
+            "--plan",
+            &plan.to_string_lossy(),
+            "--plugin",
+            &rule,
+            "--yes",
+            "--events",
+            &plan.to_string_lossy(),
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_ended(&o, &lab.status(), "bad_arguments", Some("events_same_file"));
+    assert_eq!(
+        std::fs::read(&plan).ok(),
+        plan_before,
+        "apply 가 계획 파일을 비웠다"
+    );
+    assert!(
+        lab.intact(&target),
+        "4 로 멈출 apply 가 대상을 바꿨다\n{}",
+        o.text
+    );
+
+    // 결과 폴더 안의 다른 이름은 받는다 — 치료한다(1).
+    let fine = out.join("run.ndjson");
+    let o = run(&fine);
+    assert_eq!(
+        o.code, 1,
+        "결과 폴더 안의 이벤트 파일을 받지 않았다\n{}",
+        o.text
+    );
+    assert!(!target.exists(), "치료했는데 대상이 남았다\n{}", o.text);
+    let run_id = run_id_of(&out.join("plan.json"));
+
+    lab.stop_before_destroying(&run_id);
+    std::fs::write(&target, BODY).expect("대상을 되살리기");
+    let journal = lab
+        .path("state")
+        .join("journal")
+        .join(format!("{run_id}.jsonl"));
+    let journal_before = std::fs::read(&journal).ok();
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "resume",
+            "--run",
+            &run_id,
+            "--plugin",
+            &rule,
+            "--yes",
+            "--events",
+            &journal.to_string_lossy(),
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_ended(
+        &o,
+        &lab.status(),
+        "bad_arguments",
+        Some("events_in_state_dir"),
+    );
+    assert_eq!(
+        std::fs::read(&journal).ok(),
+        journal_before,
+        "resume 이 저널을 비웠다"
+    );
+    assert!(
+        lab.intact(&target),
+        "4 로 멈출 resume 이 대상을 바꿨다\n{}",
+        o.text
+    );
+}
+
+#[test]
 fn remediation_is_one_and_events_end_with_finished() {
     let lab = Lab::new("remediation_is_one_and_events_end_with_finished");
     let target = lab.infected_tree();

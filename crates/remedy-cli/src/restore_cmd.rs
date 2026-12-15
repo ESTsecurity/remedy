@@ -209,56 +209,38 @@ pub(super) fn events_place_refused(
     written: &[String],
     a: &Args,
 ) -> Result<(), Failure> {
-    if spec == "-" {
-        return Ok(());
-    }
-    let spec_os = std::ffi::OsStr::new(spec);
-    let homes = [Some(state_dir.to_path_buf()), state_home_of(container)];
-    if homes
-        .iter()
+    let homes: Vec<std::path::PathBuf> = [Some(state_dir.to_path_buf()), state_home_of(container)]
+        .into_iter()
         .flatten()
-        .any(|h| crate::status::inside(spec_os, h))
-    {
-        return Err(Failure::new(
-            Reason::BadArguments,
-            Some("events_in_state_dir"),
-            ui().lang.t(
-                "--events 에 상태 폴더 안의 경로를 주었습니다. 그 폴더의 키 · 기록 · 격리물을 비울 수 있으므로 \
-                 아무것도 하지 않았습니다 — 상태 폴더 밖의 새 파일 경로를 주십시오",
-                "--events names a path inside the state folder. It could empty the key, records or quarantine \
-                 there, so nothing was done; give a new file path outside the state folder",
-            ),
-        ));
-    }
-    let read = [
+        .collect();
+    let same: Vec<&std::ffi::OsStr> = [
         Some(container.as_os_str()),
         a.get("passphrase-file").map(std::ffi::OsStr::new),
         a.get("org-key-file").map(std::ffi::OsStr::new),
-    ];
-    let reads = read
-        .into_iter()
-        .flatten()
-        .any(|p| crate::status::same_file(spec_os, p));
-    let writes = written
-        .iter()
-        .any(|p| crate::status::same_file(spec_os, std::ffi::OsStr::new(p)))
-        || plan.allowed().any(|i| {
-            i.kind == remedy_sdk::EntryKind::Directory
-                && crate::status::inside(spec_os, std::path::Path::new(&i.dest))
-        });
-    if reads || writes {
-        return Err(Failure::new(
+    ]
+    .into_iter()
+    .flatten()
+    .chain(written.iter().map(std::ffi::OsStr::new))
+    .collect();
+    let within: Vec<&std::path::Path> = plan
+        .allowed()
+        .filter(|i| i.kind == remedy_sdk::EntryKind::Directory)
+        .map(|i| std::path::Path::new(&i.dest))
+        .collect();
+    match events_place_problem(spec, &homes, &same, &within) {
+        None => Ok(()),
+        Some("events_in_state_dir") => Err(events_in_state_dir()),
+        Some(detail) => Err(Failure::new(
             Reason::BadArguments,
-            Some("events_same_file"),
+            Some(detail),
             ui().lang.t(
                 "--events 에 이 복원이 읽거나 쓰는 파일(격리물 · 키 파일 · 되돌릴 자리)을 주었습니다. \
                  그 파일을 비우거나 덮어쓰게 되므로 아무것도 하지 않았습니다 — 새 파일 경로를 주십시오",
                 "--events names a file this restore reads or writes (the quarantine, a key file or a place \
                  being restored). It would be emptied or overwritten, so nothing was done; give a new file path",
             ),
-        ));
+        )),
     }
-    Ok(())
 }
 
 /// 복원 쪽 실패 — 원인과 갈래는 그 오류의 정의 곁에서 온다(`RestoreError::reason`).
