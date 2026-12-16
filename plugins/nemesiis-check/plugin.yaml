@@ -1,0 +1,370 @@
+# NemesIIS 점검 — IIS · ASP.NET(.NET Framework) 보안 업데이트 (CVE-2026-142748 · CVE-2026-105519)
+#
+# CVE-2026-142748(NemesIIS)은 .NET Framework 의 ASP.NET 동적 컴파일에서 인증 없이 원격 코드가 실행되는 결함이다(CVSS 9.8 ·
+# 2026-12-08 .NET Framework 보안 업데이트가 고쳤다 · 악용됨). CVE-2026-105519 는 IIS 의 원격 코드 실행 결함이고 2026-12-10 의
+# 대역 외 Windows 누적 업데이트가 고쳤다(악용됨). Microsoft 는 '한 업데이트가 다른 쪽을 고치지 않는다' 고 적었다 — 둘 다
+# 깔고 재부팅해야 한다. **고치지 않는다** — 업데이트를 까는 것은 관리자의 일이다. ASP.NET Core · .NET 5 이상은 영향이 없다.
+#
+# # 무엇으로 가르나 — 파일 판(디스크의 그 파일 바이트)
+#
+# | 업데이트 | 보는 파일 | 고친 판(MSRC · KB 파일 목록) |
+# |---|---|---|
+# | .NET 4.8 | `Microsoft.NET\Framework(64)\v4.0.30319\System.Web.dll` | 4.8.4813.0 |
+# | .NET 4.8.1 | 〃 | 4.8.9366.0 · Windows 11 26H2 는 4.8.10011.0 |
+# | .NET 4.6.2 ~ 4.7.2(Server 2016 · 2019) | 〃 | 4.7.4152.0 |
+# | .NET 3.5 | `Microsoft.NET\Framework(64)\v2.0.50727\System.Web.dll` | 2.0.50727.8990(2016) · .9077(2019) · .9192(그 밖) |
+# | IIS 대역 외 | `System32\inetsrv\iisutil.dll` | 10.0.14393.9784(2016) · 17763.9625(2019) · 19041.7943(Windows 10) · 20348.6019(2022) · 26100.34034(2025) · 26100.10251(Windows 11 24H2 ~ 26H2) · 28000.3782(26H1) |
+#
+# 쓰이던 파일은 재부팅할 때 바뀌므로, 깔고 재부팅하지 않은 기계는 대개 옛 판으로 남아 미적용(2)이다. 판의 앞머리가 OS 빌드라
+# 같은 파일이 OS 도 알려 준다 — 26100 은 Server 2025 와 Windows 11 이 함께 쓰므로 `ProductOptions` 의 `ProductType` 으로 가른다.
+# 다만 다중 세션 Windows 11 도 `ProductType` 이 `ServerNT` 라, 서버의 판 줄(2026-12 빌드 33919 ~ 34034)과 클라이언트의 판 줄
+# (10185 ~ 10251) 사이(.10251 이상 · 30000 아래)의 `ServerNT` 는 가르지 않고 확인 필요다.
+# `CurrentVersion` 키는 읽지 않는다(등록 사용자 이름 같은 값이 함께 담긴다).
+#
+# # 판정
+#
+# | 무엇 | 결과 |
+# |---|---|
+# | IIS(W3SVC 서비스)가 있고 위 파일 가운데 하나라도 고친 판보다 낮다 | 취약(2) |
+# | IIS 가 있고 Windows Server 2012 · 2012 R2(IIS 8.0 · 8.5)다 — 고친 업데이트가 없다(NCSC) | 취약(2) |
+# | 고친 판 표에 없는 Windows(지원이 끝난 Windows 11 23H2 등)인데 .NET 파일이 그 계열의 고친 판보다 낮다 | 취약(2) — 고친 업데이트가 없다 |
+# | IIS 가 있는데 그 파일이 없거나, 한 사본이라도 판을 읽지 못했거나, 고친 판 표에 없는 Windows 다 | 확인 필요(6) |
+# | 26100 이 `ServerNT` 인데 판이 Windows 11 의 고친 판(.10251) 이상 · 서버 줄(30000) 아래 — Server 2025 인지 다중 세션 Windows 11 인지 모른다 | 확인 필요(6) |
+# | 파일은 고친 판인데 Windows 가 재부팅을 기다린다(CBS `RebootPending`) | 확인 필요(6) |
+# | IIS 가 없다 · 모두 고친 판이다 | 0 |
+#
+# # 이 룰이 보지 않는 것
+#
+# - IIS 밖에서 런타임 컴파일을 하는 ASP.NET 앱(IIS Express · 자체 호스팅) — 판정 대상을 IIS 가 있는 기계로 정했다
+# - 핫패치(재부팅 없는 패치 KB5143588 · KB5143587)로 IIS 업데이트를 받은 기계 — 고친 내용이 다른 파일로 들어와 본 파일이
+#   옛 판으로 남으므로 미적용(2)으로 보인다
+# - 침해 흔적(웹셸 · 임시 컴파일 캐시의 로더 · 악성 모듈) — 다음 차수 후보
+schema_version: 1
+id: nemesiis-check
+version: 0.1.0
+min_core: "1.35.0"  # must_do 는 1.35.0 · added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
+platforms: [windows]
+added: "2026-12-16"
+
+kind: check
+product: Microsoft IIS
+
+name:
+  ko: "NemesIIS 점검 (CVE-2026-142748 · CVE-2026-105519)"
+  en: "NemesIIS check (CVE-2026-142748, CVE-2026-105519)"
+
+# 첫 칸은 릴리스 본문 · 위협 표의 참고 링크가 된다 — 절대 주소를 앞에 둔다.
+references:
+  - "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748"
+  - "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519"
+  - "CVE-2026-142748"
+  - "CVE-2026-105519"
+  - "https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"
+  - "https://www.ncsc.nl/en/alerts/update-active-exploitation-of-a-vulnerability-in-microsoft-net-framework-nemesiis"
+
+must_do:
+  - { ko: "12월 .NET 보안 업데이트와 IIS 긴급 업데이트를 모두 설치하십시오.", en: "Install both the December .NET update and the IIS urgent update." }
+  - { ko: "설치한 뒤 서버를 재부팅하십시오(IIS 재시작만으로는 부족합니다).", en: "Then restart the server (restarting IIS alone is not enough)." }
+  - { ko: "외부에 열려 있던 서버는 12월 8일부터의 침해 흔적도 점검하십시오.", en: "If it was exposed, check for compromise since December 8." }
+
+# 읽는 자리 — 판을 담은 파일 둘(이름으로 좁힌다)과 레지스트리 키 둘. 글롭 뿌리라 그 폴더 바로 아래의 맞는 파일만 읽는다 —
+# `Temporary ASP.NET Files` 같은 하위 폴더는 걷지 않는다.
+scan_roots:
+  - '%SystemRoot%\System32\inetsrv\iisutil*.dll'
+  - '%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\System.Web*.dll'
+  - '%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\System.Web*.dll'
+  - '%SystemRoot%\Microsoft.NET\Framework64\v2.0.50727\System.Web*.dll'
+  - '%SystemRoot%\Microsoft.NET\Framework\v2.0.50727\System.Web*.dll'
+  - 'HKLM\SYSTEM\CurrentControlSet\Control\ProductOptions'
+  - 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+file_names: ["iisutil.dll", "System.Web.dll"]
+subjects: [file, service, registry_value, registry_key]
+
+detect:
+  # ── IIS 가 있는가 — 웹 서비스(W3SVC) ─────────────────────────────────────────────
+  - id: iis
+    subject: service
+    where:
+      - { field: id, op: equals, value: "W3SVC" }
+    label:
+      ko: "IIS 웹 서비스(W3SVC)가 있습니다"
+      en: "the IIS web service (W3SVC) is present"
+
+  # ── IIS 대역 외 업데이트(CVE-2026-105519) — iisutil.dll 의 판 ────────────────────────
+  - id: iisutil
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+  # 고친 판 표에 있는 Windows 와 고친 업데이트가 없는 2012 · 2012 R2 — 그 밖의 판은 확인 필요다.
+  - id: iis_known
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^(10\.0\.(14393|17763|19041|20348|26100|28000)|8\.0\.9200|8\.5\.9600)\.[0-9]+$' }
+  - id: iis_old_14393
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.14393\.' }
+        - { field: version, op: version_lt, value: "10.0.14393.9784" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows Server 2016 은 KB5143581(14393.9784) 이상을 설치하고 재부팅하십시오"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - on Windows Server 2016 install KB5143581 (14393.9784) or later and restart"
+  - id: iis_old_17763
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.17763\.' }
+        - { field: version, op: version_lt, value: "10.0.17763.9625" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows Server 2019 는 KB5143582(17763.9625) 이상을 설치하고 재부팅하십시오"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - on Windows Server 2019 install KB5143582 (17763.9625) or later and restart"
+  - id: iis_old_19041
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.19041\.' }
+        - { field: version, op: version_lt, value: "10.0.19041.7943" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows 10 21H2 · 22H2 는 KB5143583(1904x.7943) 이상을 설치하고 재부팅하십시오"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - on Windows 10 21H2 or 22H2 install KB5143583 (1904x.7943) or later and restart"
+  - id: iis_old_20348
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.20348\.' }
+        - { field: version, op: version_lt, value: "10.0.20348.6019" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows Server 2022 는 KB5143584(20348.6019) 이상을 설치하고 재부팅하십시오"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - on Windows Server 2022 install KB5143584 (20348.6019) or later and restart"
+  - id: iis_26100
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.26100\.' }
+  # 서버의 판 줄(30000 이상)에서 고친 판(34034) 아래 — 2026-12 의 Server 2025 빌드는 33919 ~ 34034 다(MSRC · CVRF).
+  - id: iis_old_26100_server
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.26100\.' }
+        - { field: version, op: version_gt, value: "10.0.26100.29999" }
+        - { field: version, op: version_lt, value: "10.0.26100.34034" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows Server 2025 는 KB5143580(26100.34034) 이상을 설치하고 재부팅하십시오(핫패치 기계는 KB5143588 을 설치했는지 업데이트 기록에서 확인하십시오)"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - on Windows Server 2025 install KB5143580 (26100.34034) or later and restart (on a hotpatch machine, check the update history for KB5143588)"
+  # 클라이언트의 고친 판(.10251) 아래는 서버 · 클라이언트 어느 쪽이든 미적용이다.
+  - id: iis_old_26100_client
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.26100\.' }
+        - { field: version, op: version_lt, value: "10.0.26100.10251" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows 11 24H2 · 25H2 · 26H2 는 KB5143579(.10251), Windows Server 2025 는 KB5143580(26100.34034) 이상을 설치하고 재부팅하십시오(핫패치 기계는 KB5143587 · KB5143588 을 설치했는지 업데이트 기록에서 확인하십시오)"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - install KB5143579 (.10251) on Windows 11 24H2, 25H2 or 26H2, or KB5143580 (26100.34034) on Windows Server 2025, or later, and restart (on a hotpatch machine, check the update history for KB5143587 or KB5143588)"
+  # .10251 이상 · 서버 줄 아래 — ServerNT 면 Server 2025(미적용)인지 다중 세션 Windows 11(적용)인지 모른다.
+  - id: iis_26100_mid
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.26100\.' }
+        - { field: version, op: version_gt, value: "10.0.26100.10250" }
+        - { field: version, op: version_lt, value: "10.0.26100.30000" }
+  - id: iis_old_28000
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.28000\.' }
+        - { field: version, op: version_lt, value: "10.0.28000.3782" }
+    label:
+      ko: "IIS 긴급 업데이트(CVE-2026-105519)가 적용되지 않았습니다 — Windows 11 26H1 은 KB5143578(28000.3782) 이상을 설치하고 재부팅하십시오"
+      en: "the IIS emergency update (CVE-2026-105519) is not applied - on Windows 11 26H1 install KB5143578 (28000.3782) or later and restart"
+  - id: iis_eol
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^(8\.0\.9200|8\.5\.9600)\.' }
+    label:
+      ko: "Windows Server 2012 · 2012 R2 의 IIS 입니다 — 이 결함을 고친 업데이트가 없습니다. 지원되는 Windows 로 옮기십시오(그 전까지 외부 접근을 막으십시오)"
+      en: "IIS on Windows Server 2012 or 2012 R2 - no update fixes these flaws; move to a supported Windows (block outside access until then)"
+
+  # 26100 은 Server 2025 와 Windows 11 이 함께 쓴다 — 서버 · 클라이언트를 가른다.
+  - id: server
+    subject: registry_value
+    where:
+      all:
+        - { field: key, op: matches, value: '(?i)^system\\currentcontrolset\\control\\productoptions$' }
+        - { field: name, op: matches, value: '(?i)^producttype$' }
+        - { field: data, op: matches, value: '(?i)^(servernt|lanmannt)$' }
+  - id: client
+    subject: registry_value
+    where:
+      all:
+        - { field: key, op: matches, value: '(?i)^system\\currentcontrolset\\control\\productoptions$' }
+        - { field: name, op: matches, value: '(?i)^producttype$' }
+        - { field: data, op: matches, value: '(?i)^winnt$' }
+
+  # ── .NET 보안 업데이트(CVE-2026-142748) — System.Web.dll 의 판 ──────────────────────
+  - id: sw4
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v4\.0\.30319\\System\.Web\.dll$' }
+  # 판을 모르는 사본 — 판이 없거나 아는 계열이 아니다. 사본(64 · 32비트)마다 선다 — 한 사본의 판으로 다른 사본을 채우지 않는다.
+  - id: sw4_unknown
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v4\.0\.30319\\System\.Web\.dll$' }
+    exclude:
+      - { field: version, op: matches, value: '^(4\.[67]\.[0-9]+|4\.8\.([34][0-9]{3}|9[0-9]{3}|1[0-9]{4}))\.[0-9]+$' }
+  - id: net48_old
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v4\.0\.30319\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^4\.8\.[34][0-9]{3}\.' }
+        - { field: version, op: version_lt, value: "4.8.4813.0" }
+    label:
+      ko: "ASP.NET(.NET Framework 4.8)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — 4.8.4813.0 이상이 되도록 12월 8일 .NET 업데이트를 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 4.8) lacks the December security update (CVE-2026-142748) - install the December 8 .NET update to reach 4.8.4813.0 or later, then restart"
+  - id: net481_old
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v4\.0\.30319\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^4\.8\.9[0-9]{3}\.' }
+        - { field: version, op: version_lt, value: "4.8.9366.0" }
+    label:
+      ko: "ASP.NET(.NET Framework 4.8.1)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — 4.8.9366.0 이상이 되도록 12월 8일 .NET 업데이트를 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 4.8.1) lacks the December security update (CVE-2026-142748) - install the December 8 .NET update to reach 4.8.9366.0 or later, then restart"
+  - id: net481_26h2_old
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v4\.0\.30319\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^4\.8\.1[0-9]{4}\.' }
+        - { field: version, op: version_lt, value: "4.8.10011.0" }
+    label:
+      ko: "ASP.NET(.NET Framework 4.8.1)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — 4.8.10011.0 이상이 되도록 12월 8일 .NET 업데이트를 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 4.8.1) lacks the December security update (CVE-2026-142748) - install the December 8 .NET update to reach 4.8.10011.0 or later, then restart"
+  - id: net47_old
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v4\.0\.30319\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^4\.[67]\.' }
+        - { field: version, op: version_lt, value: "4.7.4152.0" }
+    label:
+      ko: "ASP.NET(.NET Framework 4.6.2 ~ 4.7.2)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — 4.7.4152.0 이상이 되도록 12월 8일 업데이트를 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 4.6.2 - 4.7.2) lacks the December security update (CVE-2026-142748) - install the December 8 update to reach 4.7.4152.0 or later, then restart"
+
+  # .NET 3.5(v2.0.50727)의 고친 판은 OS 마다 다르다 — OS 는 iisutil.dll 판의 앞머리로 안다.
+  - id: os_14393
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.14393\.' }
+  - id: os_17763
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.17763\.' }
+  - id: os_9192
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\System32\\inetsrv\\iisutil\.dll$' }
+        - { field: version, op: matches, value: '^10\.0\.(19041|20348|26100|28000)\.' }
+  - id: sw2_unknown
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v2\.0\.50727\\System\.Web\.dll$' }
+    exclude:
+      - { field: version, op: matches, value: '^2\.0\.50727\.[0-9]+$' }
+  - id: net35_lt_8990
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v2\.0\.50727\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^2\.0\.50727\.' }
+        - { field: version, op: version_lt, value: "2.0.50727.8990" }
+    label:
+      ko: "ASP.NET(.NET Framework 3.5)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — Windows Server 2016 은 KB5134786 이상(2.0.50727.8990)을 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 3.5) lacks the December security update (CVE-2026-142748) - on Windows Server 2016 install KB5134786 or later (2.0.50727.8990), then restart"
+  - id: net35_lt_9077
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v2\.0\.50727\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^2\.0\.50727\.' }
+        - { field: version, op: version_lt, value: "2.0.50727.9077" }
+    label:
+      ko: "ASP.NET(.NET Framework 3.5)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — Windows Server 2019 는 12월 8일 .NET 업데이트(2.0.50727.9077)를 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 3.5) lacks the December security update (CVE-2026-142748) - on Windows Server 2019 install the December 8 .NET update (2.0.50727.9077), then restart"
+  - id: net35_lt_9192
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\Microsoft\.NET\\Framework(64)?\\v2\.0\.50727\\System\.Web\.dll$' }
+        - { field: version, op: matches, value: '^2\.0\.50727\.' }
+        - { field: version, op: version_lt, value: "2.0.50727.9192" }
+    label:
+      ko: "ASP.NET(.NET Framework 3.5)에 12월 보안 업데이트(CVE-2026-142748)가 적용되지 않았습니다 — 12월 8일 .NET 업데이트(2.0.50727.9192)를 설치하고 재부팅하십시오"
+      en: "ASP.NET (.NET Framework 3.5) lacks the December security update (CVE-2026-142748) - install the December 8 .NET update (2.0.50727.9192), then restart"
+
+  # ── 재부팅 대기 — Windows 구성 요소 서비싱이 재부팅을 기다린다 ──────────────────────
+  - id: reboot_pending
+    subject: registry_key
+    where:
+      - { field: key, op: matches, value: '(?i)\\component based servicing\\rebootpending$' }
+
+# 판정은 IIS 가 있는 기계에서만 선다(식 앞의 `iis and`). 아무것도 바꾸지 않는 점검이라 규칙 하나의 오탐이 삭제로 이어지지
+# 않는다.
+verdict:
+  require: "iis and (net48_old or net481_old or net481_26h2_old or net47_old or (os_14393 and net35_lt_8990) or (os_17763 and net35_lt_9077) or (os_9192 and net35_lt_9192) or iis_old_14393 or iis_old_17763 or iis_old_19041 or iis_old_20348 or iis_old_28000 or iis_eol or iis_old_26100_client or (server and iis_old_26100_server))"
+  unconfirmed:
+    - when: "iis and not iisutil"
+      why:
+        ko: "IIS 웹 서비스는 있으나 IIS 파일(iisutil.dll)을 찾지 못했습니다 — IIS 긴급 업데이트(CVE-2026-105519)가 설치됐는지 Windows 업데이트 기록에서 확인하십시오"
+        en: "the IIS web service is present but the IIS file (iisutil.dll) was not found - check the Windows update history for the IIS emergency update (CVE-2026-105519)"
+    - when: "iis and iisutil and not iis_known"
+      why:
+        ko: "이 Windows 는 Microsoft 가 이 업데이트를 낸 목록에 없거나 IIS 파일의 버전을 읽지 못했습니다 — 지원되는 Windows 인지, 12월 .NET 업데이트와 IIS 긴급 업데이트가 설치됐는지 확인하십시오"
+        en: "this Windows is not in Microsoft's list for these updates, or the IIS file version could not be read - check that the Windows is supported and that the December .NET update and the IIS emergency update are installed"
+    - when: "iis and server and iis_26100_mid"
+      why:
+        ko: "Windows Server 2025 인지 다중 세션 Windows 11 인지 가리지 못했습니다 — Server 2025 면 IIS 긴급 업데이트 KB5143580(26100.34034) 이상이 설치됐는지 확인하십시오"
+        en: "could not tell Windows Server 2025 from multi-session Windows 11 - on Server 2025, check that the IIS emergency update KB5143580 (26100.34034) or later is installed"
+    - when: "iis and iis_26100 and not server and not client"
+      why:
+        ko: "Windows Server 2025 인지 Windows 11 인지 가리지 못했습니다(ProductType 을 읽지 못함) — IIS 긴급 업데이트(Server 2025 는 KB5143580 · Windows 11 은 KB5143579)가 설치됐는지 확인하십시오"
+        en: "could not tell Windows Server 2025 from Windows 11 (ProductType unreadable) - check that the IIS emergency update (KB5143580 on Server 2025, KB5143579 on Windows 11) is installed"
+    - when: "iis and not sw4"
+      why:
+        ko: "ASP.NET(.NET Framework 4)의 System.Web.dll 을 찾지 못했습니다 — 12월 8일 .NET 보안 업데이트가 설치됐는지 Windows 업데이트 기록에서 확인하십시오"
+        en: "System.Web.dll of ASP.NET (.NET Framework 4) was not found - check the Windows update history for the December 8 .NET security update"
+    - when: "iis and sw4_unknown"
+      why:
+        ko: "ASP.NET(.NET Framework 4)의 System.Web.dll 버전을 읽지 못했거나 Microsoft 가 이 업데이트를 낸 버전이 아닙니다 — 12월 8일 .NET 보안 업데이트가 설치됐는지 확인하십시오"
+        en: "the version of System.Web.dll of ASP.NET (.NET Framework 4) could not be read, or it is not a version Microsoft updated - check that the December 8 .NET security update is installed"
+    - when: "iis and sw2_unknown"
+      why:
+        ko: "ASP.NET(.NET Framework 3.5)의 System.Web.dll 버전을 읽지 못했습니다 — 12월 8일 .NET 보안 업데이트가 설치됐는지 확인하십시오"
+        en: "the version of System.Web.dll of ASP.NET (.NET Framework 3.5) could not be read - check that the December 8 .NET security update is installed"
+    - when: "iis and reboot_pending"
+      why:
+        ko: "업데이트 파일은 고친 버전이지만 Windows 가 재부팅을 기다리고 있습니다 — 재부팅해야 업데이트가 적용됩니다. 재부팅한 뒤 다시 점검하십시오"
+        en: "the update files are the fixed versions but Windows is waiting for a restart - the updates take effect only after a restart; restart and check again"
