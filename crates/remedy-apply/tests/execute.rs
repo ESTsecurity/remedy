@@ -1262,3 +1262,118 @@ fn a_run_that_stopped_after_its_last_result_is_finished_without_redoing_anything
         "끝난 회차가 이어받기 목록에 남았다"
     );
 }
+
+/// 지목된 프로세스를 들고 있다가 종료를 받으면 목록에서 뺀다 — 무엇을 끝냈는지 적는다. 시스템 폴더는 이 기계와 상관없이
+/// 정해 둔다(Windows `C:\Windows` 아래).
+struct Procs {
+    alive: std::cell::RefCell<Vec<remedy_platform::write::Target>>,
+    killed: std::cell::RefCell<Vec<u32>>,
+}
+
+impl PlatformWrite for Procs {
+    fn backend_name(&self) -> &'static str {
+        "procs"
+    }
+    fn plan_restore(&self, d: &str, m: &FileMeta) -> RestoreReport {
+        FsRestore.plan_restore(d, m)
+    }
+    fn restore_file(
+        &self,
+        d: &str,
+        c: &[u8],
+        m: &FileMeta,
+    ) -> Result<RestoreReport, remedy_platform::PlatformError> {
+        FsRestore.restore_file(d, c, m)
+    }
+    fn quarantine_read(
+        &self,
+        p: &str,
+    ) -> Result<(Vec<u8>, FileMeta), remedy_platform::PlatformError> {
+        FsRestore.quarantine_read(p)
+    }
+    fn destroy_file(&self, p: &str) -> Result<(), remedy_platform::PlatformError> {
+        FsRestore.destroy_file(p)
+    }
+    fn exists(&self, p: &str) -> bool {
+        FsRestore.exists(p)
+    }
+    fn processes_matching(
+        &self,
+        _p: &remedy_platform::write::KillPredicate,
+    ) -> Result<Vec<remedy_platform::write::Target>, remedy_platform::PlatformError> {
+        Ok(self.alive.borrow().clone())
+    }
+    fn process_kill(&self, pids: &[u32]) -> Result<(), remedy_platform::PlatformError> {
+        self.killed.borrow_mut().extend_from_slice(pids);
+        self.alive.borrow_mut().retain(|t| !pids.contains(&t.pid));
+        Ok(())
+    }
+    fn critical_process_paths(&self) -> Vec<String> {
+        let host = if cfg!(windows) {
+            remedy_sdk::catalog::Platform::Windows
+        } else {
+            remedy_sdk::catalog::Platform::Linux
+        };
+        remedy_sdk::catalog::critical_process_paths(host, r"C:\Windows")
+    }
+}
+
+#[test]
+fn a_critical_name_outside_the_system_folders_is_terminated_and_the_real_one_is_not() {
+    // 이름이 임계 프로세스여도 진짜 자리와 정확히 같지 않으면 위장이다 — 같은 이름의 다른 폴더도, 시스템 폴더 아래
+    // 하위 폴더도, 진짜 파일이 없는 빈 자리도 끝낸다. 진짜 자리의 것은 남긴다(계획기와 같은 판정). 이름도 자리도 평범한
+    // 대상도 하나 둔다.
+    let (real, disguised, below, empty, plain) = if cfg!(windows) {
+        (
+            r"C:\Windows\System32\lsass.exe",
+            r"C:\Users\Public\system32\lsass.exe",
+            r"C:\Windows\System32\spool\drivers\color\lsass.exe",
+            r"C:\Windows\SysWOW64\lsass.exe",
+            r"C:\Temp\evil.exe",
+        )
+    } else {
+        (
+            "/usr/lib/systemd/systemd",
+            "/tmp/x/sbin/systemd",
+            "/usr/lib/systemd/user/systemd",
+            "/usr/sbin/systemd",
+            "/tmp/evil",
+        )
+    };
+    let target = |pid: u32, image: &str| remedy_platform::write::Target {
+        pid,
+        image_path: image.to_string(),
+        cmdline: format!("{image} evil"),
+    };
+    let procs = Procs {
+        alive: std::cell::RefCell::new(vec![
+            target(600, real),
+            target(601, disguised),
+            target(602, plain),
+            target(603, below),
+            target(604, empty),
+        ]),
+        killed: std::cell::RefCell::new(Vec::new()),
+    };
+    let lab = Lab::new("critical");
+    let kill = Action {
+        op: Op::ProcessKill,
+        target: None,
+        r#match: Some(serde_json::json!({ "cmdline_contains": "evil" })),
+        reversible: false,
+        risk: Op::ProcessKill.info().risk,
+        ..action(1, "")
+    };
+    let r = Executor::new(&procs, lab.state())
+        .apply(&plan(vec![kill]))
+        .expect("수행");
+    let mut killed = procs.killed.borrow().clone();
+    killed.sort_unstable();
+    assert_eq!(
+        killed,
+        vec![601, 602, 603, 604],
+        "시스템 폴더 밖의 임계 이름은 끝내고 진짜는 남겨야 한다: {:?}",
+        r.body.results
+    );
+    assert_eq!(r.done(), 1, "{:?}", r.body.results);
+}

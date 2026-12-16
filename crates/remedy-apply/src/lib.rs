@@ -1258,6 +1258,10 @@ impl<'a> Executor<'a> {
         ));
         let tries = a.max_retries.unwrap_or(1).clamp(1, 8);
         let mut last_alive: Vec<String> = Vec::new();
+        // 임계 프로세스의 진짜 자리 — 이 기계의 OS 가 알려 준 값이다(백엔드가 준다).
+        let critical = self.backend.critical_process_paths();
+        let protected_process =
+            |pid: u32, image_path: &str| protected_process(pid, image_path, &critical);
         for _ in 0..tries {
             let found = self.backend.processes_matching(&p)?;
             // **보호 대상은 술어가 무엇을 지목했든 제외한다.** 계획기는 술어에
@@ -2178,20 +2182,18 @@ fn kill_predicate(a: &Action) -> remedy_platform::write::KillPredicate {
 /// 지목한 것**을 본다. 술어가 `cmdline_contains` 하나뿐이면 계획 시점에는
 /// 어느 이미지가 걸릴지 알 수 없고, `csrss.exe` 가 그 문자열을 갖고 있을 수도
 /// 있다. 둘은 서로를 대체하지 않는다 (설계-03 §3).
-fn protected_process(pid: u32, image_path: &str) -> bool {
-    use remedy_sdk::catalog::{PROTECTED_PIDS, WINDOWS_CRITICAL_PROCESSES};
-    if PROTECTED_PIDS.contains(&pid) {
-        return true;
-    }
-    let lower = image_path.to_lowercase().replace('/', "\\");
-    let name = lower.rsplit('\\').next().unwrap_or("");
-    if !WINDOWS_CRITICAL_PROCESSES.contains(&name) {
-        return false;
-    }
-    // **이름이 맞아도 시스템 디렉터리에서 돌지 않으면 위장이다.** 보호하면
-    // 악성코드가 이름 하나로 치료를 회피한다 — 보호 목록이 공격자의 도구가
-    // 된다 (설계-03 §3).
-    lower.contains("\\system32\\") || lower.contains("\\syswow64\\")
+///
+/// **판정은 계획기와 같은 함수다**([`remedy_sdk::catalog::is_critical_process`] · 2026-12-16 — 두 곳에 적으면
+/// 갈라진다). 실행 파일이 임계 프로세스의 진짜 자리(`critical_paths` — 이 기계의 OS 가 알려 준 Windows 폴더 아래 ·
+/// 리눅스의 systemd · init 자리)와 정확히 같아야 보호한다 — 이름만 같으면 위장이고, 보호하면 악성코드가 이름 하나로
+/// 치료를 회피한다. 리눅스도 계획기와 같다 — PID 1 밖에 그 자리의 `systemd` · `init`.
+fn protected_process(pid: u32, image_path: &str, critical_paths: &[String]) -> bool {
+    let host = if cfg!(windows) {
+        remedy_sdk::catalog::Platform::Windows
+    } else {
+        remedy_sdk::catalog::Platform::Linux
+    };
+    remedy_sdk::catalog::is_critical_process(host, image_path, Some(pid), critical_paths)
 }
 
 /// 백업을 시작하기 전에 이 Action 을 거부할 이유가 있는가.

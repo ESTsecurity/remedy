@@ -2070,6 +2070,85 @@ pub const WINDOWS_CRITICAL_PROCESSES: [&str; 6] = [
     "services.exe",
 ];
 
+/// 임계 프로세스의 **진짜 실행 파일 자리** — 이 목록과 정확히 같은 자리에서 도는 것만 임계 프로세스다.
+///
+/// - Windows: `system_root`(Windows 폴더 · `C:\Windows`) 아래 `System32\<이름>` — [`WINDOWS_CRITICAL_PROCESSES`] 여섯.
+/// - 리눅스: systemd 의 자리 둘(`/usr/lib/systemd/systemd` · usr 병합 전의 `/lib/systemd/systemd`)과 init 의 자리 둘
+///   (`/sbin/init` · `/usr/sbin/init`). `system_root` 는 보지 않는다.
+///
+/// 폴더와 이름을 따로 맞춰 보지 않는 까닭 — 그 곱에는 진짜 파일이 없는 빈 자리가 생기고(`SysWOW64` 에는 여섯이 없다 ·
+/// `/usr/sbin/systemd`), 그 자리에 둔 프로그램이 보호를 얻는다. 진짜 자리는 진짜 파일이 차지하고 있다.
+///
+/// `system_root` 는 부르는 쪽이 정한다 — 실행기는 OS 가 알려 준 값을, 계획기는 그 보호 목록을 지을 때 펴는 값
+/// (`%SystemRoot%` — 이 기계에서 돌면 이 프로세스의 환경 변수 · 다른 OS 의 스냅샷이면 관례 `C:\Windows`)을 준다.
+pub fn critical_process_paths(platform: Platform, system_root: &str) -> Vec<String> {
+    match platform {
+        Platform::Windows => WINDOWS_CRITICAL_PROCESSES
+            .iter()
+            .map(|name| format!("{system_root}\\System32\\{name}"))
+            .collect(),
+        _ => [
+            "/usr/lib/systemd/systemd",
+            "/lib/systemd/systemd",
+            "/sbin/init",
+            "/usr/sbin/init",
+        ]
+        .iter()
+        .map(|p| p.to_string())
+        .collect(),
+    }
+}
+
+/// 끝내면 안 되는 시스템 프로세스인가 — 계획기(P3)와 실행기(P8)가 **함께 쓰는 판정**이다(2026-12-16).
+///
+/// 고정 PID([`PROTECTED_PIDS`])이거나, 실행 파일이 임계 프로세스의 진짜 자리(`critical_paths` —
+/// [`critical_process_paths`])와 **정확히 같으면** 참이다. 이름만 같거나 다른 폴더에 있으면 위장이다 — 보호하면
+/// 악성코드가 이름 하나로 치료를 회피한다. 커널이 쓰는 Windows 이름 꼴(`\??\C:\…` · `\SystemRoot\…`)은 Win32 꼴로,
+/// 리눅스의 지워진 실행 파일 꼬리(` (deleted)` — 업그레이드 직후의 systemd)는 떼고 본다.
+pub fn is_critical_process(
+    platform: Platform,
+    image_path: &str,
+    pid: Option<u32>,
+    critical_paths: &[String],
+) -> bool {
+    if pid.is_some_and(|id| PROTECTED_PIDS.contains(&id)) {
+        return true;
+    }
+    let shown = match platform {
+        Platform::Windows => win32_form(image_path, critical_paths),
+        _ => image_path
+            .strip_suffix(" (deleted)")
+            .unwrap_or(image_path)
+            .to_string(),
+    };
+    let p = crate::normalize::for_compare(&shown, platform);
+    critical_paths
+        .iter()
+        .any(|c| crate::normalize::for_compare(c, platform) == p)
+}
+
+/// 커널이 쓰는 Windows 이름 꼴을 Win32 꼴로 편다 — `\??\C:\…` 는 `C:\…`, `\SystemRoot\…` 은 Windows 폴더(`critical_paths`
+/// 첫째의 두 단계 위 — `<Windows 폴더>\System32\<이름>`) 아래로. 그 밖의 꼴은 그대로다.
+fn win32_form(image_path: &str, critical_paths: &[String]) -> String {
+    const OBJECT: &str = "\\??\\";
+    const SYSTEM_ROOT: &str = "\\systemroot\\";
+    let s = image_path.replace('/', "\\");
+    if let Some(rest) = s.strip_prefix(OBJECT) {
+        return rest.to_string();
+    }
+    let root = critical_paths
+        .first()
+        .and_then(|c| c.rsplit_once(['\\', '/']))
+        .and_then(|(dir, _)| dir.rsplit_once(['\\', '/']))
+        .map(|(root, _)| root);
+    match (s.get(..SYSTEM_ROOT.len()), root) {
+        (Some(head), Some(root)) if head.eq_ignore_ascii_case(SYSTEM_ROOT) => {
+            format!("{root}\\{}", &s[SYSTEM_ROOT.len()..])
+        }
+        _ => s,
+    }
+}
+
 /// **키 자체를 지우면 안 되는 레지스트리 경로** (설계-03 §3).
 ///
 /// # 왜 P8 에 필요해졌는가

@@ -28,6 +28,21 @@ pub mod linux;
 
 pub const CRATE_NAME: &str = "remedy-platform";
 
+/// 이 기계에서 임계 프로세스의 진짜 실행 파일 자리(`remedy_sdk::catalog::critical_process_paths`) — Windows 는 **OS 가
+/// 알려 준** Windows 폴더(`GetSystemWindowsDirectoryW` · 환경 변수는 보지 않는다) 아래다. 실행기의 보호 판정이 이
+/// 자리를 본다([`write::PlatformWrite::critical_process_paths`]).
+pub fn critical_process_paths() -> Vec<String> {
+    #[cfg(windows)]
+    let dirs = remedy_sdk::catalog::critical_process_paths(
+        remedy_sdk::catalog::Platform::Windows,
+        &windows::system_root(),
+    );
+    #[cfg(not(windows))]
+    let dirs =
+        remedy_sdk::catalog::critical_process_paths(remedy_sdk::catalog::Platform::Linux, "");
+    dirs
+}
+
 /// 권한을 올려 이 프로그램을 다시 연 결과 (목표 remedy_시연전_안정화 D8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Relaunch {
@@ -367,5 +382,34 @@ mod tests {
             assert!(!v.is_empty(), "os-release 가 있는데 OS 버전이 비었다");
         }
         assert_eq!(super::os_version(), v);
+    }
+
+    /// 실행기가 보는 임계 프로세스 자리는 이 기계의 것이고, 백엔드가 고치지 않으면 그 값 그대로다 — 비면 진짜
+    /// `csrss.exe` 같은 임계 프로세스가 보호를 잃는다(2026-12-16). Windows 는 그 자리에 진짜 파일이 있다.
+    #[test]
+    fn critical_process_paths_are_this_machines_system_files() {
+        use crate::write::PlatformWrite;
+        let paths = super::critical_process_paths();
+        assert_eq!(crate::write::FsRestore.critical_process_paths(), paths);
+        if cfg!(windows) {
+            assert_eq!(paths.len(), 6, "{paths:?}");
+            for p in &paths {
+                let p = std::path::Path::new(p);
+                assert!(
+                    p.parent().is_some_and(|d| d.ends_with("System32")),
+                    "{paths:?}"
+                );
+                assert!(
+                    p.is_file(),
+                    "이 기계의 임계 프로세스 자리가 아니다: {}",
+                    p.display()
+                );
+            }
+        } else {
+            assert!(
+                paths.iter().any(|p| p == "/usr/lib/systemd/systemd"),
+                "{paths:?}"
+            );
+        }
     }
 }
