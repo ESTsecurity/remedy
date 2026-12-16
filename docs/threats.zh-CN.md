@@ -13,6 +13,7 @@
 | Java4Shell check (CVE-2026-114938) | 仅查找 | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
 | Log4j check (CVE-2021-44228 and related) | 仅查找 | `log4j-check` 0.2.2 | `log4j-check` 0.2.2 | [logging.apache.org](https://logging.apache.org/security.html) |
 | NemesIIS check (CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-check` 0.1.0 | — | [msrc.microsoft.com](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) |
+| NemesIIS compromise check (detect only, CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-compromise-1-check` 0.1.0 | — | [www.microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) |
 | nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425) | 仅查找 | `nginx2root-check-windows` 0.1.1 | `nginx2root-check-linux` 0.1.2 | [xint.io](https://xint.io/ko/blog/nginx2root-remote-code-execution) |
 | Node2Shell check (CVE-2026-111497) | 仅查找 | `node2shell-check-windows` 0.4.1 | `node2shell-check-linux` 0.6.2 | [nodejs.org](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) |
 | PHP November security update check (CVE-2026-129474 and 17 more) | 仅查找 | `php-2026-11-check-windows` 0.1.0 | `php-2026-11-check-linux` 0.1.4 | [www.php.net](https://www.php.net/archive/2026.php) |
@@ -40,6 +41,7 @@
 | Ebury (sshd) | Linux | [指南（韩语）](위협별-안내.md#ebury) |
 | EvilAI(Locust) | Windows | [指南（韩语）](위협별-안내.md#evilai-locust) |
 | WinWyvern (vulnerable NeacSafe64 driver) | Windows | [指南（韩语）](위협별-안내.md#winwyvern) |
+| NemesIIS compromise (IIS and ASP.NET) | Windows | [指南（韩语）](위협별-안내.md#nemesiis-compromise) |
 | Log4j | Windows · Linux | [指南（韩语）](위협별-안내.md#log4j) |
 | Java — Java4Shell | Windows · Linux | [指南（韩语）](위협별-안내.md#java4shell) |
 | OpenSSH (Alpine) | Linux | [指南（韩语）](위협별-안내.md#openssh-musl) |
