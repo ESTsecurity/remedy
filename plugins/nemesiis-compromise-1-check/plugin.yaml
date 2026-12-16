@@ -1,0 +1,208 @@
+# NemesIIS 침해 흔적 점검 — 탐지만 (CVE-2026-142748 · CVE-2026-105519)
+#
+# NemesIIS(IIS · 클래식 ASP.NET 의 원격 코드 실행)를 악용한 침입이 서버에 남기는 것을 찾는다 — 확산 웜(NemesIIS Autohunt)의
+# 예약 작업 · 공격자가 놓은 웹셸 · 로더 · 채굴기 · 권한 상승 도구 · 랜섬웨어. **치료하지 않는다**(1차는 탐지만 —
+# docs/긴급-대응.md 의 S3). 패치를 깔았는지는 점검 룰 `nemesiis-check` 가 본다 — 패치는 이미 들어온 침입을 지우지 않는다.
+#
+# 지표는 공개 출처에 있는 것만 원문과 글자로 대조해 썼다(2026-12-16 · 출처 표 · 뺀 값은 RELEASE.md).
+#   Microsoft 보안 블로그(2026-12-11 · 12-15 갱신) · 네덜란드 NCSC 경보(네덜란드어 판의 IoC 목록) · ThreatDown(2026-12-14) ·
+#   ESET Research(2026-12-14) · KISA 보안공지 2690 의 가이드가 별첨한 Huntress IoC CSV 와 Huntress 블로그.
+#
+# # 판정 — 독립 근거마다 홀로 위협(docs/긴급-대응.md '사람의 자리' 의 악성코드 판정식 · 40-review-checklist 2번)
+#
+# | 근거 | 결과 |
+# |---|---|
+# | 웜의 SYSTEM 예약 작업 `WinDefUpd` · `WinDefUpdBoot`(Microsoft) | 위협(2) — 되살리는 지속성 |
+# | 예약 작업 `MicrosoftEdgeUpdateTask` + 16진 4자(NCSC · Huntress) | 위협(2) — 되살리는 지속성(정상 Edge 작업은 `…TaskMachineCore` · `…TaskMachineUA` · `…TaskUser…` 라 맞지 않는다) |
+# | 시작 폴더의 `MicrosoftEdgeUpdate.cmd`(NCSC · Huntress) | 위협(2) — 되살리는 지속성 |
+# | 아래 자리의 파일이 출처가 밝힌 SHA-256 과 같다 | 위협(2) — 웹셸 · 로더 · 웜 · 채굴기 · 스크립트 · 권한 상승 도구 · 랜섬웨어 |
+# | 경로 · 이름만 맞는 파일 · `netsvc` 백신 예외 | 흔적(0) — 화면에 흔적으로 보이고 위협으로 세지 않는다(RELEASE.md '이 룰이 보지 않는 것') |
+#
+# # 이 룰이 보지 않는 것 — RELEASE.md 와 위협별 안내 '못 보는 것' 에 꼴마다 적었다
+#
+# - Temporary ASP.NET Files 의 컴파일 로더(메모리 · .compiled) — 다음 차수 후보(YARA · G9 코퍼스)
+# - 기본 웹 루트(C:\inetpub\wwwroot) 밖의 사이트 · 아래 자리의 하위 폴더 · 다시 지어 해시가 다른 파일
+# - 네트워크 지표(주소 · User-Agent) · 이벤트 로그 · 메모리에서만 도는 코드 — 꼭 할 일로 넘긴다
+schema_version: 1
+id: nemesiis-compromise-1-check
+version: 0.1.0
+min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · added 는 1.25.0 · label 은 1.13.0 · file_names 는 1.11.0 · 토큰 뒤 글롭 뿌리는 1.2.0
+platforms: [windows]
+added: "2026-12-16"
+name:
+  ko: "NemesIIS 침해 흔적 점검 (탐지만 · CVE-2026-142748 · CVE-2026-105519)"
+  en: "NemesIIS compromise check (detect only, CVE-2026-142748, CVE-2026-105519)"
+# 첫 칸은 릴리스 본문 · 위협 표의 참고 링크가 된다 — 절대 주소를 앞에 둔다.
+references:
+  - "https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/"
+  - "https://www.ncsc.nl/alerts/update-actief-misbruik-van-kwetsbaarheid-in-microsoft-net-framework-nemesiis"
+  - "https://www.threatdown.com/blog/from-nemesiis-exploit-to-weaxor-ransomware-in-57-seconds/"
+  - "https://bsky.app/profile/esetresearch.bsky.social/post/3n4ni7gprrp23"
+  - "https://www.boho.or.kr/kr/bbs/view.do?bbsId=B0000133&menuNo=205020&nttId=73328"
+  - "https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet"
+  - "CVE-2026-142748"
+  - "CVE-2026-105519"
+# 찾은 뒤 사람이 할 일 — 메뉴의 검사 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다. 서버를 끄면 메모리 증거가 사라진다(NCSC).
+must_do:
+  - { ko: "서버를 끄지 말고 네트워크에서 떼어 낸 뒤 담당자에게 알리십시오.", en: "Keep the server on, cut it off the network and tell your contact." }
+  - { ko: "machineKey 와 서버의 비밀번호 · 클라우드 키를 바꾸십시오.", en: "Change the machineKey, server passwords and cloud keys." }
+  - { ko: "IIS 로그를 먼저 보존하고 IIS 모듈 · 예약 작업을 점검하십시오.", en: "Preserve the IIS logs first, then check IIS modules and tasks." }
+
+# ── 권한 상한 ──────────────────────────────────────────────
+# 출처가 밝힌 자리만 읽는다. 글롭 뿌리(끝 칸의 `*`)는 그 폴더 **바로 아래**의 파일만 읽는다 — 하위 폴더로 내려가지 않는다.
+#   Windows\Temp 바로 아래            스테이징(NCSC · Huntress) — 늘 있는 폴더라 깨끗한 기계가 '선언한 자리가 전부 없다' 로
+#                                     끝나지 않고 0 이다(위협 룰은 그때 6)
+#   System32 의 svchost.<5자>.exe     랜섬웨어(ThreatDown) — 정상 svchost.exe 는 이 꼴에 맞지 않는다
+#   ProgramData 바로 아래 · netsvc    스테이징(NCSC) · 채굴기 폴더(Huntress)
+#   시작 폴더                         지속성(NCSC · Huntress) — 모든 사용자 · 사람 계정마다(`%ALLUSERPROFILES%` — S-1-5-21 만 64개까지)
+#                                     · 공격 코드가 도는 SYSTEM · NetworkService · LocalService 의 프로필(그 토큰이 펴지 않는다).
+#                                     IIS 앱 풀 가상 계정(S-1-5-82)의 프로필은 닿지 않는다(RELEASE.md '이 룰이 보지 않는 것')
+#   C:\inetpub\wwwroot                기본 웹 루트의 웹셸(Huntress) — 다른 자리의 사이트는 보지 않는다
+# `%FIXED_DISKS%` 를 쓰지 않는다 — 빠른 검사에 남는다(docs/긴급-대응.md *1차 범위*).
+# 예약 작업(`persistence`) · 백신 예외(`av_exclusion`)는 `scan_roots` 와 무관하게 모인다(10-manifest.md).
+# 글롭 뿌리는 이름 꼴 하나씩이다(맨 `*` 는 린트가 막는다) — 출처의 지표가 든 확장자를 자리마다 적는다.
+scan_roots:
+  - '%SystemRoot%\Temp\*.exe'
+  - '%SystemRoot%\Temp\*.dll'
+  - '%SystemRoot%\Temp\*.ps1'
+  - '%SystemRoot%\Temp\*.bat'
+  - '%SystemRoot%\Temp\*.cmd'
+  - '%SystemRoot%\Temp\*.txt'
+  - '%SystemRoot%\Temp\*.json'
+  - '%SystemRoot%\Temp\*.gz'
+  - '%SystemRoot%\System32\svchost.*.exe'
+  - '%PROGRAMDATA%\*.exe'
+  - '%PROGRAMDATA%\*.dll'
+  - '%PROGRAMDATA%\*.ps1'
+  - '%PROGRAMDATA%\*.bat'
+  - '%PROGRAMDATA%\*.cmd'
+  - '%PROGRAMDATA%\*.json'
+  - '%PROGRAMDATA%\*.gz'
+  - '%PROGRAMDATA%\netsvc'
+  - '%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs\StartUp\*.cmd'
+  - '%ALLUSERPROFILES%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\*.cmd'
+  - '%SystemRoot%\System32\config\systemprofile\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\*.cmd'
+  - '%SystemRoot%\ServiceProfiles\NetworkService\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\*.cmd'
+  - '%SystemRoot%\ServiceProfiles\LocalService\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\*.cmd'
+  - '%SystemDrive%\inetpub\wwwroot'
+# 이 꼴의 파일만 기록 · 해시한다(대소문자 무관) — 출처의 지표가 든 꼴이다. 웹 루트의 그림 · 글꼴 같은 파일은 담지 않는다.
+file_names: ["*.exe", "*.dll", "*.ps1", "*.bat", "*.cmd", "*.json", "*.gz", "*.txt", "*.aspx", "*.ashx", "*.asmx"]
+subjects: [persistence, file, av_exclusion]
+
+detect:
+  # ── 홀로 위협 — 되살리는 지속성 ─────────────────────────────────────────────────
+  # 웜의 SYSTEM 예약 작업(Microsoft 웜 절: "create SYSTEM scheduled tasks named WinDefUpd and WinDefUpdBoot, triggered every
+  # 30 minutes and at logon"). 정상 Defender 작업 이름은 'Windows Defender …' 꼴이라 겹치지 않는다(청정 코퍼스 0건).
+  - id: worm-task
+    subject: persistence
+    where:
+      - { field: name, op: matches, value: '(?i)^WinDefUpd(Boot)?$' }
+    label: { ko: "NemesIIS 확산 웜의 예약 작업 — 웜이 다시 시작됩니다", en: "Scheduled task of the NemesIIS worm - it restarts the worm" }
+  # NCSC 'Scheduled task: MicrosoftEdgeUpdateTask<4hex> … vier hexadecimale tekens' · Huntress 블로그. 정상 Edge 작업 이름 뒤에는
+  # Machine · User 가 온다 — 16진 4자로 끝나는 이름만 맞는다.
+  - id: edge-task
+    subject: persistence
+    where:
+      - { field: name, op: matches, value: '(?i)^MicrosoftEdgeUpdateTask[0-9a-f]{4}$' }
+    label: { ko: "Edge 업데이트를 흉내 낸 NemesIIS 공격의 예약 작업", en: "NemesIIS attack scheduled task posing as an Edge update" }
+  # NCSC 'Startup folder: %STARTUP%\MicrosoftEdgeUpdate.cmd' · Huntress 블로그. 어느 계정의 시작 폴더인지 출처가 밝히지 않아
+  # 모든 사용자 · 사람 계정마다 · 서비스 계정 셋(SYSTEM · NetworkService · LocalService)의 시작 폴더를 본다.
+  - id: startup-cmd
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\Start Menu\\Programs\\Startup\\MicrosoftEdgeUpdate\.cmd$' }
+    label: { ko: "시작 폴더의 NemesIIS 공격 스크립트(Edge 업데이트 흉내)", en: "NemesIIS attack script in a Startup folder (posing as an Edge update)" }
+
+  # ── 홀로 위협 — 출처가 SHA-256 을 밝힌 파일 ─────────────────────────────────────────
+  # 웹셸 — Huntress CSV(KISA 가이드 별첨) 'ancient aspx webshell'.
+  - id: webshell
+    subject: file
+    where:
+      - { field: sha256, op: in, value: ["99d8cac47b4375cc521d625fdbb3ef80dd735fb0b698c79b5d43dac1fb974820"] }
+    label: { ko: "NemesIIS 공격에 쓰인 웹셸(공개된 해시와 같음)", en: "Web shell used in NemesIIS attacks (matches a published hash)" }
+  # 그 밖의 공격 파일 — 웜 · 로더(Microsoft 넷) · 랜섬웨어(ThreatDown 하나) · 채굴기 · 스크립트 · 권한 상승 도구 · 에이전트
+  # (Huntress CSV 열여덟 — 역할은 RELEASE.md 의 표). 귀속을 출처가 확정하지 않은 것(Huntress 블로그의 'Possible Pikabot')은 뺐다.
+  - id: payload
+    subject: file
+    where:
+      - field: sha256
+        op: in
+        value:
+          - "3915ffe2f8f9bf922b3c2932bc36567d3502eb3d4ea39c6227ebb178715e5647"  # Microsoft — iis.exe / iisadmin.exe.exe loader
+          - "9a58148e4e1c76300bfb963558d0c8a66bee0a7f8a724ec91b6b3b05c0081b83"  # Microsoft — loader
+          - "02c28d2dc4913434607a15947b93dc7c6185f7009f190bac8fc648e2d681fd41"  # Microsoft — worm
+          - "31ded54b265bfca16fcf092de87066e39c57c492a80ad967b5d4cc21998c7ac3"  # Microsoft — worm
+          - "0c1abd84493b0f6b8599c643fdfa448c3f48b50035f2df16e09f4d1f803e39b7"  # ThreatDown — Weaxor 랜섬웨어
+          - "0d3f761873a729132988c52770e8aa379724e582bf37fc917c07e05bed1a7fa3"  # Huntress CSV
+          - "1a7e72ba208a6bf250530ff5b7796fda7aa23fb7db9ddcde0f894675b48529c0"  # Huntress CSV — recovery-stage.ps1
+          - "1e2d3265e4b6eb47f79a5b0aa7c81e809aece78f302b328054dce44be4e11e96"  # Huntress CSV — Administrator_svc.ps1
+          - "29034afdc04c9ba19b0c14c4f62ac3adecebd161366f4dcb511f170b47bc4faa"  # Huntress CSV
+          - "30f1d6969e87afd2412be26dcd1bf2327345a76f718c40bddd5691f6123d28a2"  # Huntress CSV
+          - "3759c83512fb5e5012177285393a5ddcc3b221ca426373da997d5dd7dc029adb"  # Huntress CSV — 채굴기 설치 스크립트
+          - "5ca0e85ccae777ee3e0ffcf3588bc7fe03229753f4e9e49331426ef7a28c1257"  # Huntress CSV
+          - "65fd3e98119cdbbc9d47e6c521e35f3f382fadad31a3053bc019bdbf57ad687a"  # Huntress CSV — nms_stage.exe
+          - "7ae476e5512cfc5a1b8e43047ffd4e9d04b0e5d4ba80db5e1c0f3c99f655ebfe"  # Huntress CSV
+          - "802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9"  # Huntress CSV — 1.ps1
+          - "904f2ba6d5a4d7d1987170f87d21b6d8c2cb32dc17bb2a3576e168ea2fd6dbb9"  # Huntress CSV — EfsRuntime.cs.gz
+          - "90a17fd47fe1042cd86ae32fba8d9a5ccdef6162578d9c384fe534112700fb64"  # Huntress CSV — Invoke-ConPtyShell.ps1
+          - "92e0ef107b8f1091b57d552075417d246cb2ece5abef48c85da58d63c4bb7bbd"  # Huntress CSV — 내려받기 스크립트
+          - "9a8e9d587b570d4074f1c8317b163aa8d0c566efd88f294d9d85bc7776352a28"  # Huntress CSV — godpotato-net4.exe
+          - "9b37d451a5ff56a337a5398713326e98b07f70c672e3a1fd642dfc68a016d97b"  # Huntress CSV — 채굴기 드로퍼
+          - "a07b4c8cb8c9703ea2a93e02f8e37c18b2c1ded8a01c35061abc8aafd6749636"  # Huntress CSV
+          - "a50d9954c0a50e5804065a8165b18571048160200249766bfa2f75d03c8cb6d0"  # Huntress CSV — svchost malware
+          - "f004643fe2538eae4051661e0a567498d46c81c934bf0e0a8ea2ed454e39cc41"  # Huntress CSV — nw.exe
+    label: { ko: "NemesIIS 공격에 쓰인 파일(공개된 해시와 같음 — 웜 · 로더 · 채굴기 · 랜섬웨어 등)", en: "File used in NemesIIS attacks (matches a published hash - worm, loader, miner, ransomware and others)" }
+
+  # ── 흔적 — 경로 · 이름만 맞는다(판정에 넣지 않는다 · 결정 2026-12-16 기본값) ─────────────────
+  # 스테이징 자리(NCSC 'Staginglocaties voor payloads': Windows\Temp 의 gp.exe(GodPotato) · svchost.exe(XMRig) · ProgramData 의
+  # b.bat(download script) · pwsh.exe(PowerShell binary)).
+  - id: staging-name
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)(\\Windows\\Temp\\(gp|svchost)\.exe|\\ProgramData\\(b\.bat|pwsh\.exe))$' }
+    label: { ko: "NemesIIS 공격이 파일을 두던 자리 · 이름과 같은 파일(이름만 맞음)", en: "File with the place and name NemesIIS attacks used (name only)" }
+  # 랜섬웨어의 이름 꼴(ThreatDown: C:\Windows\System32\svchost.<5자>.exe — svchost.eJqZs.exe · svchost.yPSV0.exe).
+  - id: ransom-name
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\System32\\svchost\.[a-z0-9]{5}\.exe$' }
+    label: { ko: "NemesIIS 사례의 랜섬웨어와 같은 이름 꼴의 파일(이름만 맞음)", en: "File named like the ransomware of a NemesIIS case (name only)" }
+  # 웜 · 로더 · 도구 · 채굴기 · 스크립트의 이름 — Microsoft: iis.exe · iisadmin.exe.exe · iisadmin.exe · dll.exe · ESET: sihosts.exe ·
+  # NCSC: nw.exe · Huntress: GodPotato-NET4.exe · netsvc.exe · nm-helper.exe · m15.dll · nms_stage.exe · netsrv.exe · FinalNimAgent.exe ·
+  # recovery-stage.ps1 · Administrator_svc.ps1 · Invoke-ConPtyShell.ps1 · EfsRuntime.cs.gz · tesst.json. 위 자리(Windows\Temp ·
+  # ProgramData 바로 아래와 ProgramData\netsvc)에서. 정상 Windows 의 이름(dllhost.exe · HOSTNAME.EXE · ROUTE.EXE)과 흔한 이름
+  # (1.ps1 · 확장자 없는 f · x)은 출처 목록에 있어도 넣지 않았다 — 같은 이름의 정상 파일이 흔하다.
+  - id: tool-name
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\((iis|iisadmin|iisadmin\.exe|dll|sihosts|nw|godpotato-net4|netsvc|nm-helper|nms_stage|netsrv|finalnimagent)\.exe|m15\.dll|recovery-stage\.ps1|administrator_svc\.ps1|invoke-conptyshell\.ps1|efsruntime\.cs\.gz|tesst\.json)$' }
+    label: { ko: "NemesIIS 공격의 웜 · 로더 · 도구 · 스크립트와 같은 이름의 파일(이름만 맞음)", en: "File named like a NemesIIS worm, loader, tool or script (name only)" }
+  # 로더가 명령 출력을 남기는 파일(Huntress: C:\Windows\TEMP\o_[a-z0-9]{6}.txt).
+  - id: output-file
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\Windows\\Temp\\o_[a-z0-9]{6}\.txt$' }
+    label: { ko: "NemesIIS 공격의 명령 출력과 같은 이름 꼴의 파일(이름만 맞음)", en: "File named like NemesIIS attack command output (name only)" }
+  # 키를 건 웹셸의 이름 꼴(Huntress 블로그: _vti_<16진 6자>.aspx). FrontPage · SharePoint 의 _vti_ 이름과 꼴이 다르다.
+  - id: webshell-name
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\inetpub\\wwwroot\\(.*\\)?_vti_[0-9a-f]{6}\.aspx$' }
+    label: { ko: "NemesIIS 공격의 웹셸과 같은 이름 꼴의 파일(이름만 맞음)", en: "File named like a NemesIIS attack web shell (name only)" }
+  # 채굴기 폴더(Huntress: C:\ProgramData\netsvc — 백신 예외로 넣는다). 예외 · 그 폴더의 파일 모두 흔적이다.
+  - id: miner-exclusion
+    subject: av_exclusion
+    where:
+      - { field: value, op: matches, value: '(?i)^[a-z]:\\ProgramData\\netsvc\\?$' }
+    label: { ko: "NemesIIS 공격의 채굴기 폴더를 뺀 백신 예외", en: "Antivirus exclusion for the NemesIIS attack miner folder" }
+  - id: miner-folder
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\ProgramData\\netsvc\\' }
+    label: { ko: "NemesIIS 공격의 채굴기 폴더의 파일(자리만 맞음)", en: "File in the NemesIIS attack miner folder (place only)" }
+
+# ── 판정 ──────────────────────────────────────────────────
+# 독립 근거마다 홀로 위협이다 — 되살리는 지속성과 출처가 SHA-256 을 밝힌 파일. 흔적 규칙은 식에 넣지 않는다(화면의 '흔적' 에만
+# 센다). 아무것도 바꾸지 않는 탐지 룰이다.
+verdict:
+  require: "worm-task or edge-task or startup-cmd or webshell or payload"
