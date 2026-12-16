@@ -53,11 +53,12 @@ name:
   ko: "NemesIIS 점검 (CVE-2026-142748 · CVE-2026-105519)"
   en: "NemesIIS check (CVE-2026-142748, CVE-2026-105519)"
 
+# 첫 칸은 릴리스 본문 · 위협 표의 참고 링크가 된다 — 절대 주소를 앞에 둔다.
 references:
-  - "CVE-2026-142748"
-  - "CVE-2026-105519"
   - "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748"
   - "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519"
+  - "CVE-2026-142748"
+  - "CVE-2026-105519"
   - "https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"
   - "https://www.ncsc.nl/en/alerts/update-active-exploitation-of-a-vulnerability-in-microsoft-net-framework-nemesiis"
 
