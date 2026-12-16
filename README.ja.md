@@ -65,6 +65,7 @@
 | EvilAI (Locust) Removal | 検出して駆除します（復元できます） | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell check (CVE-2026-114938) | 検出のみ | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
 | Log4j check (CVE-2021-44228 and related) | 検出のみ | `log4j-check` 0.2.2 | `log4j-check` 0.2.2 | [logging.apache.org](https://logging.apache.org/security.html) |
+| NemesIIS check (CVE-2026-142748, CVE-2026-105519) | 検出のみ | `nemesiis-check` 0.1.0 | — | [msrc.microsoft.com](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) |
 | nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425) | 検出のみ | `nginx2root-check-windows` 0.1.1 | `nginx2root-check-linux` 0.1.2 | [xint.io](https://xint.io/ko/blog/nginx2root-remote-code-execution) |
 | Node2Shell check (CVE-2026-111497) | 検出のみ | `node2shell-check-windows` 0.4.1 | `node2shell-check-linux` 0.6.2 | [nodejs.org](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) |
 | PHP November security update check (CVE-2026-129474 and 17 more) | 検出のみ | `php-2026-11-check-windows` 0.1.0 | `php-2026-11-check-linux` 0.1.4 | [www.php.net](https://www.php.net/archive/2026.php) |
@@ -105,6 +106,7 @@
 | Linux kernel NFS server — NFS2ROOT | Linux | [ガイド（韓国語）](docs/위협별-안내.md#nfs2root) |
 | EDK II PXE — server · VM firmware | Linux | [ガイド（韓国語）](docs/위협별-안내.md#edk2-pxe) |
 | Post-quantum cryptography (PQC) — TLS · SSH key exchange | Linux | [ガイド（韓国語）](docs/위협별-안내.md#pqc-kex) |
+| NemesIIS - IIS and ASP.NET December security updates | Windows | [ガイド（韓国語）](docs/위협별-안내.md#nemesiis) |
 | Remote check — web server response headers | Windows · Linux | [ガイド（韓国語）](docs/위협별-안내.md#url-check) |
 | Remote check — server key exchange (PQC) | Windows · Linux | [ガイド（韓国語）](docs/위협별-안내.md#pqc-kex-remote) |
 | Image files · containers | Windows · Linux | [ガイド（韓国語）](docs/위협별-안내.md#image-container) |
