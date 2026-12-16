@@ -64,15 +64,9 @@ const LINUX_DIRS: [&str; 11] = [
     "/var/lib/remedy",
 ];
 
-/// 종료하면 즉시 시스템이 멈추는 프로세스.
-///
-/// **판정 기준은 이름이 아니라 경로다.** 이름만 보면 `C:\Temp\lsass.exe` 같은
-/// 위장이 보호를 얻는다 (설계-03 §3).
-///
-/// 목록 자체는 SDK 가 들고 있다 — 실행기(`remedy-apply`)도 같은 것을 봐야 하고
-/// 그쪽은 이 크레이트를 의존하지 않는다. **두 곳에 적으면 갈라진다.**
-use remedy_sdk::catalog::WINDOWS_CRITICAL_PROCESSES as WINDOWS_CRITICAL;
-
+/// 종료하면 즉시 시스템이 멈추는 프로세스 — 목록과 판정은 SDK 가 들고 있다
+/// ([`remedy_sdk::catalog::is_critical_process`]). 실행기(`remedy-apply`)도 같은 것을 봐야 하고 그쪽은 이 크레이트를
+/// 의존하지 않는다. **두 곳에 적으면 갈라진다.**
 pub use remedy_sdk::catalog::PROTECTED_PIDS;
 
 /// 보호 목록. 환경변수가 전개된 상태로 만든다.
@@ -81,8 +75,8 @@ pub struct Protected {
     platform: Platform,
     /// 정규화·대소문자 접힘까지 끝난 비교용 경로.
     dirs: Vec<String>,
-    /// 시스템 디렉터리 — 임계 프로세스가 여기서 돌아야 진짜다.
-    system_dirs: Vec<String>,
+    /// 임계 프로세스의 진짜 실행 파일 자리 — 정확히 여기서 돌아야 진짜다.
+    critical_paths: Vec<String>,
 }
 
 /// 왜 보호되는가. 감사 로그에 그대로 남는다.
@@ -136,21 +130,16 @@ impl Protected {
             .iter()
             .map(|d| normalize::for_compare(&expand(d), platform))
             .collect();
-        let system_dirs = match platform {
-            Platform::Windows => vec![
-                normalize::for_compare(&expand("%SystemRoot%\\System32"), platform),
-                normalize::for_compare(&expand("%SystemRoot%\\SysWOW64"), platform),
-            ],
-            _ => vec![
-                normalize::for_compare("/usr/lib/systemd", platform),
-                normalize::for_compare("/sbin", platform),
-                normalize::for_compare("/usr/sbin", platform),
-            ],
-        };
+        // 실행기와 같은 자리 — 뿌리만 전개한 `%SystemRoot%` 다.
+        let critical_paths =
+            remedy_sdk::catalog::critical_process_paths(platform, &expand("%SystemRoot%"))
+                .iter()
+                .map(|d| normalize::for_compare(d, platform))
+                .collect();
         Self {
             platform,
             dirs,
-            system_dirs,
+            critical_paths,
         }
     }
 
@@ -218,25 +207,15 @@ impl Protected {
     /// **경로로 판정한다.** 이름만 보면 `C:\Temp\lsass.exe` 같은 위장이 보호를
     /// 얻고, 그러면 악성코드가 시스템 프로세스 이름을 쓰는 것만으로 치료를
     /// 회피한다 — 보호 목록이 공격자의 도구가 된다.
+    ///
+    /// 판정은 실행기와 같은 함수다([`remedy_sdk::catalog::is_critical_process`]) — 두 곳에 적으면 갈라진다.
     pub fn is_critical_process(&self, image_path: &str, pid: Option<u32>) -> bool {
-        if let Some(id) = pid {
-            if PROTECTED_PIDS.contains(&id) {
-                return true;
-            }
-        }
-        let p = normalize::for_compare(image_path, self.platform);
-        let name = p.rsplit(['\\', '/']).next().unwrap_or("");
-        let named = match self.platform {
-            Platform::Windows => WINDOWS_CRITICAL.contains(&name),
-            _ => matches!(name, "init" | "systemd"),
-        };
-        if !named {
-            return false;
-        }
-        // 이름이 맞아도 시스템 디렉터리에서 돌지 않으면 위장이다 — 보호하지 않는다.
-        self.system_dirs
-            .iter()
-            .any(|d| normalize::is_within(&p, d, self.platform))
+        remedy_sdk::catalog::is_critical_process(
+            self.platform,
+            image_path,
+            pid,
+            &self.critical_paths,
+        )
     }
 }
 
@@ -384,6 +363,45 @@ mod tests {
         assert!(!p.is_critical_process("C:\\Temp\\lsass.exe", None));
         assert!(!p.is_critical_process("C:\\Users\\a\\AppData\\lsass.exe", None));
         assert!(!p.is_critical_process("C:\\Windows\\System32\\notepad.exe", None));
+        // 진짜 자리와 정확히 같아야 한다 — 폴더 이름만 같은 곳 · 진짜 파일이 없는 빈 자리(SysWOW64 에는 여섯이 없다)는
+        // 보호하지 않는다. 대소문자는 가리지 않는다.
+        assert!(!p.is_critical_process("C:\\Users\\Public\\system32\\lsass.exe", None));
+        assert!(!p.is_critical_process("D:\\x\\SysWOW64\\csrss.exe", None));
+        assert!(!p.is_critical_process("C:\\Windows\\System32x\\lsass.exe", None));
+        assert!(!p.is_critical_process("c:\\windows\\syswow64\\SERVICES.EXE", None));
+        assert!(p.is_critical_process("c:\\WINDOWS\\system32\\SERVICES.EXE", None));
+        // 그 아래 하위 폴더(남이 쓸 수 있는 것이 있다)도 진짜 자리가 아니다.
+        assert!(!p.is_critical_process(
+            "C:\\Windows\\System32\\spool\\drivers\\color\\lsass.exe",
+            None
+        ));
+        assert!(!p.is_critical_process("C:\\Windows\\SysWOW64\\Tasks\\csrss.exe", None));
+        // 커널이 쓰는 이름 꼴은 Win32 꼴로 펴서 본다.
+        assert!(p.is_critical_process("\\??\\C:\\Windows\\System32\\winlogon.exe", None));
+        assert!(p.is_critical_process("\\SystemRoot\\System32\\smss.exe", None));
+        assert!(p.is_critical_process("\\\\?\\C:\\Windows\\System32\\csrss.exe", None));
+        assert!(!p.is_critical_process("\\SystemRoot\\Temp\\smss.exe", None));
+    }
+
+    #[test]
+    fn linux_critical_process_is_systemd_or_init_at_its_real_place() {
+        // 실행기와 같은 판정 — PID 1 밖에도 systemd · init 의 진짜 자리(usr 병합 전의 /lib/systemd 포함 · 업그레이드 직후의
+        // ' (deleted)' 꼬리는 떼고)는 보호하고, 그 이름을 쓴 다른 자리와 진짜 파일이 없는 빈 자리는 보호하지 않는다. 리눅스
+        // 자리에 Windows 임계 이름은 들지 않는다.
+        let p = Protected::new(Platform::Linux, |s| s.to_string());
+        assert!(p.is_critical_process("/usr/lib/systemd/systemd", None));
+        assert!(p.is_critical_process("/lib/systemd/systemd", None));
+        assert!(p.is_critical_process("/usr/lib/systemd/systemd (deleted)", None));
+        assert!(p.is_critical_process("/sbin/init", None));
+        assert!(p.is_critical_process("/usr/sbin/init", None));
+        assert!(!p.is_critical_process("/usr/sbin/systemd", None));
+        assert!(!p.is_critical_process("/sbin/systemd", None));
+        assert!(!p.is_critical_process("/usr/lib/systemd/init", None));
+        assert!(!p.is_critical_process("/tmp/x/sbin/systemd", None));
+        assert!(!p.is_critical_process("/home/a/usr/lib/systemd/systemd", None));
+        assert!(!p.is_critical_process("/usr/lib/systemd/systemd-journald", None));
+        assert!(!p.is_critical_process("/usr/lib/systemd/user/systemd", None));
+        assert!(!p.is_critical_process("/sbin/lsass.exe", None));
     }
 
     #[test]

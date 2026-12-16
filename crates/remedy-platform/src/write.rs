@@ -1077,6 +1077,12 @@ pub trait PlatformWrite {
         )))
     }
 
+    /// 임계 프로세스의 진짜 실행 파일 자리 — 실행기가 지목된 프로세스를 끝내지 않을지 가르는 자리다
+    /// ([`remedy_sdk::catalog::is_critical_process`]). 기본은 이 기계의 OS 가 알려 준 값([`crate::critical_process_paths`])이다.
+    fn critical_process_paths(&self) -> Vec<String> {
+        crate::critical_process_paths()
+    }
+
     /// 지목된 프로세스를 **한 번에** 종료한다. 되돌릴 수 없다.
     ///
     /// # 왜 하나씩이 아닌가

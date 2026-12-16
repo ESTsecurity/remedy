@@ -20,6 +20,21 @@ use std::collections::BTreeMap;
 
 // ───────────────────────────────────────────────── 실험대
 
+/// 이 기계 OS 의 진짜 임계 프로세스 자리 — 실행기는 이 기계의 OS 규칙으로 가린다(Windows 는 `System32` 의
+/// `lsass.exe` · 리눅스는 `/usr/lib/systemd/systemd`). 진짜 자리는 [`Lab`] 이 정해 둔다(Windows 폴더 `C:\Windows`).
+const CRITICAL: &str = if cfg!(windows) {
+    r"C:\Windows\System32\lsass.exe"
+} else {
+    "/usr/lib/systemd/systemd"
+};
+
+/// [`CRITICAL`] 의 파일 이름 — 감사 로그가 이것을 적는다.
+const CRITICAL_NAME: &str = if cfg!(windows) {
+    "lsass.exe"
+} else {
+    "systemd"
+};
+
 #[derive(Default)]
 struct Lab {
     /// 돌고 있는 프로세스 `(pid, 이미지, 명령줄)`.
@@ -73,6 +88,15 @@ impl Lab {
 impl PlatformWrite for Lab {
     fn backend_name(&self) -> &'static str {
         "p8-lab"
+    }
+    // 시스템 폴더를 이 기계와 상관없이 정해 둔다 — [`CRITICAL`] 이 그 안이다.
+    fn critical_process_paths(&self) -> Vec<String> {
+        let host = if cfg!(windows) {
+            remedy_sdk::catalog::Platform::Windows
+        } else {
+            remedy_sdk::catalog::Platform::Linux
+        };
+        remedy_sdk::catalog::critical_process_paths(host, r"C:\Windows")
     }
     fn plan_restore(&self, _d: &str, _m: &FileMeta) -> RestoreReport {
         RestoreReport::default()
@@ -331,7 +355,7 @@ fn a_protected_process_is_never_killed_even_when_the_predicate_names_it() {
     // 하나뿐이면 계획 시점에는 무엇이 걸릴지 알 수 없다 (설계-03 §3).
     let lab = Lab::with_procs(&[
         (4, "C:\\Windows\\System32\\ntoskrnl.exe", "system evil"),
-        (600, "C:\\Windows\\System32\\lsass.exe", "lsass evil"),
+        (600, CRITICAL, "lsass evil"),
         (900, "C:\\a\\evil.exe", "evil"),
     ]);
     let (done, failed, errs) = run(
@@ -445,7 +469,7 @@ fn a_skipped_protected_process_leaves_its_reason_in_the_audit_log() {
     // 읽는 스트림이고 저장되지 않는다 — "왜 이 프로세스는 살아남았는가" 를
     // 나중에 물으면 답할 곳이 저널뿐이다.
     let lab = Lab::with_procs(&[
-        (600, r"C:\Windows\System32\lsass.exe", "lsass evil"),
+        (600, CRITICAL, "lsass evil"),
         (900, r"C:\a\evil.exe", "evil"),
     ]);
     let dir = state("audit");
@@ -467,7 +491,7 @@ fn a_skipped_protected_process_leaves_its_reason_in_the_audit_log() {
         .collect();
     assert_eq!(skipped.len(), 1, "{skipped:?}");
     assert!(skipped[0].contains("600"), "{skipped:?}");
-    assert!(skipped[0].contains("lsass.exe"), "{skipped:?}");
+    assert!(skipped[0].contains(CRITICAL_NAME), "{skipped:?}");
     // 죽인 것은 그대로 죽였다.
     assert_eq!(*lab.killed.borrow(), vec![900]);
 }
@@ -656,7 +680,7 @@ fn a_protected_root_does_not_open_its_children_to_the_kill() {
     // 술어가 보호 대상을 지목했다면 **술어가 빗나간 것**이고, 빗나간 자리에서
     // 계보를 펼치면 실수가 트리 하나만큼 커진다.
     let lab = Lab::with_tree(&[
-        (600, 0, r"C:\Windows\System32\lsass.exe", "evil"),
+        (600, 0, CRITICAL, "evil"),
         (601, 600, r"C:\Windows\System32\child.exe", "innocent child"),
     ]);
     let (done, failed, errs) = run(
@@ -679,7 +703,7 @@ fn a_protected_root_does_not_open_its_children_to_the_kill() {
 fn a_protected_descendant_is_left_alone_and_said_so() {
     let lab = Lab::with_tree(&[
         (900, 0, r"C:\a\evil.exe", "evil root"),
-        (601, 900, r"C:\Windows\System32\lsass.exe", "borrowed"),
+        (601, 900, CRITICAL, "borrowed"),
     ]);
     let rep = Executor::new(&lab, state("kin-protected-child"))
         .with_progress(&Silent)
