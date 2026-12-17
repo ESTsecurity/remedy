@@ -2,7 +2,7 @@
 # 룰: nemesiis-compromise-1-check — 묶어 낸 출시의 필수 점검 ① 과 PR CI 가 이 하네스를 찾아 돌린다(Invoke-RuleHarness.ps1 · -Package · -LogDir)
 # 입력: 없음
 # rc 묶음: nemesiis-compromise
-# 하네스 표: Windows 랩(러너 · 랩 VM) | NemesIIS 침해 흔적 점검(탐지만) — 웜 · 공격의 예약 작업 셋과 시작 폴더 스크립트(모든 사용자 · 사용자마다)는 홀로 위협, 비슷한 이름은 0 · 스테이징 자리 · 이름 · 랜섬웨어 이름 꼴 · 웜과 도구 이름 · 명령 출력 · 웹셸 이름 꼴 · 채굴기 폴더는 흔적 0 · 출처가 밝힌 SHA-256 스물넷은 실물 수집본에 넣어 evaluate 로 각각 위협 · 모르는 해시와 백신 예외는 0
+# 하네스 표: Windows 랩(러너 · 랩 VM) | NemesIIS 침해 흔적 점검(탐지만) — 웜 · 공격의 예약 작업 셋과 시작 폴더 스크립트(모든 사용자 · 사용자마다)는 홀로 위협, 비슷한 이름은 0 · 스테이징 자리 · 이름 · 랜섬웨어 이름 꼴 · 웜과 도구 이름 · 명령 출력 · 웹셸 이름 꼴 · 채굴기 폴더는 흔적 0 · 출처가 밝힌 SHA-256 스물넷은 실물 수집본에 넣어 evaluate 로 각각 위협 · 모르는 해시와 백신 예외는 0 · IIS 컴파일 캐시의 default.aspx 빌드 기록은 로더 호출 · 운반체 경로를 담으면 위협, 정상 꼴은 흔적 0
 <#
 .SYNOPSIS
     NemesIIS 침해 흔적 점검 룰(nemesiis-compromise-1-check · 탐지만)을 랩에서 잰다 — 놓은 꼴마다 종료 코드와 흔적 · 위협 수,
@@ -35,11 +35,19 @@
          Temp 의 sihosts.exe 와 ProgramData 의 iis.exe · Temp 의 o_a1b2c3.txt · 웹 루트의 _vti_1a2b3c.aspx · ProgramData\netsvc
          의 파일 · Huntress 가 이름을 밝힌 nms_stage.exe · recovery-stage.ps1 · m15.dll · tesst.json — 모두 0 이고 흔적 수가 는다 ·
          다른 이름 tool.exe 는 흔적이 늘지 않는다
+      F' 흔적 3 — Huntress 가 이름을 밝힌 Temp 의 nemesis_url-main_<PID>.txt · ProgramData 의 DeviceHealth_marker_<16진 10자>.txt ·
+         FileEncryptor20.dll — 모두 0 이고 흔적 수가 는다(F10 ~ F12)
+      L  빌드 기록 6 — Temporary ASP.NET Files 의 default.aspx.<16진>.compiled 가 로더 호출(Framework64 v4) · 운반체 경로
+         (Framework v4 · Framework64 v2)를 담으면 2 · 정상 꼴과 WinSxS 없는 aspnet_webadmin 은 0(흔적이 는다) · 로더 호출을 담아도
+         about.aspx 의 빌드 기록은 0(보지 않는 꼴 · 흔적도 늘지 않는다). 빌드 기록은 정상 꼴의 XML 에 virtualPath 만 바꾼 무해한 파일이다
+      L' 증거 순서 1 — 정상 default.aspx 빌드 기록 열하나와 로더의 빌드 기록을 함께 두면 2 이고, scan.json 의 증거 차례(메뉴의 찾은
+         것 목록이 그 차례로 앞 10줄을 보인다)에서 loader-compiled 가 앞 10 안에 선다(L7)
       H  해시 26 — 출처의 SHA-256 스물넷을 하나씩 넣으면 2(웹셸은 웹 루트 · 랜섬웨어는 System32 의 svchost.<5자>.exe · 나머지는
          Temp) · 모르는 해시 0 · ProgramData\netsvc 백신 예외만 0(흔적)
-      R  실물 1 — 랩에서 scan 의 종료 코드 = 같은 랩의 수집본을 evaluate 한 종료 코드
+      R  실물 1 — 랩에서 scan 의 종료 코드 = 그 scan 이 남긴 수집본(artifacts.json — 빌드 기록의 본문을 담은 뒤의 것)을 evaluate 한
+         종료 코드(collect 단독은 끝나는지만 본다)
       C  치우기 1 — 놓은 것이 남지 않는다
-      칸은 모두 47이다.
+      칸은 모두 57이다.
 
     `-LogDir` 에 칸마다 화면(`<칸>.txt`) · 수집본과 summary.txt 를 남긴다. 끝줄은 `판정 N/T · 실패 M` 이다.
     종료 코드: 0 = 모든 칸 통과 · 1 = 하나라도 실패.
@@ -131,14 +139,41 @@ $cases = @(
     @{ id = 'F6'; what = '웹 루트의 aspnet_client\_vti_1a2b3c.aspx(웹셸 이름 꼴)'; tasks = @(); files = @('<SD>\inetpub\wwwroot\aspnet_client\_vti_1a2b3c.aspx'); expect = 0; threats = 0; tracesUp = $true },
     @{ id = 'F7'; what = 'ProgramData\netsvc 의 파일(채굴기 폴더)'; tasks = @(); files = @('<PD>\netsvc\netsvc.exe'); expect = 0; threats = 0; tracesUp = $true },
     @{ id = 'F8'; what = 'Temp 의 다른 이름 tool.exe — 흔적이 늘지 않는다'; tasks = @(); files = @('<SR>\Temp\remedy-lab-tool.exe'); expect = 0; threats = 0; tracesUp = $false },
-    @{ id = 'F9'; what = 'Huntress 가 이름을 밝힌 nms_stage.exe · m15.dll(Temp) · recovery-stage.ps1 · tesst.json(ProgramData)'; tasks = @(); files = @('<SR>\Temp\nms_stage.exe', '<SR>\Temp\m15.dll', '<PD>\recovery-stage.ps1', '<PD>\tesst.json'); expect = 0; threats = 0; tracesUp = $true }
+    @{ id = 'F9'; what = 'Huntress 가 이름을 밝힌 nms_stage.exe · m15.dll(Temp) · recovery-stage.ps1 · tesst.json(ProgramData)'; tasks = @(); files = @('<SR>\Temp\nms_stage.exe', '<SR>\Temp\m15.dll', '<PD>\recovery-stage.ps1', '<PD>\tesst.json'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'F10'; what = 'Temp 의 nemesis_url-main_4321.txt(IIS 작업자의 스테이징 기록 이름 꼴)'; tasks = @(); files = @('<SR>\Temp\nemesis_url-main_4321.txt'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'F11'; what = 'ProgramData 의 DeviceHealth_marker_0123456789.txt(랜섬웨어 단계 표지 이름 꼴)'; tasks = @(); files = @('<PD>\DeviceHealth_marker_0123456789.txt'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'F12'; what = 'ProgramData 의 FileEncryptor20.dll(랜섬웨어 모듈 이름)'; tasks = @(); files = @('<PD>\FileEncryptor20.dll'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'L1'; what = 'Framework64 v4 의 default.aspx 빌드 기록 — 로더 호출을 담음'; tasks = @(); files = @('<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.4109f78d.compiled|loader'); expect = 2; threats = 1 },
+    @{ id = 'L2'; what = 'Framework v4 의 default.aspx 빌드 기록 — 운반체 경로(WinSxS · aspnet_webadmin)를 담음'; tasks = @(); files = @('<T32>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.9aca5cb.compiled|carrier'); expect = 2; threats = 1 },
+    @{ id = 'L3'; what = 'Framework64 v2(.NET 3.5)의 default.aspx 빌드 기록 — 운반체 경로를 담음'; tasks = @(); files = @('<T64v2>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.1f2e3d4c.compiled|carrier'); expect = 2; threats = 1 },
+    @{ id = 'L4'; what = 'default.aspx 의 정상 빌드 기록 — 흔적만'; tasks = @(); files = @('<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.cdcab7d2.compiled|normal'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'L5'; what = 'WinSxS 없이 aspnet_webadmin 만 담은 default.aspx 빌드 기록 — 흔적만'; tasks = @(); files = @('<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.0a1b2c3d.compiled|nearmiss'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'L6'; what = '로더 호출을 담았지만 about.aspx 의 빌드 기록 — 보지 않는 꼴(흔적도 없음)'; tasks = @(); files = @('<T64>\remedylab\1a2b3c4d\5e6f7a8b\about.aspx.4109f78d.compiled|loader'); expect = 0; threats = 0; tracesUp = $false },
+    # 메뉴의 찾은 것 목록은 증거 id 의 사전순이고 앞 10줄만 보인다 — 정상 빌드 기록 열하나가 있어도 위협이 그 안에 서는가.
+    @{ id = 'L7'; what = '정상 default.aspx 빌드 기록 열하나와 로더의 빌드 기록 — 위협이 찾은 것 목록의 앞 10줄 안'; tasks = @(); files = @(@(1..11 | ForEach-Object { '<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.a{0:x7}.compiled|normal' -f $_ }) + '<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.4109f78d.compiled|loader'); expect = 2; threats = 1; order = 'loader-compiled' }
 )
 
 # 게스트의 도구 — 놓기 · 치우기 · 남은 것. 칸마다 같은 세션에서 다시 정의한다(Invoke-Command 는 범위를 잇지 않는다).
 $guestTools = {
     $taskNames = @('WinDefUpd', 'WinDefUpdBoot', 'MicrosoftEdgeUpdateTask1a2b', 'WinDefUpdate', 'MicrosoftEdgeUpdateTask1a2b3')
     function Expand-Lab([string] $p) {
-        $p.Replace('<SR>', $env:SystemRoot).Replace('<PD>', $env:ProgramData).Replace('<SD>', $env:SystemDrive).Replace('<UP>', $env:USERPROFILE)
+        $net = "$env:SystemRoot\Microsoft.NET"
+        $q = $p.Replace('<T64v2>', "$net\Framework64\v2.0.50727\Temporary ASP.NET Files")
+        $q = $q.Replace('<T64>', "$net\Framework64\v4.0.30319\Temporary ASP.NET Files").Replace('<T32>', "$net\Framework\v4.0.30319\Temporary ASP.NET Files")
+        $q.Replace('<SR>', $env:SystemRoot).Replace('<PD>', $env:ProgramData).Replace('<SD>', $env:SystemDrive).Replace('<UP>', $env:USERPROFILE)
+    }
+    # 빌드 기록(.compiled) 자리 채우기 — 정상 빌드 기록의 꼴(XML · <preserve>)에 virtualPath 만 칸마다 바꾼다. 로더 코드가 아니라
+    # 룰의 YARA 가 보는 낱말만 든 무해한 XML 이다.
+    $compiledPath = @{
+        loader   = '/remedylab/Reflection.Assembly.Load/default.aspx'
+        carrier  = '/remedylab/../Windows/WinSxS/x86_netfx4-aspnet_webadmin_remedylab/default.aspx'
+        normal   = '/default.aspx'
+        nearmiss = '/aspnet_webadmin/default.aspx'
+    }
+    # 랩에 IIS 를 깔고 컴파일한 정상 페이지 빌드 기록의 꼴(2026-12-17 — UTF-8 BOM · <preserve resultType="3" …> · 287 ~ 441바이트)이다.
+    function Get-CompiledBytes([string] $vp) {
+        $xml = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`r`n<preserve resultType=`"3`" virtualPath=`"$vp`" hash=`"88eec7b1a`" filehash=`"43131ee19a3e`" flags=`"110000`" assembly=`"App_Web_remedy01`" type=`"ASP.default_aspx`">`r`n    <filedeps>`r`n        <filedep name=`"$vp`" />`r`n    </filedeps>`r`n</preserve>"
+        [byte[]](0xEF, 0xBB, 0xBF) + [Text.Encoding]::UTF8.GetBytes($xml)
     }
     $fileList = @('<PD>\Microsoft\Windows\Start Menu\Programs\StartUp\MicrosoftEdgeUpdate.cmd',
         '<UP>\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\MicrosoftEdgeUpdate.cmd',
@@ -146,7 +181,14 @@ $guestTools = {
         '<PD>\pwsh.exe', '<SR>\System32\svchost.abcde.exe', '<SR>\Temp\sihosts.exe', '<PD>\iis.exe', '<SR>\Temp\o_a1b2c3.txt',
         '<SD>\inetpub\wwwroot\aspnet_client\_vti_1a2b3c.aspx', '<PD>\netsvc\netsvc.exe', '<SR>\Temp\remedy-lab-tool.exe',
         '<SR>\System32\config\systemprofile\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\MicrosoftEdgeUpdate.cmd',
-        '<SR>\Temp\nms_stage.exe', '<SR>\Temp\m15.dll', '<PD>\recovery-stage.ps1', '<PD>\tesst.json')
+        '<SR>\Temp\nms_stage.exe', '<SR>\Temp\m15.dll', '<PD>\recovery-stage.ps1', '<PD>\tesst.json',
+        '<SR>\Temp\nemesis_url-main_4321.txt', '<PD>\DeviceHealth_marker_0123456789.txt', '<PD>\FileEncryptor20.dll',
+        '<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.4109f78d.compiled', '<T32>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.9aca5cb.compiled',
+        '<T64v2>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.1f2e3d4c.compiled', '<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.cdcab7d2.compiled',
+        '<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.0a1b2c3d.compiled', '<T64>\remedylab\1a2b3c4d\5e6f7a8b\about.aspx.4109f78d.compiled')
+    $fileList += @(1..11 | ForEach-Object { '<T64>\remedylab\1a2b3c4d\5e6f7a8b\default.aspx.a{0:x7}.compiled' -f $_ })
+    # 빌드 기록을 두는 이 하네스만의 폴더 — 시작 전에 있으면 멈춘다(Get-Leftover).
+    $probeDirs = @('<T64>\remedylab', '<T32>\remedylab', '<T64v2>\remedylab')
     function Get-Leftover {
         $left = @()
         foreach ($t in $taskNames) {
@@ -155,6 +197,7 @@ $guestTools = {
         }
         foreach ($f in $fileList) { $x = Expand-Lab $f; if (Test-Path -LiteralPath $x) { $left += $x } }
         if (Test-Path -LiteralPath (Expand-Lab '<PD>\netsvc')) { $left += (Expand-Lab '<PD>\netsvc') }
+        foreach ($d in $probeDirs) { $x = Expand-Lab $d; if (Test-Path -LiteralPath $x) { $left += $x } }
         $left
     }
     function Clear-Layout([string[]] $madeDirs) {
@@ -180,9 +223,16 @@ $guestTools = {
         }
         foreach ($f in @($files)) {
             if (-not $f) { continue }
-            $x = Expand-Lab $f
+            # '<자리>|<꼴>' 이면 빌드 기록(.compiled)의 XML 을, 아니면 PE 가 아닌 자리 채우기를 쓴다.
+            $spot, $ck = $f -split '\|'
+            $x = Expand-Lab $spot
             New-Item -ItemType Directory -Force (Split-Path -Parent $x) | Out-Null
-            [IO.File]::WriteAllBytes($x, [Text.Encoding]::ASCII.GetBytes('REMEDY-LAB placeholder' + [char]0))
+            if ($ck) {
+                if (-not $compiledPath.ContainsKey($ck)) { throw "모르는 빌드 기록 꼴: $ck" }
+                [IO.File]::WriteAllBytes($x, [byte[]](Get-CompiledBytes $compiledPath[$ck]))
+            } else {
+                [IO.File]::WriteAllBytes($x, [Text.Encoding]::ASCII.GetBytes('REMEDY-LAB placeholder' + [char]0))
+            }
             if (-not (Test-Path -LiteralPath $x)) { throw "놓지 못했다: $x" }
         }
     }
@@ -254,6 +304,12 @@ try {
         $want = @("$env:SystemDrive\inetpub", "$env:SystemDrive\inetpub\wwwroot", "$env:SystemDrive\inetpub\wwwroot\aspnet_client", "$env:ProgramData\netsvc",
             $sp, "$sp\Roaming", "$sp\Roaming\Microsoft", "$sp\Roaming\Microsoft\Windows", "$sp\Roaming\Microsoft\Windows\Start Menu",
             "$sp\Roaming\Microsoft\Windows\Start Menu\Programs", "$sp\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")
+        # 빌드 기록 자리 — 판 폴더 · Temporary ASP.NET Files 가 없는 랩(IIS 없음 · .NET 3.5 없음)이면 그 사슬도 만들고 지운다.
+        $net = "$env:SystemRoot\Microsoft.NET"
+        foreach ($v in @("$net\Framework64\v4.0.30319", "$net\Framework\v4.0.30319", "$net\Framework64\v2.0.50727")) {
+            $want += @($v, "$v\Temporary ASP.NET Files", "$v\Temporary ASP.NET Files\remedylab", "$v\Temporary ASP.NET Files\remedylab\1a2b3c4d",
+                "$v\Temporary ASP.NET Files\remedylab\1a2b3c4d\5e6f7a8b")
+        }
         $made = @($want | Where-Object { -not (Test-Path -LiteralPath $_) })
         [array]::Reverse($made)
         $made
@@ -270,28 +326,43 @@ try {
             New-Layout $tasks $files
         }
         $r = Invoke-Scan $c.id
+        # 증거 순서 칸 — scan.json 의 증거 id 차례(메뉴의 찾은 것 목록이 그 차례로 앞 10줄을 보인다)에서 그 규칙의 증거 자리.
+        $orderNote = ''
+        $orderOk = $true
+        if ($c.ContainsKey('order')) {
+            $sjFile = Join-Path $logRoot ("{0}-scan.json" -f $c.id)
+            Copy-Item -FromSession $session -LiteralPath ("$g\out\{0}\scan.json" -f $c.id) -Destination $sjFile -Force
+            $sj = [IO.File]::ReadAllText($sjFile) | ConvertFrom-Json
+            $evIds = @($sj.groups | ForEach-Object { @($_.evidence) } | Where-Object { $_ })
+            $orderAt = -1
+            for ($i = 0; $i -lt $evIds.Count; $i++) { if ($evIds[$i].StartsWith($c.order + '#')) { $orderAt = $i; break } }
+            $orderOk = ($orderAt -ge 0) -and ($orderAt -lt 10)
+            $orderNote = (' · 증거 {0}개 가운데 {1} 의 첫 자리 {2}' -f $evIds.Count, $c.order, ($orderAt + 1))
+        }
         Invoke-Command -Session $session -ArgumentList $guestTools.ToString() -ScriptBlock {
             param($tools)
             . ([scriptblock]::Create($tools))
             Clear-Layout @()
         }
         if ($c.id -eq 'N1') { $baseTraces = $r.traces }
-        $ok = ($r.exit -eq $c.expect) -and ($r.threats -eq $c.threats)
+        $ok = ($r.exit -eq $c.expect) -and ($r.threats -eq $c.threats) -and $orderOk
         if ($c.ContainsKey('tracesUp')) {
             if ($c.tracesUp) { $ok = $ok -and ($r.traces -gt $baseTraces) } else { $ok = $ok -and ($r.traces -eq $baseTraces) }
         }
-        Check $c.id ('{0} → {1}' -f $c.what, $c.expect) $ok ('종료 {0} · 위협 {1} · 흔적 {2}(바탕 {3})' -f $r.exit, $r.threats, $r.traces, $baseTraces)
+        Check $c.id ('{0} → {1}' -f $c.what, $c.expect) $ok ('종료 {0} · 위협 {1} · 흔적 {2}(바탕 {3}){4}' -f $r.exit, $r.threats, $r.traces, $baseTraces, $orderNote)
     }
 
-    # R1 — 실물: 아무것도 놓지 않은 랩의 scan 과 그 수집본의 evaluate 가 같은 종료 코드.
+    # R1 — 실물: 아무것도 놓지 않은 랩의 scan 과, 그 scan 이 남긴 수집본(artifacts.json)의 evaluate 가 같은 종료 코드.
+    # collect 단독의 수집본은 바탕으로 쓰지 않는다 — collect_extra 의 ref(빌드 기록의 본문)는 평가 뒤에 풀려 collect 에는 담기지
+    # 않는다(컴파일된 default.aspx 가 있는 IIS 기계에서 evaluate 가 6 으로 갈린다). collect 는 끝나는지만 본다.
     $scan = Invoke-Scan 'R1-scan'
     $col = Invoke-GuestExe -Session $session -Path "$g\remedy.exe" -WorkingDirectory $g `
-        -Arguments @('collect', '--plugin', "$g\plugins\$rule\plugin.yaml", '--out', "$g\base.json")
+        -Arguments @('collect', '--plugin', "$g\plugins\$rule\plugin.yaml", '--out', "$g\collect.json")
     $baseFile = Join-Path $logRoot 'base.json'
-    Copy-Item -FromSession $session -LiteralPath "$g\base.json" -Destination $baseFile -Force
+    Copy-Item -FromSession $session -LiteralPath "$g\out\R1-scan\artifacts.json" -Destination $baseFile -Force
     $be = Invoke-HostRemedy @('evaluate', '--artifacts', $baseFile, '--plugin', $pluginYaml, '--out', (Join-Path $logRoot 'R1-eval.json'))
     [IO.File]::WriteAllText((Join-Path $logRoot 'R1-eval.txt'), ("exit={0}`n{1}" -f $be.exit, $be.screen), $utf8)
-    Check 'R1' '실물 — scan 의 종료 코드 = 그 수집본의 evaluate 종료 코드' (($scan.exit -eq $be.exit) -and ($col.exit -in @(0, 6))) ('scan {0} · collect {1} · evaluate {2}' -f $scan.exit, $col.exit, $be.exit)
+    Check 'R1' '실물 — scan 의 종료 코드 = 그 scan 이 남긴 수집본의 evaluate 종료 코드' (($scan.exit -eq $be.exit) -and ($col.exit -in @(0, 6))) ('scan {0} · collect {1} · evaluate {2}' -f $scan.exit, $col.exit, $be.exit)
 
     # H — 해시 칸: 실물 수집본에 파일 레코드 하나를 넣는다(다 보지 못한 표지는 지운다 — 칸의 판정만 잰다).
     $base = [IO.File]::ReadAllText($baseFile) | ConvertFrom-Json
