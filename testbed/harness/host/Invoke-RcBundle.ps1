@@ -138,20 +138,21 @@ if (-not (Test-Path -LiteralPath $phpZip)) {
 if (-not (Test-Path -LiteralPath $phpZip)) { Stop-Setup 'PHP 8.3.35 zip 을 받지 못했다(windows.php.net)' }
 if ((Get-FileHash -LiteralPath $phpZip -Algorithm SHA256).Hash.ToLower() -ne $phpSha) { Stop-Setup "PHP zip 의 SHA-256 이 다르다: $phpZip" }
 
-# Apache Lounge 의 고친 판 2.4.71 — Apache 하네스의 진짜 설치본이다. Apache Lounge 는 옛 판을 내려받게 두지 않으므로
-# (새 판이 나오면 이 주소가 사라진다) 한 번 받은 zip 을 이 자리에 둔다. SHA-256 은 그 내려받기 자리의 `.txt` 값이다.
-$apacheZip = Join-Path $Inputs 'httpd-2.4.71-261112-Win64-VS18.zip'
-$apacheSha = '44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc'
+# Apache Lounge 의 고친 판 2.4.72 — Apache 하네스의 진짜 설치본이다. Apache Lounge 는 옛 판을 내려받게 두지 않으므로
+# (새 판이 나오면 이 주소가 사라진다 — 2.4.71 zip 이 2026-12-17 에 내려져 바꿨다) 한 번 받은 zip 을 이 자리에 둔다.
+# SHA-256 은 그 내려받기 자리의 `.txt` 값이다. 하네스 머리의 `# 입력:` 줄과 같은 판이어야 한다.
+$apacheZip = Join-Path $Inputs 'httpd-2.4.72-261209-Win64-VS18.zip'
+$apacheSha = '12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2'
 if (-not (Test-Path -LiteralPath $apacheZip)) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'
     try {
-        Invoke-WebRequest -Uri 'https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip' `
+        Invoke-WebRequest -Uri 'https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip' `
             -OutFile "$apacheZip.part" -UseBasicParsing
         Move-Item "$apacheZip.part" $apacheZip
     } catch { Remove-Item "$apacheZip.part" -ErrorAction SilentlyContinue }
 }
-if (-not (Test-Path -LiteralPath $apacheZip)) { Stop-Setup 'Apache Lounge 2.4.71 zip 을 받지 못했다(apachelounge.com) — 받아 둔 것을 이 자리에 둔다' }
+if (-not (Test-Path -LiteralPath $apacheZip)) { Stop-Setup 'Apache Lounge 2.4.72 zip 을 받지 못했다(apachelounge.com) — 받아 둔 것을 이 자리에 둔다' }
 if ((Get-FileHash -LiteralPath $apacheZip -Algorithm SHA256).Hash.ToLower() -ne $apacheSha) { Stop-Setup "Apache zip 의 SHA-256 이 다르다: $apacheZip" }
 
 # Eclipse Temurin 17.0.21+9 의 Windows x64 zip — Java4Shell 점검 룰 하네스가 읽는 **진짜 JDK** 다(그 안의 `bin\java.exe` 와
