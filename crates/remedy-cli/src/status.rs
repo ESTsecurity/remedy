@@ -143,11 +143,12 @@ pub(crate) fn take(all: Vec<OsString>) -> Result<(Vec<OsString>, Option<OsString
     let Some(path) = path else {
         return Ok((rest, None));
     };
-    // 다른 낱말(실행 파일 포함)과 같은 파일이면 받지 않는다 — 시작에 지우고 끝에 덮어쓰기 때문이다.
+    // 다른 낱말(실행 파일 포함)과 같은 파일이면 받지 않는다 — 시작에 지우고 끝에 덮어쓰기 때문이다. 같은 **항목**을 본다
+    // ([`same_entry`] — 공유 경로 · bind mount 별명도). 하드 링크(다른 항목)는 지우고 덮어써도 다른 이름의 바이트가 남아 받는다.
     let exe = std::env::current_exe().ok().map(PathBuf::into_os_string);
     let others = program.iter().chain(rest.iter()).chain(exe.iter());
     for other in others {
-        if same_file(&path, other) {
+        if same_entry(&path, other) {
             return Err(Refusal::SameAs(other.to_string_lossy().into_owned()));
         }
     }
@@ -187,7 +188,8 @@ fn state_dirs(rest: &[OsString]) -> Vec<PathBuf> {
 }
 
 /// 파일이 그 폴더 바로 안에 있는가 — 파일의 폴더와 그 폴더를 같은 [`resolved`] 로 편 자리가 같다(Windows 는 대소문자를
-/// 가리지 않는다). 아직 없는 결과 폴더도 같은 꼴로 펴 견준다.
+/// 가리지 않는다). 아직 없는 결과 폴더도 같은 꼴로 펴 견준다. 둘 다 디스크에 있으면 [`identity`] 도 견준다 — 공유 경로 ·
+/// bind mount 로 그 폴더를 가리켜도 같은 폴더다(2026-12-17).
 fn directly_in(file: &OsStr, dir: &OsStr) -> bool {
     if file.is_empty() || dir.is_empty() {
         return false;
@@ -198,14 +200,16 @@ fn directly_in(file: &OsStr, dir: &OsStr) -> bool {
     let Some(parent) = abs.parent() else {
         return false;
     };
-    match (resolved(parent), resolved(Path::new(dir))) {
+    let by_name = match (resolved(parent), resolved(Path::new(dir))) {
         (Some(x), Some(y)) => fold(&x) == fold(&y),
         _ => false,
-    }
+    };
+    by_name || same_identity(parent, Path::new(dir))
 }
 
 /// 두 낱말이 같은 파일을 가리키는가 — 글이 같거나, 절대 경로로 편 꼴이 같거나(Windows 는 대소문자를 가리지 않는다),
-/// 둘 다(또는 그 폴더가) 디스크에 있어 링크를 푼 자리가 같다. `restore` 의 `--events` 도 이것으로 가린다.
+/// 둘 다(또는 그 폴더가) 디스크에 있어 링크를 푼 자리가 같다. 글자 판정이다 — `--events` 의 판정은 이것과 신원을 함께 보는
+/// [`same_place`], 상태 파일의 판정은 [`same_entry`] 다.
 pub(crate) fn same_file(a: &OsStr, b: &OsStr) -> bool {
     if a == b {
         return true;
@@ -219,13 +223,127 @@ pub(crate) fn same_file(a: &OsStr, b: &OsStr) -> bool {
     }
 }
 
-/// `p` 가 폴더 `dir` 안(몇 겹 아래든)에 있는가 — 둘 다 [`resolved`] 로 편 자리로 견준다(Windows 는 대소문자를 가리지
-/// 않는다). `restore` 의 `--events` 가 상태 폴더 · 되돌릴 폴더 안인지 이것으로 본다.
-pub(crate) fn inside(p: &OsStr, dir: &Path) -> bool {
-    match (resolved(Path::new(p)), resolved(dir)) {
-        (Some(x), Some(y)) => PathBuf::from(fold(&x)).starts_with(PathBuf::from(fold(&y))),
+/// 두 낱말이 같은 자리인가 — [`same_file`] 이거나, 둘 다 디스크에 있고 [`identity`] 가 같다(하드 링크 · 공유 경로 ·
+/// bind mount 처럼 같은 자리의 다른 이름 — 2026-12-17). 이벤트 파일처럼 **열 때 비우는** 자리가 이것으로 가린다 — 하드
+/// 링크도 비우면 다른 이름의 바이트가 함께 0 이 된다.
+pub(crate) fn same_place(a: &OsStr, b: &OsStr) -> bool {
+    same_file(a, b) || (!a.is_empty() && !b.is_empty() && same_identity(Path::new(a), Path::new(b)))
+}
+
+/// 두 낱말이 같은 **항목**(폴더 안의 한 이름)인가 — [`same_file`] 이거나, 이름이 같고(Windows 는 대소문자를 가리지 않는다)
+/// 두 폴더의 [`identity`] 가 같다(공유 경로 · bind mount 로 같은 폴더를 가리킨 별명 — 2026-12-17). 이름은 그 항목이 디스크에
+/// 있으면 편 이름(Windows 의 8.3 짧은 이름을 긴 이름으로)으로 견준다. 하드 링크(다른 항목)는 같은 항목이 아니다 — 상태
+/// 파일처럼 그 이름을 지우고 이름 바꾸기로 덮는 자리는 하드 링크면 다른 이름의 바이트가 남는다.
+pub(crate) fn same_entry(a: &OsStr, b: &OsStr) -> bool {
+    if same_file(a, b) {
+        return true;
+    }
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let (Ok(x), Ok(y)) = (
+        std::path::absolute(Path::new(a)),
+        std::path::absolute(Path::new(b)),
+    ) else {
+        return false;
+    };
+    match (entry_name(&x), entry_name(&y), x.parent(), y.parent()) {
+        (Some(nx), Some(ny), Some(px), Some(py)) => {
+            fold(Path::new(&nx)) == fold(Path::new(&ny)) && same_identity(px, py)
+        }
         _ => false,
     }
+}
+
+/// 항목의 이름 — 디스크에 있으면 링크를 푼 자리의 이름(Windows 는 8.3 짧은 이름이 긴 이름으로 펴진다), 없으면 적은 이름.
+/// 끝 성분 자체가 링크면 그 링크의 이름이다(링크를 푼 대상의 이름이 아니다 — 지우는 것은 그 이름이다).
+fn entry_name(p: &Path) -> Option<OsString> {
+    let written = p.file_name()?;
+    let is_link = std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    if !is_link {
+        if let Some(n) = std::fs::canonicalize(p)
+            .ok()
+            .as_deref()
+            .and_then(Path::file_name)
+        {
+            return Some(n.to_os_string());
+        }
+    }
+    Some(written.to_os_string())
+}
+
+/// `p` 가 폴더 `dir` 안(몇 겹 아래든)에 있는가 — 둘 다 [`resolved`] 로 편 자리로 견준다(Windows 는 대소문자를 가리지
+/// 않는다). 그 폴더가 디스크에 있으면 `p` 의 조상(있는 것)마다 [`identity`] 도 견준다 — 공유 경로 · bind mount 로 그 폴더를
+/// 가리킨 이름도 그 안이다(2026-12-17). `restore` 의 `--events` 가 상태 폴더 · 되돌릴 폴더 안인지 이것으로 본다.
+pub(crate) fn inside(p: &OsStr, dir: &Path) -> bool {
+    let by_name = match (resolved(Path::new(p)), resolved(dir)) {
+        (Some(x), Some(y)) => PathBuf::from(fold(&x)).starts_with(PathBuf::from(fold(&y))),
+        _ => false,
+    };
+    by_name || inside_by_identity(Path::new(p), dir)
+}
+
+/// [`inside`] 의 신원 쪽 — `p` 와 그 조상 가운데 `dir` 과 [`identity`] 가 같은 것이 있는가. 없는 조상은 신원이 없어 건너뛴다.
+/// 조상은 [`resolved`](커널이 `..` 와 링크를 편 자리)에서 올라간다 — 글자 경로(`absolute` — POSIX 는 `..` 를 남긴다)의
+/// 조상을 올라가면 `<그 폴더>/../x` 처럼 그 폴더를 빠져나오는 경로를 그 안으로 읽는다(2026-12-17 검토). 공유 경로 · bind
+/// mount 의 이름은 `canonicalize` 가 펴지 않아 그대로 남는다.
+fn inside_by_identity(p: &Path, dir: &Path) -> bool {
+    if p.as_os_str().is_empty() {
+        return false;
+    }
+    let Some(want) = identity(dir) else {
+        return false;
+    };
+    let Some(abs) = resolved(p) else {
+        return false;
+    };
+    let mut at = Some(abs.as_path());
+    while let Some(x) = at {
+        if identity(x) == Some(want) {
+            return true;
+        }
+        at = x.parent();
+    }
+    false
+}
+
+/// 두 경로가 디스크의 같은 파일 · 폴더인가 — 둘 다 [`identity`] 가 있고 같다. 어느 하나라도 모르면 같지 않다(글자 판정에
+/// 맡긴다).
+fn same_identity(a: &Path, b: &Path) -> bool {
+    matches!((identity(a), identity(b)), (Some(x), Some(y)) if x == y)
+}
+
+/// 디스크의 신원 — 같은 자리를 다른 이름(하드 링크 · 공유 경로 루프백 · bind mount)으로 가리켜도 같다(2026-12-17). 리눅스는
+/// 장치 · inode(`st_dev` · `st_ino`), Windows 는 볼륨 일련번호 · 64비트 파일 색인. 링크는 따라간다. **보통 파일 · 폴더만**
+/// 본다 — 장치 · 파이프 · FIFO 는 읽기로 열지 않는다(Windows 는 신원을 보려면 읽기로 연다 · 그 앞의 `metadata` 는 전부터
+/// `canonicalize` 처럼 접근 없이 연다). 없거나 · 열지 못하거나 · 색인이 0 이나 -1 이면 `None`(모름 — 0 을 돌려주는 원격
+/// 파일 시스템 · ReFS 가 64비트로 옮기지 못한 128비트 색인의 -1 표지). 한계(연동 계약 §2): 리눅스 NFS · CIFS 루프백 마운트는
+/// 장치가 달라 같다고 보지 못하고, ReFS 는 64비트 색인으로 견준다.
+fn identity(p: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(p).ok()?;
+    if !(m.is_file() || m.is_dir()) {
+        return None;
+    }
+    platform_identity(p, &m)
+}
+
+#[cfg(unix)]
+fn platform_identity(_p: &Path, m: &std::fs::Metadata) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    (m.ino() != 0).then(|| (m.dev(), m.ino()))
+}
+
+#[cfg(windows)]
+fn platform_identity(p: &Path, _m: &std::fs::Metadata) -> Option<(u64, u64)> {
+    let h = winapi_util::Handle::from_path_any(p).ok()?;
+    let i = winapi_util::file::information(&h).ok()?;
+    let x = i.file_index();
+    (x != 0 && x != u64::MAX).then(|| (i.volume_serial_number(), x))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn platform_identity(_p: &Path, _m: &std::fs::Metadata) -> Option<(u64, u64)> {
+    None
 }
 
 /// 디스크의 자리 — 파일이 있으면 링크를 푼 자리, 없으면 **있는 가장 가까운 조상**의 링크를 푼 자리 + 나머지 성분,
@@ -312,6 +430,115 @@ fn not_a_plain_file() -> std::io::Error {
         std::io::ErrorKind::InvalidInput,
         "보통 파일의 자리가 아닙니다(링크 · 폴더 · 장치 · 파일 이름으로 끝나지 않는 경로) / not a place for a plain file (a link, folder, device or a path that does not end in a file name)",
     )
+}
+
+/// `--events` 의 파일을 연다 — **보통 파일 자리만**(2026-12-17). 그 자리에 보통 파일이 아닌 것(링크 · 폴더 · 장치 · FIFO —
+/// 리눅스 `/dev/null` · Windows `NUL` · `CON`)이 있으면 열지 않는다([`plain_place`]): 장치에 쓴 줄은 남지 않고, FIFO 는 읽는
+/// 쪽이 없으면 여는 데서 멈춘다(잠금을 쥔 채). 없으면 만든다. 연 뒤에도 보통 파일인지 다시 보고 **그때만 비운다** — 연
+/// 사이에 자리가 바뀌었어도 비우지 않는다(리눅스는 끝 성분의 링크를 따라가지 않고 FIFO 에서 기다리지 않게 연다).
+///
+/// 이미 있는 파일이 **다른 이름(하드 링크)도 가졌으면** 비우지 않는다 — 비우면 그 이름의 바이트도 0 이 되는데, 그 이름이
+/// 상태 폴더의 `machine.key` · 격리물 · 저널이나 치료 대상인지는 이름으로 알 수 없다(2026-12-17). 링크 수는 **연 핸들로**
+/// 본다(비우지 않고 연다 — 경로를 다시 열면 그 사이에 자리가 바뀔 수 있다). 거절 글은 화면 언어(`lang`)로 낸다 — 이 글은
+/// 언어를 정한 뒤의 실패 글(`output_unwritable` · `events_file`)에 실린다.
+pub(crate) fn open_events_file(path: &Path, lang: Lang) -> std::io::Result<std::fs::File> {
+    plain_place(path, lang)?;
+    let f = open_without_truncating(path)?;
+    let m = match f.metadata() {
+        Ok(m) if m.is_file() => m,
+        _ => return Err(not_a_plain_place(lang)),
+    };
+    if link_count(&f, &m)? > 1 {
+        return Err(has_other_names(lang));
+    }
+    f.set_len(0)?;
+    Ok(f)
+}
+
+/// 쓰기로 열되 비우지 않는다(없으면 만든다). 리눅스는 끝 성분의 링크를 따라가지 않고(`O_NOFOLLOW`) FIFO 에서 기다리지
+/// 않게(`O_NONBLOCK` — 읽는 쪽 없는 FIFO 는 `ENXIO`) 연다. 임대(lease)가 걸린 보통 파일은 `O_NONBLOCK` 이면 곧바로
+/// `EAGAIN` 이라, 그때만 `O_NONBLOCK` 을 빼고 한 번 더 연다 — 1.38.1 처럼 임대가 풀릴 때까지 기다려 연다(2026-12-17 검토 실측).
+fn open_without_truncating(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        o.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        match o.open(path) {
+            Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => {
+                o.custom_flags(libc::O_NOFOLLOW);
+                o.open(path)
+            }
+            r => r,
+        }
+    }
+    #[cfg(not(unix))]
+    o.open(path)
+}
+
+/// 열기 전의 판정 — 그 자리가 비었거나(새 파일) 보통 파일이면 받는다. 링크 · 폴더 · 장치 · FIFO 면 받지 않는다 — 연 뒤에도
+/// 보지만 **장치는 열지 않으려고** 먼저 본다(리눅스에는 열기만 해도 움직이는 장치가 있다). Windows 의 장치 이름(`NUL` ·
+/// `CON` · `\\.\…`)은 `symlink_metadata` 가 '없음' 이 아닌 오류를 내 그것도 받지 않는다(2026-12-17 실측).
+pub(crate) fn plain_place(path: &Path, lang: Lang) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_file() => Ok(()),
+        Ok(_) => Err(not_a_plain_place(lang)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(std::io::Error::new(
+            e.kind(),
+            format!(
+                "{}: {e}",
+                lang.t(
+                    "그 자리가 보통 파일인지 확인하지 못해 열지 않습니다",
+                    "could not check that the place is a plain file, so it is not opened"
+                )
+            ),
+        )),
+    }
+}
+
+/// [`open_events_file`] 가 열지 않는 자리 — 보통 파일이 아니다.
+fn not_a_plain_place(lang: Lang) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        lang.t(
+            "보통 파일의 자리가 아닙니다(폴더 · 링크 · 장치 · FIFO) — 새 파일 경로를 주십시오",
+            "not a place for a plain file (a folder, link, device or FIFO); give a new file path",
+        ),
+    )
+}
+
+/// [`open_events_file`] 가 비우지 않는 파일 — 다른 이름(하드 링크)도 가졌다.
+fn has_other_names(lang: Lang) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        lang.t(
+            "다른 이름(하드 링크)도 가진 파일이라 비우지 않습니다 — 새 파일 경로를 주십시오",
+            "the file also has other names (hard links), so it is not emptied; give a new file path",
+        ),
+    )
+}
+
+/// 연 파일의 이름 수(하드 링크 수) — 리눅스 `st_nlink`(연 핸들의 fstat), Windows 연 핸들의 파일 정보. 읽지 못하면 오류다 —
+/// 모른 채 비우지 않는다(Windows 는 `metadata` 가 같은 호출로 이미 성공했다).
+fn link_count(f: &std::fs::File, m: &std::fs::Metadata) -> std::io::Result<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let _ = f;
+        Ok(m.nlink())
+    }
+    #[cfg(windows)]
+    {
+        let _ = m;
+        winapi_util::file::information(f).map(|i| i.number_of_links())
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (f, m);
+        Ok(1)
+    }
 }
 
 /// 상태 파일을 쓰지 못했다.
