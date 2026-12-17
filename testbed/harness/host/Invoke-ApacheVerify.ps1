@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 # 룰: apache-http2-check-windows — 묶어 낸 출시의 필수 점검 ① 이 이 하네스를 찾아 아래 입력으로 돌린다(Invoke-RuleHarness.ps1 · -Package · -LogDir)
-# 입력: -ApacheZip httpd-2.4.71-261112-Win64-VS18.zip 44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip
+# 입력: -ApacheZip httpd-2.4.72-261209-Win64-VS18.zip 12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2 https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip
 <#
 .SYNOPSIS
     Apache HTTP/2 점검 룰(apache-http2-check-windows)을 랩 VM 에서 잰다 — 설치본 모양마다 종료 코드와 화면.
@@ -8,25 +8,29 @@
 .DESCRIPTION
     `-Package` 는 `remedy-windows-x64` 폴더다(내려받아 푼 배포본, 또는 같은 차례로 꾸린 개발 꾸러미). 그 remedy.exe 와
     그 안의 `plugins\apache-http2-check-windows` 를 그대로 쓴다 — 배포 앵커를 박은 실행 파일은 배포 키로 서명한 룰만
-    받는다. `-ApacheZip` 은 Apache Lounge 의 `httpd-2.4.71-261112-Win64-VS18.zip` 이다(SHA-256 을 이 스크립트가 대조한다).
+    받는다. `-ApacheZip` 은 Apache Lounge 의 `httpd-2.4.72-261209-Win64-VS18.zip` 이다(SHA-256 을 이 스크립트가 대조한다 —
+    값은 그 내려받기 자리의 `.txt` 와 같다). Apache Lounge 는 옛 판을 내려받게 두지 않는다 — 처음 쓴 2.4.71 zip
+    (`httpd-2.4.71-261112-Win64-VS18.zip`)이 2026-12-17 에 내려져 지금 판으로 바꿨다. 두 판의 `conf\httpd.conf` ·
+    `conf\extra\httpd-ssl.conf` 는 바이트가 같고, 서버 판만 `Apache/2.4.72 (Win64)` 로 고친 판(2.4.71 이상)이라 칸의 기대가
+    그대로다. 새 판이 나와 이 주소가 사라지면 같은 차례로 바꾼다(`Invoke-RcBundle.ps1` 의 같은 줄도).
 
     # 무해한가
 
-    실검체는 없다. 진짜 Apache 는 Apache Lounge 의 고친 판 2.4.71 zip 하나이고 **실행하지 않는다**(파일만 둔다). 취약한
-    판은 자리 채우기다 — 서버 판 문자열(`Apache/2.4.65 (Win64)`)만 담은 작은 `libhttpd.dll` 에, 설정은 2.4.71 의
+    실검체는 없다. 진짜 Apache 는 Apache Lounge 의 고친 판 2.4.72 zip 하나이고 **실행하지 않는다**(파일만 둔다). 취약한
+    판은 자리 채우기다 — 서버 판 문자열(`Apache/2.4.65 (Win64)`)만 담은 작은 `libhttpd.dll` 에, 설정은 진짜 트리의
     `httpd.conf` · `extra\httpd-ssl.conf` 를 고쳐 쓴다. 자리 밖 서비스는 만들기만 하고 시작하지 않는다. 자리 밖 프로세스는
     Windows 의 `PING.EXE` 사본을 `httpd.exe` 이름으로 잠깐 띄운다. 놓은 것은 경우마다, 그리고 끝에 모두 치운다.
 
     # 무엇을 재나
 
-      R  진짜 2.4.71 2 — HTTP/2 를 다 켬 0 · 기본 설정 0
+      R  진짜 2.4.72 2 — HTTP/2 를 다 켬 0 · 기본 설정 0
       V  Apache Lounge 자리(C:\Apache24) 자리 채우기 12 — 2.4.65 + h2 2 · 기본 설정 6 · 모듈만 6 · Protocols 만 6 ·
          Protocols 가 extra\httpd-ssl.conf 에 2 · 2.4.70 h2c 만 2 · 2.4.55 2 · 2.4.54 0 · 주석 Protocols 6 · 2.2.34 0 ·
          서버 판 없음 6 · conf\original 에만 켠 줄 6
       L  다른 자리 4(2.4.65 + h2) — XAMPP · WampServer · Laragon · 옛 설치 프로그램 모두 2
-      G  설치본 둘 3 — XAMPP 2.4.65 기본 + Apache24 2.4.71 h2 6(2 가 아니다 — 설치본마다 가른다) · 둘 다 h2 2 ·
-         WampServer 2.4.65 기본 + XAMPP 2.4.71 h2 6
-      O  자리 밖 3 — 서비스(만들기만) 6 · 도는 httpd.exe 6 · 자리 안 서비스 + 진짜 2.4.71 0
+      G  설치본 둘 3 — XAMPP 2.4.65 기본 + Apache24 진짜 2.4.72 h2 6(2 가 아니다 — 설치본마다 가른다) · 둘 다 h2 2 ·
+         WampServer 2.4.65 기본 + XAMPP 2.4.71(자리 채우기) h2 6
+      O  자리 밖 3 — 서비스(만들기만) 6 · 도는 httpd.exe 6 · 자리 안 서비스 + 진짜 2.4.72 0
       N  Apache 없음 1 — 0
       S  화면 4 — 취약의 CVE 문구 · 흔적 없음의 까닭 · 판 없음의 까닭 · 자리 밖의 까닭
       K  개인키 1 — conf\private\server.key 의 표지가 결과 파일 · 화면에 0
@@ -36,7 +40,7 @@
 
 .EXAMPLE
     .\testbed\harness\host\Invoke-ApacheVerify.ps1 -Package D:\dl\x\remedy-windows-x64 `
-        -ApacheZip testbed\harness\results\rc-inputs\httpd-2.4.71-261112-Win64-VS18.zip -LogDir D:\dl\apache-win
+        -ApacheZip testbed\harness\results\rc-inputs\httpd-2.4.72-261209-Win64-VS18.zip -LogDir D:\dl\apache-win
 #>
 param(
     [Parameter(Mandatory = $true)][string] $Package,
@@ -47,7 +51,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'VmSession.ps1')
 
-$zipSha = '44961A929DFF16B767B3ADBCEA55760A942A00239B2891DC55806BE34029E1FC'
+$zipSha = '12940BA85884332B3CBF6C0E3B03DD74819087DF6BC42032B4105B7D847C61A2'
 $rule = 'apache-http2-check-windows'
 $exe = Join-Path $Package 'remedy.exe'
 $ruleDir = Join-Path $Package "plugins\$rule"
@@ -109,7 +113,7 @@ $guestTools = {
         [IO.File]::WriteAllText("$conf\extra\httpd-ssl.conf", $ssl)
         [IO.File]::WriteAllText("$conf\original\httpd.conf", $orig)
     }
-    # 판: real(진짜 2.4.71 트리) · 2.x.y(자리 채우기 DLL) · none(서버 판 없는 DLL). 설치본 하나는 `자리|판|설정 꼴`
+    # 판: real(진짜 2.4.72 트리) · 2.x.y(자리 채우기 DLL) · none(서버 판 없는 DLL). 설치본 하나는 `자리|판|설정 꼴`
     # 한 줄로 넘긴다 — 원소 하나인 배열 안의 배열은 PowerShell 이 펴 버린다.
     function New-Install([string] $line) {
         $root, $version, $mode = $line -split '\|'
@@ -127,8 +131,8 @@ $guestTools = {
 }
 
 $cases = @(
-    @{ id = 'R1'; what = '진짜 2.4.71 · HTTP/2 를 다 켬'; expect = 0; installs = @('C:\Apache24|real|full') },
-    @{ id = 'R2'; what = '진짜 2.4.71 · 기본 설정'; expect = 0; installs = @('C:\Apache24|real|off') },
+    @{ id = 'R1'; what = '진짜 2.4.72 · HTTP/2 를 다 켬'; expect = 0; installs = @('C:\Apache24|real|full') },
+    @{ id = 'R2'; what = '진짜 2.4.72 · 기본 설정'; expect = 0; installs = @('C:\Apache24|real|off') },
     @{ id = 'V1'; what = 'Apache24 2.4.65 · HTTP/2 를 다 켬'; expect = 2; installs = @('C:\Apache24|2.4.65|full');
        screen = 'CVE-2026-119618 · 2.4.71 이상으로 올리십시오' },
     @{ id = 'V2'; what = 'Apache24 2.4.65 · 기본 설정'; expect = 6; installs = @('C:\Apache24|2.4.65|off');
@@ -149,16 +153,16 @@ $cases = @(
     @{ id = 'L3'; what = 'Laragon 2.4.65 · HTTP/2'; expect = 2; installs = @('C:\laragon\bin\apache\httpd-2.4.65-250724-win64-VS17|2.4.65|full') },
     @{ id = 'L4'; what = '옛 설치 프로그램 자리 2.4.65 · HTTP/2'; expect = 2;
        installs = @('C:\Program Files\Apache Software Foundation\Apache2.4|2.4.65|full') },
-    @{ id = 'G1'; what = 'XAMPP 2.4.65 기본 + Apache24 진짜 2.4.71 HTTP/2 — 설치본마다'; expect = 6;
+    @{ id = 'G1'; what = 'XAMPP 2.4.65 기본 + Apache24 진짜 2.4.72 HTTP/2 — 설치본마다'; expect = 6;
        installs = @('C:\xampp\apache|2.4.65|off', 'C:\Apache24|real|full') },
-    @{ id = 'G2'; what = 'XAMPP 2.4.65 HTTP/2 + Apache24 진짜 2.4.71 HTTP/2'; expect = 2;
+    @{ id = 'G2'; what = 'XAMPP 2.4.65 HTTP/2 + Apache24 진짜 2.4.72 HTTP/2'; expect = 2;
        installs = @('C:\xampp\apache|2.4.65|full', 'C:\Apache24|real|full') },
     @{ id = 'G3'; what = 'WampServer 2.4.65 기본 + XAMPP 2.4.71 HTTP/2'; expect = 6;
        installs = @('C:\wamp64\bin\apache\apache2.4.65|2.4.65|off', 'C:\xampp\apache|2.4.71|full') },
     @{ id = 'O1'; what = '자리 밖 Apache 서비스(만들기만)'; expect = 6; installs = @(); service = 'C:\web\apache\bin\httpd.exe';
        screen = '밖의 Apache(위 경로)가 서비스로 있거나 돌고 있어' },
     @{ id = 'O2'; what = '자리 밖에서 도는 httpd.exe'; expect = 6; installs = @(); process = 'C:\web\apache\bin\httpd.exe' },
-    @{ id = 'O3'; what = '자리 안 서비스 + 진짜 2.4.71'; expect = 0; installs = @('C:\Apache24|real|full');
+    @{ id = 'O3'; what = '자리 안 서비스 + 진짜 2.4.72'; expect = 0; installs = @('C:\Apache24|real|full');
        serviceIn = 'C:\Apache24\bin\httpd.exe' },
     @{ id = 'N1'; what = 'Apache 없음'; expect = 0; installs = @() },
     @{ id = 'K1'; what = 'Apache24 2.4.65 HTTP/2 + conf\private\server.key'; expect = 2; installs = @('C:\Apache24|2.4.65|full');
