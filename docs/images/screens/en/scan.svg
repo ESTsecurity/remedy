@@ -1,36 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="672" viewBox="0 0 1148 672" role="img">
-<title>remedy rules-2026.12.17 — Quick scan results and next steps</title>
-<rect width="1148" height="672" rx="8" fill="#0C0C0C"/>
-<rect x="16" y="596" width="261" height="20" fill="#CCCCCC"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1148" height="412" viewBox="0 0 1148 412" role="img">
+<title>remedy v1.39.0 — Quick scan results and next steps</title>
+<rect width="1148" height="412" rx="8" fill="#0C0C0C"/>
+<rect x="16" y="336" width="261" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
-<text x="16" y="31" textLength="621">Quick scan results — 12 items · found 3 · needs review 1 · no changes</text>
-<text x="34" y="51" textLength="864" fill="#C50F1F" font-weight="bold">✗ NemesIIS check (CVE-2026-142748, CVE-2026-105519) — Vulnerable. Review the items listed above.</text>
-<text x="52" y="71" textLength="657">Must do: Install both the December .NET update and the IIS urgent update.</text>
-<text x="133" y="91" textLength="549">Then restart the server (restarting IIS alone is not enough).</text>
-<text x="133" y="111" textLength="513">If it was exposed, check for compromise since December 8.</text>
-<text x="34" y="131" textLength="486" fill="#C50F1F" font-weight="bold">✗ EvilAI (Locust) Removal — Threat found, not treated.</text>
-<text x="52" y="151" textLength="612">Must do: If treated, restart the PC and sign in as an administrator.</text>
-<text x="133" y="171" textLength="567">Uninstall the fake app (such as PDF Editor) in Settings &gt; Apps.</text>
-<text x="133" y="191" textLength="585">Change passwords on another device and run a full antivirus scan.</text>
-<text x="34" y="211" textLength="729" fill="#C50F1F" font-weight="bold">✗ Java4Shell check (CVE-2026-114938) — Vulnerable. Review the items listed above.</text>
-<text x="34" y="231" textLength="1062" fill="#C19C00">! Node2Shell check (CVE-2026-111497) — Review needed: there is no basis to call the items listed above not vulnerable.</text>
-<text x="34" y="251" textLength="432">The other 8 — nothing found 8 · not applicable 0</text>
-<text x="34" y="271" textLength="522">1 item(s) left out — full scan only (it reads whole disks)</text>
-<text x="34" y="291" textLength="927">2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)</text>
-<text x="16" y="331" textLength="369">By product — the version that resolves it</text>
-<text x="34" y="351" textLength="1098">Microsoft IIS — upgrading C:\Windows\System32\inetsrv\iisutil.dll to 10.0.26100.34034 or later resolves: NemesIIS check (C</text>
-<text x="16" y="371" textLength="288">VE-2026-142748, CVE-2026-105519)</text>
-<text x="34" y="391" textLength="1098">Microsoft IIS — upgrading C:\Windows\Microsoft.NET\Framework64\v2.0.50727\System.Web.dll · C:\Windows\Microsoft.NET\Framew</text>
-<text x="16" y="411" textLength="1044">ork\v2.0.50727\System.Web.dll to 2.0.50727.9192 or later resolves: NemesIIS check (CVE-2026-142748, CVE-2026-105519)</text>
-<text x="34" y="431" textLength="1098">Microsoft IIS — upgrading C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll · C:\Windows\Microsoft.NET\Framew</text>
-<text x="16" y="451" textLength="1008">ork\v4.0.30319\System.Web.dll to 4.8.9366.0 or later resolves: NemesIIS check (CVE-2026-142748, CVE-2026-105519)</text>
-<text x="16" y="491" textLength="504">────────────────────────────────────────────────────────</text>
-<text x="16" y="511" textLength="36">Next</text>
-<text x="16" y="531" textLength="45">To do</text>
-<text x="34" y="551" textLength="333">1. Treat everything found (1 item(s))</text>
-<text x="16" y="571" textLength="81">If needed</text>
-<text x="34" y="591" textLength="477">2. Full scan (whole disks too · can take a long time)</text>
-<text x="16" y="611" textLength="261" fill="#0C0C0C">&gt; 0. Back to the menu (Enter)</text>
-<text x="16" y="651" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
+<text x="16" y="31" textLength="621">Quick scan results — 12 items · found 1 · needs review 1 · no changes</text>
+<text x="34" y="51" textLength="486" fill="#C50F1F" font-weight="bold">✗ EvilAI (Locust) Removal — Threat found, not treated.</text>
+<text x="52" y="71" textLength="612">Must do: If treated, restart the PC and sign in as an administrator.</text>
+<text x="133" y="91" textLength="567">Uninstall the fake app (such as PDF Editor) in Settings &gt; Apps.</text>
+<text x="133" y="111" textLength="585">Change passwords on another device and run a full antivirus scan.</text>
+<text x="34" y="131" textLength="1062" fill="#C19C00">! Node2Shell check (CVE-2026-111497) — Review needed: there is no basis to call the items listed above not vulnerable.</text>
+<text x="34" y="151" textLength="450">The other 10 — nothing found 10 · not applicable 0</text>
+<text x="34" y="171" textLength="522">1 item(s) left out — full scan only (it reads whole disks)</text>
+<text x="34" y="191" textLength="927">2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)</text>
+<text x="16" y="231" textLength="504">────────────────────────────────────────────────────────</text>
+<text x="16" y="251" textLength="36">Next</text>
+<text x="16" y="271" textLength="45">To do</text>
+<text x="34" y="291" textLength="333">1. Treat everything found (1 item(s))</text>
+<text x="16" y="311" textLength="81">If needed</text>
+<text x="34" y="331" textLength="477">2. Full scan (whole disks too · can take a long time)</text>
+<text x="16" y="351" textLength="261" fill="#0C0C0C">&gt; 0. Back to the menu (Enter)</text>
+<text x="16" y="391" textLength="594">↑↓ to move, Enter to choose · type a number · Ctrl+C twice to quit</text>
 </g>
 </svg>
