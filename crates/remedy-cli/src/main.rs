@@ -2228,40 +2228,139 @@ fn treatment_events_place(
     }
 }
 
+/// 이벤트 줄이 가는 곳 — 표준 출력이나 연 파일(시험은 실패하는 쓰기). 파일은 반쯤 쓴 줄을 지울 수 있다.
+trait EventsOut: std::io::Write + Send {
+    /// 앞에서 온전히 쓴 `len` 바이트만 남긴다 — 실패한 줄이 반쯤 남지 않게. 줄일 수 없는 곳(표준 출력)은 그대로 둔다.
+    fn keep_only(&mut self, len: u64) -> std::io::Result<()>;
+}
+
+impl EventsOut for std::io::Stdout {
+    fn keep_only(&mut self, _: u64) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl EventsOut for std::fs::File {
+    fn keep_only(&mut self, len: u64) -> std::io::Result<()> {
+        self.set_len(len)
+    }
+}
+
+/// 이벤트 줄을 쓰는 자리 — 온전히 쓴 바이트 수와, 한 번 실패했는가.
+struct EventsLane {
+    out: Box<dyn EventsOut>,
+    written: u64,
+    broken: bool,
+}
+
+impl EventsLane {
+    /// 한 줄(개행 포함)을 **한 번에** 쓴다 — 본문과 개행을 나눠 쓰면 그 사이에서 끊긴다. **처음 실패하면** 반쯤 쓴 줄을
+    /// 지우고 그 오류를 돌려주며, 그 뒤에는 쓰지 않는다(`None`) — 실패한 줄을 건너뛰고 다음 줄을 이어 쓰면 줄이 중간에
+    /// 빠지거나 반쯤 쓴 줄 뒤에 붙는다(목표 remedy_대응레이어_3단계 D2). 지우지 못하면(드묾) 마지막 줄이 개행 없이 남는다.
+    fn write_line(&mut self, line: &[u8]) -> Option<std::io::Error> {
+        if self.broken {
+            return None;
+        }
+        match self.out.write_all(line).and_then(|()| self.out.flush()) {
+            Ok(()) => {
+                self.written += line.len() as u64;
+                None
+            }
+            Err(e) => {
+                self.broken = true;
+                let _ = self.out.keep_only(self.written);
+                Some(e)
+            }
+        }
+    }
+}
+
 /// NDJSON 진행 이벤트를 내보내는 곳.
 ///
 /// **사람이 읽는 출력과 섞지 않는다.** 한 스트림에 섞으면 기계가 파싱할 수 없고,
 /// 파싱하려고 사람 쪽 문구를 건드리는 순간 그 문구가 사실상 API 가 된다.
+///
+/// **쓰지 못해도 하던 일은 멈추지 않는다** — 치료 · 되돌리기와 종료 코드는 그대로이고, 첫 실패에서 표준 오류에 주의 한
+/// 줄을 낸 뒤 더 쓰지 않는다([`EventsLane::write_line`] · 연동 계약 §2).
 struct NdjsonSink {
-    out: std::sync::Mutex<Box<dyn std::io::Write + Send>>,
+    lane: std::sync::Mutex<EventsLane>,
+    spec: String,
+    lang: remedy_core::report::Lang,
+    warn: Box<dyn Fn(String) + Send + Sync>,
 }
 
 impl NdjsonSink {
     /// `-` 는 표준 출력. 그 외에는 파일 — 보통 파일 자리만 연다([`status::open_events_file`] · 2026-12-17).
     fn open(spec: &str) -> Result<Self, String> {
-        let w: Box<dyn std::io::Write + Send> = if spec == "-" {
+        let lang = ui().lang;
+        let out: Box<dyn EventsOut> = if spec == "-" {
             Box::new(std::io::stdout())
         } else {
             Box::new(
-                status::open_events_file(std::path::Path::new(spec), ui().lang)
+                status::open_events_file(std::path::Path::new(spec), lang)
                     .map_err(|e| format!("{spec}: {e}"))?,
             )
         };
-        Ok(Self {
-            out: std::sync::Mutex::new(w),
-        })
+        Ok(Self::new(
+            spec,
+            out,
+            lang,
+            Box::new(|line| errln!("{line}")),
+        ))
     }
+
+    /// 쓰는 곳과 주의 줄을 내는 곳을 받아 짓는다 — 시험은 실패하는 쓰기와 줄을 모으는 곳을 준다.
+    fn new(
+        spec: &str,
+        out: Box<dyn EventsOut>,
+        lang: remedy_core::report::Lang,
+        warn: Box<dyn Fn(String) + Send + Sync>,
+    ) -> Self {
+        Self {
+            lane: std::sync::Mutex::new(EventsLane {
+                out,
+                written: 0,
+                broken: false,
+            }),
+            spec: spec.to_string(),
+            lang,
+            warn,
+        }
+    }
+}
+
+/// 이벤트 줄을 쓰지 못했다는 표준 오류 한 줄 — 이 뒤의 줄은 쓰지 않는다.
+fn events_unwritten(spec: &str, e: &std::io::Error, lang: remedy_core::report::Lang) -> String {
+    format!(
+        "{} {}",
+        lang.t("주의", "Note"),
+        lang.pick(
+            format!(
+                "이벤트 줄을 쓰지 못해 이 뒤의 줄은 쓰지 않습니다 — 하던 일은 계속하고 종료 코드는 그대로입니다 ({spec}): {e}"
+            ),
+            format!(
+                "could not write an event line, so no further lines will be written; the work goes on and the exit \
+                 code stands ({spec}): {e}"
+            ),
+        )
+    )
 }
 
 impl remedy_core::apply::Progress for NdjsonSink {
     fn emit(&self, event: &remedy_core::apply::Event<'_>) {
         // 이벤트마다 flush 한다. 진행률은 **도중에** 읽혀야 쓸모가 있고,
         // 크래시했을 때 마지막으로 무엇을 하고 있었는지도 여기 남는다.
-        if let Ok(mut w) = self.out.lock() {
-            if let Ok(line) = serde_json::to_string(event) {
-                let _ = writeln!(w, "{line}");
-                let _ = w.flush();
-            }
+        let Ok(mut line) = serde_json::to_vec(event) else {
+            return;
+        };
+        line.push(b'\n');
+        // 주의 줄은 잠금을 놓은 뒤에 낸다.
+        let failed = match self.lane.lock() {
+            Ok(mut lane) => lane.write_line(&line),
+            Err(_) => return,
+        };
+        if let Some(e) = failed {
+            (self.warn)(events_unwritten(&self.spec, &e, self.lang));
         }
     }
 }
