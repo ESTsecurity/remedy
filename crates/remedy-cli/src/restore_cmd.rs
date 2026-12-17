@@ -248,6 +248,70 @@ fn restore_failure(e: &remedy_core::restore::RestoreError) -> Failure {
     Failure::new(e.reason(), e.detail(), e.to_string())
 }
 
+/// 시험용 끊기 — **배포되는 바이너리에는 없다**(`debug_assertions` 가 꺼진 빌드에서는 아무것도 하지 않는 빈 구조다 —
+/// `main.rs` 의 `clear_mark` 와 같은 장치다).
+///
+/// 되돌리기가 항목을 쓸 때마다 `restore_entry` 를 내는지(몰아서 끝에 내지 않는지) 실행 파일 끝에서 재려면 도중에
+/// 끊을 자리가 있어야 한다 — `REMEDY_TEST_PANIC_AFTER_ENTRIES=<n>` 이면 항목 n 개를 쓰고 그 줄을 낸 바로 뒤에
+/// 패닉한다. 패닉 훅이 7 · `crashed` 로 끝내므로 이벤트 파일에는 그때까지 낸 줄만 남는다.
+#[cfg(debug_assertions)]
+struct EntryCut {
+    after: Option<usize>,
+    reported: usize,
+}
+
+#[cfg(debug_assertions)]
+impl EntryCut {
+    fn from_env() -> Self {
+        let after = std::env::var("REMEDY_TEST_PANIC_AFTER_ENTRIES")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|n| *n > 0);
+        if let Some(n) = after {
+            // 조용히 지나가지 않는다 — 무엇이 되돌리기를 끊었는지 남는다.
+            errln!(
+                "{}",
+                ui().lang.pick(
+                    format!(
+                        "알림: REMEDY_TEST_PANIC_AFTER_ENTRIES 가 항목 {n}개를 쓴 뒤 패닉하게 했습니다 (개발 빌드 전용)"
+                    ),
+                    format!(
+                        "Notice: REMEDY_TEST_PANIC_AFTER_ENTRIES makes this run panic after {n} entr(ies) are \
+                         written (development builds only)"
+                    ),
+                )
+            );
+        }
+        Self { after, reported: 0 }
+    }
+
+    /// 항목 하나의 줄을 냈다 — n 번째면 패닉한다.
+    fn reported(&mut self, lang: remedy_sdk::i18n::Lang) {
+        self.reported += 1;
+        if self.after == Some(self.reported) {
+            panic!(
+                "{}",
+                lang.t(
+                    "REMEDY_TEST_PANIC_AFTER_ENTRIES: 개발 빌드 전용 패닉 시험",
+                    "REMEDY_TEST_PANIC_AFTER_ENTRIES: panic test (development builds only)"
+                )
+            );
+        }
+    }
+}
+
+#[cfg(not(debug_assertions))]
+struct EntryCut;
+
+#[cfg(not(debug_assertions))]
+impl EntryCut {
+    fn from_env() -> Self {
+        Self
+    }
+
+    fn reported(&mut self, _lang: remedy_sdk::i18n::Lang) {}
+}
+
 /// 격리물이 놓인 **상태 폴더** — [`home_state_dir`] 이 그 위 폴더를 가리키고 그 폴더가 상태 폴더의 꼴(`machine.key` 나
 /// `journal`)일 때만이다. 넘겨받은 격리물을 사람이 만든 `quarantine` 폴더에 두었으면 그 위는 상태 폴더가 아니다 —
 /// `--events` · `--status-file` 이 받지 않는 자리를 이것으로 넓힌다(2026-12-15).
@@ -688,6 +752,7 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
         }
     }
     // 항목마다의 줄은 쓸 때마다 낸다 — 도중에 끊겨도 어느 항목을 썼는지 남는다(차례는 쓴 차례다).
+    let mut cut = EntryCut::from_env();
     let outcomes =
         remedy_core::restore::apply_reporting(&plan, &opened, &key, &backend, &mut |o| {
             let (outcome, error) = match &o.result {
@@ -700,6 +765,7 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
                 outcome,
                 error,
             });
+            cut.reported(lang);
         })
         .map_err(|e| restore_failure(&e))?;
     let mut failed = 0;

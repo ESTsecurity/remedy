@@ -2069,6 +2069,130 @@ fn restore_events_report_each_entry() {
 }
 
 #[test]
+fn restore_cut_after_one_entry_leaves_only_that_entry_line() {
+    // restore 는 항목 하나를 쓸 때마다 restore_entry 를 낸다(§2) — 몰아서 끝에 내면 도중에 끊긴 되돌리기의 파일에 시작
+    // 줄만 남는다. 개발 빌드 전용 REMEDY_TEST_PANIC_AFTER_ENTRIES 가 항목 하나를 쓴 뒤 패닉해 끊는다 — 패닉 훅이
+    // 7 · crashed 로 끝내므로 버퍼에 남은 줄도 잃는다(그래서 버퍼에 모아 두는 꼴도 여기서 잡힌다).
+    let lab = Lab::new("restore_cut_after_one_entry_leaves_only_that_entry_line");
+    let (run_id, treated) = lab.treat_two();
+    let events = lab.path("restore.ndjson");
+    let o = remedy_env(
+        &[
+            ("REMEDY_ELEVATION", "yes"),
+            ("REMEDY_TEST_PANIC_AFTER_ENTRIES", "1"),
+        ],
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "restore",
+            "--run",
+            &run_id,
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_ended(&o, &lab.status(), "crashed", Some("panic"));
+    // 알림 줄에만 있는 앞머리로 본다 — 패닉 훅이 찍는 패닉 내용에도 변수 이름이 든다.
+    assert!(
+        o.stderr.contains("알림: REMEDY_TEST_PANIC_AFTER_ENTRIES"),
+        "시험 자리를 쓴다는 알림이 없다\n{}",
+        o.text
+    );
+    let lines = ndjson(&events);
+    assert_eq!(lines.len(), 2, "시작 · 쓴 항목 하나: {lines:?}");
+    assert_eq!(lines[0]["event"], "restore_started", "{lines:?}");
+    assert_eq!(lines[1]["event"], "restore_entry", "{lines:?}");
+    assert_eq!(lines[1]["outcome"], "done", "{lines:?}");
+    let id = lines[1]["id"].as_str().expect("restore_entry 의 id");
+    assert!(
+        treated.iter().any(|t| t.entry == id),
+        "치료 이벤트에 없는 항목이다: {id} · {lines:?}"
+    );
+    // 줄이 있는 항목만 제자리에 돌아왔다 — 줄과 디스크가 같은 말을 한다.
+    for t in &treated {
+        if t.entry == id {
+            assert!(lab.intact(&t.path), "줄이 있는데 되돌리지 않았다: {id}");
+        } else {
+            assert!(!t.path.exists(), "줄이 없는데 되돌렸다: {}", t.entry);
+        }
+    }
+}
+
+#[test]
+fn an_action_that_is_not_backed_up_has_no_entry_in_its_done_line() {
+    // action.entry 는 격리물에 담는 Action 의 결과 줄에만 실린다(§2). 담지 않는 Op 의 done 줄을 실행 파일 끝에서 만드는
+    // 길 — 없는 실행 파일을 지목한 process.kill 은 아무것도 죽이지 않고 done 이다. 담는 격리와 한 계획에 넣는다.
+    let lab = Lab::new("an_action_that_is_not_backed_up_has_no_entry_in_its_done_line");
+    let target = lab.infected_tree();
+    let plan = serde_json::json!({
+        "schema_version": 1,
+        "kind": "remedy.plan",
+        "run_id": "run-contract-entry",
+        "created": "2026-12-17T00:00:00Z",
+        "host": { "hostname": "h", "os": "windows", "version": "10", "arch": "amd64" },
+        "core": { "version": "0", "build": "d" },
+        "plugins": [],
+        // 대상 수 상한은 계획기가 늘 적는 칸이다 — 실행 전 다시 검사가 본다.
+        "actions": [
+            {
+                "seq": 1, "op": "process.kill",
+                "match": { "image_path": lab.s("absent/ghost.exe") },
+                "max_targets": 8,
+                "because": ["g0"], "reversible": false, "risk": "medium"
+            },
+            {
+                "seq": 2, "op": "file.quarantine_only", "target": target.to_string_lossy(),
+                "because": ["g0"], "reversible": true, "risk": "low"
+            }
+        ],
+        "verdicts": ["g0"],
+        // 계획기가 싣는 읽기 상한 — 없으면 파일 대상은 실행 전 다시 검사가 막는다.
+        "scan_roots": [lab.s("tree")]
+    });
+    let plan_file = lab.path("plan.json");
+    std::fs::write(&plan_file, serde_json::to_vec_pretty(&plan).unwrap()).expect("계획");
+    let events = lab.path("events.ndjson");
+    let o = remedy(
+        "ko",
+        &[
+            "apply",
+            "--plan",
+            &plan_file.to_string_lossy(),
+            "--yes",
+            "--events",
+            &events.to_string_lossy(),
+            "--state-dir",
+            &lab.state(),
+        ],
+    );
+    assert_eq!(o.code, 1, "{}", o.text);
+    assert!(!target.exists(), "격리하지 않았다\n{}", o.text);
+    let lines = ndjson(&events);
+    let actions = of_kind(&lines, "action");
+    let of = |seq: u64| -> Vec<&&serde_json::Value> {
+        actions.iter().filter(|l| l["seq"] == seq).collect()
+    };
+    let kill = of(1);
+    assert_eq!(kill.len(), 1, "{lines:?}");
+    assert_eq!(kill[0]["outcome"], "done", "{lines:?}");
+    assert!(
+        kill[0].get("entry").is_none(),
+        "담지 않는 Op 의 done 줄에 entry 가 실렸다: {lines:?}"
+    );
+    let file = of(2);
+    assert_eq!(file.len(), 1, "{lines:?}");
+    assert_eq!(file[0]["outcome"], "done", "{lines:?}");
+    assert!(
+        file[0]["entry"].as_str().is_some_and(|e| !e.is_empty()),
+        "담는 Action 의 done 줄에 entry 가 없다: {lines:?}"
+    );
+}
+
+#[test]
 fn restore_entry_from_events_puts_back_only_that_entry() {
     // 1.37.0 까지 치료의 --events 에는 격리물 항목 id 가 없어, --entry 에 줄 값을 사람용 미리 보기 화면에서만 얻었다.
     let lab = Lab::new("restore_entry_from_events_puts_back_only_that_entry");
