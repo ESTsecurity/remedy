@@ -11,7 +11,9 @@
 //! 진짜 SCM 은 랩 하네스(`Invoke-WinwyvernVerify.ps1` 의 H 칸)가 잰다. 여기는 실행기의 판단만 가짜로 잰다.
 
 use remedy_apply::{Event, Executor, Progress, Restart};
-use remedy_platform::write::{FileMeta, FsRestore, PlatformWrite, RegKeyIndex, RestoreReport};
+use remedy_platform::write::{
+    FileMeta, FsRestore, KillPredicate, PlatformWrite, RegKeyIndex, RestoreReport, Target,
+};
 use remedy_platform::PlatformError;
 use remedy_sdk::artifact::{Action, CoreInfo, Envelope, HostInfo, PlanBody, PlanEnvelope};
 use remedy_sdk::catalog::{Op, Risk};
@@ -152,6 +154,16 @@ impl PlatformWrite for Scm {
         let n = self.polls.get();
         self.polls.set(n + 1);
         Ok(n < self.pending_polls.get())
+    }
+
+    // 술어가 무엇이든 보호 대상(고정 PID 4) 하나만 지목한다 — 실행기가 걸러 `skipped` 줄을 내고 아무것도 죽이지 않는다.
+    fn processes_matching(&self, _p: &KillPredicate) -> Result<Vec<Target>, PlatformError> {
+        self.call("processes?");
+        Ok(vec![Target {
+            pid: 4,
+            image_path: "System".to_string(),
+            cmdline: "evil".to_string(),
+        }])
     }
 }
 
@@ -508,5 +520,78 @@ fn other_stop_failures_are_still_failures() {
             rep.at_restart
         );
         assert_eq!(rep.failed(), 1, "{name}: {:?}", rep.body.results);
+    }
+}
+
+// ───────────────────────────────────────────── 이벤트의 격리물 항목
+
+#[test]
+fn one_run_carries_an_entry_only_on_the_lines_of_actions_it_backed_up() {
+    // 연동 계약 §2 — `action.entry` 는 격리물에 담는 Action 의 결과 줄에만 실리고, 담지 않는 Op(프로세스 종료 ·
+    // 서비스 정지)의 줄과 `skipped` 줄에는 없다. 한 회차에 셋이 다 있다: 보호 대상만 지목한 종료(skipped 한 줄 + done
+    // 한 줄) · 담는 서비스 Op 셋(복구 해제 · 사용 안 함 · 삭제) · 담지 않는 정지.
+    let scm = Scm::new("entries");
+    let ev = Events::default();
+    let mut kill = act(1, Op::ProcessKill);
+    kill.target = None;
+    kill.r#match = Some(serde_json::json!({ "cmdline_contains": "evil" }));
+    let mut actions = vec![kill];
+    actions.extend(cure().into_iter().map(|mut a| {
+        a.seq += 1;
+        a
+    }));
+    let rep = run(&scm, &ev, "entries", actions);
+    assert_eq!((rep.done(), rep.failed()), (5, 0), "{:?}", rep.body.results);
+
+    let lines: Vec<serde_json::Value> =
+        ev.0.borrow()
+            .iter()
+            .map(|l| serde_json::from_str(l).expect("JSON"))
+            .filter(|v: &serde_json::Value| v["event"] == "action")
+            .collect();
+    let of = |seq: u64, outcome: &str| -> Vec<&serde_json::Value> {
+        lines
+            .iter()
+            .filter(|v| v["seq"] == seq && v["outcome"] == outcome)
+            .collect()
+    };
+    // 담지 않는 줄 — 칸이 아예 없다(null 도 아니다).
+    for (seq, outcome) in [(1, "skipped"), (1, "done"), (3, "done")] {
+        let hit = of(seq, outcome);
+        assert_eq!(hit.len(), 1, "seq {seq} {outcome}: {lines:?}");
+        assert!(
+            hit[0].get("entry").is_none(),
+            "담지 않는 줄에 entry 가 실렸다: {}",
+            hit[0]
+        );
+    }
+    // 담는 줄 — 그 seq 를 담은 격리물 항목(저널의 backup 기록)과 같고 서로 다르다.
+    let backed: std::collections::BTreeMap<u64, String> = journal(&rep)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["rec"] == "backup")
+        .map(|v| {
+            (
+                v["seq"].as_u64().unwrap(),
+                v["entry_id"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        backed.keys().copied().collect::<Vec<_>>(),
+        vec![2, 4, 5],
+        "담은 Action 이 셋이어야 한다: {backed:?}"
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    for (seq, entry) in &backed {
+        let hit = of(*seq, "done");
+        assert_eq!(hit.len(), 1, "seq {seq}: {lines:?}");
+        assert_eq!(
+            hit[0]["entry"].as_str(),
+            Some(entry.as_str()),
+            "seq {seq} 의 entry 가 그 seq 를 담은 항목이 아니다: {}",
+            hit[0]
+        );
+        assert!(seen.insert(entry.clone()), "entry 가 겹친다: {backed:?}");
     }
 }
