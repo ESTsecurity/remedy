@@ -3657,3 +3657,176 @@ fn a_path_that_leaves_a_folder_by_dot_dot_is_not_inside_it() {
     );
     std::fs::remove_dir_all(&d).ok();
 }
+
+type Shared<T> = std::sync::Arc<std::sync::Mutex<T>>;
+
+/// 이벤트 싱크 시험의 쓰는 곳 — 받은 바이트를 모으고 쓰기 호출마다 그 길이를 적는다. `room` 바이트가 차면 그 뒤 쓰기는
+/// 실패한다(가득 찬 디스크처럼 — 넘치는 쓰기는 들어갈 만큼만 쓴다).
+struct FullAfter {
+    got: Shared<Vec<u8>>,
+    calls: Shared<Vec<usize>>,
+    room: usize,
+}
+
+impl std::io::Write for FullAfter {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.calls.lock().unwrap().push(b.len());
+        let mut got = self.got.lock().unwrap();
+        let left = self.room.saturating_sub(got.len());
+        if left == 0 {
+            return Err(std::io::Error::other("가득 참"));
+        }
+        let n = left.min(b.len());
+        got.extend_from_slice(&b[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl EventsOut for FullAfter {
+    fn keep_only(&mut self, len: u64) -> std::io::Result<()> {
+        self.got.lock().unwrap().truncate(len as usize);
+        Ok(())
+    }
+}
+
+/// 주의 줄을 모으는 싱크 — 파일 이름은 `ev.ndjson` 이다.
+fn sink_into(out: Box<dyn EventsOut>) -> (NdjsonSink, Shared<Vec<String>>) {
+    let warned: Shared<Vec<String>> = Shared::default();
+    let w = warned.clone();
+    let sink = NdjsonSink::new(
+        "ev.ndjson",
+        out,
+        remedy_sdk::i18n::Lang::Ko,
+        Box::new(move |line| w.lock().unwrap().push(line)),
+    );
+    (sink, warned)
+}
+
+/// `note` 이벤트 한 줄(개행 포함) — 싱크가 써야 할 바이트.
+fn note_line(text: &str) -> String {
+    let line = serde_json::to_string(&remedy_core::apply::Event::Note { text }).unwrap();
+    format!("{line}\n")
+}
+
+fn emit_note(sink: &NdjsonSink, text: &str) {
+    remedy_core::apply::Progress::emit(sink, &remedy_core::apply::Event::Note { text });
+}
+
+#[test]
+fn an_events_line_goes_out_whole_in_one_write() {
+    let (got, calls) = (Shared::default(), Shared::default());
+    let (sink, warned) = sink_into(Box::new(FullAfter {
+        got: got.clone(),
+        calls: calls.clone(),
+        room: usize::MAX,
+    }));
+    emit_note(&sink, "하나");
+    emit_note(&sink, "둘");
+    let lines = [note_line("하나"), note_line("둘")];
+    assert_eq!(*got.lock().unwrap(), lines.concat().into_bytes());
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![lines[0].len(), lines[1].len()],
+        "한 줄(본문과 개행)을 한 번에 쓰지 않았다"
+    );
+    assert!(
+        warned.lock().unwrap().is_empty(),
+        "쓰기가 됐는데 주의 줄을 냈다"
+    );
+}
+
+#[test]
+fn after_the_first_failed_events_write_no_more_lines_are_written() {
+    // 온전한 줄 둘 뒤에 셋째 줄이 5 바이트만 들어가고 실패한다 — 쓴 바이트를 줄마다 쌓아야 앞의 두 줄이 남는다.
+    let first = note_line("하나") + &note_line("둘");
+    let (got, calls) = (Shared::default(), Shared::default());
+    let (sink, warned) = sink_into(Box::new(FullAfter {
+        got: got.clone(),
+        calls: calls.clone(),
+        room: first.len() + 5,
+    }));
+    emit_note(&sink, "하나");
+    emit_note(&sink, "둘");
+    emit_note(&sink, "셋");
+    assert_eq!(
+        *got.lock().unwrap(),
+        first.clone().into_bytes(),
+        "반쯤 쓴 셋째 줄이 남았거나 앞의 온전한 줄을 잃었다 — 앞의 온전한 줄만 남아야 한다"
+    );
+    {
+        let warned = warned.lock().unwrap();
+        assert_eq!(warned.len(), 1, "첫 실패에 주의 한 줄: {warned:?}");
+        assert!(warned[0].starts_with("주의 "), "{}", warned[0]);
+        assert!(warned[0].contains("ev.ndjson"), "{}", warned[0]);
+        assert!(warned[0].contains("가득 참"), "{}", warned[0]);
+    }
+    let tried = calls.lock().unwrap().len();
+    emit_note(&sink, "넷");
+    emit_note(&sink, "다섯");
+    assert_eq!(calls.lock().unwrap().len(), tried, "첫 실패 뒤에도 썼다");
+    assert_eq!(*got.lock().unwrap(), first.into_bytes());
+    assert_eq!(warned.lock().unwrap().len(), 1, "주의 줄을 두 번 이상 냈다");
+}
+
+#[test]
+fn a_plain_events_file_gets_whole_lines_and_can_drop_a_half_line() {
+    use std::io::{Seek as _, Write as _};
+    let d = status_lab("a_plain_events_file_gets_whole_lines_and_can_drop_a_half_line");
+    let p = d.join("ev.ndjson");
+    let f = status::open_events_file(&p, remedy_sdk::i18n::Lang::Ko).expect("이벤트 파일");
+    let (sink, warned) = sink_into(Box::new(f));
+    emit_note(&sink, "하나");
+    emit_note(&sink, "둘");
+    drop(sink);
+    let whole = note_line("하나") + &note_line("둘");
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), whole);
+    assert!(
+        warned.lock().unwrap().is_empty(),
+        "{:?}",
+        warned.lock().unwrap()
+    );
+    // 파일은 반쯤 쓴 줄을 지운다 — 앞에서 온전히 쓴 줄만 남긴다. 싱크처럼 쓰기로 연다(Windows 의 덧붙이기 전용 핸들은
+    // 줄이지 못한다).
+    let mut f = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+    f.seek(std::io::SeekFrom::End(0)).unwrap();
+    f.write_all(br#"{"kind":"no"#).unwrap();
+    EventsOut::keep_only(&mut f, whole.len() as u64).expect("줄이기");
+    drop(f);
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), whole);
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// 진짜 실패하는 파일 — 리눅스 `/dev/full` 은 쓰기마다 `ENOSPC` 다(이벤트 파일 자리로는 받지 않으므로 싱크에 바로 준다).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_device_stops_the_events_lines_with_one_note() {
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full");
+    let (sink, warned) = sink_into(Box::new(full));
+    emit_note(&sink, "하나");
+    emit_note(&sink, "둘");
+    emit_note(&sink, "셋");
+    let warned = warned.lock().unwrap();
+    assert_eq!(warned.len(), 1, "첫 실패 뒤에도 쓰려 했다: {warned:?}");
+    assert!(warned[0].contains("ev.ndjson"), "{}", warned[0]);
+}
+
+#[test]
+fn the_events_write_note_names_the_file_and_keeps_the_exit_code() {
+    let e = std::io::Error::other("disk full");
+    let ko = events_unwritten("out/ev.ndjson", &e, remedy_sdk::i18n::Lang::Ko);
+    assert!(ko.starts_with("주의 "), "{ko}");
+    for part in ["out/ev.ndjson", "disk full", "종료 코드는 그대로"] {
+        assert!(ko.contains(part), "{part} 가 없다: {ko}");
+    }
+    let en = events_unwritten("out/ev.ndjson", &e, remedy_sdk::i18n::Lang::En);
+    assert!(en.starts_with("Note "), "{en}");
+    assert!(en.contains("exit code stands"), "{en}");
+    assert!(!has_hangul(&en), "{en}");
+}
