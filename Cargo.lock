@@ -2292,6 +2292,7 @@ version = "1.38.1"
 dependencies = [
  "crossterm",
  "ctrlc",
+ "libc",
  "minisign",
  "remedy-core",
  "remedy-detect",
@@ -2301,6 +2302,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "winapi-util",
  "winresource",
 ]
 

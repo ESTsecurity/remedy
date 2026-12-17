@@ -2124,7 +2124,8 @@ fn events_place_problem(
     if homes.iter().any(|h| status::inside(spec, h)) {
         return Some("events_in_state_dir");
     }
-    if same.iter().any(|p| status::same_file(spec, p))
+    // 같은 자리는 글자와 디스크의 신원 둘 다로 본다 — 하드 링크 · 공유 경로 · bind mount 별명도 비우면 그 바이트가 0 이 된다.
+    if same.iter().any(|p| status::same_place(spec, p))
         || within.iter().any(|d| status::inside(spec, d))
     {
         return Some("events_same_file");
@@ -2236,12 +2237,15 @@ struct NdjsonSink {
 }
 
 impl NdjsonSink {
-    /// `-` 는 표준 출력. 그 외에는 파일.
+    /// `-` 는 표준 출력. 그 외에는 파일 — 보통 파일 자리만 연다([`status::open_events_file`] · 2026-12-17).
     fn open(spec: &str) -> Result<Self, String> {
         let w: Box<dyn std::io::Write + Send> = if spec == "-" {
             Box::new(std::io::stdout())
         } else {
-            Box::new(std::fs::File::create(spec).map_err(|e| format!("{spec}: {e}"))?)
+            Box::new(
+                status::open_events_file(std::path::Path::new(spec), ui().lang)
+                    .map_err(|e| format!("{spec}: {e}"))?,
+            )
         };
         Ok(Self {
             out: std::sync::Mutex::new(w),

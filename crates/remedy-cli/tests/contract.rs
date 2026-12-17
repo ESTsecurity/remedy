@@ -1554,6 +1554,99 @@ fn treatment_events_in_a_place_it_reads_or_writes_is_four_and_changes_nothing() 
 }
 
 #[test]
+fn treatment_events_at_another_name_or_not_a_plain_file_is_four_and_changes_nothing() {
+    // 이벤트 파일은 보통 파일 자리만 연다(2026-12-17). 다른 이름(하드 링크)도 가진 파일은 비우지 않는다 — 그 이름이 상태 폴더의
+    // 키 · 격리물 · 저널이나 치료 대상인지는 이름으로 알 수 없다. 폴더 · 장치(리눅스 /dev/null · Windows NUL)는 열지 않는다.
+    // 모두 4(output_unwritable · events_file)이고 이 기계와 그 파일을 바꾸지 않는다. restore 도 같은 함수로 연다.
+    let lab = Lab::new(
+        "treatment_events_at_another_name_or_not_a_plain_file_is_four_and_changes_nothing",
+    );
+    let target = lab.infected_tree();
+    let rule = lab.rule();
+    let state = lab.state();
+    let key = lab.path("key.bin");
+    std::fs::write(&key, b"secret").expect("키 자리");
+    let alias = lab.path("alias.ndjson");
+    std::fs::hard_link(&key, &alias).expect("하드 링크");
+    let folder = lab.path("folder");
+    std::fs::create_dir_all(&folder).expect("폴더");
+    let mut places = vec![
+        alias.to_string_lossy().into_owned(),
+        folder.to_string_lossy().into_owned(),
+    ];
+    places.push(if cfg!(windows) { "NUL" } else { "/dev/null" }.to_string());
+    for events in &places {
+        let o = remedy(
+            "ko",
+            &[
+                "--status-file",
+                &lab.st(),
+                "run",
+                "--plugin",
+                &rule,
+                "--yes",
+                "--events",
+                events,
+                "--state-dir",
+                &state,
+            ],
+        );
+        assert_ended(&o, &lab.status(), "output_unwritable", Some("events_file"));
+        assert!(
+            lab.intact(&target),
+            "--events {events}: 4 로 멈출 치료가 대상을 바꿨다\n{}",
+            o.text
+        );
+        assert!(
+            lab.no_quarantine(),
+            "--events {events}: 4 로 멈출 치료가 격리물을 만들었다\n{}",
+            o.text
+        );
+    }
+    assert_eq!(
+        std::fs::read(&key).ok().as_deref(),
+        Some(&b"secret"[..]),
+        "하드 링크로 키를 비웠다"
+    );
+    assert!(folder.is_dir(), "폴더를 건드렸다");
+
+    // 이 실행이 읽는 파일(열쇠말 파일)의 하드 링크는 신원이 같아 같은 파일이다 — 여는 자리보다 먼저 bad_arguments ·
+    // events_same_file 로 거절한다.
+    let pass = lab.path("pass.txt");
+    std::fs::write(&pass, "contract").expect("열쇠말 파일");
+    let pass_alias = lab.path("pass-alias.ndjson");
+    std::fs::hard_link(&pass, &pass_alias).expect("열쇠말 파일의 하드 링크");
+    let o = remedy(
+        "ko",
+        &[
+            "--status-file",
+            &lab.st(),
+            "run",
+            "--plugin",
+            &rule,
+            "--yes",
+            "--passphrase-file",
+            &pass.to_string_lossy(),
+            "--events",
+            &pass_alias.to_string_lossy(),
+            "--state-dir",
+            &state,
+        ],
+    );
+    assert_ended(&o, &lab.status(), "bad_arguments", Some("events_same_file"));
+    assert_eq!(
+        std::fs::read_to_string(&pass).ok().as_deref(),
+        Some("contract"),
+        "하드 링크로 열쇠말 파일을 비웠다"
+    );
+    assert!(
+        lab.intact(&target),
+        "4 로 멈출 치료가 대상을 바꿨다\n{}",
+        o.text
+    );
+}
+
+#[test]
 fn remediation_is_one_and_events_end_with_finished() {
     let lab = Lab::new("remediation_is_one_and_events_end_with_finished");
     let target = lab.infected_tree();

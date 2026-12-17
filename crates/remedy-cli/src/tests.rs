@@ -3276,3 +3276,384 @@ fn restore_events_inside_a_folder_being_restored_is_refused() {
     assert_eq!(by_home(&file_plan), Some(Some("events_in_state_dir")));
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// **같은 자리의 다른 이름 — 하드 링크**(2026-12-17). 글자는 달라도 디스크의 신원이 같아 같은 자리다 — 이벤트 파일처럼
+/// 열 때 비우는 자리는 받지 않는다. 같은 항목은 아니다 — 상태 파일처럼 그 이름을 지우고 이름 바꾸기로 덮는 자리는 다른
+/// 이름의 바이트가 남아 받는다(결정 D7).
+#[test]
+fn a_hard_link_is_the_same_place_but_not_the_same_entry() {
+    let d = status_lab("a_hard_link_is_the_same_place_but_not_the_same_entry");
+    let a = d.join("a.txt");
+    std::fs::write(&a, b"keep").unwrap();
+    let h = d.join("h.txt");
+    std::fs::hard_link(&a, &h).expect("하드 링크");
+    let b = d.join("b.txt");
+    std::fs::write(&b, b"keep").unwrap();
+    let (a, h, b) = (a.as_os_str(), h.as_os_str(), b.as_os_str());
+    assert!(
+        !status::same_file(a, h),
+        "글자 판정이 하드 링크를 같은 파일로 읽었다"
+    );
+    assert!(
+        status::same_place(a, h),
+        "하드 링크를 같은 자리로 읽지 못했다"
+    );
+    assert!(
+        !status::same_entry(a, h),
+        "하드 링크를 같은 항목으로 읽었다"
+    );
+    assert!(
+        !status::same_place(a, b),
+        "바이트가 같은 다른 파일을 같은 자리로 읽었다"
+    );
+    // 상태 파일은 하드 링크를 받는다 — `apply --plan a.txt --status-file h.txt`.
+    let (a, h) = (a.to_string_lossy(), h.to_string_lossy());
+    assert_eq!(
+        taken(&["--status-file", &h, "apply", "--plan", &a]),
+        Ok((args(&["apply", "--plan", &a]), Some(h.to_string())))
+    );
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// **이벤트 파일은 보통 파일 자리만 연다**(2026-12-17). 새 파일은 만들고 있는 보통 파일은 비운다. 폴더 · 다른 이름(하드
+/// 링크)도 가진 파일 · 장치(리눅스 `/dev/null` · Windows `NUL` · `CON`) · 링크 · FIFO 는 열지 않고 그 바이트를 그대로 둔다.
+/// FIFO 는 읽는 쪽이 없어도 기다리지 않고 거절한다 — 고침이 빠졌을 때 시험이 멈추지 않게 읽는 쪽을 비차단으로 먼저 연다.
+#[test]
+fn the_events_file_opens_only_a_plain_file_place() {
+    let d = status_lab("the_events_file_opens_only_a_plain_file_place");
+    let new = d.join("new.ndjson");
+    drop(status::open_events_file(&new, remedy_sdk::i18n::Lang::Ko).expect("새 파일"));
+    assert!(new.is_file(), "새 파일을 만들지 않았다");
+    let old = d.join("old.ndjson");
+    std::fs::write(&old, b"stale\n").unwrap();
+    drop(status::open_events_file(&old, remedy_sdk::i18n::Lang::Ko).expect("있는 보통 파일"));
+    assert_eq!(
+        std::fs::read(&old).unwrap(),
+        b"",
+        "있는 파일을 비우지 않았다"
+    );
+
+    assert!(
+        status::open_events_file(&d, remedy_sdk::i18n::Lang::Ko).is_err(),
+        "폴더를 열었다"
+    );
+    let key = d.join("machine.key");
+    std::fs::write(&key, b"secret").unwrap();
+    let alias = d.join("alias.ndjson");
+    std::fs::hard_link(&key, &alias).expect("하드 링크");
+    assert!(
+        status::open_events_file(&alias, remedy_sdk::i18n::Lang::Ko).is_err(),
+        "다른 이름도 가진 파일을 열었다"
+    );
+    assert_eq!(
+        std::fs::read(&key).unwrap(),
+        b"secret",
+        "하드 링크로 키를 비웠다"
+    );
+
+    #[cfg(windows)]
+    for dev in ["NUL", "CON", r"\\.\NUL"] {
+        assert!(
+            status::open_events_file(std::path::Path::new(dev), remedy_sdk::i18n::Lang::Ko)
+                .is_err(),
+            "장치 {dev} 를 열었다"
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        assert!(
+            status::open_events_file(
+                std::path::Path::new("/dev/null"),
+                remedy_sdk::i18n::Lang::Ko
+            )
+            .is_err(),
+            "/dev/null 을 열었다"
+        );
+        let target = d.join("target.txt");
+        std::fs::write(&target, b"keep").unwrap();
+        let link = d.join("link.ndjson");
+        std::os::unix::fs::symlink(&target, &link).expect("링크");
+        assert!(
+            status::open_events_file(&link, remedy_sdk::i18n::Lang::Ko).is_err(),
+            "링크 자리를 열었다"
+        );
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"keep",
+            "링크를 따라가 비웠다"
+        );
+        let fifo = d.join("fifo.ndjson");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo");
+        assert!(made.success(), "FIFO 를 만들지 못했다");
+        let _reader = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&fifo)
+            .expect("FIFO 의 읽는 쪽");
+        assert!(
+            status::open_events_file(&fifo, remedy_sdk::i18n::Lang::Ko).is_err(),
+            "FIFO 를 열었다"
+        );
+        // 매달린 링크 — 가리키는 파일이 없어도 링크 자리는 받지 않는다(받으면 그 대상 자리에 파일을 만든다).
+        let dangling = d.join("dangling.ndjson");
+        std::os::unix::fs::symlink(d.join("absent-target"), &dangling).expect("매달린 링크");
+        assert!(
+            status::open_events_file(&dangling, remedy_sdk::i18n::Lang::Ko).is_err(),
+            "매달린 링크 자리를 열었다"
+        );
+        assert!(
+            !d.join("absent-target").exists(),
+            "매달린 링크를 따라가 대상 자리에 파일을 만들었다"
+        );
+        // 열기 전 판정 — 장치 · 링크 · FIFO 는 열지도 않는다(연 뒤 판정과 따로 잰다).
+        for p in [std::path::Path::new("/dev/null"), &link, &fifo, &dangling] {
+            assert!(
+                status::plain_place(p, remedy_sdk::i18n::Lang::Ko).is_err(),
+                "열기 전에 {} 를 받았다",
+                p.display()
+            );
+        }
+    }
+    // 열기 전 판정 — 빈 자리 · 보통 파일은 받고 폴더 · 장치는 받지 않는다.
+    assert!(
+        status::plain_place(&d.join("absent.ndjson"), remedy_sdk::i18n::Lang::Ko).is_ok(),
+        "빈 자리를 받지 않았다"
+    );
+    assert!(
+        status::plain_place(&old, remedy_sdk::i18n::Lang::Ko).is_ok(),
+        "보통 파일을 받지 않았다"
+    );
+    assert!(
+        status::plain_place(&d, remedy_sdk::i18n::Lang::Ko).is_err(),
+        "열기 전에 폴더를 받았다"
+    );
+    #[cfg(windows)]
+    for dev in ["NUL", "CON", r"\\.\NUL"] {
+        assert!(
+            status::plain_place(std::path::Path::new(dev), remedy_sdk::i18n::Lang::Ko).is_err(),
+            "열기 전에 장치 {dev} 를 받았다"
+        );
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// **같은 자리의 다른 이름 — Windows 공유 경로 루프백**(2026-12-17). `\\localhost\C$\…` 는 `canonicalize` 가 `\\?\UNC\…` 로
+/// 펴 글자가 달라도, 디스크의 신원이 같아 같은 파일 · 같은 항목 · 같은 폴더다. 이벤트 파일의 받지 않는 자리 · 상태 파일의
+/// 다른 값과 같은 파일 · 결과 폴더 바로 안 · 상태 폴더 안 판정이 모두 잡는다. 관리 공유(`C$`)를 열 수 없는 기계에서는 재지
+/// 않는다(표준 오류에 그 줄).
+#[cfg(windows)]
+#[test]
+fn a_loopback_share_name_is_the_same_place_entry_and_folder() {
+    use status::Refusal;
+    let d = status_lab("a_loopback_share_name_is_the_same_place_entry_and_folder");
+    let plan = d.join("plan.json");
+    std::fs::write(&plan, b"keep").unwrap();
+    let abs = std::path::absolute(&d).unwrap();
+    let s = abs.to_string_lossy().into_owned();
+    let Some((drive, rest)) = s.split_once(":\\") else {
+        eprintln!("드라이브 글자로 시작하지 않는 시험 폴더라 재지 않았다: {s}");
+        return;
+    };
+    let share = format!(r"\\localhost\{drive}$\{rest}");
+    if std::fs::metadata(&share).is_err() {
+        eprintln!("공유 경로 루프백을 열 수 없어 재지 않았다: {share}");
+        return;
+    }
+    let share_plan = format!(r"{share}\plan.json");
+    let (p, sp) = (plan.as_os_str(), std::ffi::OsStr::new(&share_plan));
+    assert!(
+        !status::same_file(p, sp),
+        "글자 판정이 공유 경로를 같은 파일로 읽었다"
+    );
+    assert!(
+        status::same_place(p, sp),
+        "공유 경로를 같은 자리로 읽지 못했다"
+    );
+    assert!(
+        status::same_entry(p, sp),
+        "공유 경로를 같은 항목으로 읽지 못했다"
+    );
+    assert!(
+        status::inside(std::ffi::OsStr::new(&format!(r"{share}\new.ndjson")), &d),
+        "공유 경로로 가리킨 폴더 안을 그 폴더 안으로 읽지 못했다"
+    );
+    let p = plan.to_string_lossy();
+    assert_eq!(
+        taken(&["--status-file", &share_plan, "apply", "--plan", &p]),
+        Err(Refusal::SameAs(p.to_string()))
+    );
+    // 8.3 짧은 이름을 공유 경로로 적어도 같은 항목이다 — 이름은 편 긴 이름으로 견준다. 짧은 이름이 없는 볼륨(8.3 꺼짐)에서는
+    // 이 칸을 재지 않는다.
+    let long = d.join("remediation-plan.json");
+    std::fs::write(&long, b"keep").unwrap();
+    // cmd 는 따옴표를 `\"` 로 받지 못한다 — 명령줄을 그대로 넘긴다.
+    use std::os::windows::process::CommandExt as _;
+    let short = std::process::Command::new("cmd")
+        .raw_arg(format!(
+            "/d /c for %I in (\"{}\") do @echo %~nxsI",
+            long.display()
+        ))
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    if !short.is_empty() && !short.eq_ignore_ascii_case("remediation-plan.json") {
+        let l = long.to_string_lossy();
+        assert_eq!(
+            taken(&[
+                "--status-file",
+                &format!(r"{share}\{short}"),
+                "apply",
+                "--plan",
+                &l
+            ]),
+            Err(Refusal::SameAs(l.to_string())),
+            "짧은 이름 {short} 을 공유 경로로 적은 같은 항목을 놓쳤다"
+        );
+    } else {
+        eprintln!("8.3 짧은 이름이 없어 그 칸을 재지 않았다");
+    }
+    let d_s = d.to_string_lossy();
+    assert_eq!(
+        taken(&[
+            "run",
+            "--out-dir",
+            &d_s,
+            "--status-file",
+            &format!(r"{share}\st.json")
+        ]),
+        Err(Refusal::InOutDir(d_s.to_string()))
+    );
+    let state = d.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    assert_eq!(
+        taken(&[
+            "run",
+            "--state-dir",
+            &state.to_string_lossy(),
+            "--status-file",
+            &format!(r"{share}\state\st.json")
+        ]),
+        Err(Refusal::InStateDir(state.display().to_string()))
+    );
+    assert_eq!(
+        events_place_problem(&share_plan, &[], &[plan.as_os_str()], &[]),
+        Some("events_same_file")
+    );
+    assert_eq!(
+        events_place_problem(
+            &format!(r"{share}\state\e.ndjson"),
+            std::slice::from_ref(&state),
+            &[],
+            &[]
+        ),
+        Some("events_in_state_dir")
+    );
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// **같은 자리의 다른 이름 — 리눅스 bind mount**(2026-12-17). 같은 폴더를 다른 자리에 bind mount 하면 글자가 달라도 장치 ·
+/// inode 가 같아 같은 파일 · 같은 항목 · 같은 폴더다. root 이고 mount 가 되는 자리(특권 컨테이너)에서만 잰다(그 밖에서는 표준
+/// 오류에 그 줄).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_bind_mount_name_is_the_same_place_entry_and_folder() {
+    use status::Refusal;
+    let root = std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "0")
+        .unwrap_or(false);
+    if !root {
+        eprintln!("root 가 아니라 bind mount 를 재지 않았다");
+        return;
+    }
+    let d = status_lab("a_bind_mount_name_is_the_same_place_entry_and_folder");
+    let real = d.join("real");
+    let alias = d.join("alias");
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::create_dir_all(&alias).unwrap();
+    let mounted = std::process::Command::new("mount")
+        .arg("--bind")
+        .arg(&real)
+        .arg(&alias)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !mounted {
+        eprintln!("mount --bind 가 되지 않아 재지 않았다(특권 없는 컨테이너)");
+        std::fs::remove_dir_all(&d).ok();
+        return;
+    }
+    struct Unmount(std::path::PathBuf);
+    impl Drop for Unmount {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("umount").arg(&self.0).status();
+        }
+    }
+    let guard = Unmount(alias.clone());
+    std::fs::write(real.join("plan.json"), b"keep").unwrap();
+    let (rp, ap) = (real.join("plan.json"), alias.join("plan.json"));
+    assert!(
+        !status::same_file(rp.as_os_str(), ap.as_os_str()),
+        "글자 판정이 bind mount 를 같은 파일로 읽었다"
+    );
+    assert!(
+        status::same_place(rp.as_os_str(), ap.as_os_str()),
+        "bind mount 를 같은 자리로 읽지 못했다"
+    );
+    assert!(
+        status::same_entry(rp.as_os_str(), ap.as_os_str()),
+        "bind mount 를 같은 항목으로 읽지 못했다"
+    );
+    assert!(
+        status::inside(alias.join("new.ndjson").as_os_str(), &real),
+        "bind mount 로 가리킨 폴더 안을 그 폴더 안으로 읽지 못했다"
+    );
+    let r = real.to_string_lossy();
+    assert_eq!(
+        taken(&[
+            "run",
+            "--state-dir",
+            &r,
+            "--status-file",
+            &alias.join("st.json").to_string_lossy()
+        ]),
+        Err(Refusal::InStateDir(real.display().to_string()))
+    );
+    drop(guard);
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// **`..` 로 폴더를 빠져나오는 경로는 그 폴더 안이 아니다**(2026-12-17 검토). 리눅스의 `absolute` 는 `..` 를 남겨, 글자
+/// 경로의 조상을 올라가던 신원 판정이 `<상태 폴더>/../x` 를 상태 폴더 안으로 읽어 1.38.1 이 받던 호출을 4 로 만들었다 —
+/// 조상은 커널이 편 자리에서 올라간다. Windows 는 `absolute` 가 `..` 를 접어 처음부터 맞다(두 OS 에서 잰다).
+#[test]
+fn a_path_that_leaves_a_folder_by_dot_dot_is_not_inside_it() {
+    use status::Refusal;
+    let d = status_lab("a_path_that_leaves_a_folder_by_dot_dot_is_not_inside_it");
+    let state = d.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    let sep = std::path::MAIN_SEPARATOR;
+    let out = format!("{}{sep}..{sep}e.ndjson", state.display());
+    assert!(
+        !status::inside(std::ffi::OsStr::new(&out), &state),
+        "{out} 를 상태 폴더 안으로 읽었다"
+    );
+    let st = format!("{}{sep}..{sep}st.json", state.display());
+    let s = state.to_string_lossy();
+    assert_eq!(
+        taken(&["run", "--state-dir", &s, "--status-file", &st]),
+        Ok((args(&["run", "--state-dir", &s]), Some(st.clone())))
+    );
+    // 그 안으로 들어가는 경로는 그대로 안이다.
+    let back = format!("{}{sep}..{sep}state{sep}st.json", state.display());
+    assert_eq!(
+        taken(&["run", "--state-dir", &s, "--status-file", &back]),
+        Err(Refusal::InStateDir(state.display().to_string()))
+    );
+    std::fs::remove_dir_all(&d).ok();
+}
