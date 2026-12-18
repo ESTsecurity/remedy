@@ -1262,6 +1262,8 @@ impl<'a> Executor<'a> {
         let critical = self.backend.critical_process_paths();
         let protected_process =
             |pid: u32, image_path: &str| protected_process(pid, image_path, &critical);
+        // 건너뛴 보호 대상의 PID — 시도를 거듭해도 한 대상은 한 번만 알린다([`Self::skip_protected`]).
+        let mut skipped: BTreeSet<u32> = BTreeSet::new();
         for _ in 0..tries {
             let found = self.backend.processes_matching(&p)?;
             // **보호 대상은 술어가 무엇을 지목했든 제외한다.** 계획기는 술어에
@@ -1271,30 +1273,7 @@ impl<'a> Executor<'a> {
                 .into_iter()
                 .partition(|t| protected_process(t.pid, &t.image_path));
             for t in &skip {
-                let why = format!(
-                    "seq {}: PID {} '{}' 은 보호 대상이라 종료하지 않았습니다",
-                    a.seq, t.pid, t.image_path
-                );
-                let shown = for_events(
-                    &why,
-                    format!(
-                        "seq {}: PID {} '{}' is protected, so it was not terminated",
-                        a.seq, t.pid, t.image_path
-                    ),
-                );
-                self.progress.emit(&Event::Action {
-                    seq: a.seq,
-                    op: a.op.info().id,
-                    target: &t.image_path,
-                    outcome: "skipped",
-                    error: Some(&shown),
-                    entry: None,
-                });
-                // 같은 술어를 여러 번 돌 수 있다(`max_retries`). 같은 줄을
-                // 두 번 적지 않는다 — 저널을 읽는 사람이 두 번 걸렀다고 읽는다.
-                if !notes.contains(&why) {
-                    notes.push(why);
-                }
+                self.skip_protected(a, t, false, &mut skipped, notes);
             }
             if kill.is_empty() {
                 return Ok(());
@@ -1313,13 +1292,7 @@ impl<'a> Executor<'a> {
                     .filter(|t| !kill.iter().any(|k| k.pid == t.pid))
                     .partition(|t| protected_process(t.pid, &t.image_path));
                 for t in &kin_skip {
-                    let why = format!(
-                        "seq {}: 자손 PID {} '{}' 은 보호 대상이라 종료하지 않았습니다",
-                        a.seq, t.pid, t.image_path
-                    );
-                    if !notes.contains(&why) {
-                        notes.push(why);
-                    }
+                    self.skip_protected(a, t, true, &mut skipped, notes);
                 }
                 if !kin_kill.is_empty() {
                     let why = format!(
@@ -1418,6 +1391,56 @@ impl<'a> Executor<'a> {
             ));
         }
         Ok(())
+    }
+
+    /// 보호 대상이라 종료하지 않은 프로세스 하나를 알린다 — `--events` 에 `skipped` 줄 하나(화면 언어), 저널에 같은 사실
+    /// 한 줄(한국어). **한 Action 안에서 한 PID 는 한 번만**(`skipped` 가 본 PID 를 든다) — 다시 시도해도(`max_retries`),
+    /// 술어와 계보(`include_descendants` · `descendant`) 양쪽에서 걸려도 한 줄이다(계약 §2 · 1.39.0 까지는 시도마다 줄이
+    /// 다시 나갔고, 계보로 들어온 보호 자손은 저널 메모만 남고 줄이 없었다).
+    fn skip_protected(
+        &self,
+        a: &Action,
+        t: &remedy_platform::write::Target,
+        descendant: bool,
+        skipped: &mut BTreeSet<u32>,
+        notes: &mut Vec<String>,
+    ) {
+        if !skipped.insert(t.pid) {
+            return;
+        }
+        let (why, en) = if descendant {
+            (
+                format!(
+                    "seq {}: 자손 PID {} '{}' 은 보호 대상이라 종료하지 않았습니다",
+                    a.seq, t.pid, t.image_path
+                ),
+                format!(
+                    "seq {}: descendant PID {} '{}' is protected, so it was not terminated",
+                    a.seq, t.pid, t.image_path
+                ),
+            )
+        } else {
+            (
+                format!(
+                    "seq {}: PID {} '{}' 은 보호 대상이라 종료하지 않았습니다",
+                    a.seq, t.pid, t.image_path
+                ),
+                format!(
+                    "seq {}: PID {} '{}' is protected, so it was not terminated",
+                    a.seq, t.pid, t.image_path
+                ),
+            )
+        };
+        let shown = for_events(&why, en);
+        self.progress.emit(&Event::Action {
+            seq: a.seq,
+            op: a.op.info().id,
+            target: &t.image_path,
+            outcome: "skipped",
+            error: Some(&shown),
+            entry: None,
+        });
+        notes.push(why);
     }
 
     /// 이 Action 이 파괴할 것을 **읽어 낸다. 아직 바꾸지 않는다.**

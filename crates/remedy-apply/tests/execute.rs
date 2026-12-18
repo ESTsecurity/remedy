@@ -1377,3 +1377,167 @@ fn a_critical_name_outside_the_system_folders_is_terminated_and_the_real_one_is_
     );
     assert_eq!(r.done(), 1, "{:?}", r.body.results);
 }
+
+/// 술어가 보호 대상 하나(PID 600)와 되살아나는 대상 하나(PID 700)를 지목하고, 700 의 자손으로 보호 대상 하나(PID 800)와
+/// 평범한 자손 하나(PID 801)를 준다. 700 은 종료를 `revive` 번 받을 때까지 다시 나타난다 — 실행기가 `max_retries` 만큼
+/// 돈다. 시스템 폴더는 [`Procs`] 와 같이 이 기계와 상관없이 정해 둔다.
+struct Revives {
+    protected: &'static str,
+    kin_protected: &'static str,
+    revive: u32,
+    kills: std::cell::Cell<u32>,
+}
+
+impl Revives {
+    fn target(pid: u32, image: &str) -> remedy_platform::write::Target {
+        remedy_platform::write::Target {
+            pid,
+            image_path: image.to_string(),
+            cmdline: format!("{image} evil"),
+        }
+    }
+}
+
+impl PlatformWrite for Revives {
+    fn backend_name(&self) -> &'static str {
+        "revives"
+    }
+    fn plan_restore(&self, d: &str, m: &FileMeta) -> RestoreReport {
+        FsRestore.plan_restore(d, m)
+    }
+    fn restore_file(
+        &self,
+        d: &str,
+        c: &[u8],
+        m: &FileMeta,
+    ) -> Result<RestoreReport, remedy_platform::PlatformError> {
+        FsRestore.restore_file(d, c, m)
+    }
+    fn quarantine_read(
+        &self,
+        p: &str,
+    ) -> Result<(Vec<u8>, FileMeta), remedy_platform::PlatformError> {
+        FsRestore.quarantine_read(p)
+    }
+    fn destroy_file(&self, p: &str) -> Result<(), remedy_platform::PlatformError> {
+        FsRestore.destroy_file(p)
+    }
+    fn exists(&self, p: &str) -> bool {
+        FsRestore.exists(p)
+    }
+    fn processes_matching(
+        &self,
+        _p: &remedy_platform::write::KillPredicate,
+    ) -> Result<Vec<remedy_platform::write::Target>, remedy_platform::PlatformError> {
+        let mut out = vec![Self::target(600, self.protected)];
+        if self.kills.get() < self.revive {
+            out.push(Self::target(700, r"C:\Temp\evil.exe"));
+        }
+        Ok(out)
+    }
+    fn process_descendants(
+        &self,
+        roots: &[u32],
+    ) -> Result<Vec<remedy_platform::write::Target>, remedy_platform::PlatformError> {
+        if !roots.contains(&700) {
+            return Ok(Vec::new());
+        }
+        Ok(vec![
+            Self::target(800, self.kin_protected),
+            Self::target(801, r"C:\Temp\evil-kid.exe"),
+        ])
+    }
+    fn process_kill(&self, pids: &[u32]) -> Result<(), remedy_platform::PlatformError> {
+        assert!(
+            !pids.contains(&600) && !pids.contains(&800),
+            "보호 대상을 종료하려 했다: {pids:?}"
+        );
+        if pids.contains(&700) {
+            self.kills.set(self.kills.get() + 1);
+        }
+        Ok(())
+    }
+    fn critical_process_paths(&self) -> Vec<String> {
+        let host = if cfg!(windows) {
+            remedy_sdk::catalog::Platform::Windows
+        } else {
+            remedy_sdk::catalog::Platform::Linux
+        };
+        remedy_sdk::catalog::critical_process_paths(host, r"C:\Windows")
+    }
+}
+
+/// `--events` 의 줄을 JSON 그대로 모은다.
+#[derive(Default)]
+struct Lines(std::cell::RefCell<Vec<serde_json::Value>>);
+
+impl remedy_apply::Progress for Lines {
+    fn emit(&self, event: &remedy_apply::Event<'_>) {
+        self.0
+            .borrow_mut()
+            .push(serde_json::to_value(event).expect("이벤트 직렬화"));
+    }
+}
+
+#[test]
+fn a_protected_target_has_one_skipped_line_across_retries_and_a_protected_descendant_has_one_too() {
+    // 계약 §2 — `skipped` 는 건너뛴 대상마다 한 줄이다. 1.39.0 까지는 다시 시도(`max_retries`)할 때마다 같은 보호
+    // 대상의 줄이 또 나갔고, 계보로 들어온 보호 자손(`include_descendants`)은 저널 메모만 남고 줄이 없었다.
+    let (protected, kin_protected) = if cfg!(windows) {
+        (
+            r"C:\Windows\System32\lsass.exe",
+            r"C:\Windows\System32\csrss.exe",
+        )
+    } else {
+        ("/usr/lib/systemd/systemd", "/sbin/init")
+    };
+    let backend = Revives {
+        protected,
+        kin_protected,
+        revive: 3,
+        kills: std::cell::Cell::new(0),
+    };
+    let lab = Lab::new("skipped-once");
+    let kill = Action {
+        op: Op::ProcessKill,
+        target: None,
+        r#match: Some(serde_json::json!({ "cmdline_contains": "evil" })),
+        max_retries: Some(3),
+        include_descendants: Some(true),
+        reversible: false,
+        risk: Op::ProcessKill.info().risk,
+        ..action(1, "")
+    };
+    let lines = Lines::default();
+    let r = Executor::new(&backend, lab.state())
+        .with_progress(&lines)
+        .apply(&plan(vec![kill]))
+        .expect("수행");
+    assert_eq!(backend.kills.get(), 3, "세 번 시도해야 한다");
+    let skipped: Vec<(u64, String, String)> = lines
+        .0
+        .borrow()
+        .iter()
+        .filter(|v| v["event"] == "action" && v["outcome"] == "skipped")
+        .map(|v| {
+            (
+                v["seq"].as_u64().expect("seq"),
+                v["target"].as_str().expect("target").to_string(),
+                v["error"].as_str().expect("error").to_string(),
+            )
+        })
+        .collect();
+    let targets: Vec<(u64, &str)> = skipped
+        .iter()
+        .map(|(seq, target, _)| (*seq, target.as_str()))
+        .collect();
+    assert_eq!(
+        targets,
+        vec![(1, protected), (1, kin_protected)],
+        "보호 대상마다 한 줄이어야 한다(술어로 찾은 것 · 계보로 들어온 것): {skipped:?}"
+    );
+    // 글은 사람 글이라 파싱하지 않지만(계약 §2) 어느 PID 인지는 든다.
+    assert!(skipped[0].2.contains("PID 600"), "{skipped:?}");
+    assert!(skipped[1].2.contains("PID 800"), "{skipped:?}");
+    assert_eq!(r.done(), 1, "{:?}", r.body.results);
+}

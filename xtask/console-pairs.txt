@@ -9,7 +9,7 @@
 # 고칠 때: cargo xtask console-pairs --list 가 항목마다 지금 셈과 리터럴을 표 꼴로 낸다(새 항목은 갈래 · 까닭이 `?`).
 
 crates/remedy-apply/src/lib.rs	Executor::apply	2	기록	저널 Record::Note 에 한국어로 적는다 — 복원 지점 실패 글의 --events 쪽은 for_events 가 영어를 고르고, 받아 둔 정지 글은 저널에만 간다
-crates/remedy-apply/src/lib.rs	Executor::kill_matching	7	기록	정지 건너뜀 · 보호 대상 · 계보 자손 4 개는 저널 Note 에만 간다(보호 대상 글의 --events 는 for_events 가 영어로). 상한 초과 3 개는 짝이다 — let ko/en 을 refused 가 고른다
+crates/remedy-apply/src/lib.rs	Executor::kill_matching	5	기록	정지 건너뜀 · 계보 자손 더함 2 개는 저널 Note 에만 간다. 상한 초과 3 개는 짝이다 — let ko/en 을 refused 가 고른다. 보호 대상 · 보호 자손 글은 Executor::skip_protected 의 짝(let (why, en) · --events 는 for_events)으로 옮겼다(2026-12-18)
 crates/remedy-apply/src/lib.rs	Executor::restart_pending	2	기록	미뤄진 서비스 지우기 · 확인 못함 글은 저널 Record::Note 에만 한국어로 적는다 — 화면과 --events 에는 내지 않는다
 crates/remedy-apply/src/lib.rs	Executor::revert_stop	1	기록	되돌린 정지 글은 저널 Note 에 한국어로 적는다. --events note 는 for_events 가 같은 함수의 영어 짝을 고른다
 crates/remedy-cli/src/help.rs	selftest_lines	3	짝	selftest 보고 줄 — 같은 함수 match lang 의 Lang::En 갈래(Linked crates · YARA spike · Build target)가 영어를 낸다
