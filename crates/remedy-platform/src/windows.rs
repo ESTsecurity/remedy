@@ -1389,18 +1389,18 @@ impl PlatformWrite for Live {
         }
         let mut sys = sysinfo::System::new();
         crate::local::refresh_all_processes(&mut sys);
+        // 경로는 수집기와 같은 길로 정한다([`Live::kernel_first`]) — 술어는 그 뒤에 댄다.
+        let all: Vec<(u32, &sysinfo::Process)> = sys
+            .processes()
+            .iter()
+            .map(|(pid, proc_)| (pid.as_u32(), proc_))
+            .collect();
+        let pids: Vec<u32> = all.iter().map(|(pid, _)| *pid).collect();
+        let mut images: Vec<String> = all.iter().map(|(_, p)| self.sysinfo_image(p)).collect();
+        let _ = self.kernel_first(&pids, &mut images);
         let mut out = Vec::new();
-        for (pid, proc_) in sys.processes() {
-            let image = proc_
-                .exe()
-                .map(|e| normalize::nfc(&self.for_record(&e.to_string_lossy())))
-                .unwrap_or_default();
-            let cmd: Vec<String> = proc_
-                .cmd()
-                .iter()
-                .map(|a| a.to_string_lossy().to_string())
-                .collect();
-            let cmdline = normalize::nfc(&cmd.join(" "));
+        for ((pid, proc_), image) in all.into_iter().zip(images) {
+            let cmdline = sysinfo_cmdline(proc_);
             if let Some(want) = &p.image_path {
                 if !image.eq_ignore_ascii_case(want) {
                     continue;
@@ -1412,7 +1412,7 @@ impl PlatformWrite for Live {
                 }
             }
             out.push(crate::write::Target {
-                pid: pid.as_u32(),
+                pid,
                 image_path: image,
                 cmdline,
             });
@@ -1480,26 +1480,23 @@ impl PlatformWrite for Live {
             frontier = next;
         }
 
-        let mut out = Vec::new();
-        for pid in found {
-            let Some(proc_) = sys.process(sysinfo::Pid::from_u32(pid)) else {
-                continue;
-            };
-            let image = proc_
-                .exe()
-                .map(|e| normalize::nfc(&self.for_record(&e.to_string_lossy())))
-                .unwrap_or_default();
-            let cmd: Vec<String> = proc_
-                .cmd()
-                .iter()
-                .map(|a| a.to_string_lossy().to_string())
-                .collect();
-            out.push(crate::write::Target {
-                pid,
+        let kin: Vec<(u32, &sysinfo::Process)> = found
+            .into_iter()
+            .filter_map(|pid| sys.process(sysinfo::Pid::from_u32(pid)).map(|p| (pid, p)))
+            .collect();
+        // 경로는 수집기와 같은 길로 정한다([`Live::kernel_first`]).
+        let pids: Vec<u32> = kin.iter().map(|(pid, _)| *pid).collect();
+        let mut images: Vec<String> = kin.iter().map(|(_, p)| self.sysinfo_image(p)).collect();
+        let _ = self.kernel_first(&pids, &mut images);
+        let mut out: Vec<crate::write::Target> = kin
+            .iter()
+            .zip(images)
+            .map(|((pid, proc_), image)| crate::write::Target {
+                pid: *pid,
                 image_path: image,
-                cmdline: normalize::nfc(&cmd.join(" ")),
-            });
-        }
+                cmdline: sysinfo_cmdline(proc_),
+            })
+            .collect();
         out.sort_by_key(|t| t.pid);
         Ok(out)
     }
@@ -1823,46 +1820,82 @@ impl PlatformWrite for Live {
 }
 
 impl Live {
-    /// `sysinfo` 가 실행 파일 경로를 주지 못한 프로세스에 **열지 않고 물은 경로**를 채운다(1.25.0 · `remedy-winmods` 의
-    /// [`remedy_winmods::image_paths_of`]). 서비스 계정으로 도는 Windows · 서비스 프로세스는 관리자 토큰으로도 여는 것이
-    /// 막혀 경로가 비었고, 그 프로세스가 점검마다 관측 불완전(6)을 세웠다(2026-11-19 실제 PC 실측 37개). 경로를 알면
-    /// 룰이 그 경로로 판정하고 수집기는 그것을 거부로 세지 않는다. 묻지 못하면 전처럼 빈 채다.
+    /// **실행 파일 경로의 출처는 하나다**(2026-12-18 · 목표 remedy_대응레이어_4단계 D2 · D9) — 커널이 그 프로세스를 만들 때
+    /// 박은 이름([`remedy_winmods::image_paths_of`] · 프로세스를 열지 않는다 · 만든 뒤 바뀌지 않는다)을 먼저 쓰고, 커널이
+    /// 모르면 `sysinfo` 가 준 값(그 프로세스를 열어 OS 에 물은 실행 파일의 지금 이름 — `GetModuleFileNameExW` · 파일 이름을
+    /// 바꾸면 따라 바뀐다)을 그대로 둔다([`choose_image`]). 수집기 두 자리(`processes` · `processes_without_modules`)와 실행기
+    /// 두 자리(`processes_matching` · `process_descendants`)가 모두 이 함수를 지난다 — 1.39.0 까지는 수집기만 `sysinfo` 가 빈
+    /// 경로에 커널 값을 채우고 실행기는 `sysinfo` 값만 봐서, 관리자로도 열 수 없는 프로세스(2026-11-19 실제 PC 37개)는
+    /// 수집기가 판정했는데 실행기가 찾지 못했고, 실행 뒤 바뀐 파일 이름이 보호 판정 · 경로 술어에 쓰였다.
     ///
+    /// `images` 는 `pids` 와 같은 차례의 `sysinfo` 값(기록 규칙을 씌운 것 · 없으면 빈 문자열)이고 자리에서 고친다.
     /// 돌려주는 것은 **실행 파일이 없는 프로세스**(최소 프로세스 · [`Image::NoFile`])의 pid 다 — 경로는 빈 채로 두고,
     /// 부르는 쪽이 그 모듈을 묻지 않는다(실린 것이 없다).
-    fn fill_image_paths(&self, out: &mut [RawProcess]) -> BTreeSet<u32> {
+    fn kernel_first(&self, pids: &[u32], images: &mut [String]) -> BTreeSet<u32> {
         let mut no_file = BTreeSet::new();
-        let missing: Vec<u32> = out
-            .iter()
-            .filter(|p| p.image_path.is_empty())
-            .map(|p| p.pid)
-            .collect();
-        if missing.is_empty() {
-            return no_file;
-        }
-        let found = remedy_winmods::image_paths_of(&missing);
-        for (pid, image) in missing.iter().zip(found) {
-            match image {
-                Image::Path(path) => {
-                    if let Some(p) = out.iter_mut().find(|p| p.pid == *pid) {
-                        // `sysinfo` 의 경로와 같은 기록 규칙 — 같은 파일이 두 길에서 다른 글자가 되지 않게.
-                        p.image_path = normalize::nfc(&self.for_record(&path));
-                    }
-                }
-                Image::NoFile => {
-                    no_file.insert(*pid);
-                }
-                Image::Unknown => {}
+        let kernel = remedy_winmods::image_paths_of(pids);
+        for ((pid, image), k) in pids.iter().zip(images.iter_mut()).zip(kernel) {
+            // `sysinfo` 의 경로와 같은 기록 규칙 — 같은 파일이 두 길에서 다른 글자가 되지 않게.
+            let (path, none) = choose_image(std::mem::take(image), k, |p| {
+                normalize::nfc(&self.for_record(p))
+            });
+            *image = path;
+            if none {
+                no_file.insert(*pid);
             }
         }
         no_file
     }
+
+    /// 수집기의 목록에 [`Live::kernel_first`] 를 씌운다.
+    fn kernel_image_paths(&self, out: &mut [RawProcess]) -> BTreeSet<u32> {
+        let pids: Vec<u32> = out.iter().map(|p| p.pid).collect();
+        let mut images: Vec<String> = out
+            .iter_mut()
+            .map(|p| std::mem::take(&mut p.image_path))
+            .collect();
+        let no_file = self.kernel_first(&pids, &mut images);
+        for (p, image) in out.iter_mut().zip(images) {
+            p.image_path = image;
+        }
+        no_file
+    }
+
+    /// `sysinfo` 가 준 실행 파일 경로(그 프로세스를 열어 OS 에 물은 지금 이름)에 기록 규칙을 씌운 것 — 열지 못해 없으면
+    /// 빈 문자열.
+    fn sysinfo_image(&self, proc_: &sysinfo::Process) -> String {
+        proc_
+            .exe()
+            .map(|e| normalize::nfc(&self.for_record(&e.to_string_lossy())))
+            .unwrap_or_default()
+    }
+}
+
+/// 실행 파일 경로를 정하는 차례(D9) — 커널 경로가 있으면 기록 규칙(`record`)을 씌운 그 값, 실행 파일이 없는 프로세스면
+/// 빈 경로와 `true`, 커널이 모르면(드라이브 문자 · UNC 로 바꿀 수 없는 자리 · 묻는 사이에 끝남) `sysinfo` 값 그대로다. 커널
+/// 경로는 그 프로세스를 띄울 때의 경로다 — 실행 중에 파일 이름이 바뀌었으면(자기 갱신 등) 띄울 때의 이름으로 보인다(D11).
+fn choose_image(sysinfo: String, kernel: Image, record: impl Fn(&str) -> String) -> (String, bool) {
+    match kernel {
+        Image::Path(path) => (record(&path), false),
+        Image::NoFile => (String::new(), true),
+        Image::Unknown => (sysinfo, false),
+    }
+}
+
+/// `sysinfo` 가 준 명령줄(그 프로세스 메모리) — 낱말을 빈칸으로 이은 것.
+fn sysinfo_cmdline(proc_: &sysinfo::Process) -> String {
+    let cmd: Vec<String> = proc_
+        .cmd()
+        .iter()
+        .map(|a| a.to_string_lossy().to_string())
+        .collect();
+    normalize::nfc(&cmd.join(" "))
 }
 
 impl ProcessRead for Live {
     fn processes(&self) -> Result<Vec<RawProcess>, PlatformError> {
         let mut out = crate::local::processes(self)?;
-        let no_file = self.fill_image_paths(&mut out);
+        let no_file = self.kernel_image_paths(&mut out);
         for p in &mut out {
             // 실행 파일이 없는 최소 프로세스에는 실린 모듈도 없다 — 묻지 않는다. 물으면 `vmmemWSL` 처럼 관리자 토큰으로도
             // 열리지 않는 것이 거부로 돌아와, 못 본 것이 없는데 점검마다 관측 불완전(6)이 선다(2026-11-19 실측).
@@ -1887,11 +1920,12 @@ impl ProcessRead for Live {
     }
 
     fn processes_without_modules(&self) -> Result<Vec<RawProcess>, PlatformError> {
-        // 1.8.0 까지의 길 그대로 — 모듈 칸은 빈다(`Scope::process_modules` 가 거짓인 룰). 경로는 같은 길로 채운다
-        // (1.25.0) — 실행 파일 경로를 보는 룰(자리 밖에서 도는 nginx · PHP 등)이 열 수 없는 프로세스도 판정하게.
+        // 1.8.0 까지의 길 그대로 — 모듈 칸은 빈다(`Scope::process_modules` 가 거짓인 룰). 경로는 같은 길로 정한다
+        // ([`Live::kernel_first`]) — 실행 파일 경로를 보는 룰(자리 밖에서 도는 nginx · PHP 등)이 열 수 없는 프로세스도
+        // 판정하게.
         let mut out = crate::local::processes(self)?;
         // 모듈을 묻지 않는 길이라 실행 파일 없는 pid 목록은 쓸 데가 없다.
-        let _ = self.fill_image_paths(&mut out);
+        let _ = self.kernel_image_paths(&mut out);
         Ok(out)
     }
 }
@@ -2834,6 +2868,134 @@ mod tests {
         // `parent()` 가 0 으로 실려 오면, 순진한 구현은 여기서 세상 전부를 준다.
         let kin = live.process_descendants(&[0]).expect("걷기");
         assert!(kin.is_empty(), "PID 0 에서 {}개가 나왔다", kin.len());
+    }
+
+    /// 경로를 정하는 차례(D9) — 커널 값이 있으면 그것에 기록 규칙을 씌우고, 실행 파일이 없으면 빈칸, 커널이 모를 때만
+    /// `sysinfo` 값이다.
+    #[test]
+    fn the_kernel_path_comes_first_and_sysinfo_fills_only_what_the_kernel_does_not_know() {
+        let record = |p: &str| format!("<{p}>");
+        let sysinfo = || r"C:\from-peb\x.exe".to_string();
+        assert_eq!(
+            choose_image(
+                sysinfo(),
+                Image::Path(r"C:\from-kernel\x.exe".into()),
+                record
+            ),
+            (r"<C:\from-kernel\x.exe>".to_string(), false)
+        );
+        assert_eq!(
+            choose_image(sysinfo(), Image::NoFile, record),
+            (String::new(), true)
+        );
+        assert_eq!(
+            choose_image(sysinfo(), Image::Unknown, record),
+            (r"C:\from-peb\x.exe".to_string(), false)
+        );
+        // `sysinfo` 도 몰랐으면 빈칸 그대로다 — 지어내지 않는다.
+        assert_eq!(
+            choose_image(String::new(), Image::Unknown, record),
+            (String::new(), false)
+        );
+    }
+
+    /// **네 자리가 같은 출처를 쓴다**(D2 · D11) — 실행 중에 이름이 바뀐 실행 파일은 커널이 띄울 때의 경로를, 그 프로세스의
+    /// 모듈 이름 길(`sysinfo`)이 지금 이름을 준다(2026-12-18 실측 · 자기 갱신 프로그램). 두 값이 갈리는 이 꼴에서 수집기
+    /// 두 자리와 실행기 두 자리가 모두 띄울 때의 경로를 내야 한다 — 한 자리라도 `sysinfo` 길로 돌아가면 여기서 갈린다.
+    /// 프로세스 메모리는 건드리지 않는다(시스템 `cmd.exe` 의 사본을 띄우고 파일 이름만 바꾼다).
+    #[test]
+    fn all_four_process_readers_name_a_renamed_image_by_its_launch_path() {
+        use crate::write::PlatformWrite;
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let dir = std::env::current_exe()
+            .expect("시험 실행 파일")
+            .parent()
+            .expect("시험 실행 파일의 폴더")
+            .join(format!("pathsrc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("시험 폴더");
+        let launch = dir.join("pathsrc-launch.exe");
+        let renamed = dir.join("pathsrc-renamed.exe");
+        std::fs::copy(format!(r"{root}\System32\cmd.exe"), &launch).expect("cmd.exe 사본");
+        // 입력을 열어 둔 `/k` 셸은 닫을 때까지 돈다 — 시각에 기대지 않는다.
+        let mut child = std::process::Command::new(&launch)
+            .args(["/q", "/k"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("사본을 띄우지 못했다");
+        let pid = child.id();
+        let outcome = std::panic::catch_unwind(|| {
+            // 막 복사한 실행 파일은 실시간 검사 등이 잠깐 지울 권한 없이 연다 — 그 사이의 공유 위반(32)만 다시 해 본다
+            // (2026-12-18 이 PC 에서 몇 번에 한 번). 다른 오류는 그대로 실패다.
+            const SHARING_VIOLATION: i32 = 32;
+            let mut tries = 0;
+            while let Err(e) = std::fs::rename(&launch, &renamed) {
+                tries += 1;
+                assert!(
+                    e.raw_os_error() == Some(SHARING_VIOLATION) && tries < 100,
+                    "도는 실행 파일의 이름 바꾸기({tries}번째): {e}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            let live = Live::new();
+            let want = normalize::nfc(&live.for_record(&launch.to_string_lossy()));
+            // 드라이브 글자의 대소문자는 길마다 다르다(커널은 `D:` · 시험 실행 파일은 띄운 셸을 따른다) — 경로 술어처럼
+            // 대소문자를 가리지 않고 견준다. 파일 이름(`launch` · `renamed`)은 그래도 갈린다.
+            let is_launch = |image: &str| image.eq_ignore_ascii_case(&want);
+            let image_of = |list: Vec<RawProcess>| {
+                list.into_iter()
+                    .find(|p| p.pid == pid)
+                    .map(|p| p.image_path)
+            };
+            let mut seen = None;
+            for _ in 0..40 {
+                seen = image_of(live.processes().expect("processes"));
+                if seen.is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            assert!(
+                seen.as_deref().is_some_and(is_launch),
+                "processes: {seen:?}"
+            );
+            let seen = image_of(
+                live.processes_without_modules()
+                    .expect("processes_without_modules"),
+            );
+            assert!(
+                seen.as_deref().is_some_and(is_launch),
+                "processes_without_modules: {seen:?}"
+            );
+            let matched = live
+                .processes_matching(&crate::write::KillPredicate {
+                    image_path: Some(want.clone()),
+                    cmdline_contains: None,
+                })
+                .expect("processes_matching");
+            assert!(
+                matched
+                    .iter()
+                    .any(|t| t.pid == pid && is_launch(&t.image_path)),
+                "processes_matching 이 띄울 때의 경로로 찾지 못했다: {matched:?}"
+            );
+            let kin = live
+                .process_descendants(&[std::process::id()])
+                .expect("process_descendants");
+            let mine = kin
+                .iter()
+                .find(|t| t.pid == pid)
+                .map(|t| t.image_path.as_str());
+            assert!(mine.is_some_and(is_launch), "process_descendants: {mine:?}");
+        });
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(panic) = outcome {
+            std::panic::resume_unwind(panic);
+        }
     }
     // ── Defender 예외를 바꾸는 PowerShell ───────────────────────
 

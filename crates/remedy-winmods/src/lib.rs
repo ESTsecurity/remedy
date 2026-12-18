@@ -72,15 +72,17 @@ pub fn modules_of(pid: u32) -> Modules {
 /// 한 프로세스의 실행 파일을 **열지 않고** 물은 답([`image_paths_of`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Image {
-    /// 실행 파일 경로 — 장치 경로(`\Device\HarddiskVolume3\…`)를 드라이브 문자(`C:\…`)로 바꾼 것.
+    /// 실행 파일 경로 — 장치 경로(`\Device\HarddiskVolume3\…`)를 드라이브 문자(`C:\…`)로, 네트워크 공유
+    /// (`\Device\Mup\server\share\…`)를 UNC(`\\server\share\…` · 2026-12-18)로 바꾼 것.
     Path(String),
     /// **실행 파일이 없는 프로세스**다 — 커널이 띄운 최소 프로세스(`System` · `Secure System` · `Registry` ·
     /// `MemCompression` · `vmmemWSL`). 파일에서 실린 것이 없어 모듈도 없다 — 못 본 것이 없으니 **거부가 아니다.**
     /// OS 의 답이 성공인데 이름이 비었거나 장치 경로가 아닌(`\` 로 시작하지 않는) 짧은 이름일 때다 — 파일에서 띄운
     /// 프로세스는 늘 장치 경로를 받는다(2026-11-19 실측: `System` · `Secure System` 은 빈 이름, 나머지 셋은 짧은 이름).
     NoFile,
-    /// 모른다 — 묻는 사이에 끝났거나, 묻지 못했거나, 드라이브 문자로 바꿀 수 없는 자리(네트워크 공유 · 문자 없는
-    /// 볼륨)다. 부르는 쪽은 지금처럼 *모른다* 로 둔다.
+    /// 모른다 — 묻는 사이에 끝났거나, 묻지 못했거나, 드라이브 문자로도 UNC(네트워크 공유 · 2026-12-18)로도 바꿀 수
+    /// 없는 자리(문자 없는 볼륨 · 연결한 드라이브의 리디렉터 꼴)다. 부르는 쪽은 그 프로세스를 열어 물은 값을 쓴다
+    /// (`remedy-platform` 의 Windows 백엔드).
     Unknown,
 }
 
@@ -461,12 +463,33 @@ mod imp {
             .collect()
     }
 
-    /// OS 가 준 이름 하나를 [`Image`] 로. 빈 이름 · 장치 경로가 아닌 짧은 이름은 실행 파일이 없는 프로세스다.
+    /// OS 가 준 이름 하나를 [`Image`] 로. 빈 이름 · 장치 경로가 아닌 짧은 이름은 실행 파일이 없는 프로세스다. 드라이브
+    /// 문자로 바꿀 수 없으면 네트워크 공유(`\Device\Mup\…`)를 UNC 로 바꿔 본다(2026-12-18).
     pub(super) fn image_from(nt: &str, drives: &[(char, String)]) -> Image {
         if !nt.starts_with('\\') {
             return Image::NoFile;
         }
-        to_dos(nt, drives).map_or(Image::Unknown, Image::Path)
+        to_dos(nt, drives)
+            .or_else(|| to_unc(nt))
+            .map_or(Image::Unknown, Image::Path)
+    }
+
+    /// 네트워크 공유의 장치 경로를 UNC 로 — `\Device\Mup\<서버>\<공유>\<나머지>` → `\\<서버>\<공유>\<나머지>`(장치 이름의
+    /// 대소문자는 가리지 않는다). 서버 · 공유 · 나머지 가운데 빈 것이 있거나, 첫 성분이 리디렉터 꼴(`;` 로 시작 — 연결한
+    /// 드라이브 문자의 내부 이름)이면 `None` 이다 — 그 꼴을 UNC 로 옮기는 규칙은 재지 않았다.
+    pub(super) fn to_unc(nt: &str) -> Option<String> {
+        const MUP: &str = r"\Device\Mup\";
+        let head = nt.get(..MUP.len())?;
+        if !head.eq_ignore_ascii_case(MUP) {
+            return None;
+        }
+        let rest = &nt[MUP.len()..];
+        let mut parts = rest.splitn(3, '\\');
+        let (server, share, tail) = (parts.next()?, parts.next()?, parts.next()?);
+        if server.is_empty() || server.starts_with(';') || share.is_empty() || tail.is_empty() {
+            return None;
+        }
+        Some(format!(r"\\{rest}"))
     }
 
     /// pid 하나의 이미지 이름. 답이 성공이면 `Some`(빈 이름일 수 있다), 묻지 못했으면 `None`.
@@ -626,10 +649,40 @@ mod tests {
             ),
             Image::Path(String::from(r"C:\Windows\System32\vmwp.exe"))
         );
+        // 네트워크 공유는 UNC 로(2026-12-18) — 드라이브 문자로 바꿀 수 없는 다른 장치는 지금처럼 모름이다.
         assert_eq!(
             imp::image_from(r"\Device\Mup\server\share\php-cgi.exe", &drives),
+            Image::Path(String::from(r"\\server\share\php-cgi.exe"))
+        );
+        assert_eq!(
+            imp::image_from(r"\Device\HarddiskVolume9\x.exe", &drives),
             Image::Unknown
         );
+    }
+
+    /// 네트워크 공유의 장치 경로 → UNC. 서버 · 공유 · 나머지가 모두 있어야 하고, 리디렉터 꼴(`;` 로 여는 첫 성분)은
+    /// 옮기지 않는다.
+    #[test]
+    fn network_share_paths_turn_into_unc() {
+        assert_eq!(
+            imp::to_unc(r"\Device\Mup\server\share\dir\x.exe").as_deref(),
+            Some(r"\\server\share\dir\x.exe")
+        );
+        assert_eq!(
+            imp::to_unc(r"\device\mup\srv\s$\x.exe").as_deref(),
+            Some(r"\\srv\s$\x.exe")
+        );
+        for not in [
+            r"\Device\Mup\server\share",
+            r"\Device\Mup\server\share\",
+            r"\Device\Mup\server",
+            r"\Device\Mup\\share\x.exe",
+            r"\Device\Mup\;LanmanRedirector\;Z:0000000000012345\server\share\x.exe",
+            r"\Device\HarddiskVolume3\x.exe",
+            r"\Device\Mupx\server\share\x.exe",
+        ] {
+            assert_eq!(imp::to_unc(not), None, "{not}");
+        }
     }
 
     /// 장치 경로 → 드라이브 문자. 장치 이름의 대소문자는 가리지 않고, 장치 이름 바로 뒤가 `\` 일 때만이다
@@ -652,6 +705,7 @@ mod tests {
             imp::to_dos(r"\device\harddiskvolume30\web\nginx.exe", &drives).as_deref(),
             Some(r"D:\web\nginx.exe")
         );
+        // 드라이브 문자로는 바꾸지 않는다 — 공유는 [`imp::to_unc`] 의 몫이다.
         assert_eq!(
             imp::to_dos(r"\Device\Mup\server\share\x.exe", &drives),
             None
