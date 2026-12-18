@@ -293,6 +293,11 @@ jobs:
       - name: screen macros
         if: steps.scope.outputs.light != 'true'
         run: cargo clippy -p remedy-cli -p remedy-net -- -D clippy::print_stdout -D clippy::print_stderr -D clippy::dbg_macro
+      # 시험을 짓는 것과 돌리는 것을 걸음으로 나눈다(2026-12-18) — 잡이 시한에 걸려 기록이 통째로 사라져도 API 에 남는 걸음
+      # 시각으로 어느 쪽에서 멈췄는지 가른다(실행 50057708381 은 짓기 · 돌기를 함께 하던 test 걸음에서 멈춰 기록이 0 이었다).
+      # 아래 두 test 걸음 가운데 하나는 늘 돌므로 조건이 없다.
+      - name: test build
+        run: cargo test --workspace --no-run
       # 가벼운 길에서도 돈다 — 룰 · 문서 · 하네스를 읽는 시험이 여기 있다(G1 의 청정 코퍼스 · 가이드 예제 · 실기기
       # 증거 · remedy-net 기준 대조).
       - name: test
@@ -406,13 +411,16 @@ jobs:
             fi
           done
           exit $fail
-      # 디스크가 찬 일이 있다 — 끝에 남은 자리와 크기를 적어 둔다.
+      # 디스크가 찬 일이 있다 — 끝에 남은 자리와 크기를 적어 둔다. 잡이 취소돼도 돈다(always · 2026-12-18) — 앞 걸음이
+      # 멈춘 채 끝나면 그때의 메모리와 가장 큰 프로세스(이름만 — 명령줄은 남기지 않는다)가 무엇이 붙잡고 있었는지 말한다.
       - name: disk
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         run: |
           nproc
           df -h .
           du -sh target ~/.cargo/registry 2>/dev/null || true
+          free -m
+          ps -eo pid,ppid,rss,etime,comm --sort=-rss | head -n 15
 
   windows:
     runs-on: windows-2025
