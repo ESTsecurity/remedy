@@ -24,7 +24,7 @@
 //!
 //! | # | 검사 | 어긋나면 |
 //! |---|---|---|
-//! | 1 | 문서 ↔ 코드(늘) — exit-codes = `ExitCode::ALL`(양방향 · 그리고 `ALL` 의 이름 집합 = `ExitCode` 스키마(schemars)의 변형 이름 집합 — `ALL` 에 넣지 않은 변형을 잡는다) · reasons = `Reason::ALL` 의 (원인, 번호)(양방향 · 그리고 `ALL` 의 이름 집합 = 상태 파일 스키마 `status.schema.json` 의 `reason` 열거 — 생성기의 글로 본다) · reasons 의 번호는 모두 exit-codes 블록의 번호이고 exit-codes 의 번호마다 원인이 하나 이상 있다 · files 의 kind ⊆ `ArtifactKind::ALL` · index = `package::index_samples` 를 직렬화한 칸과 그 값의 종류에서 뽑은 형(양방향 — 칸은 두 견본 모두에 있어야 하고 · 형은 두 견본 값 종류의 합이라 '문자열 또는 null' 은 견본에 문자열과 null 이 함께 나와야 한다) · schemas ⊆ `cargo xtask schema` 의 생성물 · tests = `crates/remedy-cli/tests/contract.rs` 의 `#[test]` 이름(양방향 · `cfg` 로 가린 것도 센다 · 주석 · 문자열 안은 세지 않는다 · `ignore` · `should_panic` 이 붙은 시험은 실패 · 안쪽 `#![cfg(…)]` 와, 계약 시험 · 모듈에 붙은 `#[cfg(…)]` 의 조건이 `windows` · `unix` · `target_os = "…"` · `not(…)` 으로만 되지 않은 것 · `cfg_attr` 속 `cfg` 도 실패). options · events 는 xtask 가 볼 수 없어 cargo 시험이 대조한다 | 실패 |
+//! | 1 | 문서 ↔ 코드(늘) — exit-codes = `ExitCode::ALL`(양방향 · 그리고 `ALL` 의 이름 집합 = `ExitCode` 스키마(schemars)의 변형 이름 집합 — `ALL` 에 넣지 않은 변형을 잡는다) · reasons = `Reason::ALL` 의 (원인, 번호)(양방향 · 그리고 `ALL` 의 이름 집합 = 상태 파일 스키마 `status.schema.json` 의 `reason` 열거 — 생성기의 글로 본다) · reasons 의 번호는 모두 exit-codes 블록의 번호이고 exit-codes 의 번호마다 원인이 하나 이상 있다 · files 의 kind ⊆ `ArtifactKind::ALL` · index = `package::index_samples` 를 직렬화한 칸과 그 값의 종류에서 뽑은 형(양방향 — 칸은 두 견본 모두에 있어야 하고 · 형은 두 견본 값 종류의 합이라 '문자열 또는 null' 은 견본에 문자열과 null 이 함께 나와야 한다) · schemas ⊆ `cargo xtask schema` 의 생성물 · tests = `crates/remedy-cli/tests/contract.rs` 의 `#[test]` 이름(양방향 · `cfg` 로 가린 것도 센다 · 주석 · 문자열 안은 세지 않는다 · `ignore` · `should_panic` 이 붙은 시험은 실패 · 안쪽 `#![cfg(…)]` 와, 계약 시험 · 모듈에 붙은 `#[cfg(…)]` 의 조건이 `windows` · `unix` · `target_os = "…"` · `not(…)` 으로만 되지 않은 것 · `cfg_attr` 속 `cfg` 도 실패) · 계약 시험 파일에 나오는 `REMEDY_` 이름(주석 · 문자열까지) ⊆ 문서 §8 의 글(2026-12-18). options · events 는 xtask 가 볼 수 없어 cargo 시험이 대조한다 | 실패 |
 //! | 2 | 바탕과 견줌 — index 블록 밖의 깨는 변경이 있는데 엔진 메이저(`Cargo.toml` `[workspace.package]` `version` 의 첫 자리)가 바탕과 같다 | 실패(올렸으면 알림) |
 //! | 3 | 바탕과 견줌 — index 블록의 깨는 변경이 있는데 `INDEX_VERSION`(`xtask/src/package.rs` — 바탕은 그 파일을 git 에서 읽는다)이 바탕보다 크지 않다. INDEX.json 꼴의 판은 엔진 메이저가 아니라 이것이다(룰만 바뀐 출시는 옛 엔진을 실어 나간다) · 바탕에 그 줄이 없으면 첫 판이라 건너뛴다 | 실패(올렸으면 알림) |
 //!
@@ -1931,6 +1931,64 @@ fn tests_problems(doc: &Names, src: &str) -> Vec<String> {
     out
 }
 
+/// 글에 나오는 `REMEDY_` 환경 변수 이름 — 앞 글자가 식별자 글자가 아닌 자리에서 시작하는 `REMEDY_[A-Z0-9_]+`(주석 ·
+/// 문자열을 가리지 않는다).
+fn env_names(text: &str) -> BTreeSet<String> {
+    const HEAD: &str = "REMEDY_";
+    let b = text.as_bytes();
+    let mut out = BTreeSet::new();
+    let mut from = 0;
+    while let Some(p) = text[from..].find(HEAD) {
+        let start = from + p;
+        let mut end = start + HEAD.len();
+        while end < b.len()
+            && (b[end].is_ascii_uppercase() || b[end].is_ascii_digit() || b[end] == b'_')
+        {
+            end += 1;
+        }
+        let tail_of_other =
+            start > 0 && (b[start - 1].is_ascii_alphanumeric() || b[start - 1] == b'_');
+        if !tail_of_other && end > start + HEAD.len() {
+            out.insert(text[start..end].to_string());
+        }
+        from = end;
+    }
+    out
+}
+
+/// 계약 문서의 §8 — `## 8.` 로 여는 줄부터 다음 `## ` 줄 앞까지.
+fn section_8(doc: &str) -> Option<&str> {
+    let start = doc
+        .match_indices("## 8.")
+        .map(|(i, _)| i)
+        .find(|&i| i == 0 || doc.as_bytes()[i - 1] == b'\n')?;
+    let body = &doc[start..];
+    let end = body.find("\n## ").map_or(body.len(), |i| i + 1);
+    Some(&body[..end])
+}
+
+/// 계약 시험이 쓰는 환경 변수는 §8 이 모두 밝힌다(2026-12-18) — 이름이 §8 에 없으면 계약 시험이 무엇을 바꿔 잰 것인지
+/// 문서에 남지 않는다(1.39.0 까지 `REMEDY_ELEVATION` 이 그랬다 — 계약 시험이 실제 권한 판정을 거치지 않는다는 사실이
+/// 숨었다). 이름이 §8 의 글 어디에든 있으면 지난다 — 시험 자리 목록의 항목을 지켜 주지는 않는다(그 이름이 절의 다른
+/// 글에도 있으면 항목을 지워도 지난다).
+fn env_problems(doc: &str, tests_src: &str) -> Vec<String> {
+    let Some(s8) = section_8(doc) else {
+        return vec![
+            "§8(`## 8.` 로 여는 절)이 없다 — 계약 시험이 쓰는 환경 변수를 그 절에 밝힌다".into(),
+        ];
+    };
+    let told = env_names(s8);
+    env_names(tests_src)
+        .into_iter()
+        .filter(|n| !told.contains(n))
+        .map(|n| {
+            format!(
+                "§8: 계약 시험({TESTS_RS})이 쓰는 `{n}` 을 §8 이 밝히지 않는다 — 개발 빌드 전용 시험 자리 목록이나 그 절의 글에 적는다"
+            )
+        })
+        .collect()
+}
+
 /// 문서 ↔ 코드 — 바탕과 견주지 않고 늘 본다. `tests_src` 는 [`TESTS_RS`] 의 글(없으면 `None`).
 fn code_problems(c: &Contract, tests_src: Option<&str>) -> Result<Vec<String>, String> {
     let exits = code_exits();
@@ -2176,6 +2234,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("계약 문서의 꼴 {}건:\n  {}", e.len(), e.join("\n  ")))?;
     let tests_src = std::fs::read_to_string(root.join(TESTS_RS)).ok();
     let mut problems = code_problems(&now, tests_src.as_deref())?;
+    // 시험 파일이 없으면 위 `code_problems` 가 이미 알린다.
+    if let Some(src) = tests_src.as_deref() {
+        problems.extend(env_problems(&text, src));
+    }
     let (diff, first) = against_base(root, &base, &now)?;
     let (base_ver, now_ver) = versions(root, &base)?;
     let index = (base_index_version(root, &base)?, package::INDEX_VERSION);
@@ -3835,5 +3897,41 @@ fn after_a_glob_in_a_string() {}
             Some("run · scan")
         );
         assert_eq!(codes(""), None);
+    }
+
+    #[test]
+    fn env_names_take_whole_names_only() {
+        let src = r#"remedy_env(&[("REMEDY_ELEVATION", "yes")]) // REMEDY_LANG · XREMEDY_NOT · REMEDY_ alone · REMEDY_A2_B"#;
+        assert_eq!(
+            env_names(src).into_iter().collect::<Vec<_>>(),
+            ["REMEDY_A2_B", "REMEDY_ELEVATION", "REMEDY_LANG"]
+        );
+    }
+
+    /// §8 만 본다 — 다른 절에 적은 이름은 세지 않는다.
+    const ENV_DOC: &str = "# 계약\n\n## 7. 버전\n\n`REMEDY_LANG` 은 여기 있다.\n\n## 8. 계약 시험\n\n\
+                           - `REMEDY_ELEVATION=yes|no` — 권한.\n\n### 더\n\n`REMEDY_PANIC_TEST` 도.\n\n## 9. 끝\n\n`REMEDY_X`\n";
+
+    #[test]
+    fn every_env_name_the_contract_tests_use_must_be_in_section_8() {
+        assert_eq!(
+            section_8(ENV_DOC).map(|s| s.lines().next()),
+            Some(Some("## 8. 계약 시험"))
+        );
+        assert!(!section_8(ENV_DOC).unwrap().contains("## 9."));
+        // §8 에 있는 이름만 쓰면 문제가 없다(하위 절 `###` 도 §8 이다).
+        assert!(env_problems(ENV_DOC, r#""REMEDY_ELEVATION" "REMEDY_PANIC_TEST""#).is_empty());
+        // §7 · §9 에만 있는 이름은 빠진 것이다.
+        let p = env_problems(ENV_DOC, r#""REMEDY_LANG" "REMEDY_X" "REMEDY_ELEVATION""#);
+        assert_eq!(p.len(), 2, "{p:?}");
+        assert!(
+            p[0].contains("`REMEDY_LANG`") && p[1].contains("`REMEDY_X`"),
+            "{p:?}"
+        );
+        // §8 이 없으면 그것을 알린다.
+        assert_eq!(
+            env_problems("# 계약\n\n## 7. 버전\n", "REMEDY_LANG").len(),
+            1
+        );
     }
 }
