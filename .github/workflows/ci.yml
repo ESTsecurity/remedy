@@ -311,6 +311,42 @@ jobs:
           cargo test --workspace --
           --skip every_recorded_run_still_scores_the_same
           --skip every_threat_has_a_reference_answer_that_passes
+      # root 로만 재는 시험 다섯(2026-12-19) — runner 는 root 가 아니어서 bind mount 시험 하나와 복원의 root 시험 넷이 첫 줄에서
+      # 돌아가 `ok` 로 찍혔다(단정 0 — 리눅스에서 bind mount 로만 서는 폴더 신원 갈래(`directly_in` · `same_entry` 의 폴더 ·
+      # `inside`)와 꺼낼 폴더를 만든 뒤 다시 묻기를 재는 시험이 CI 에 없었다 · 하드 링크로 재는 `same_place` 의 신원은 이미 돈다).
+      # 위 `test build` 가 지은 시험 바이너리를 sudo 로 그 다섯만 돈다. root 와 `mount --bind` 가 되는지 먼저 보고, 안 되면
+      # 실패한다. 시험이 조건이 안 돼 '재지 않' 는 줄을 내거나 통과가 다섯이 아니면 실패한다 — 조용히 건너뛰지 않는다.
+      # 입력이 crates/ 뿐이라 가벼운 길에서는 건너뛴다(위 머리 — PR 이 아닌 실행은 늘 돈다).
+      - name: root tests
+        if: steps.scope.outputs.light != 'true'
+        run: |
+          set -euo pipefail
+          sudo -n true
+          probe=$(mktemp -d)
+          mkdir "$probe/a" "$probe/b"
+          sudo mount --bind "$probe/a" "$probe/b"
+          sudo umount "$probe/b"
+          rm -rf "$probe"
+          cargo test --workspace --no-run --message-format=json >"$RUNNER_TEMP/test-bins.json"
+          pick() {
+            jq -r --arg n "$1" --arg k "$2" 'select(.reason == "compiler-artifact" and .profile.test == true
+              and .target.name == $n and any(.target.kind[]; . == $k)) | .executable' "$RUNNER_TEMP/test-bins.json" | sed -n 1p
+          }
+          cli=$(pick remedy bin)
+          core=$(pick remedy_core lib)
+          if [ ! -x "$cli" ] || [ ! -x "$core" ]; then echo "시험 바이너리를 찾지 못했다: cli=$cli core=$core"; exit 1; fi
+          out="$RUNNER_TEMP/root-tests.txt"
+          (cd crates/remedy-cli && sudo "$cli" --exact --nocapture \
+            tests::a_bind_mount_name_is_the_same_place_entry_and_folder) 2>&1 | tee "$out"
+          (cd crates/remedy-core && sudo "$core" --exact --nocapture \
+            restore::tests::a_folder_to_extract_to_that_others_can_change_is_refused \
+            restore::tests::a_folder_to_extract_to_opened_up_after_the_plan_stops_before_any_write \
+            restore::tests::a_folder_to_extract_to_below_a_folder_others_can_change_is_refused \
+            restore::tests::a_new_folder_to_extract_to_that_someone_else_makes_first_is_not_written_into) 2>&1 | tee -a "$out"
+          if grep -q '재지 않' "$out"; then echo "root 시험이 조건이 안 돼 건너뛰었다(위 줄)"; exit 1; fi
+          n=$(grep -c ' \.\.\. ok$' "$out" || true)
+          if [ "$n" != 5 ]; then echo "root 시험 통과 $n/5"; exit 1; fi
+          echo "root 시험 다섯 모두 단정까지 돌았다"
       # 룰 서명이 도는가(2026-11-21) — 저장소에 개발 키 서명을 두지 않으므로, 그 자리에서 만든 일회용 키로 룰 폴더 사본을 모두
       # 서명해 시험이 지은 remedy 가 그 공개키로 확인하는지 · 서명 뒤 고친 사본을 거부하는지 · remedy-net 이 그 키로 서명한
       # 판정 기준을 알아보는지 본다. 배포물의 서명은 배포 잡이 배포 키로 따로 잰다(기준 5b).

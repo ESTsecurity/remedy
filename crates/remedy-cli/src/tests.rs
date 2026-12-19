@@ -3624,6 +3624,18 @@ fn a_bind_mount_name_is_the_same_place_entry_and_folder() {
         ]),
         Err(Refusal::InStateDir(real.display().to_string()))
     );
+    // 결과 폴더 바로 안 — bind mount 로 가리킨 같은 폴더는 이름으로는 갈려 신원 갈래(`directly_in` 의 `same_identity`)만
+    // 잡는다(2026-12-19 · 리눅스에서 그 갈래를 재는 시험이 이것뿐이다 — 폴더 신원은 bind mount 로만 선다).
+    assert_eq!(
+        taken(&[
+            "run",
+            "--out-dir",
+            &r,
+            "--status-file",
+            &alias.join("st.json").to_string_lossy()
+        ]),
+        Err(Refusal::InOutDir(r.to_string()))
+    );
     drop(guard);
     std::fs::remove_dir_all(&d).ok();
 }
