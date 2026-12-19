@@ -12,7 +12,13 @@
     캡처의 출력은 길다 — 기록 파일로 받는다(`*>` 는 5.1 에서 UTF-16LE 로 쓴다 — `Out-File -Encoding utf8` 로). 리눅스
     컨테이너 일과 나란히 돌리지 않는다(랩 되돌리기와 컨테이너 묶음이
     겹치면 메모리가 모자랐다). 종료 코드: 0 = 넷(되돌리기 · 두 캡처 · 되돌리기) 모두 종료 0 · 1 = 하나라도 아니다 ·
-    2 = `plugins\RULES-VERSION` 이 없다(시작하지 않았다).
+    2 = `plugins\RULES-VERSION` 이 없거나, 엔진 출시 중인데 `cargo deny check` 가 실패했거나 cargo-deny 가 없다(시작하지 않았다).
+
+    deny 먼저(2026-12-19) — 시작에 저장소 뿌리에서 `cargo deny check` 를 돌린다. 재캡처 뒤에 권고가 걸리면 의존을 올린 트리로
+    재캡처와 커밋 전 검사를 되풀이한다(1.33.0 · 1.39.1). `Cargo.toml` 의 버전에 `v<버전>` 태그가 아직 없으면 엔진 출시 중으로 보고
+    실패 · 도구 없음에 멈춘다(종료 2 — 권고면 의존 올림부터 하고 그 트리로 다시 부른다). 태그가 있으면(룰 출시의 미룬 재캡처 등)
+    경고를 내고 이어 간다 — 실패면 deny 의 오류 줄과 경고 한 줄, 도구가 없으면 경고 한 줄. 통과면 `cargo deny check: 통과` 한 줄 — 캡처와 종료 코드는 그대로다. 리눅스
+    `console-recapture.sh` 도 같은 규칙이다.
 
     룰 버전 줄 — 저장소에는 `plugins\RULES-VERSION` 이 없다(2026-11-21 부터 배포 잡이 꾸러미에 써 넣는다). 지은 꾸러미가 그
     파일을 실어야 화면 머리말이 공개본처럼 룰 버전을 적으므로, 부르기 전에 저장소 뿌리의 그 자리(커밋하지 않는다 · `.gitignore`)에
@@ -34,6 +40,36 @@ if (-not (Test-Path -LiteralPath $rulesFile)) {
     exit 2
 }
 "룰 버전: $((Get-Content -LiteralPath $rulesFile -Raw).Trim())"
+# deny 먼저 — 머리말의 '종료 코드' 2 와 그 아래 단락
+$cargoVersion = ''
+foreach ($cargoLine in [IO.File]::ReadAllLines((Join-Path $repo 'Cargo.toml'))) {
+    if ($cargoLine -match '^version\s*=\s*"([^"]+)"') { $cargoVersion = $Matches[1]; break }
+}
+$engineRelease = $true
+if ($cargoVersion -and (& git -C $repo tag --list "v$cargoVersion")) { $engineRelease = $false }
+if (-not (Get-Command cargo-deny -ErrorAction SilentlyContinue)) {
+    if ($engineRelease) {
+        "cargo-deny 가 없다 — 엔진 출시 중(Cargo.toml $cargoVersion · v$cargoVersion 태그 없음)이라 재캡처 전에 cargo deny check 를 본다. cargo install cargo-deny --locked 뒤 다시 부른다"
+        exit 2
+    }
+    "경고: cargo-deny 가 없어 cargo deny check 를 돌리지 못했다 — 엔진 출시 중이 아니라 이어 간다"
+} else {
+    Push-Location -LiteralPath $repo
+    # -L error — 실패 때 오류만 보인다(경고까지면 중복 크레이트 경고로 약 3,000줄 · 종료 코드는 같다)
+    $denyOut = & cargo deny -L error check 2>&1
+    $denyCode = $LASTEXITCODE
+    Pop-Location
+    if ($denyCode -eq 0) {
+        "cargo deny check: 통과"
+    } else {
+        $denyOut | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } }
+        if ($engineRelease) {
+            "cargo deny check 실패(종료 $denyCode) — 엔진 출시 중(Cargo.toml $cargoVersion)이다. 권고면 의존 올림부터 하고 그 트리로 다시 부른다(docs/개발-안내.md '출시 검증' 1)"
+            exit 2
+        }
+        "경고: cargo deny check 실패(종료 $denyCode) — 엔진 출시 중이 아니라 이어 간다. 다음 엔진 출시 전에 고친다"
+    }
+}
 $t0 = Get-Date
 $failed = @()
 function Step([string] $name, [scriptblock] $body) {

@@ -13,7 +13,13 @@
 # `wsl.cargo_home` — 없으면 멈춘다) · 이름 있는 타깃 볼륨 `remedy-bookworm-target` · WSL 의 rustup 툴체인(읽기 전용 —
 # 컨테이너의 rustup 은 사내망에서 받지 못할 수 있다). 두 벌은 차례로 돈다(같은 볼륨을 쓴다).
 #
-# 종료 코드: 0 = 두 벌 모두 끝까지 받았고 자기 점검이 기대한 그대로 · 1 = 하나라도 아니다 · 2 = 인자 · 준비가 모자라다.
+# 종료 코드: 0 = 두 벌 모두 끝까지 받았고 자기 점검이 기대한 그대로 · 1 = 하나라도 아니다 · 2 = 인자 · 준비가 모자라거나,
+# 엔진 출시 중인데 `cargo deny check` 가 실패했거나 cargo-deny 가 없다.
+#
+# deny 먼저(2026-12-19) — 시작에 WSL 에서 저장소 뿌리의 `cargo deny check` 를 돌린다(`~/.cargo/bin` 을 PATH 앞에 붙여 찾는다 —
+# `wsl -e bash <파일>` 은 로그인 셸이 아니다). 규칙은 `host/Invoke-ConsoleRecapture.ps1` 머리말과 같다 — `Cargo.toml` 의 버전에
+# `v<버전>` 태그가 아직 없으면 엔진 출시 중으로 보고 실패 · 도구 없음에 멈추고(종료 2 — 권고면 의존 올림부터 하고 그 트리로 다시
+# 부른다), 태그가 있으면 경고를 내고 이어 간다(실패면 deny 의 오류 줄과 경고 한 줄 · 도구가 없으면 경고 한 줄). 통과면 `cargo deny check: 통과` 한 줄 — 캡처와 종료 코드는 그대로다.
 #
 # 룰 버전 줄 — 저장소에는 `plugins/RULES-VERSION` 이 없다(2026-11-21 부터 배포 잡이 꾸러미에 써 넣는다). 지은 꾸러미가 그 파일을
 # 실어야 화면 머리말이 공개본처럼 룰 버전을 적으므로, 부르기 전에 저장소 뿌리의 그 자리(커밋하지 않는다 · `.gitignore`)에 공개한
@@ -48,6 +54,39 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "$IMAGE 이미지가 없
     exit 2
 }
 echo "룰 버전: $(tr -d '\r\n' <"$REPO/plugins/RULES-VERSION")"
+# deny 먼저 — 머리말의 '종료 코드' 2 와 그 아래 단락
+CARGO_VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$REPO/Cargo.toml" | head -n 1)
+# Windows 의 git 으로 만든 worktree(.git 의 gitdir 이 D:/…)는 WSL 의 git 이 읽지 못한다(2026-12-19 실측 · 종료 128) —
+# 그때는 Windows 의 git 으로 묻는다. 둘 다 못 읽으면 엔진 출시 중으로 본다(멈추는 쪽)
+V_TAG=""
+if [ -n "$CARGO_VERSION" ]; then
+    V_TAG=$(git -C "$REPO" tag --list "v$CARGO_VERSION" 2>/dev/null) ||
+        V_TAG=$(git.exe -C "$(wslpath -w "$REPO")" tag --list "v$CARGO_VERSION" 2>/dev/null) || V_TAG=""
+fi
+ENGINE_RELEASE=1
+[ -n "$V_TAG" ] && ENGINE_RELEASE=0
+DENY_PATH="$HOME/.cargo/bin:$PATH"
+if ! (PATH=$DENY_PATH; command -v cargo-deny) >/dev/null 2>&1; then
+    if [ "$ENGINE_RELEASE" = 1 ]; then
+        echo "cargo-deny 가 없다 — 엔진 출시 중(Cargo.toml $CARGO_VERSION · v$CARGO_VERSION 태그 없음)이라 재캡처 전에 cargo deny check 를 본다. cargo install cargo-deny --locked 뒤 다시 부른다" >&2
+        exit 2
+    fi
+    echo "경고: cargo-deny 가 없어 cargo deny check 를 돌리지 못했다 — 엔진 출시 중이 아니라 이어 간다"
+else
+    # -L error — 실패 때 오류만 보인다(경고까지면 중복 크레이트 경고로 약 3,000줄 · 종료 코드는 같다)
+    deny_out=$(cd "$REPO" && PATH=$DENY_PATH cargo deny -L error check 2>&1)
+    deny_rc=$?
+    if [ "$deny_rc" = 0 ]; then
+        echo "cargo deny check: 통과"
+    else
+        printf '%s\n' "$deny_out"
+        if [ "$ENGINE_RELEASE" = 1 ]; then
+            echo "cargo deny check 실패(종료 $deny_rc) — 엔진 출시 중(Cargo.toml $CARGO_VERSION)이다. 권고면 의존 올림부터 하고 그 트리로 다시 부른다(docs/개발-안내.md '출시 검증' 1)" >&2
+            exit 2
+        fi
+        echo "경고: cargo deny check 실패(종료 $deny_rc) — 엔진 출시 중이 아니라 이어 간다. 다음 엔진 출시 전에 고친다"
+    fi
+fi
 OUT="$REPO/testbed/harness/results"
 mkdir -p "$OUT"
 bad=0
