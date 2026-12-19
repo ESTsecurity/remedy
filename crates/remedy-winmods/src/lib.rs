@@ -9,8 +9,9 @@
 //! `GetSystemWindowsDirectoryW` 와 DLL 을 찾는 자리를 정하는 `SetDefaultDllDirectories` 도 같은 까닭으로 여기
 //! 둔다 — 본체(`remedy`)와 동반 모듈(`remedy-net`)이 함께 쓴다.
 //!
-//! 모듈 목록은 Toolhelp 스냅숏(`CreateToolhelp32Snapshot` · `Module32FirstW/NextW`)으로 얻고, 260 글자를
-//! 넘는 경로만 `K32GetModuleFileNameExW` 로 다시 묻는다. 모두 안전 래퍼가 없다 — `sysinfo` 는 실행 파일
+//! 모듈 목록은 Toolhelp 스냅숏(`CreateToolhelp32Snapshot` · `Module32FirstW/NextW`)으로 얻고, 스냅숏이
+//! `ERROR_MORE_DATA` 로 실패한 프로세스(경로가 ANSI 255바이트를 넘는 모듈이 실림)만 `K32EnumProcessModulesEx` ·
+//! `K32GetModuleFileNameExW` 로 다시 받는다. 모두 안전 래퍼가 없다 — `sysinfo` 는 실행 파일
 //! 경로까지만 주고, Linux 처럼 읽을 파일(`/proc/<pid>/maps`)도 없다. `remedy-platform` 의 `forbid` 를 푸는
 //! 대신 이 호출과 그 둘레(프로세스 열기 · 보호 수준 · 끝났는지 · 닫기)를 이 크레이트 하나에 가둔다 —
 //! `remedy-wintrust` 와 같은 판단이다(설계-04 §1). 다른 크레이트는 `forbid(unsafe_code)` 를 그대로 두고,
@@ -256,18 +257,30 @@ mod imp {
     //! 처음에는 `K32EnumProcessModulesEx` 로 핸들을 받고 모듈마다 `K32GetModuleFileNameExW` 로 경로를
     //! 물었다. 그 함수는 부를 때마다 대상 프로세스의 로더 목록을 **처음부터 다시 걷는다** — 모듈 수의 제곱으로
     //! 늘어 랩 VM(프로세스 160여 개)에서 검사 하나에 5초쯤 들었다. 스냅숏(`CreateToolhelp32Snapshot`)은 목록을
-    //! 한 번에 경로째 준다. 경로 칸이 `MAX_PATH`(260)라 칸을 다 채운 모듈만 긴 경로 API 로 다시 묻는다.
+    //! 한 번에 경로째 준다.
+    //!
+    //! # 스냅숏이 통째로 실패하는 프로세스만 처음 길로 다시 받는다(2026-12-19)
+    //!
+    //! 스냅숏의 경로는 ACP(ANSI) 글자로 255바이트까지다. **그보다 긴 경로의 모듈이 하나라도 실리면 잘리는 것이 아니라
+    //! 스냅숏 전체가 `ERROR_MORE_DATA` 로 실패한다** — 랩 VM(Windows 10 22H2 · ACP 949 — 64 · 32비트 프로세스 ·
+    //! LongPathsEnabled 0 · 1)과 Windows 11 26300(ACP 949 — 64 · 32비트 · LongPathsEnabled 0)에서 같았고, 경계는 글자가
+    //! 아니라 바이트다(ASCII 255/256 글자 · CP949 한글 255/256 바이트에서 갈림). 다른 ACP 는 재지 않았다. 1.39.1 까지는 그 프로세스가 [`Modules::Refused`] 라 짧은 경로의 다른 모듈까지 잃었다. 그 프로세스만
+    //! [`enumerate`] 로 다시 받는다 — 제곱 비용은 그 프로세스에만 든다. 스냅숏은 ACP 밖 글자를 `?` 로 주는데(태국 문자 실측),
+    //! 지금 룰은 ASCII 파일 이름으로 견주어 판정이 바뀌지 않아 그대로 둔다.
 
     use super::{Image, Modules};
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_BAD_LENGTH, ERROR_INVALID_PARAMETER, ERROR_PARTIAL_COPY,
-        HANDLE, HMODULE, INVALID_HANDLE_VALUE, MAX_PATH, STILL_ACTIVE,
+        CloseHandle, GetLastError, ERROR_BAD_LENGTH, ERROR_INSUFFICIENT_BUFFER,
+        ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, ERROR_PARTIAL_COPY, HANDLE,
+        HMODULE, INVALID_HANDLE_VALUE, MAX_PATH, STILL_ACTIVE,
     };
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, MODULEENTRY32W, TH32CS_SNAPMODULE,
         TH32CS_SNAPMODULE32,
     };
-    use windows_sys::Win32::System::ProcessStatus::K32GetModuleFileNameExW;
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32EnumProcessModulesEx, K32GetModuleFileNameExW, LIST_MODULES_ALL,
+    };
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, GetProcessInformation, OpenProcess, ProcessProtectionLevelInfo,
         PROCESS_PROTECTION_LEVEL_INFORMATION, PROCESS_QUERY_INFORMATION,
@@ -295,6 +308,22 @@ mod imp {
         }
     }
 
+    /// 시험이 제 프로세스에 DLL 을 싣는다(긴 경로 모듈의 시험). 실패하면 `None`.
+    #[cfg(test)]
+    pub(super) fn load_for_test(path: &str) -> Option<usize> {
+        let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: `w` 는 NUL 로 끝나는 지역 버퍼다. 돌려준 핸들은 `free_for_test` 가 내린다.
+        let h = unsafe { windows_sys::Win32::System::LibraryLoader::LoadLibraryW(w.as_ptr()) };
+        (!h.is_null()).then_some(h as usize)
+    }
+
+    /// [`load_for_test`] 가 실은 DLL 을 내린다.
+    #[cfg(test)]
+    pub(super) fn free_for_test(h: usize) {
+        // SAFETY: `load_for_test` 가 돌려준 핸들을 한 번만 내린다.
+        unsafe { windows_sys::Win32::Foundation::FreeLibrary(h as HMODULE) };
+    }
+
     /// 프로세스를 연다. 실패하면 Win32 오류 번호.
     fn open(pid: u32, access: u32) -> Result<Owned, u32> {
         // SAFETY: 포인터를 받지 않는 호출이다. 돌려준 핸들은 `Owned` 가 소유한다.
@@ -316,8 +345,29 @@ mod imp {
             Ok(paths) => Modules::Read(paths),
             // 그런 pid 가 없다 — 열거 뒤에 끝난 프로세스가 여기로 온다.
             Err(ERROR_INVALID_PARAMETER) => Modules::Gone,
+            // 경로가 ANSI 255바이트를 넘는 모듈이 하나라도 실리면 스냅숏 전체가 이것으로 실패한다(위 머리) — 그 프로세스만
+            // 모듈마다 경로를 묻는 길로 다시 받고, 그마저 못 받으면 아래처럼 가른다(부분 목록을 `Read` 로 내지 않는다).
+            Err(ERROR_MORE_DATA) => relisted(enumerate(pid), || classify(pid)),
             Err(_) => classify(pid),
         }
+    }
+
+    /// 스냅숏이 `ERROR_MORE_DATA` 로 실패한 프로세스를 다시 받은 답 — 받았으면 `Read`, 못 받았으면 `classify` 의 답(끝남 ·
+    /// 보호 · 거부). 부분 목록 · 빈 목록을 `Read` 로 내지 않는다.
+    pub(super) fn relisted(
+        got: Result<Vec<String>, u32>,
+        classify: impl FnOnce() -> Modules,
+    ) -> Modules {
+        match got {
+            Ok(paths) => Modules::Read(paths),
+            Err(_) => classify(),
+        }
+    }
+
+    /// 시험이 Toolhelp 스냅숏의 오류를 본다 — 긴 경로 모듈의 시험이 고침의 갈래를 지났다는 전제를 단정한다.
+    #[cfg(test)]
+    pub(super) fn snapshot_error_for_test(pid: u32) -> Option<u32> {
+        snapshot(pid).err()
     }
 
     /// 목록을 내주지 않은 프로세스가 끝났는가 · 보호 프로세스인가 · 거부인가 — 가장 좁은 권한으로
@@ -399,7 +449,8 @@ mod imp {
                 .unwrap_or(entry.szExePath.len());
             if n + 1 >= MAX_PATH as usize {
                 // 칸을 다 채웠다 — 잘렸을 수 있다. 긴 경로 API 로 다시 묻고, 못 물으면 그 모듈은 넣지
-                // 않는다(잘린 경로는 다른 파일을 가리킨다).
+                // 않는다(잘린 경로는 다른 파일을 가리킨다). 2026-12-19 에 잰 두 빌드에서는 이 갈래가 서지 않았다 —
+                // Toolhelp 는 경로를 자르지 않고 스냅숏 전체를 실패시킨다(위 머리). 다른 빌드를 위해 남겨 둔다.
                 if long.is_none() {
                     long = open(pid, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ).ok();
                 }
@@ -420,10 +471,85 @@ mod imp {
     /// 긴 경로 하나. 그 사이에 내려간 모듈이거나 칸을 다 채우면 `None`.
     fn long_path(p: &Owned, m: HMODULE) -> Option<String> {
         let mut buf = vec![0u16; PATH_CHARS];
-        // SAFETY: `buf` 는 `PATH_CHARS` 칸이고 그 수를 그대로 넘긴다. 쓰인 글자 수만 읽는다.
+        module_path(p, m, &mut buf).ok()
+    }
+
+    /// 모듈 하나의 경로(`buf` 는 [`PATH_CHARS`] 칸). 실패하면 Win32 오류 번호 — 칸을 다 채운 답은 잘렸을 수 있어 실패로
+    /// 친다. 그 사이에 내려간 모듈의 핸들로 물으면 `ERROR_INVALID_HANDLE` 이다(2026-12-19 실측).
+    fn module_path(p: &Owned, m: HMODULE, buf: &mut [u16]) -> Result<String, u32> {
+        // SAFETY: `buf` 는 부르는 쪽의 버퍼이고 그 길이를 그대로 넘긴다. 쓰인 글자 수만 읽는다.
         let n =
             unsafe { K32GetModuleFileNameExW(p.0, m, buf.as_mut_ptr(), buf.len() as u32) } as usize;
-        (n > 0 && n < buf.len()).then(|| String::from_utf16_lossy(&buf[..n]))
+        if n == 0 {
+            // SAFETY: 같은 스레드에서 바로 앞 호출의 오류를 읽는다.
+            return Err(unsafe { GetLastError() });
+        }
+        if n >= buf.len() {
+            return Err(ERROR_INSUFFICIENT_BUFFER);
+        }
+        Ok(String::from_utf16_lossy(&buf[..n]))
+    }
+
+    /// 스냅숏이 `ERROR_MORE_DATA` 로 실패한 프로세스의 모듈 경로 전부 — `K32EnumProcessModulesEx`(`LIST_MODULES_ALL` —
+    /// 32비트 프로세스의 모듈도)로 핸들을 받고 모듈마다 [`module_path`] 로 묻는다. 경로가 UTF-16 그대로라 길이 · 글자의
+    /// 제한이 없다. 모듈 수의 제곱으로 느려 그런 프로세스에만 쓴다(위 머리). 32비트 프로세스의 시스템 모듈은 Toolhelp 와
+    /// 달리 `SysWOW64` 가 아니라 `System32` 로 적힌다(2026-12-19 랩 실측).
+    fn enumerate(pid: u32) -> Result<Vec<String>, u32> {
+        let p = open(pid, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ)?;
+        let mut handles: Vec<HMODULE> = vec![std::ptr::null_mut(); 512];
+        let mut last = ERROR_PARTIAL_COPY;
+        for _ in 0..SNAPSHOT_TRIES {
+            let size = u32::try_from(std::mem::size_of_val(handles.as_slice()))
+                .map_err(|_| ERROR_PARTIAL_COPY)?;
+            let mut needed = 0u32;
+            // SAFETY: `handles` 는 이 함수의 지역 버퍼이고 그 바이트 수를 그대로 넘긴다. 쓰인 수만큼만 읽는다.
+            let ok = unsafe {
+                K32EnumProcessModulesEx(
+                    p.0,
+                    handles.as_mut_ptr(),
+                    size,
+                    &mut needed,
+                    LIST_MODULES_ALL,
+                )
+            };
+            if ok == 0 {
+                // SAFETY: 같은 스레드에서 바로 앞 호출의 오류를 읽는다.
+                last = unsafe { GetLastError() };
+                if last == ERROR_PARTIAL_COPY {
+                    continue;
+                }
+                return Err(last);
+            }
+            let count = needed as usize / std::mem::size_of::<HMODULE>();
+            if count > MAX_MODULES {
+                return Err(ERROR_PARTIAL_COPY);
+            }
+            if count <= handles.len() {
+                handles.truncate(count);
+                let mut buf = vec![0u16; PATH_CHARS];
+                return listed(handles.iter().map(|&m| module_path(&p, m, &mut buf)));
+            }
+            // 칸이 모자랐다 — 그 사이에 늘어난 몫까지 넉넉히 늘려 다시 묻는다.
+            handles = vec![std::ptr::null_mut(); count + 64];
+            last = ERROR_PARTIAL_COPY;
+        }
+        Err(last)
+    }
+
+    /// 모듈마다 물은 경로를 목록으로 — 그 사이에 내려간 모듈(`ERROR_INVALID_HANDLE`)만 건너뛰고, 다른 실패는 목록 전체를
+    /// 실패로 낸다. 앞쪽만 담아 `Read` 로 내면 뒤쪽 모듈을 겨눈 룰이 조용히 미탐이 된다.
+    pub(super) fn listed(
+        paths: impl IntoIterator<Item = Result<String, u32>>,
+    ) -> Result<Vec<String>, u32> {
+        let mut out = Vec::new();
+        for path in paths {
+            match path {
+                Ok(p) => out.push(p),
+                Err(ERROR_INVALID_HANDLE) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(out)
     }
 
     // ── 열지 않고 묻는 실행 파일 경로 (1.25.0) ───────────────────────────────────────
@@ -589,6 +715,90 @@ mod tests {
             mods.iter()
                 .any(|m| m.to_lowercase().ends_with("\\ntdll.dll")),
             "ntdll.dll 이 목록에 없다: {mods:?}"
+        );
+    }
+
+    /// 경로가 ANSI 255바이트를 넘는 모듈이 실려도 목록을 읽는다(2026-12-19) — Toolhelp 스냅숏은 그런 모듈이 하나라도
+    /// 있으면 통째로 `ERROR_MORE_DATA` 로 실패해, 1.39.1 까지는 그 프로세스가 `Refused`(모듈 목록 전체를 잃음)였다(위 `imp`
+    /// 머리). 260 글자 아래 경로라 LongPathsEnabled 와 상관없이 실린다.
+    #[test]
+    fn a_module_with_a_long_path_does_not_hide_the_list() {
+        let name = "remedy-winmods-long-path.dll";
+        let base = std::env::temp_dir().join("remedy-winmods-long");
+        let fill = 258usize
+            .checked_sub(base.to_string_lossy().chars().count() + 2 + name.len())
+            .filter(|f| (1..=240).contains(f))
+            .expect("시험 폴더 자리가 너무 깊다");
+        let dir = base.join("a".repeat(fill));
+        let dll = dir.join(name);
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&dir).expect("시험 폴더");
+        let sys = std::path::Path::new(&system_windows_dir().expect("시스템 폴더"))
+            .join("System32")
+            .join("version.dll");
+        std::fs::copy(&sys, &dll).expect("시스템 DLL 사본");
+        let path = dll.to_string_lossy().into_owned();
+        assert!(path.chars().count() > 255, "경로가 짧다: {path}");
+        let want = std::fs::canonicalize(&dll).ok();
+        let h = imp::load_for_test(&path).expect("긴 경로의 DLL 을 싣지 못했다");
+        let got = modules_of(std::process::id());
+        // 이 기계의 Toolhelp 가 정말 그 모듈로 스냅숏을 실패시켰는가 — 아니면 위 답은 고친 갈래를 지나지 않은 것이다.
+        let snap = imp::snapshot_error_for_test(std::process::id());
+        // 파일이 있는 동안 견준다 — 지운 뒤에는 경로를 펼 수 없다.
+        let found = match &got {
+            Modules::Read(mods) => Some((
+                want.is_some() && mods.iter().any(|m| std::fs::canonicalize(m).ok() == want),
+                mods.iter()
+                    .any(|m| m.to_lowercase().ends_with("\\ntdll.dll")),
+            )),
+            _ => None,
+        };
+        imp::free_for_test(h);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(
+            snap,
+            Some(windows_sys::Win32::Foundation::ERROR_MORE_DATA),
+            "이 기계의 Toolhelp 스냅숏이 긴 경로 모듈로 실패하지 않았다 — 고친 갈래를 재지 못했다"
+        );
+        let Some((long, ntdll)) = found else {
+            panic!("긴 경로 모듈이 실린 제 목록을 읽지 못했다: {got:?}");
+        };
+        assert!(long, "긴 경로 모듈이 목록에 없다: {path} · {got:?}");
+        assert!(ntdll, "ntdll.dll 이 목록에 없다: {got:?}");
+    }
+
+    /// 다시 받은 답을 고르는 규칙 — 받았으면 `Read`, 못 받았으면 끝남 · 보호 · 거부를 가른 답이다(부분 목록 · 빈 목록을
+    /// `Read` 로 내지 않는다).
+    #[test]
+    fn a_failed_relisting_goes_to_the_classified_answer() {
+        let one = || vec![String::from("a")];
+        assert_eq!(
+            imp::relisted(Ok(one()), || Modules::Refused),
+            Modules::Read(one())
+        );
+        assert_eq!(imp::relisted(Err(5), || Modules::Refused), Modules::Refused);
+        assert_eq!(imp::relisted(Err(5), || Modules::Gone), Modules::Gone);
+    }
+
+    /// 다시 열거한 경로를 목록으로 묶는 규칙 — 그 사이에 내려간 모듈(`ERROR_INVALID_HANDLE`)만 건너뛰고, 다른 실패는
+    /// 목록 전체를 실패로 낸다(부분 목록을 `Read` 로 내지 않는다 · 그러면 `modules_of` 가 끝남 · 보호 · 거부로 가른다).
+    #[test]
+    fn a_relisted_module_that_failed_fails_the_whole_list() {
+        use windows_sys::Win32::Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_PARTIAL_COPY,
+        };
+        let ok = |s: &str| Ok(String::from(s));
+        assert_eq!(
+            imp::listed([ok("a"), Err(ERROR_INVALID_HANDLE), ok("b")]),
+            Ok(vec![String::from("a"), String::from("b")])
+        );
+        assert_eq!(
+            imp::listed([ok("a"), Err(ERROR_PARTIAL_COPY), ok("b")]),
+            Err(ERROR_PARTIAL_COPY)
+        );
+        assert_eq!(
+            imp::listed([ok("a"), Err(ERROR_ACCESS_DENIED)]),
+            Err(ERROR_ACCESS_DENIED)
         );
     }
 
