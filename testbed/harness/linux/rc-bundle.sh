@@ -47,10 +47,13 @@
 #
 # # 판정
 #
-# 하네스는 제 종료 코드(0 = 칸 모두 통과). A/B 는 단계의 summary.txt 의 `A=코드 B=코드` 짝이 **모두 같아야** 하고 준비
-# 실패(`setup=failed`) · 컨테이너 실패(`docker=1` 이상)가 없어야 한다. 화면 · JSON 차이(`screen-diff` · `json-diff`)는
-# 판정하지 않는다 — 새 룰의 줄(메뉴 번호 밀림 등)뿐인지 사람이 본다. 결과 폴더의 `summary.txt` 가 단계마다
-# `통과 · 다름 · 실패` 를 적는다. 종료 코드: 0 = 모두 통과 · 1 = 실패나 다름이 있다(다름은 의도한 변경인지 본다 —
+# 하네스는 제 종료 코드(0 = 칸 모두 통과). A/B 는 단계의 summary.txt 의 `A=코드 B=코드` 짝이 **모두 같아야** 하고 빈 칸
+# (코드가 숫자가 아닌 짝 · ab-installs 의 결과 JSON 이 A · B 어느 쪽이든 0바이트인 `(A NB · B NB)`) · 준비 실패(`setup=failed`) ·
+# 컨테이너 실패(`docker=1` 이상)가 없어야 한다. 더 보는 칸이 있는 단계 둘 — sudo-ab 는 결과 폴더의 소유자 · 권한 트리 차이
+# (`tree-diff=` 가 0 아닌 수면 다름 · `none` 은 트리를 재지 않는 경우라 세지 않는다 · 2026-12-21)와 c8 의 중단 기록 둘,
+# net-ab 는 화면 · JSON 차이(`same N · different 0` 이 아니면 다름). 그 밖의 화면 · JSON 차이(`screen-diff` · `json-diff`)는
+# 판정하지 않는다 — 새 룰의 줄(메뉴 번호 밀림 등)뿐인지 사람이 본다(`host/ab-pairs.py` 가 짝 파일의 남은 차이를 모은다).
+# 결과 폴더의 `summary.txt` 가 단계마다 `통과 · 다름 · 실패` 를 적는다. 종료 코드: 0 = 모두 통과 · 1 = 실패나 다름이 있다(다름은 의도한 변경인지 본다 —
 # 룰만 바꾼 출시라면 다름도 실패다 · 다만 remedy-net 기준 데이터 룰을 고친 출시의 net-ab 는 그 값이 바꾼 차이만 의도한
 # 변경이다 — docs/개발-안내.md "출시 검증") · 2 = 인자 · 준비가 모자라 시작하지 않았다.
 set -u
@@ -196,28 +199,36 @@ by_exit() {
 }
 # A/B: 단계의 summary.txt 에서 종료 코드 짝(`A=코드 B=코드`)을 견준다.
 # 0 = 모두 같다 · 3 = 다른 짝이 있다 · 1 = 잰 것이 없다 · 빈 칸이 있다 · 준비나 컨테이너가 실패했다
+# 빈 칸은 코드가 숫자가 아닌 짝과, 결과 JSON 의 크기 칸(ab-installs 의 `(A NB · B NB)` — 2026-12-21 전의 꼴은 B 만 `(NB)`)이
+# 어느 쪽이든 0 인 것이다 — 한쪽이라도 비면 JSON 을 견주지 못한 것이다(amazonlinux:2023 이 1.39.0 ~ 1.39.2 의 rc 에서 양쪽 0바이트였다).
 by_pairs() {
-    local s="$OUT/$1/summary.txt" all pairs blank differ setup dock
+    local s="$OUT/$1/summary.txt" all pairs blank empty differ setup dock
     [ -s "$s" ] || { echo "summary.txt 가 없다"; return 1; }
     all=$(grep -oE '(^|[ |])A=[^ |]* B=[^ |]*' "$s" | sed -E 's/^[ |]//')
     pairs=$(printf '%s\n' "$all" | grep -c .)
     blank=$(printf '%s\n' "$all" | grep . | grep -vcE '^A=-?[0-9]+ B=-?[0-9]+$')
+    empty=$(grep -oE '\((A [0-9]+B · B [0-9]+B|[0-9]+B)\)' "$s" | grep -cE '(\(|A |B )0B')
+    blank=$((blank + empty))
     differ=$(printf '%s\n' "$all" | grep -E '^A=-?[0-9]+ B=-?[0-9]+$' | sed -E 's/^A=(-?[0-9]+) B=(-?[0-9]+)$/\1 \2/' |
         awk '$1 != $2' | wc -l)
     setup=$(grep -c 'setup=failed' "$s")
     dock=$(grep -cE 'docker=[1-9]' "$s")
-    echo "짝 $pairs · 다름 $differ · 빈 칸 $blank · 준비 실패 $setup · 컨테이너 실패 $dock"
+    echo "짝 $pairs · 다름 $differ · 빈 칸 $blank$([ "$empty" = 0 ] || echo "(결과 JSON 0바이트 $empty)") ·" \
+        "준비 실패 $setup · 컨테이너 실패 $dock"
     [ "$pairs" -gt 0 ] && [ "$blank" = 0 ] && [ "$setup" = 0 ] && [ "$dock" = 0 ] || return 1
     [ "$differ" = 0 ] || return 3
 }
+# sudo-ab: 종료 코드 짝에 더해 c8 의 중단 기록 둘(없으면 실패)과 결과 폴더 트리 차이(`tree-diff=` 가 0 이 아닌 경우가 있으면
+# 다름 · 2026-12-21 — 그 전에는 보지 않아 소유자 · 권한이 바뀌어도 통과했다. `none` 은 트리가 없는 경우라 세지 않는다).
 by_sudo() {
-    local memo rc
+    local memo rc c8 tree
     memo=$(by_pairs "$1" "$2")
     rc=$?
-    local c8
     c8=$(grep '^c8 interrupted' "$OUT/$1/summary.txt" 2>/dev/null | grep -o '"interrupted": *true' | wc -l)
-    echo "$memo · c8 중단 기록 $c8/2"
+    tree=$(grep -oE 'tree-diff=[0-9]+' "$OUT/$1/summary.txt" 2>/dev/null | grep -vc '=0$')
+    echo "$memo · c8 중단 기록 $c8/2 · 트리 다름 $tree"
     [ "$c8" = 2 ] || return 1
+    [ "$rc" = 0 ] && [ "$tree" != 0 ] && return 3
     return "$rc"
 }
 by_net() {

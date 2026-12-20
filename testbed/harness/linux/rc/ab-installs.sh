@@ -7,8 +7,10 @@
 # 종료 코드와 화면 · 결과 JSON 을 견준다(버전 · 시각 · 회차 · A/B 폴더 이름은 가린다). 설치에 망이 든다(apt · dnf ·
 # yum · apk). `ONLY=이름,이름` 으로 경우를 골라 돌릴 수 있다.
 #
-# summary.txt 한 줄 = 경우 하나: `이름 setup=ok|none|failed … docker=… | 룰 A=코드 B=코드 screen-diff=… json-diff=…`.
-# json-diff 는 가리지 않는 칸(패키지 기록 등) 때문에 0 이 아닐 수 있다 — 판정은 종료 코드로 하고 diff 는 사람이 본다.
+# summary.txt 한 줄 = 경우 하나: `이름 setup=ok|none|failed … docker=… | 룰 A=코드 B=코드 screen-diff=… json-diff=…
+# (A NB · B NB)` — 끝 괄호는 결과 JSON 을 모은 json.txt 의 크기다. 판정(`rc-bundle.sh` 의 `by_pairs`)은 종료 코드 짝과 그
+# 크기로 한다 — A · B 어느 쪽이든 0바이트면 빈 칸(실패)이다. screen-diff · json-diff 는 판정하지 않는다 — json-diff 는 가리지
+# 않는 칸(패키지 기록 등) 때문에 0 이 아닐 수 있어 사람이 본다. 컨테이너의 기록은 `cases/<이름>/docker.log` 에 남는다.
 set -u
 A_TGZ=${1:?A tar.gz}
 B_TGZ=${2:?B tar.gz}
@@ -64,7 +66,8 @@ for r in $rules; do
         mkdir -p "$d"
         "/$v/remedy" scan --plugin "/$v/plugins/$r/plugin.yaml" --out-dir "$d/out" > "$d/screen.txt" 2>&1
         echo "$r $v $?" >> "/out/$name/codes.txt"
-        find "$d/out" -type f -name '*.json' | sort | while read -r f; do cat "$f"; echo; done > "$d/json.txt"
+        # 셸 글롭으로 모은다 — amazonlinux:2023 에는 find 가 없어 빈 파일이 남았다(2026-12-21 · 결과 JSON 은 out/ 바로 아래에만 있다).
+        for f in "$d"/out/*.json; do [ -f "$f" ] && { cat "$f"; echo; }; done > "$d/json.txt"
         chmod 644 "$d/screen.txt" "$d/json.txt"
     done
 done
@@ -89,9 +92,10 @@ for c in "${CASES[@]}"; do
         ca=$(awk -v r="$r" '$1==r && $2=="a" {print $3}' "$W/out/$name/codes.txt" 2>/dev/null)
         cb=$(awk -v r="$r" '$1==r && $2=="b" {print $3}' "$W/out/$name/codes.txt" 2>/dev/null)
         nd=$(diff <(mask "$W/out/$name/a-$r/screen.txt") <(mask "$W/out/$name/b-$r/screen.txt") | grep -c '^[<>]')
+        ja=$(wc -c < "$W/out/$name/a-$r/json.txt" 2>/dev/null || echo 0)
         jb=$(wc -c < "$W/out/$name/b-$r/json.txt" 2>/dev/null || echo 0)
         jd=$(diff <(mask "$W/out/$name/a-$r/json.txt" | tr ',' '\n') <(mask "$W/out/$name/b-$r/json.txt" | tr ',' '\n') | grep -c '^[<>]')
-        line="$line | $r A=$ca B=$cb screen-diff=$nd json-diff=$jd (${jb}B)"
+        line="$line | $r A=$ca B=$cb screen-diff=$nd json-diff=$jd (A ${ja}B · B ${jb}B)"
     done
     echo "$line" | tee -a "$RES/summary.txt"
 done
@@ -99,6 +103,11 @@ done
 mkdir -p "$RES/cases"
 for c in "${CASES[@]}"; do
     IFS='|' read -r name _ _ <<< "$c"
+    # 컨테이너의 기록은 컨테이너가 서지 못해 /out/<이름> 이 없는 경우에도 남긴다
+    if [ -f "$W/out/$name.docker.log" ]; then
+        mkdir -p "$RES/cases/$name"
+        cp "$W/out/$name.docker.log" "$RES/cases/$name/docker.log"
+    fi
     [ -d "$W/out/$name" ] || continue
     mkdir -p "$RES/cases/$name"
     cp "$W/out/$name"/*.txt "$RES/cases/$name/" 2>/dev/null
