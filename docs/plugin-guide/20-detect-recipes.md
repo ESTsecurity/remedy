@@ -115,7 +115,7 @@ where:
   where:
     - { field: value, op: contains, value: "${task.dir}" }
 
-# 그 스크립트를 물고 있는 프로세스
+# 그 스크립트를 문 프로세스 — 끝낼 대상은 같은 경로의 node 전부
 - id: payload-process
   subject: process
   where:
