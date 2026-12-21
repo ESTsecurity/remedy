@@ -82,8 +82,20 @@ function Compare-Case([string] $name, [string[]] $argvA, [string[]] $argvB, [str
     if ($ok) { $script:same++ } else { $script:diff++ }
     Note ('{0,-34} A={1} B={2} screen-diff={3} json-diff={4} {5}' -f $name, $ra, $rb, $sd, $jd, $(if ($ok) { 'same' } else { 'DIFFERENT' }))
 }
-Note ("A: " + (& (Join-Path $PackageA 'remedy-net\remedy-net.exe') --version 2>$null | Select-Object -Last 1))
-Note ("B: " + (& (Join-Path $PackageB 'remedy-net\remedy-net.exe') --version 2>$null | Select-Object -Last 1))
+# 판 줄도 표준 출력을 파일로 받아 UTF-8 로 읽는다 — 파이프로 받으면 콘솔 코드 페이지로 풀려, Bash 에서 띄운 powershell.exe(949)
+# 에서는 한글이 깨진 채 summary.txt 에 적혔다(2026-12-21 · 판정 무관).
+function NetVersion([string] $exe) {
+    $tmp = [IO.Path]::GetTempFileName()
+    try {
+        Start-Process -FilePath $exe -ArgumentList '--version' -NoNewWindow -Wait -RedirectStandardOutput $tmp `
+            -RedirectStandardError "$tmp.err"
+        [IO.File]::ReadAllLines($tmp)
+    } finally {
+        Remove-Item -LiteralPath $tmp, "$tmp.err" -ErrorAction SilentlyContinue
+    }
+}
+Note ("A: " + (NetVersion (Join-Path $PackageA 'remedy-net\remedy-net.exe') | Select-Object -Last 1))
+Note ("B: " + (NetVersion (Join-Path $PackageB 'remedy-net\remedy-net.exe') | Select-Object -Last 1))
 
 # -- url --
 function UrlRuntime([string] $pkg) {

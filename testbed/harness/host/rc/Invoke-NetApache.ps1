@@ -38,7 +38,19 @@ if (-not (Test-Path -LiteralPath $Bin)) { throw "remedy-net.exe 가 없다: $Bin
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $pass = 0
 $fail = 0
-"remedy-net: " + (& $Bin --version 2>$null | Select-Object -First 1)
+# 판 줄은 표준 출력을 파일로 받아 UTF-8 로 읽는다 — 파이프로 받으면 콘솔 코드 페이지로 풀려, Bash 에서 띄운 powershell.exe(949)
+# 에서는 한글이 깨졌다(2026-12-21 · 판정 무관).
+function NetVersion([string] $exe) {
+    $tmp = [IO.Path]::GetTempFileName()
+    try {
+        Start-Process -FilePath $exe -ArgumentList '--version' -NoNewWindow -Wait -RedirectStandardOutput $tmp `
+            -RedirectStandardError "$tmp.err"
+        [IO.File]::ReadAllLines($tmp)
+    } finally {
+        Remove-Item -LiteralPath $tmp, "$tmp.err" -ErrorAction SilentlyContinue
+    }
+}
+"remedy-net: " + (NetVersion $Bin | Select-Object -First 1)
 foreach ($line in Get-Content -LiteralPath $cases -Encoding UTF8) {
     if ($line -match '^\s*(#|$)') { continue }
     $name, $tar, $want, $why = $line.Trim() -split '\s+', 4
