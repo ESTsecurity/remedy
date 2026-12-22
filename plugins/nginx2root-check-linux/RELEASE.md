@@ -1,19 +1,146 @@
 # nginx2root-check-linux — 릴리스 기록
 
-**버전 0.1.2** · 대상: nginx 의 결함 다섯 'nginx2root'(CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633 ·
+**버전 0.2.0** · 대상: nginx 의 결함 다섯 'nginx2root'(CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633 ·
 CVE-2026-121810 · CVE-2026-113425) — 리눅스 · **점검**(바꾸지 않는다)
 
 ## 0 을 내는 갈래
 
 | 갈래 | 근거 | 하네스 칸 |
 |---|---|---|
+| Debian 의 고친 패키지 — 12 `1.22.1-9+deb12u11` · 13 `1.26.3-3+deb13u11` · testing · unstable `1.30.6-4` 이상 | DLA-4918-1 · DSA-6642-1 · security-tracker.debian.org(다섯 모두 고침 — 12 는 121810 의 HTTP/3 코드가 없다) | `b01` · `d02` · `d05` · `d07` |
+| 지원이 끝난 Debian 10 · 11 의 연장 지원(ELTS) 고친 패키지 `deb10u10` · `deb11u10` 이상 | ELA-1894-1 — 지원으로 세지는 않지만(정책) 고친 패키지를 깐 기계는 고친 것이다 | `d09` · `d10` |
+| Ubuntu 의 고친 패키지 — 22.04 · 24.04 · 26.04 · 26.10 과 ESM(14.04 ~ 20.04) | USN-9159-1 · ubuntu.com/security/cves(릴리스마다 다섯이 released 이거나 not-affected) | `b02` · `d12` · `d14` · `d16` · `d18` · `d20` · `d22` · `d24` · `d26` · `d36` |
+| RHEL 의 고친 패키지 — 8 ~ 10 의 본류 · EUS 등의 부 판 · 모듈 스트림(1.24 · 1.26)마다 | RHSA-2026:100744 ~ 100748 · 100750 · 100751 · 100753 · 100755 ~ 100757 · 100768 · 100769 · 100804 · 100814 · 100822 | `r02` · `r04` · `r07` · `r09` · `r11` · `r14` · `r16` · `r18` · `r20` · `r22` · `r24` · `r26` · `r28` · `r30` · `r32` · `r34` |
+| Rocky Linux 의 고친 패키지 — 8 ~ 10 · 모듈 스트림마다 | RLSA-2026:100744 ~ 100748 | `b03` · `r37` · `r39` · `r41` · `r43` · `r45` |
+| AlmaLinux 가 다섯을 모두 고친 첫 패키지 이상 — 8 ~ 10 · Kitten 10 · 모듈 스트림마다 | almalinux.org/blog/2026-11-18-nginx2root 의 *Patched package versions* · ALSA-2026:100744 ~ 100748 · Kitten 10 의 `17.el10` 은 패키지 변경 기록 | `r49` · `r50` · `r51` · `r54` · `r56` · `r58` · `r60` · `r99` |
+| Oracle Linux 가 다섯을 모두 고친 첫 패키지 이상 — 8 ~ 10 · 모듈 스트림마다 | ELSA-2026-100744 ~ 100748 · ELSA-2026-500651 · 500695 | `r62` · `r64` · `r67` · `r68` · `r70` · `r72` |
+| SUSE 의 고친 패키지 — 15 SP4 ~ SP7 · 16.0 · 16.1(Leap 16 포함) | SUSE-SU-2026:5414-1 · 5415-1 · 24927-1 · 24956-1 | `r74` · `r76` · `r78` · `r80` |
+| Alpine 의 고친 패키지 — 3.21 `1.26.3-r4` · 3.22 · 3.23 `1.28.3-r8` 이상 | security.alpinelinux.org · secdb(가지마다 다섯 모두) | `b04` · `e02` · `e04` |
+| 상류의 새 판을 그대로 내는 곳(nginx.org · Amazon Linux · Fedora · Tumbleweed)의 패키지가 1.30.7 ~ 1.30.x · 1.31.9 이상 | nginx.org security_advisories · ALAS2NGINX1-2026-018 · ALAS2023-2026-3494 · FEDORA-2026-ca670457c3 · e62f6cccb3 · SUSE 의 CVE 쪽(Tumbleweed 1.31.9-1.1) | `r83` · `r85` · `r88` · `r90` |
 | nginx 실행 파일 패키지(dpkg · rpm · apk — nginx.org 저장소 포함)의 상류 판이 1.31.9 이상(mainline 의 고친 판) | nginx.org security_advisories · CHANGES(1.31.9) — 다섯 결함의 영향 판이 모두 1.31.8 에서 끝나고 고친 판은 1.31.9 | `b06` · `b07` · `b08` |
-| nginx 실행 파일 패키지의 상류 판이 1.30.7 ~ 1.30.x(stable 의 고친 판) | nginx.org security_advisories · CHANGES-1.30(1.30.7) — stable 의 고친 판 1.30.7 · Alpine edge · 3.24 의 `nginx` 1.30.7-r0 도 다섯 모두 고쳤다(security.alpinelinux.org · secdb) | `b10` · `b12` |
+| nginx 실행 파일 패키지의 상류 판이 1.30.7 ~ 1.30.x(stable 의 고친 판) | nginx.org security_advisories · CHANGES-1.30(1.30.7) — stable 의 고친 판 1.30.7 · Alpine edge · 3.24 의 `nginx` 1.30.7-r0 도 다섯 모두 고쳤다(security.alpinelinux.org · secdb) | `b10` · `b12` · `d34` |
 | 패키지가 깔지 않은 nginx 실행 파일의 판 문자열(`nginx/<판>`)이 1.31.9 이상 | nginx.org security_advisories · CHANGES(1.31.9) — 고친 판 1.31.9 | `x02` |
 | 패키지가 깔지 않은 nginx 실행 파일의 판 문자열이 1.30.7 ~ 1.30.x | nginx.org security_advisories · CHANGES-1.30(1.30.7) — 고친 판 1.30.7 | `x08` |
-| 보는 자리 안에서 도는 고친 판 nginx(실행 파일이 지워지지 않았다) | 판정표의 확인 필요는 자리 밖 · 지워진 실행 파일로 도는 nginx 뿐 — 도는 nginx 가 싣는 그 실행 파일이 고친 판 1.31.9(nginx.org security_advisories) | `p04` |
+| 보는 자리 안에서 도는 고친 판 nginx(실행 파일이 지워지지 않았다) | 판정표의 확인 필요는 자리 밖 · 지워진 실행 파일로 도는 nginx 뿐 — 도는 nginx 가 싣는 그 실행 파일이 고친 판 1.31.9(nginx.org security_advisories) | `p04` · `p05` |
 | 상류 판이 0.5.33 아래(패키지 · 직접 빌드) | nginx.org security_advisories — 다섯 결함 가운데 가장 이른 영향 판이 0.5.33(CVE-2026-113425 · 메일 프록시) | 없음 |
 | nginx 없음 | 공지의 영향 제품이 없다 | `n01` · `n02` |
+
+## 0.2.0 — 배포판의 고친 패키지를 가린다 (2026-12-22)
+
+**오탐을 고친다.** 0.1.x 는 패키지의 상류 번호만 1.30.7 · 1.31.9 와 견줬다. 배포판은 번호를 그대로 두고 개정만 올려 고치므로(백포트),
+고친 패키지를 깐 서버가 그대로 취약(2)으로 나왔다. 1차를 공개할 무렵에는 대부분의 배포판에 고친 패키지가 없었다 — AlmaLinux 와
+Debian unstable 은 2026-11-18 에 이미 냈으나 1차가 놓쳤다. 2026-11-19 ~ 24 에 나머지 배포판이 고친 패키지를 내면서 오탐이 넓어졌다.
+이제 배포판 · 스트림마다 그곳이 **다섯을 모두 고친 첫 판**과 견준다.
+
+### 판정
+
+| 무엇 | 0.1.2 | 0.2.0 |
+|---|---|---|
+| 배포판의 nginx 패키지 — 그 배포판의 고친 판 이상 | 2(오탐) | 0 |
+| 배포판의 nginx 패키지 — 고친 판보다 낮다 | 2 | 2 |
+| 지원이 끝나 고친 패키지가 없는 배포판 · 모듈 스트림의 영향 판 | 2 | 2 |
+| 상류 번호는 영향 범위인데 고친 판을 이 룰이 모르는 패키지(PPA · backports · 개발 중인 Ubuntu · CentOS Stream 9 · 10 · 모르는 공급사 · 새 모듈 스트림) | 2 | 6 |
+| 상류의 새 판을 그대로 내는 곳(nginx.org · Amazon Linux · Fedora · Tumbleweed)의 패키지 · 직접 빌드 | 1.30.7 · 1.31.9 와 견줌 | 그대로 |
+| `/usr/bin/nginx`(합친 bin — Fedora 의 자리)에서 도는 고친 nginx | 6(보는 자리 밖) | 0 |
+| 패키지가 깔지 않은 `/usr/bin/nginx` 의 영향 판 | 0(돌면 6) | 2 |
+
+### 배포판마다의 고친 판 (각 추적기 · 공지를 다시 열어 2026-12-22 11:58 ~ 12:23 KST 에 확인)
+
+| 배포판 | 다섯을 모두 고친 첫 판 | 공지 |
+|---|---|---|
+| Debian 12 · 13 · testing · unstable | `1.22.1-9+deb12u11` · `1.26.3-3+deb13u11` · `1.30.6-4` | DLA-4918-1 · DSA-6642-1 · 추적기 |
+| Debian 11 · 10(LTS 끝 — 11 은 2026-08-31) | 공개 저장소에 없다(11 의 마지막 `1.18.0-6.1+deb11u8` 은 2). 연장 지원(ELTS)은 `deb11u10` · `deb10u10` | ELA-1894-1 |
+| Ubuntu 22.04 · 24.04 · 26.04 · 26.10 | `1.18.0-6ubuntu14.23` · `1.24.0-2ubuntu7.20` · `1.28.3-2ubuntu1.13` · `1.30.4-7ubuntu1.2` | USN-9159-1 |
+| Ubuntu 14.04 · 16.04 · 18.04 · 20.04(ESM) | `1.4.6-1ubuntu3.9+esm10` · `1.10.3-0ubuntu0.16.04.5+esm11` · `1.14.0-0ubuntu1.11+esm6` · `1.18.0-0ubuntu1.7+esm5` | USN-9159-1 |
+| Ubuntu 24.10 · 25.04 · 25.10 | 없다 — 지원이 끝났다(2025-07-10 · 2026-01-15 · 2026-07-09) | — |
+| RHEL 10.3 · 10.2 · 10.0 | `2:1.26.3-16.el10_3.3` · `-6.el10_2.9` · `-1.el10_0.10` | RHSA-2026:100744 · 100804 · 100768 |
+| RHEL 9.9 · 9.8 · 9.6 · 9.4 · 9.2 | `2:1.20.1-32.el9_9.2` · `-28.el9_8.8` · `-22.el9_6.8` · `1:1.20.1-16.el9_4.8` · `-14.el9_2.8` | RHSA-2026:100748 · 100753 · 100814 · 100822 · 100769 |
+| RHEL 9 nginx:1.26 (9.9 · 9.8 · 9.6) | `2:1.26.3-10.module+el9.9.0+25360+9b756829.4` · `-9.module+el9.8.0+25375+bc5d6e7a.6` · `-1.module+el9.6.0+25380+29da9a4e.5` | RHSA-2026:100745 · 100751 · 100757 |
+| RHEL 9 nginx:1.24 (9.9 · 9.8 · 9.6 · 9.4) | `1:1.24.0-9.module+el9.9.0+25361+10e8035d.4` · `-7.module+el9.8.0+25374+40bd8b35.7` · `-4.module+el9.6.0+25376+6e355f8f.4` · `-1.module+el9.4.0+25370+afae48b9.6` | RHSA-2026:100746 · 100750 · 100756 · 100755 |
+| RHEL 8 nginx:1.24 | `1:1.24.0-3.module+el8.10.0+25364+53b7037a.9` | RHSA-2026:100747 |
+| Rocky 10 · 9 · 9(1.26) · 9(1.24) · 8(1.24) | `2:1.26.3-16.el10_3.3` · `2:1.20.1-32.el9_9.2.rocky.0.1` · `…-10.module+el9.9.0+40471+ba1db702.4` · `…-9.module+el9.9.0+40470+521cb987.4.rocky.0.1` · `…-3.module+el8.10.0+40469+da1f451a.9` | RLSA-2026:100744 · 100748 · 100745 · 100746 · 100747 |
+| AlmaLinux 10 · 9 · 9(1.26) · 9(1.24) · 8(1.24) | `2:1.26.3-16.el10_3.1.alma.3` · `2:1.20.1-32.el9_9.1.alma.4` · `…-10.module_el9.9.0+357+ccfac862.1.alma.2` · `…-9.module_el9.9.0+356+d723c317.1.alma.4` · `…-3.module_el8.10.0+4373+4291aaad.6.alma.4` | 공식 글(2026-11-18) — 뒤의 ALSA-2026:100744 ~ 100748 은 더 높은 판 |
+| AlmaLinux Kitten 10 | `2:1.26.3-17.el10.alma.2`(2026-11-18). 뒤에 나온 `17.el10`(2026-12-09)도 다섯을 고쳤다 — 둘 다 AlmaLinux 10 의 문턱(`16.el10_3.1.alma.3`)보다 높아 0 이다. 그 문턱보다 높지만 둘만 고친 `17.el10.alma.1` 만 따로 2 | 공식 글(`alma.2`) · Kitten 저장소의 패키지 변경 기록(`17.el10` · `alma.1`) |
+| Oracle 10 · 9 · 9(1.26) · 9(1.24) · 8(1.24) | `2:1.26.3-16.0.1.el10_3.3` · `2:1.20.1-32.0.2.el9_9.1` · `…-10.0.1.module+el9.9.0+91137+c38d8bf2.4` · `…-9.0.1.module+el9.9.0+91138+64785057.4` · `…-3.0.1.module+el8.10.0+91139+474ccf3e.9` | ELSA-2026-100744 · 500651 · 100745 · 100746 · 100747 |
+| SUSE 15 SP4 · SP5 / SP6 · SP7 / 16.0 / 16.1 | `1.21.5-150400.3.28.1` / `1.21.5-150600.10.30.1` / `1.27.2-160000.8.1` / `1.27.2-160100.3.1` | SUSE-SU-2026:5414-1 / 5415-1 / 24927-1 / 24956-1 |
+| Alpine 3.21 / 3.22 · 3.23 / 3.24 이상 | `1.26.3-r4` / `1.28.3-r8` / `1.30.7-r0` | security.alpinelinux.org · secdb |
+| Amazon Linux 2 · 2023 | `1:1.30.7-1.amzn2.0.1` · `1:1.30.7-1.amzn2023.0.1` | ALAS2NGINX1-2026-018 · ALAS2023-2026-3494 |
+| Fedora 44 · 45 | `2:1.30.7-2.fc44` · `2:1.30.7-2.fc45` | FEDORA-2026-ca670457c3 · e62f6cccb3 |
+| 지원이 끝난 것 | Debian 9 이하 · RHEL 계열 8 의 모듈 1.14 ~ 1.22 와 9 의 1.22 · CentOS Linux 8 · CentOS Stream 8 · EPEL 6 · 7 · SUSE 15 GA ~ SP3 · openSUSE Leap 15.2 이하 · 42.x · Amazon Linux 1 · Ubuntu 의 끝난 릴리스(12.10 등) · Alpine 3.20 이하 · Fedora 43 — 고친 판이 없다 | 아래 *지원 주기* |
+
+연 주소(CVE 다섯마다): `ubuntu.com/security/cves/<CVE>.json` · `access.redhat.com/hydra/rest/securitydata/cve/<CVE>.json` ·
+`security.access.redhat.com/data/csaf/v2/vex/2026/<cve>.json` · `www.suse.com/security/cve/<CVE>.html` ·
+`explore.alas.aws.amazon.com/<CVE>.html` · `security.alpinelinux.org/vuln/<CVE>` · `deb.freexian.com/extended-lts/tracker/<CVE>`.
+한 번에 본 것: `security-tracker.debian.org/tracker/data/json` · `secdb.alpinelinux.org/<가지>/main.json`(v3.19 ~ v3.24 · edge) ·
+`www.freexian.com/lts/extended/updates/ela-1894-1-nginx/` · `alas.aws.amazon.com/AL2023/ALAS2023-2026-3494.html` ·
+`alas.aws.amazon.com/AL2/ALAS2NGINX1-2026-018.html` · `almalinux.org/blog/2026-11-18-nginx2root/` · errata.almalinux.org ·
+errata.rockylinux.org · linux.oracle.com/errata · bodhi.fedoraproject.org · 배포판 저장소의 패키지 목록(`madison` · repodata) ·
+kitten.repo.almalinux.org 의 패키지 변경 기록.
+
+지원 주기(2026-12-22 13:17 KST 에 읽음): `wiki.debian.org/LTS` — 10 은 2024-06-30 · 11 은 2026-08-31 끝 ·
+`changelogs.ubuntu.com/meta-release` — 24.10 · 25.04 · 25.10 이 지원 안 함(`Supported: 0`) ·
+`access.redhat.com/support/policy/updates/rhel-app-streams-life-cycle` — 8 의 1.14 2021-05 · 1.16 2021-10 · 1.18 2022-11 · 1.20 2023-11 ·
+1.22 2025-11, 9 의 1.22 2025-11 끝(8 의 1.24 는 2029-05 · 9 의 1.24 는 2027-05 · 1.26 은 2028-05 까지) · `www.suse.com/lifecycle/` — 15 GA ~
+SP3 의 LTSS 가 2022-12-31 · 2024-01-31 · 2024-12-31 · 2025-12-31 끝 · `alpinelinux.org/releases/` — 3.20 은 2026-04-01 · 3.21 은 2026-11-01
+끝(3.21 은 그 뒤 2026-11-20 에 고친 판을 냈다) · `bodhi.fedoraproject.org/releases/` — Fedora 43 은 2026-12-02 · EPEL 6 · 7 은 보관 ·
+`www.centos.org/centos-linux-eol/` — CentOS Linux 8 은 2021-12-31. 13:38 KST 에 읽음:
+`blog.centos.org/2023/04/end-dates-are-coming-for-centos-stream-8-and-centos-linux-7/` — CentOS Stream 8 은 2024-05-31 ·
+`aws.amazon.com/amazon-linux-ami/faqs/` — Amazon Linux 1 은 2023-12-31 · `get.opensuse.org/api/v0/distributions.json` — Leap 42.1 ~ 42.3 ·
+15.0 ~ 15.6 은 *EOL*(고친 패키지가 없다 — `download.opensuse.org/update/leap/` 의 마지막 판이 15.2 `1.16.1-lp152.2.3.1` · 42.3
+`1.14.2-2.7.1`) · Launchpad 의 게시 기록 — Ubuntu 12.10 의 마지막 판 `1.2.1-2.2ubuntu0.2`.
+
+- **따르는가 · 백포트인가** — Debian · Ubuntu · RHEL 계열 · SUSE 는 같은 상류 번호에 개정만 올려 고쳤다(위 표의 판). Debian unstable 의
+  `1.30.6-4` 와 Ubuntu 26.10 의 `1.30.4-7ubuntu1.2` 도 상류 번호는 1.30.7 보다 낮다. nginx.org · Amazon Linux · Fedora · Tumbleweed 는
+  상류의 새 판(1.30.7 · 1.31.9)으로 올려 고쳤다. Alpine 은 가지마다 갈린다 — 3.24 · edge 는 상류의 새 판, 3.21 ~ 3.23 은 개정이다.
+- **CVE 마다 대조** — 123007 · 123634 · 123633 · 113425 는 위 공지 모두가 적는다. CVE-2026-121810(HTTP/3)은 상류의 영향이 1.25.0
+  부터라 그보다 낮은 계열(Debian 12 이하 · Ubuntu 24.04 이하 · RHEL 의 1.20.1 과 1.24 스트림 · SUSE 1.21.5)에는 그 코드가 없다 —
+  Debian · Ubuntu · Red Hat 추적기도 그 계열을 *영향 없음* 으로 적는다. SUSE 추적기는 거꾸로 15 SP4 ~ SP7 의 1.21.5 도 *Affected* 로 적고
+  5414-1 · 5415-1 에 이 CVE 가 없지만, 그 실행 파일에는 HTTP/3 모듈이 없어(Leap 15.6 의 1.21.5 — `nginx -V` 와 문자열로 확인) 대조에서
+  뺐다. 1.25.0 이상의 계열은 다섯을 모두 대조했다.
+- **공지 번호가 아니라 첫 고친 판을 쓴 까닭** — AlmaLinux 와 Oracle 은 Red Hat 의 판이 나오기 전에 스스로 고친 판을 먼저 냈다. 뒤의
+  공지(ALSA-2026:100744 등)의 판으로 견주면 먼저 고친 기계를 취약으로 내고, AlmaLinux 의 첫 공지(ALSA-2026:A020 ~ A025)의 판으로
+  견주면 둘만 고친 판을 0 으로 낸다. Oracle 9 nginx:1.26 의 `10.0.2.module+el9.9.0+91132+a75313dd.1`(ELSA-2026-500648)은 다섯을 고친
+  판보다 높게 견줘지지만 넷만 고쳐 그 판만 따로 2 다.
+- **부 판이 갈리는 RHEL** — 부 판(`el9_8`)마다 고친 개정이 다르다. 공지가 있는 부 판은 그 판과, 공지가 없는 부 판(지원이 끝난 9.7 ·
+  10.1 등)은 본류의 고친 판과 견준다 — 그 부 판의 패키지는 모두 본류의 고친 판보다 낮아 2 다.
+- **CentOS Stream 9 · 10** 은 CVE 공지를 내지 않아 6 이다(패키지 변경 기록에는 고친 CVE 가 적혀 있다 — 까닭 문구가 그리로 안내한다).
+- **놓칠 수 있는 자리** — 2025년 4월의 Alpine edge 가 고침 없이 낸 `1.26.3-r4`(라이브러리 다시 짓기)는 3.21 의 고친 판과 판 문자열이 같아
+  0 이다. 그 무렵의 edge 를 올리지 않은 기계에만 해당한다.
+- **RPM 의 줄은 공급사와 함께 본다** — 판이 같아도 모르는 공급사의 재빌드는 6 이다.
+
+### 보는 자리
+
+`/usr/bin` 을 더했다. Fedora 는 `/usr/sbin` 을 `/usr/bin` 으로 합쳐 도는 nginx 의 경로가 `/usr/bin/nginx` 다 — 0.1.x 는 고친 Fedora 44 에서
+nginx 가 돌면 *보는 자리 밖* 으로 보아 6 이었다(실측). 이름이 `nginx` 인 파일만 기록하는 것은 그대로다.
+
+### 게이트 (0.2.0)
+
+| 게이트 | 무엇 | 결과 | 근거 |
+|---|---|---|---|
+| G1 | 청정 환경 무해성 | **통과** | 2026-12-22 · `cargo xtask g1` — 룰 27개 · 청정 스냅샷 30개의 짝 430 에서 판정 0 · 파괴 동작 0. 이 룰은 리눅스 스냅샷 모두에서 0 이다(확인 필요 알림에 없다) |
+| G9 | 룰의 검체 오탐(YARA) | **0.1.0 그대로** | `rules/nginx.yar` 를 바꾸지 않았다 — 0.1.0 의 G9 가 잰 바이트(SHA-256 `390d2075…`)다 |
+| 하네스 | `testbed/harness/linux/nginx-verify.sh` | **189/189** | 2026-12-22 13:41 · 코어 1.39.2 musl 정적 개발 빌드. 거꾸로 — 공개한 0.1.2 로 같은 하네스를 돌리면 117/189(고친 판을 2 로 낸 칸 59 · 모르는 패키지를 2 로 낸 칸 7 · `/usr/bin` 의 칸 2 · 새 문구의 화면 칸 4). 헛도는 칸이 없는지 — 판정 줄기 넷을 듣지 않게 바꾸고, `collect_extra` 한 줄을 `path` 형으로 바꾸고, p05 의 nginx 가 뜨지 않게 한 사본은 그 칸 일곱(`d31` ~ `d34` · `e07` · S3 · `p05`)만 실패했다 |
+| 실제 저장소 | 배포판 이미지 38개에 저장소의 nginx 를 깔고 띄운 채 | **기대대로** | 2026-12-22 13:42 · 고친 패키지를 주는 31개 0 · 고친 패키지가 없는 5개(Ubuntu 20.04 의 공개 저장소 · Alpine 3.20 · Rocky 8 의 기본 스트림 1.14 · openSUSE Leap 15.6 · Fedora 43) 2 · CentOS Stream 9 · 10 은 6 |
+
+- **하네스가 바뀐 것** — 바탕 이미지를 다이제스트로 고정하고, 판정 칸은 판 문자열로 고정했다(dpkg 36 · apk 7 · rpm 102칸 — rpm 은
+  이름 · 판 · 공급사만 있는 빈 패키지를 지어 넣는다). 깐 그대로의 네 칸은 *취약* 이 아니라 *0* 을 기대한다 — 그 전에 깐 판이 고친 판
+  이상인지 배포판 자신의 비교로 재고, 깐 판을 `installed-<이미지>.txt` 와 칸의 메모에 남긴다. S3 은 엔진이
+  찍지 않는 낱말을 세어 늘 통과했다 — 실제 경고 문구로 고쳤다. 도는 nginx 를 재는 두 칸(`p04` · `p05`)은 프로세스가 떴는지 먼저 본다.
+- **알려진 것(판정에는 영향이 없다)** — Alpine 과 Fedora 의 *취약* 으로 끝난 기계에서는(고친 Alpine 패키지 곁에 영향 판의 직접
+  빌드가 있을 때도) 화면에 패키지 줄과 함께 그 패키지의 실행 파일이
+  *패키지 없이 놓인 nginx* 로도 나온다(Alpine 의 파일 기록에는 깐 패키지가 없고, Fedora 는 `/usr/sbin` 이 링크다). 0.1.x 부터 있던
+  것이다. Alpine 은 이번에 두 줄의 고친 버전이 갈려(패키지 줄은 개정 · 그 줄은 1.30.7), 그 줄에 *패키지 줄을 따르십시오* 를 더하고, 패키지
+  줄에 Alpine 저장소와 nginx.org 저장소의 올릴 버전을 나눠 적었다.
+
+### 다음 차수 후보
+
+| 범위 | 까닭 | 필요한 것 |
+|---|---|---|
+| nginx 파생(OpenResty · Tengine · Angie) · NGINX Plus 의 판정 | 0.1.0 의 표와 같다 | 각 제품의 공지 · 판 읽는 꼴 |
+| 커널 SCTP 결함(CVE-2026-143534) | 이 룰은 커널을 보지 않는다. 2026-12-22 13:17 KST 에 Debian 12(6.1.194-1) · 13(6.12.121-1)과 Amazon Linux 는 고친 커널이 있고, Red Hat 은 *Affected* · Ubuntu 는 *pending · needed* 다 | 나머지 배포판의 고친 커널 공지 |
+| CentOS Stream 9 · 10 | 6 이다 — CVE 공지가 없다 | 변경 기록을 근거로 칠지 정하기(9 의 `2:1.20.1-33.el9` · 10 의 `2:1.26.3-17.el10` 의 변경 기록에 고친 CVE 가 적혀 있다) |
+| Alpine · Fedora 의 겹친 화면 줄 | 파일 기록에 깐 패키지가 없거나 링크 자리다 | 엔진의 소유 수집(apk) · 링크 자리 정리 |
+| 고친 배포판의 청정 스냅샷 | 룰 PR 은 `corpus/` 를 고치지 못한다 | 고친 nginx 를 깐 배포판의 스냅샷을 넣는 따로 된 PR |
 
 ## 0.1.2 — 더한 날을 적는다 (2026-11-19)
 
@@ -110,7 +237,7 @@ K000163926 · K000163927 · K000163928 · K000163931 · xint.io 분석(2026-11-1
 
 | 범위 | 까닭 | 필요한 것 |
 |---|---|---|
-| 배포판의 고친 패키지(백포트) | 2026-11-19 에 아직 없다 | 배포판 공지 · 그 패키지 판 · 하네스 칸 |
-| Windows 의 nginx(`nginx2root-check-windows`) | 1차는 리눅스(카드) | nginx.org Windows 빌드의 자리 · 판 읽는 꼴 · 랩 VM 하네스 |
+| 배포판의 고친 패키지(백포트) — 0.2.0 에서 냈다 | 2026-11-19 에 아직 없다 | 배포판 공지 · 그 패키지 판 · 하네스 칸 |
+| Windows 의 nginx — `nginx2root-check-windows` 로 냈다 | 1차는 리눅스(카드) | nginx.org Windows 빌드의 자리 · 판 읽는 꼴 · 랩 VM 하네스 |
 | nginx 파생(OpenResty · Tengine · Angie) · NGINX Plus 의 판정 | 파생은 공지가 없다(2026-11-19 07:37) · Plus 는 판 꼴이 다르다(F5: 37.3.0.1 · 37.0.8.1 · R34 ~ R36 은 고친 판 없음) | 각 제품의 공지 · 판 읽는 꼴 |
-| 커널 SCTP 결함 | 공지에 CVE · 고친 판이 없다 | 커널 공지 |
+| 커널 SCTP 결함 | 공지에 CVE · 고친 판이 없다(2026-11-19 — 0.2.0 의 표에서 바로잡음) | 커널 공지 |
