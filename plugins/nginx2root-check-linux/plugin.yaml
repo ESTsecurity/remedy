@@ -7,28 +7,31 @@
 # legacy 1.28.x 이하에는 고친 판이 없다. 명령은 nginx 워커의 권한으로 돌고, 커널 SCTP 결함과 엮으면 호스트 root 가 된다.
 # **고치지 않는다** — 판을 올리는 것은 공급사의 일이다.
 #
-# # 판정 (1차 — 판으로만)
+# # 판정 (판으로만)
 #
 # | 무엇 | 결과 |
 # |---|---|
-# | nginx 패키지(배포판 · nginx.org)나 직접 빌드의 판이 0.5.33 이상이고 1.30.7 아래 · 또는 1.31.0 ~ 1.31.8 | 취약(2) |
+# | 배포판의 nginx 패키지가 그 배포판이 다섯을 모두 고친 판보다 낮다(Debian · Ubuntu · RHEL · Rocky · AlmaLinux · Oracle · SUSE · Alpine — 판과 공지는 RELEASE.md) | 취약(2) |
+# | 상류의 새 판을 그대로 내는 곳(nginx.org · Amazon Linux · Fedora · Tumbleweed)의 패키지나 직접 빌드의 판이 0.5.33 이상이고 1.30.7 아래 · 또는 1.31.0 ~ 1.31.8 | 취약(2) |
+# | 지원이 끝나 고친 패키지가 없는 배포판 · 모듈 스트림의 영향 판 | 취약(2) |
+# | 상류 번호는 영향 범위인데 그 패키지를 낸 곳의 고친 판을 이 룰이 모른다(PPA · backports · CentOS Stream · 다른 배포판) | 확인 필요(6) |
 # | 직접 빌드의 판을 읽지 못했다 · 이 룰이 보는 자리 밖의 nginx 가 돌거나 서비스로 등록됐다 · 지워진 실행 파일로 돈다 · nginx 목록 밖 이름의 패키지(NGINX Plus · OpenResty 등)가 보는 자리에 nginx 를 깔았다 | 확인 필요(6) |
-# | 1.31.9 이상 · 1.30.7 ~ 1.30.x · nginx 없음 | 0 |
+# | 배포판이 고친 패키지 · 1.31.9 이상 · 1.30.7 ~ 1.30.x · nginx 없음 | 0 |
 #
 # **기능을 켠 흔적은 판정에 넣지 않는다**(1차 카드) — 다섯 결함은 HTTP/2 · HTTP/3 · 메일 프록시 · resolver+mirror 로
-# 갈리고 설정은 include 가 흔하다. 끄는 법은 위협별 안내의 *꼭 할 일* 이다. **배포판은 고친 판을 아직 내지 않았다** —
-# 영향 판이면 취약(2)이고(1차 카드), 배포판이 백포트한 고친 판을 내면 다음 차수에서 그 줄을 더한다.
+# 갈리고 설정은 include 가 흔하다. 끄는 법은 위협별 안내의 *꼭 할 일* 이다. **배포판은 상류 번호를 그대로 두고 고친다**(백포트) —
+# 0.1.x 는 상류 번호로만 견줘 고친 배포판 패키지도 취약으로 냈다. 0.2.0 부터 배포판 · 스트림마다 그곳의 고친 판과 견준다.
 #
 # # 이 룰이 보지 않는 것
 #
 # - 선언한 자리 밖의 직접 빌드(아래 `scan_roots` 밖) — 돌거나 서비스로 등록됐으면 확인 필요로 알린다
-# - 컨테이너 안 · Windows(`nginx2root-check-windows` — 다음 차수)
+# - 컨테이너 안 · Windows(`nginx2root-check-windows`)
 # - NGINX Plus · 파생 제품(OpenResty · Tengine · Angie)의 고침 여부 — 판 꼴이 달라 판정하지 않는다. 보는 자리에 nginx 목록
 #   밖 이름의 패키지가 nginx 를 깔았으면 확인 필요로 알린다(0.1.1 · dpkg · RPM 기계 — Alpine 의 파일 기록에는 깐 패키지가 없다)
-# - 커널 SCTP 결함 — 공지에 CVE · 고친 판이 없다(꼭 할 일에 막는 법)
+# - 커널 SCTP 결함(CVE-2026-143534) — 커널은 보지 않는다(위협별 안내의 꼭 할 일)
 schema_version: 1
 id: nginx2root-check-linux
-version: 0.1.2
+version: 0.2.0
 min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
 platforms: [linux]
 
@@ -53,6 +56,7 @@ references:
 # 이름이 `nginx` 인 것만 기록한다 — 설정 · 웹 문서는 걷지 않는다.
 scan_roots:
   - "/usr/sbin"                         # 배포판 패키지 · --sbin-path 로 지은 직접 빌드
+  - "/usr/bin"                          # Fedora 42 이상의 패키지(/usr/sbin 을 /usr/bin 으로 합쳤다)
   - "/usr/local/sbin"
   - "/usr/local/nginx/sbin"             # 상류 소스의 기본 접두사
   - "/opt/nginx/sbin"
@@ -61,11 +65,15 @@ file_names: ["nginx"]
 subjects: [package, file, process, service]
 
 detect:
-  # ── 패키지 — 배포판 · nginx.org ───────────────────────────────────────────────
+  # ── 패키지 — 그 패키지를 낸 곳의 고친 판과 견준다 ──────────────────────────────────
   #
-  # 실행 파일을 담는 패키지만 본다(설정만 담는 nginx-common · 모듈 libnginx-mod-* 는 빼다). nginx.org 패키지도 이름이
-  # `nginx` 라 같은 줄이 본다 — 그 판은 상류 번호 그대로다.
-  - id: vulnerable_pkg
+  # 배포판은 상류 번호를 그대로 두고 개정만 올려 고친다(백포트) — 상류 번호로 견주면 고친 서버가 취약으로 나온다(0.1.x 의
+  # 오탐). 그래서 배포판 · 스트림마다 그곳이 다섯을 모두 고친 첫 판과 견준다. 판 · 공지 번호 · 연 주소는 RELEASE.md 의 0.2.0
+  # 절에 있다. 실행 파일을 담는 패키지만 본다(설정만 담는 nginx-common · 모듈 libnginx-mod-* 는 뺀다).
+  #
+  # 상류의 새 판을 그대로 내는 곳 — nginx.org 저장소(deb `1~bookworm` · rpm `1.el9.ngx`) · Amazon Linux · Fedora · openSUSE
+  # Tumbleweed. 고친 판은 1.30.7(stable) · 1.31.9(mainline)다.
+  - id: vulnerable_upstream
     subject: package
     where:
       all:
@@ -73,20 +81,451 @@ detect:
             - all:
                 - { field: manager, op: equals, value: dpkg }
                 - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+                - { field: revision, op: matches, value: '^[0-9]+~[a-z]+$' }
             - all:
                 - { field: manager, op: equals, value: rpm }
                 - { field: name, op: in, value: ["nginx", "nginx-core"] }
-            - all:
-                - { field: manager, op: equals, value: apk }
-                - { field: name, op: equals, value: nginx }
+                - any:
+                    - { field: revision, op: matches, value: '\.ngx$' }
+                    - { field: vendor, op: equals, value: "Amazon Linux" }
+                    - all:
+                        - { field: vendor, op: equals, value: "Fedora Project" }
+                        - { field: revision, op: matches, value: '\.fc[0-9]+$' }
+                    - all:
+                        - { field: vendor, op: equals, value: "openSUSE" }
+                        - { field: revision, op: matches, value: '^[0-9]+\.[0-9]+$' }
         # 영향 범위: 0.5.33 이상이고 1.30.7 아래(1.29.x · legacy 1.28.x 이하는 고친 판이 없다) · 또는 1.31.0 ~ 1.31.8.
         - { field: upstream_version, op: version_gt, value: "0.5.32" }
         - any:
             - { field: upstream_version, op: version_lt, value: "1.30.7" }
             - { field: upstream_version, op: matches, value: '^1\.31\.[0-8]$' }
     label:
-      ko: "nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 판이고 고친 판(1.31.9 · 1.30.7 · 배포판의 고친 빌드)이 아닙니다"
-      en: "an nginx package - in the range affected by nginx2root (CVE-2026-123007 and four more) and not a fixed build (1.31.9, 1.30.7 or the distribution's fixed build)"
+      ko: "nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전입니다 · 1.31.9 이상으로, stable 갈래(1.30.x)는 1.30.7 이상으로 올리십시오"
+      en: "an nginx package affected by nginx2root (CVE-2026-123007 and four more) - upgrade to 1.31.9 or later, or on the stable branch (1.30.x) to 1.30.7 or later"
+  # Debian — 12 는 DLA-4918-1 · 13 은 DSA-6642-1 · 꼬리 없는 판(testing · unstable · 각 릴리스의 첫 판)은 추적기의 1.30.6-4.
+  - id: vulnerable_debian
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+        - { field: upstream_version, op: version_gt, value: "0.5.32" }
+        - any:
+            - all:
+                - { field: revision, op: matches, value: '\+deb12u[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "1.22.1-9+deb12u11" }
+            - all:
+                - { field: revision, op: matches, value: '\+deb13u[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "1.26.3-3+deb13u11" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9]+(\.[0-9]+)?(\+b[0-9]+)?$' }
+                - any:
+                    - { field: version, op: pkg_version_lt, value: "1.30.6-4" }
+                    - { field: upstream_version, op: matches, value: '^1\.31\.[0-8]$' }
+    label:
+      ko: "Debian 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 고친 버전(Debian 12 는 1.22.1-9+deb12u11 · 13 은 1.26.3-3+deb13u11)보다 낮습니다"
+      en: "a Debian nginx package affected by nginx2root (CVE-2026-123007 and four more) - older than the fixed version (1.22.1-9+deb12u11 on Debian 12, 1.26.3-3+deb13u11 on 13)"
+  # Ubuntu — USN-9159-1. 릴리스마다 상류 번호와 개정의 앞부분이 달라 그것으로 가른다.
+  - id: vulnerable_ubuntu
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^1\.18\.0-6ubuntu14(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "1.18.0-6ubuntu14.23" }
+            - all:
+                - { field: version, op: matches, value: '^1\.24\.0-2ubuntu7(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "1.24.0-2ubuntu7.20" }
+            - all:
+                - { field: version, op: matches, value: '^1\.28\.3-2ubuntu1(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "1.28.3-2ubuntu1.13" }
+            - all:
+                - { field: version, op: matches, value: '^1\.30\.4-7ubuntu1(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "1.30.4-7ubuntu1.2" }
+    label:
+      ko: "Ubuntu 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 USN-9159-1 의 고친 버전(22.04 는 1.18.0-6ubuntu14.23 · 24.04 는 1.24.0-2ubuntu7.20 · 26.04 는 1.28.3-2ubuntu1.13)보다 낮습니다"
+      en: "an Ubuntu nginx package affected by nginx2root (CVE-2026-123007 and four more) - older than the USN-9159-1 fix (1.18.0-6ubuntu14.23 on 22.04, 1.24.0-2ubuntu7.20 on 24.04, 1.28.3-2ubuntu1.13 on 26.04)"
+  # Ubuntu 14.04 · 16.04 · 18.04 · 20.04 — 고친 패키지는 Ubuntu Pro(ESM)에만 있다(USN-9159-1).
+  - id: vulnerable_ubuntu_esm
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^1\.4\.6-1ubuntu3(\.[0-9]+)?(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "1.4.6-1ubuntu3.9+esm10" }
+            - all:
+                - { field: version, op: matches, value: '^1\.(9\.15-0ubuntu1|10\.[0-9]+-0ubuntu0\.16\.04\.[0-9]+)(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "1.10.3-0ubuntu0.16.04.5+esm11" }
+            - all:
+                - { field: version, op: matches, value: '^1\.14\.0-0ubuntu1(\.[0-9]+)?(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "1.14.0-0ubuntu1.11+esm6" }
+            - all:
+                - { field: version, op: matches, value: '^1\.(17\.10|18\.0)-0ubuntu1(\.[0-9]+)?(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "1.18.0-0ubuntu1.7+esm5" }
+    label:
+      ko: "Ubuntu 20.04 이하의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전입니다 · 고친 버전(USN-9159-1 · 20.04 는 1.18.0-0ubuntu1.7+esm5)은 Ubuntu Pro(ESM)로 받습니다"
+      en: "an nginx package of Ubuntu 20.04 or older affected by nginx2root (CVE-2026-123007 and four more) - the USN-9159-1 fix (1.18.0-0ubuntu1.7+esm5 on 20.04) comes with Ubuntu Pro (ESM)"
+  # RHEL — 부 판(EUS 등)과 모듈 스트림마다 고친 판이 따로다. 안 고친 판이 다른 부 판의 고친 판보다 높을 수 있어(9.6 의
+  # 1.20.1-22.el9_6.7 과 9.4 의 1.20.1-16.el9_4.8) 개정의 꼬리로 먼저 가른다. 따로 고친 판이 없는 부 판은 본류와 견준다.
+  - id: vulnerable_rhel
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["nginx", "nginx-core"] }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - any:
+            # 10 — RHSA-2026:100744(10.3) · 100804(10.2) · 100768(10.0)
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el10(_([13-9]|[1-9][0-9]))?(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-16.el10_3.3" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el10_2(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-6.el10_2.9" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el10_0(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-1.el10_0.10" }
+            # 9 의 1.20 — RHSA-2026:100748(9.9) · 100753(9.8) · 100814(9.6) · 100822(9.4) · 100769(9.2)
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9(_([013579]|10))?(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.20.1-32.el9_9.2" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9_8(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.20.1-28.el9_8.8" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9_6(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.20.1-22.el9_6.8" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9_4(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "1:1.20.1-16.el9_4.8" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9_2(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "1:1.20.1-14.el9_2.8" }
+            # 9 의 nginx:1.26 — RHSA-2026:100745(9.9) · 100751(9.8) · 100757(9.6)
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.([0-57]|9|10)\.' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-10.module+el9.9.0+25360+9b756829.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.8\.' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-9.module+el9.8.0+25375+bc5d6e7a.6" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.6\.' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-1.module+el9.6.0+25380+29da9a4e.5" }
+            # 9 의 nginx:1.24 — RHSA-2026:100746(9.9) · 100750(9.8) · 100756(9.6) · 100755(9.4)
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.([0-357]|9|10)\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-9.module+el9.9.0+25361+10e8035d.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.8\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-7.module+el9.8.0+25374+40bd8b35.7" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.6\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-4.module+el9.6.0+25376+6e355f8f.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.4\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-1.module+el9.4.0+25370+afae48b9.6" }
+            # 8 의 nginx:1.24 — RHSA-2026:100747
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el8\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-3.module+el8.10.0+25364+53b7037a.9" }
+    label:
+      ko: "RHEL 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 Red Hat 이 고친 버전(RHEL 10 은 RHSA-2026:100744 · 9 는 RHSA-2026:100748 등)보다 낮습니다"
+      en: "a RHEL nginx package affected by nginx2root (CVE-2026-123007 and four more) - older than the version Red Hat fixed (RHSA-2026:100744 on RHEL 10, RHSA-2026:100748 on 9 and so on)"
+  # Rocky Linux — RLSA-2026:100744 ~ 100748. RHEL 의 판에 `.rocky.0.1` 이나 자기 모듈 번호를 붙여 자기 판과 견준다.
+  - id: vulnerable_rocky
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["nginx", "nginx-core"] }
+        - { field: vendor, op: in, value: ["Rocky", "Rocky Enterprise Software Foundation"] }
+        - any:
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el10(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-16.el10_3.3" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.20.1-32.el9_9.2.rocky.0.1" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-10.module+el9.9.0+40471+ba1db702.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-9.module+el9.9.0+40470+521cb987.4.rocky.0.1" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el8\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-3.module+el8.10.0+40469+da1f451a.9" }
+    label:
+      ko: "Rocky Linux 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 Rocky Linux 가 고친 버전(RLSA-2026:100744 ~ 100748)보다 낮습니다"
+      en: "a Rocky Linux nginx package affected by nginx2root (CVE-2026-123007 and four more) - older than the version Rocky Linux fixed (RLSA-2026:100744 to 100748)"
+  # AlmaLinux — Red Hat 보다 먼저 자기 판으로 다섯을 고쳤다(2026-11-18 의 공식 글). 같은 날 먼저 낸 판(ALSA-2026:A020 ~ A025)은 둘만
+  # 고쳤고, 뒤의 ALSA-2026:100744 ~ 100748 은 더 높다 — 다섯을 모두 고친 첫 판과 견준다. 모듈 꼬리는 `module_el` 이다.
+  # Kitten 10 의 17.el10.alma.1 은 둘만 고친 판인데 고친 17.el10 보다 높게 견줘져 따로 적는다.
+  - id: vulnerable_alma
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["nginx", "nginx-core"] }
+        - { field: vendor, op: equals, value: "AlmaLinux" }
+        - any:
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el10(_|\.|$)' }
+                - any:
+                    - { field: version, op: rpm_version_lt, value: "2:1.26.3-16.el10_3.1.alma.3" }
+                    - { field: revision, op: equals, value: "17.el10.alma.1" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.20.1-32.el9_9.1.alma.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-10.module_el9.9.0+357+ccfac862.1.alma.2" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-9.module_el9.9.0+356+d723c317.1.alma.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el8\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-3.module_el8.10.0+4373+4291aaad.6.alma.4" }
+    label:
+      ko: "AlmaLinux 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 AlmaLinux 가 다섯을 모두 고친 버전(ALSA-2026:100744 ~ 100748)이 아닙니다"
+      en: "an AlmaLinux nginx package affected by nginx2root (CVE-2026-123007 and four more) - not a version in which AlmaLinux fixed all five (ALSA-2026:100744 to 100748)"
+  # Oracle Linux — 자기 판(0.2 · 0.3)과 Red Hat 재빌드(0.1)가 섞여, 나온 차례와 판 차례가 다르다. 고친 것 가운데 가장 낮은 판과
+  # 견준다. 9 의 nginx:1.26 은 넷만 고친 10.0.2(ELSA-2026-500648)가 다섯을 고친 10.0.1…91137(ELSA-2026-100745)보다 높아 따로
+  # 적는다.
+  - id: vulnerable_oracle
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["nginx", "nginx-core"] }
+        - { field: vendor, op: equals, value: "Oracle America" }
+        - any:
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el10(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.26.3-16.0.1.el10_3.3" }
+            - all:
+                - { field: revision, op: matches, value: '^[0-9.]+\.el9(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "2:1.20.1-32.0.2.el9_9.1" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                - any:
+                    - { field: version, op: rpm_version_lt, value: "2:1.26.3-10.0.1.module+el9.9.0+91137+c38d8bf2.4" }
+                    - { field: revision, op: equals, value: "10.0.2.module+el9.9.0+91132+a75313dd.1" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-9.0.1.module+el9.9.0+91138+64785057.4" }
+            - all:
+                - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el8\.' }
+                - { field: version, op: rpm_version_lt, value: "1:1.24.0-3.0.1.module+el8.10.0+91139+474ccf3e.9" }
+    label:
+      ko: "Oracle Linux 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 Oracle 이 다섯을 모두 고친 버전(ELSA-2026-100744 ~ 100748)이 아닙니다"
+      en: "an Oracle Linux nginx package affected by nginx2root (CVE-2026-123007 and four more) - not a version in which Oracle fixed all five (ELSA-2026-100744 to 100748)"
+  # SUSE — 코드 줄기마다 고친 판이 따로다: 15 SP4 · SP5(SUSE-SU-2026:5414-1) · SP6 · SP7(5415-1) · 16.0(24927-1) · 16.1(24956-1).
+  # openSUSE Leap 도 같은 패키지(공급사 SUSE LLC)를 쓴다.
+  - id: vulnerable_suse
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: equals, value: nginx }
+        - { field: vendor, op: equals, value: "SUSE LLC <https://www.suse.com/>" }
+        - any:
+            - all:
+                - { field: revision, op: matches, value: '^150400\.' }
+                - { field: version, op: rpm_version_lt, value: "0:1.21.5-150400.3.28.1" }
+            - all:
+                - { field: revision, op: matches, value: '^150600\.' }
+                - { field: version, op: rpm_version_lt, value: "0:1.21.5-150600.10.30.1" }
+            - all:
+                - { field: revision, op: matches, value: '^160000\.' }
+                - { field: version, op: rpm_version_lt, value: "0:1.27.2-160000.8.1" }
+            - all:
+                - { field: revision, op: matches, value: '^160100\.' }
+                - { field: version, op: rpm_version_lt, value: "0:1.27.2-160100.3.1" }
+    label:
+      ko: "SUSE 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 SUSE 가 고친 버전(15 는 SUSE-SU-2026:5414-1 · 5415-1, 16 은 24927-1 · 24956-1)보다 낮습니다"
+      en: "a SUSE nginx package affected by nginx2root (CVE-2026-123007 and four more) - older than the version SUSE fixed (SUSE-SU-2026:5414-1 and 5415-1 on 15, 24927-1 and 24956-1 on 16)"
+  # Alpine — 3.21 은 1.26.3-r4, 3.22 · 3.23 은 1.28.3-r8 에서 개정만 올려 고쳤고 3.24 부터는 상류의 고친 판이다. nginx.org 의 Alpine
+  # 패키지(-r1)는 이름과 판 꼴이 같아 가를 수 없지만, 고치지 않은 판의 개정이 이보다 낮아 같은 답이 나온다. 2025년 4월의 edge 가
+  # 고침 없이 낸 1.26.3-r4 는 3.21 의 고친 판과 문자열이 같아 가르지 못한다(RELEASE.md 의 놓칠 수 있는 자리).
+  - id: vulnerable_alpine
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: apk }
+        - { field: name, op: equals, value: nginx }
+        - { field: upstream_version, op: version_gt, value: "0.5.32" }
+        - any:
+            - { field: upstream_version, op: version_lt, value: "1.30.7" }
+            - { field: upstream_version, op: matches, value: '^1\.31\.[0-8]$' }
+    exclude:
+      - { field: version, op: matches, value: '^1\.26\.3-r([4-9]|[1-9][0-9]+)$' }
+      - { field: version, op: matches, value: '^1\.28\.3-r([89]|[1-9][0-9]+)$' }
+    label:
+      ko: "Alpine 의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전입니다 · Alpine 저장소의 패키지는 고친 버전(3.21 은 1.26.3-r4 · 3.22 와 3.23 은 1.28.3-r8 · 3.24 부터는 1.30.7-r0) 이상으로, nginx.org 저장소의 패키지는 1.31.9 이상이나 stable 1.30.7 이상으로 올리십시오"
+      en: "an Alpine nginx package affected by nginx2root (CVE-2026-123007 and four more) - upgrade a package from the Alpine repository to the fixed version (1.26.3-r4 on 3.21, 1.28.3-r8 on 3.22 and 3.23, 1.30.7-r0 from 3.24) or later, and one from the nginx.org repository to 1.31.9 or later, or stable 1.30.7 or later"
+  # 지원이 끝나 그 배포판 저장소에 고친 패키지가 없는 것. Debian 10 · 11 은 Freexian 의 ELTS 에만 고친 판이 있다(ELA-1894-1) —
+  # 그 판부터는 0 이다. RHEL 계열의 모듈 스트림은 RHEL 의 Application Streams 수명 표를 따른다. el8 뒤는 점(`el8.10.0+`)과
+  # 더하기(`el8+834+` — CentOS Stream 8 · Oracle 8 의 옛 빌드) 두 꼴이다.
+  - id: eol_pkg
+    subject: package
+    where:
+      any:
+        - all:
+            - { field: manager, op: equals, value: dpkg }
+            - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+            - { field: upstream_version, op: version_gt, value: "0.5.32" }
+            - any:
+                - all:
+                    - { field: revision, op: matches, value: '\+deb11u[0-9]+$' }
+                    - { field: version, op: pkg_version_lt, value: "1.18.0-6.1+deb11u10" }
+                - all:
+                    - { field: revision, op: matches, value: '\+deb10u[0-9]+$' }
+                    - { field: version, op: pkg_version_lt, value: "1.14.2-2+deb10u10" }
+                - { field: revision, op: matches, value: '\+(deb[1-9]u|wheezy|squeeze|lenny)[0-9]+$' }
+        - all:
+            - { field: manager, op: equals, value: rpm }
+            - { field: name, op: in, value: ["nginx", "nginx-core"] }
+            - any:
+                - all:
+                    - { field: vendor, op: in, value: ["Red Hat, Inc.", "Rocky", "Rocky Enterprise Software Foundation", "AlmaLinux", "Oracle America"] }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.(1[468]|2[02])\.[0-9]+-[0-9.]+\.module[+_]el8[.+]' }
+                - all:
+                    - { field: vendor, op: in, value: ["Red Hat, Inc.", "Rocky", "Rocky Enterprise Software Foundation", "AlmaLinux", "Oracle America"] }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.22\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                # CentOS Linux 8(2021-12-31 끝) · CentOS Stream 8(2024-05-31 끝)
+                - all:
+                    - { field: vendor, op: equals, value: "CentOS" }
+                    - { field: revision, op: matches, value: '\.module[+_]el8[.+]' }
+                # EPEL 7(2024-06-30 끝) · 6
+                - all:
+                    - { field: vendor, op: equals, value: "Fedora Project" }
+                    - { field: revision, op: matches, value: '\.el[67]$' }
+                # SUSE 15 GA ~ SP3(LTSS 까지 끝 — SP3 은 2025-12-31). 2022년 앞의 판은 개정에 코드 줄기의 앞머리가 없다
+                - all:
+                    - { field: vendor, op: equals, value: "SUSE LLC <https://www.suse.com/>" }
+                    - any:
+                        - { field: revision, op: matches, value: '^150[0-3]00\.' }
+                        - { field: version, op: matches, value: '^([0-9]+:)?1\.(14|16|19)\.[0-9]+-[0-9]{1,2}(\.[0-9]+)+$' }
+                # openSUSE Leap 15.0 ~ 15.2(`lp15x`) · 42.x(개정이 세 마디) — 끝. 15.3 부터는 SUSE 의 패키지를 쓴다
+                - all:
+                    - { field: vendor, op: equals, value: "openSUSE" }
+                    - any:
+                        - { field: revision, op: matches, value: '^lp15[0-2]\.' }
+                        - { field: version, op: matches, value: '^([0-9]+:)?1\.(8|1[0-4])\.[0-9]+-[0-9]+(\.[0-9]+){2}$' }
+                # Amazon Linux 1(2023-12-31 끝) — 공급사 이름이 2 · 2023 과 다르다
+                - all:
+                    - { field: vendor, op: equals, value: "Amazon.com" }
+                    - { field: revision, op: matches, value: '\.amzn1$' }
+    label:
+      ko: "지원이 끝난 배포판이나 모듈 스트림의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 그 저장소에 고친 패키지가 없습니다 · 지원 중인 버전으로 옮기십시오"
+      en: "an nginx package of a distribution release or module stream that is no longer supported - affected by nginx2root (CVE-2026-123007 and four more) with no fixed package in its repository, move to a supported version"
+  # 지원이 끝난 Ubuntu 중간 릴리스(24.10 · 25.04 · 25.10 등) — USN-9159-1 에 그 릴리스가 없다. 위 두 Ubuntu 줄의 꼴을 뺀다.
+  - id: eol_ubuntu
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+        - { field: upstream_version, op: version_gt, value: "0.5.32" }
+        - { field: version, op: matches, value: '^[01]\.[12]?[0-9]\.[0-9]+-[0-9]+(\.[0-9]+)?ubuntu[0-9]+(\.[0-9]+)*$' }
+    exclude:
+      - { field: version, op: matches, value: '^1\.18\.0-6ubuntu14(\.[0-9]+)*$' }
+      - { field: version, op: matches, value: '^1\.24\.0-2ubuntu7(\.[0-9]+)*$' }
+      - { field: version, op: matches, value: '^1\.28\.3-2ubuntu1(\.[0-9]+)*$' }
+      - { field: version, op: matches, value: '^1\.4\.6-1ubuntu3(\.[0-9]+)?$' }
+      - { field: version, op: matches, value: '^1\.(9\.15-0ubuntu1|10\.[0-9]+-0ubuntu0\.16\.04\.[0-9]+)$' }
+      - { field: version, op: matches, value: '^1\.14\.0-0ubuntu1(\.[0-9]+)?$' }
+      - { field: version, op: matches, value: '^1\.(17\.10|18\.0)-0ubuntu1(\.[0-9]+)?$' }
+    label:
+      ko: "지원이 끝난 Ubuntu 릴리스의 nginx 패키지 — nginx2root(CVE-2026-123007 외 넷)의 영향 버전이고 고친 패키지가 없습니다 · 지원 중인 Ubuntu 로 옮기십시오"
+      en: "an nginx package of an Ubuntu release that is no longer supported - affected by nginx2root (CVE-2026-123007 and four more) with no fixed package, move to a supported Ubuntu release"
+
+  # ── 고친 판을 이 룰이 모르는 패키지 — 확인 필요(6) ─────────────────────────────
+  #
+  # 상류 번호는 영향 범위인데 위 어느 꼴도 아닌 것 — 다른 저장소의 패키지(PPA · backports 등) · CVE 공지를 내지 않는 CentOS
+  # Stream · 다른 배포판. 백포트했는지 이 룰이 알 수 없어 취약으로도 이상 없음으로도 내지 않는다. dpkg 는 판 문자열만으로 꼴이
+  # 갈려 한 줄로 빼고, RPM 은 공급사와 판을 함께 봐야 갈려 '아는 꼴'(known_rpm)을 따로 세워 판정식에서 뺀다.
+  - id: unknown_deb
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: in, value: ["nginx", "nginx-core", "nginx-full", "nginx-light", "nginx-extras"] }
+        - { field: upstream_version, op: version_gt, value: "0.5.32" }
+        - any:
+            - { field: upstream_version, op: version_lt, value: "1.30.7" }
+            - { field: upstream_version, op: matches, value: '^1\.31\.[0-8]$' }
+    exclude:
+      - { field: revision, op: matches, value: '^[0-9]+~[a-z]+$' }
+      - { field: revision, op: matches, value: '^[0-9]+(\.[0-9]+)?(\+b[0-9]+)?$' }
+      - { field: revision, op: matches, value: '^[0-9]+(\.[0-9]+)?(\+(wheezy|squeeze|lenny)[0-9]+)?(\+deb([1-9]|1[0-3])u[0-9]+)?$' }
+      - { field: version, op: matches, value: '^[01]\.[12]?[0-9]\.[0-9]+-[0-9]+(\.[0-9]+)?ubuntu[0-9]+(\.[0-9]+)*$' }
+      - { field: version, op: matches, value: '^1\.30\.4-7ubuntu1(\.[0-9]+)*$' }
+      - { field: version, op: matches, value: '^1\.(4\.6-1ubuntu3|10\.[0-9]+-0ubuntu0\.16\.04|14\.0-0ubuntu1|18\.0-0ubuntu1)(\.[0-9]+)?\+esm[0-9]+$' }
+    label:
+      ko: "nginx 패키지 — 버전 번호는 nginx2root(CVE-2026-123007 외 넷)의 영향 범위인데, 이 패키지를 낸 곳이 고친 버전을 이 룰이 알지 못합니다"
+      en: "an nginx package - its version number is in the range affected by nginx2root (CVE-2026-123007 and four more), but this rule does not know which version its publisher fixed"
+  - id: rpm_in_range
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["nginx", "nginx-core"] }
+        - { field: upstream_version, op: version_gt, value: "0.5.32" }
+        - any:
+            - { field: upstream_version, op: version_lt, value: "1.30.7" }
+            - { field: upstream_version, op: matches, value: '^1\.31\.[0-8]$' }
+    label:
+      ko: "nginx 패키지 — 버전 번호는 nginx2root(CVE-2026-123007 외 넷)의 영향 범위인데, 이 패키지를 낸 곳이 고친 버전을 이 룰이 알지 못합니다"
+      en: "an nginx package - its version number is in the range affected by nginx2root (CVE-2026-123007 and four more), but this rule does not know which version its publisher fixed"
+  - id: known_rpm
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: in, value: ["nginx", "nginx-core"] }
+        - any:
+            - { field: revision, op: matches, value: '\.ngx$' }
+            - { field: vendor, op: equals, value: "Amazon Linux" }
+            - all:
+                - { field: vendor, op: equals, value: "Fedora Project" }
+                - { field: revision, op: matches, value: '\.(fc[0-9]+|el[67])$' }
+            - all:
+                - { field: vendor, op: equals, value: "openSUSE" }
+                - any:
+                    - { field: revision, op: matches, value: '^([0-9]+\.[0-9]+$|lp15[0-2]\.)' }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.(8|1[0-4])\.[0-9]+-[0-9]+(\.[0-9]+){2}$' }
+            - all:
+                - { field: vendor, op: equals, value: "Amazon.com" }
+                - { field: revision, op: matches, value: '\.amzn1$' }
+            - all:
+                - { field: vendor, op: equals, value: "SUSE LLC <https://www.suse.com/>" }
+                - any:
+                    - { field: revision, op: matches, value: '^(150[0-3]00|150400|150600|160000|160100)\.' }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.(14|16|19)\.[0-9]+-[0-9]{1,2}(\.[0-9]+)+$' }
+            - all:
+                - { field: vendor, op: equals, value: "CentOS" }
+                - { field: revision, op: matches, value: '\.module[+_]el8[.+]' }
+            - all:
+                - { field: vendor, op: in, value: ["Red Hat, Inc.", "Rocky", "Rocky Enterprise Software Foundation", "AlmaLinux", "Oracle America"] }
+                - any:
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.20\.[0-9]+-[0-9.]+\.el9(_([0-9]|10))?(\.|$)' }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.el10(_|\.|$)' }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.(1[468]|2[02])\.[0-9]+-[0-9.]+\.module[+_]el8[.+]' }
+                    # 1.24 는 견주는 줄(vulnerable_*)이 받는 꼴만 — 넓히면 어느 줄에도 들지 않는 판이 0 이 된다
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.24\.[0-9]+-[0-9.]+\.module[+_]el8\.' }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.2[24]\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+                    - { field: version, op: matches, value: '^([0-9]+:)?1\.26\.[0-9]+-[0-9.]+\.module[+_]el9\.' }
+    label:
+      ko: "이 룰이 고친 버전을 아는 nginx 패키지입니다"
+      en: "an nginx package whose fixed version this rule knows"
 
   # 판과 상관없이 nginx 실행 파일 패키지가 깔렸는가 — 아래 `/usr/sbin/nginx` 를 직접 빌드로 볼지 가른다.
   - id: nginx_pkg
@@ -116,7 +555,7 @@ detect:
     subject: file
     where:
       all:
-        - { field: path, op: matches, value: '^/(usr/sbin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
+        - { field: path, op: matches, value: '^/(usr/sbin|usr/bin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
         - { field: sha256, op: exists }
     exclude:
       - { field: package, op: matches, value: '.' }
@@ -127,13 +566,13 @@ detect:
     subject: file
     where:
       all:
-        - { field: path, op: matches, value: '^/(usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
+        - { field: path, op: matches, value: '^/(usr/bin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
         - { field: sha256, op: exists }
         - { yara: "rules/nginx.yar:nginx_version_affected" }
     exclude:
       - { field: package, op: matches, value: '.' }
     label:
-      ko: "직접 빌드한 nginx 의 영향 판 — nginx2root(CVE-2026-123007 외 넷) · 1.31.9 이상으로, stable 갈래(1.30.x)는 1.30.7 이상으로 올리십시오(1.31.0 ~ 1.31.8 은 영향 판입니다)"
+      ko: "직접 빌드한 nginx 의 영향 버전 — nginx2root(CVE-2026-123007 외 넷) · 1.31.9 이상으로, stable 갈래(1.30.x)는 1.30.7 이상으로 올리십시오(1.31.0 ~ 1.31.8 은 영향 버전입니다)"
       en: "a self-built nginx in the affected range - nginx2root (CVE-2026-123007 and four more), upgrade to 1.31.9 or later, or on the stable branch (1.30.x) to 1.30.7 or later (1.31.0 to 1.31.8 are affected)"
   - id: vulnerable_usrsbin
     subject: file
@@ -145,19 +584,19 @@ detect:
     exclude:
       - { field: package, op: matches, value: '.' }
     label:
-      ko: "패키지 없이 놓인 nginx 의 영향 판 — nginx2root(CVE-2026-123007 외 넷) · 1.31.9 이상으로, stable 갈래(1.30.x)는 1.30.7 이상으로 올리십시오(1.31.0 ~ 1.31.8 은 영향 판입니다)"
-      en: "an nginx in the affected range placed without a package - nginx2root (CVE-2026-123007 and four more), upgrade to 1.31.9 or later, or on the stable branch (1.30.x) to 1.30.7 or later (1.31.0 to 1.31.8 are affected)"
+      ko: "패키지 없이 놓인 nginx 의 영향 버전 — nginx2root(CVE-2026-123007 외 넷) · 1.31.9 이상으로, stable 갈래(1.30.x)는 1.30.7 이상으로 올리십시오(1.31.0 ~ 1.31.8 은 영향 버전입니다) · nginx 패키지 줄이 함께 나오면 그 패키지의 파일일 수 있으니 그 줄을 따르십시오(그 줄에 올릴 버전이 없으면 이미 고친 패키지입니다)"
+      en: "an nginx in the affected range placed without a package - nginx2root (CVE-2026-123007 and four more), upgrade to 1.31.9 or later, or on the stable branch (1.30.x) to 1.30.7 or later (1.31.0 to 1.31.8 are affected); if an nginx package is listed as well, this may be that package's file, so follow that line (if it names no version to upgrade to, the package is already fixed)"
   - id: src_version_known
     subject: file
     where:
       all:
-        - { field: path, op: matches, value: '^/(usr/sbin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
+        - { field: path, op: matches, value: '^/(usr/sbin|usr/bin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
         - { field: sha256, op: exists }
         - { yara: "rules/nginx.yar:nginx_version_string" }
     exclude:
       - { field: package, op: matches, value: '.' }
     label:
-      ko: "직접 빌드한 nginx 의 판을 읽었습니다"
+      ko: "직접 빌드한 nginx 의 버전을 읽었습니다"
       en: "the version of a self-built nginx was read"
 
   # nginx 목록 밖 이름의 패키지(NGINX Plus `nginx-plus` · OpenResty `openresty` 등)가 보는 자리에 깐 nginx 실행 파일 —
@@ -169,7 +608,7 @@ detect:
     subject: file
     where:
       all:
-        - { field: path, op: matches, value: '^/(usr/sbin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
+        - { field: path, op: matches, value: '^/(usr/sbin|usr/bin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
         - { field: sha256, op: exists }
         - { field: package, op: matches, value: '.' }
     exclude:
@@ -184,7 +623,7 @@ detect:
     where:
       - { field: image_path, op: matches, value: '/nginx$' }
     exclude:
-      - { field: image_path, op: matches, value: '^/(usr/sbin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
+      - { field: image_path, op: matches, value: '^/(usr/sbin|usr/bin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx$' }
     label:
       ko: "이 룰이 보는 자리 밖에서 도는 nginx 입니다"
       en: "an nginx running outside the places this rule reads"
@@ -193,7 +632,7 @@ detect:
     where:
       - { field: image_path, op: matches, value: '/nginx( |$)' }
     exclude:
-      - { field: image_path, op: matches, value: '^/(usr/sbin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx( |$)' }
+      - { field: image_path, op: matches, value: '^/(usr/sbin|usr/bin|usr/local/sbin|usr/local/nginx/sbin|opt/nginx/sbin|usr/local/openresty/nginx/sbin)/nginx( |$)' }
     label:
       ko: "이 룰이 보는 자리 밖의 nginx 를 띄우는 서비스입니다"
       en: "a service that starts an nginx outside the places this rule reads"
@@ -208,29 +647,34 @@ detect:
       en: "running with a deleted nginx executable - it was not restarted after the upgrade"
 
 verdict:
-  require: "vulnerable_pkg or vulnerable_src or (vulnerable_usrsbin and not nginx_pkg)"
+  require: "vulnerable_upstream or vulnerable_debian or vulnerable_ubuntu or vulnerable_ubuntu_esm or vulnerable_rhel or vulnerable_rocky or vulnerable_alma or vulnerable_oracle or vulnerable_suse or vulnerable_alpine or eol_pkg or eol_ubuntu or vulnerable_src or (vulnerable_usrsbin and not nginx_pkg)"
   unconfirmed:
+    - when: "unknown_deb or (rpm_in_range and not known_rpm)"
+      why:
+        ko: "nginx 패키지(위에 적은 것)의 버전 번호는 nginx2root 의 영향 범위입니다. 배포판은 번호를 그대로 둔 채 고치기도 하는데, 이 패키지를 낸 곳이 고친 버전을 이 룰이 알지 못합니다 — 그곳의 보안 공지나 패키지 변경 기록에서 CVE-2026-123007 · CVE-2026-123634 · CVE-2026-123633 · CVE-2026-121810 · CVE-2026-113425 가 고쳐졌는지 확인하십시오"
+        en: "the version number of the nginx package above is in the range affected by nginx2root; distributions may fix a package without changing that number, and this rule does not know which version this publisher fixed - check its security advisories or the package changelog for CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810 and CVE-2026-113425"
     - when: "nginx_src and not src_version_known"
       why:
-        ko: "패키지가 깔지 않은 nginx 실행 파일(위 경로)의 판을 읽지 못했습니다 — 그 경로의 nginx -v 로 판을 확인하십시오(1.30.7 아래이거나 1.31.0 ~ 1.31.8 이면 nginx2root 의 영향을 받습니다 — 1.30.7 이상의 1.30.x 와 1.31.9 이상은 고친 판입니다)"
+        ko: "패키지가 깔지 않은 nginx 실행 파일(위 경로)의 버전을 읽지 못했습니다 — 그 경로의 nginx -v 로 버전을 확인하십시오(1.30.7 아래이거나 1.31.0 ~ 1.31.8 이면 nginx2root 의 영향을 받습니다 — 1.30.7 이상의 1.30.x 와 1.31.9 이상은 고친 버전입니다)"
         en: "the version of the nginx executable above, which no package installed, could not be read - check it with that path's nginx -v (below 1.30.7, or 1.31.0 to 1.31.8, is affected by nginx2root; 1.30.7 and later 1.30.x, and 1.31.9 or later, are fixed)"
     - when: "outside_process or outside_service"
       why:
-        ko: "이 룰이 보는 자리(/usr/sbin · /usr/local/sbin · /usr/local/nginx · /opt/nginx · OpenResty) 밖의 nginx(위 경로)가 돌고 있거나 서비스로 등록돼 그 판을 보지 않았습니다 — 그 경로의 nginx -v 로 확인하십시오(1.30.7 아래이거나 1.31.0 ~ 1.31.8 이면 영향을 받습니다 — 1.30.7 이상의 1.30.x 와 1.31.9 이상은 고친 판입니다)"
-        en: "an nginx outside the places this rule reads (/usr/sbin, /usr/local/sbin, /usr/local/nginx, /opt/nginx, OpenResty) is running or registered as a service, so its version was not checked - check it with that path's nginx -v (below 1.30.7, or 1.31.0 to 1.31.8, is affected; 1.30.7 and later 1.30.x, and 1.31.9 or later, are fixed)"
+        ko: "이 룰이 보는 자리(/usr/sbin · /usr/bin · /usr/local/sbin · /usr/local/nginx · /opt/nginx · OpenResty) 밖의 nginx(위 경로)가 돌고 있거나 서비스로 등록돼 그 버전을 보지 않았습니다 — 그 경로의 nginx -v 로 확인하십시오(1.30.7 아래이거나 1.31.0 ~ 1.31.8 이면 영향을 받습니다 — 1.30.7 이상의 1.30.x 와 1.31.9 이상은 고친 버전입니다)"
+        en: "an nginx outside the places this rule reads (/usr/sbin, /usr/bin, /usr/local/sbin, /usr/local/nginx, /opt/nginx, OpenResty) is running or registered as a service, so its version was not checked - check it with that path's nginx -v (below 1.30.7, or 1.31.0 to 1.31.8, is affected; 1.30.7 and later 1.30.x, and 1.31.9 or later, are fixed)"
     - when: "foreign_pkg_nginx"
       why:
         ko: "nginx 가 아닌 이름의 패키지가 깐 nginx 실행 파일(위 경로 — NGINX Plus · OpenResty 등)은 이 룰이 판정하지 않습니다 — 그 제품의 보안 공지로 확인하십시오(NGINX Plus 는 F5 공지 K000163926 등)"
         en: "the nginx executable above was installed by a package with another name (NGINX Plus, OpenResty and so on), which this rule does not judge - check that product's security advisory (for NGINX Plus, F5 K000163926 and the related articles)"
     - when: "stale_running"
       why:
-        ko: "지워진 nginx 실행 파일을 실은 프로세스가 돌고 있습니다(위 경로) — 고친 판을 깔았어도 그 프로세스는 고치기 전 코드로 돕니다. 설정을 다시 읽는 것(reload)으로는 바뀌지 않으니 nginx 를 다시 시작하십시오"
+        ko: "지워진 nginx 실행 파일을 실은 프로세스가 돌고 있습니다(위 경로) — 고친 버전을 깔았어도 그 프로세스는 고치기 전 코드로 돕니다. 설정을 다시 읽는 것(reload)으로는 바뀌지 않으니 nginx 를 다시 시작하십시오"
         en: "a process is running with a deleted nginx executable (path above) - even with a fixed build installed, that process runs the code from before; reloading the configuration does not replace it, so restart nginx"
 
 # YARA 는 본문을 본다 — 직접 빌드의 실행 파일만 담는다. **전부 `glob` 형이다** — 없으면 담을 것이 없는 것이지 미해소가
 # 아니다(대부분의 기계에 이 자리 대부분이 없다).
 collect_extra:
   - { glob: "/usr/sbin/nginx", max_size: 32MB }
+  - { glob: "/usr/bin/nginx", max_size: 32MB }
   - { glob: "/usr/local/sbin/nginx", max_size: 32MB }
   - { glob: "/usr/local/nginx/sbin/nginx", max_size: 32MB }
   - { glob: "/opt/nginx/sbin/nginx", max_size: 32MB }
