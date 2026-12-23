@@ -175,7 +175,7 @@ Nothing to do.
 
 === 0. 인자 없이 띄웠다 — 메뉴 (그만두기로 끝냈다) ===
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -193,7 +193,7 @@ Choose a number (0-3):
 
 === 0-1. 더 보기 — 기록 · 프로그램 · 룰 작성자 · 운영자 (돌아와 그만두기) ===
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -231,7 +231,7 @@ Operators (in-house evaluation, org lists)
   15. Import a revocation list — no signed list (*.signed) next to the program
   0. Back to the menu
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Rule: EvilAI (Locust) Removal
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
@@ -253,7 +253,7 @@ Choose a number (0-3):
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -292,7 +292,7 @@ If needed
   1. Full scan (whole disks too · can take a long time)
   0. Back to the menu (Enter)
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with administrator rights.
 
 What would you like to check? (3 items)
@@ -310,7 +310,7 @@ Choose a number (0-5):
 
 === 탐지만 메뉴 — 고르는 화면 4 번 (EvilAI (Locust) check (lab, detect only)) ===
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -328,7 +328,7 @@ EvilAI (Locust) check (lab, detect only) — What would you like to do?
   2. More (records, program, operators, rule authors)
   0. Back (choose what to check)
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with administrator rights.
 
 What would you like to check? (3 items)
@@ -464,7 +464,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with administrator rights.
 Notice: unsigned build. Check the downloaded file's checksum.
 
@@ -538,7 +538,7 @@ If needed
   2. Full scan (whole disks too · can take a long time)
   0. Back to the menu (Enter)
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with administrator rights.
 
 What would you like to check? (3 items)
