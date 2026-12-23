@@ -5,19 +5,21 @@
 # 전날 공지(Upcoming Critical PHP Security Release)는 CRITICAL 인 것이 기본 설정이 아닌 구성이나 흔치 않은 설정에서만
 # 닿는다고 적었다. **고치지 않는다** — 판을 올리는 것은 공급사의 일이다.
 #
-# # 판정 (1차 — 판으로만)
+# # 판정 (판으로만)
 #
 # | 무엇 | 결과 |
 # |---|---|
-# | 배포판 · 저장소 패키지(dpkg · apk · rpm)의 상류 판이 그 갈래의 고친 판 아래 · 지원이 끝난 8.1 이하 | 취약(2) |
+# | 배포판 · 저장소 패키지(dpkg · apk · rpm)의 판이 그 배포판의 고친 첫 판 아래 · 배포판의 고친 판이 따로 없으면 상류 판이 그 갈래의 고친 판 아래 · 고친 패키지가 없는 8.1 이하 | 취약(2) |
 # | 패키지 밖 PHP(공식 이미지 · 직접 빌드)의 판(실행 파일의 `X-Powered-By: PHP/<판>`)이 같은 범위 | 취약(2) |
+# | 배포판이 고침을 냈지만 18건 가운데 고침을 확인하지 못한 것이 남은 패키지(0.2.0 — Ubuntu 26.04 · 26.10 · 22.04 이하 · RHEL 연장 지원 다섯) · 고친 판을 이 룰이 모르는 곳의 8.1 이하(0.2.0 — deb.sury.org · Remi · CentOS Stream 9 · 모르는 재빌드) | 확인 필요(6) |
 # | 패키지 밖 PHP 의 판을 읽지 못했다 · 이 룰이 보는 자리 밖에서 돌거나 서비스 · Apache 설정이 싣는 PHP · 고친 뒤 다시 시작하지 않은 PHP · 패키지가 깐 실행 파일이 기록과 다르다 · RPM 자리에 패키지 없는 PHP | 확인 필요(6) |
 # | 고친 판 이상 · 8.6 · PHP 없음 | 0 |
 #
-# **배포판 패키지도 상류 판으로 견준다**(1차) — 배포판이 고친 패키지를 아직 내지 않았다(2026-11-19). 배포판이 옛 판 번호에
-# 고침을 넣으면(백포트 — Ubuntu · RHEL 등) 그 패키지는 이 룰에서 여전히 취약으로 나온다 — 그 배포판의 고친 판은 다음 차수에서
-# 줄로 더한다(PHP2Shell 룰의 `deb12_vuln` 꼴). 판이 상류 번호를 따르는 저장소(Debian 의 새 상류 판 · Alpine · deb.sury.org ·
-# Remi)는 고친 판이 나오면 그대로 0 이다.
+# **배포판 패키지는 그 배포판의 고친 첫 판과 견준다**(0.2.0 · 2026-12-22 조회) — 0.1.x 는 상류 판으로만 견줘, 상류 번호를 두고
+# 고침만 넣는(백포트) Ubuntu · RHEL 계열 · SUSE 의 고친 패키지를 취약으로 냈다. 고친 첫 판은 배포판의 공지에서 찾고, 받을 수 있는
+# 것은 그 패키지의 소스에서 CVE 마다의 패치가 들었는지 확인했다(판 · 근거 · 소스 확인은 `RELEASE.md`). 판이 상류 번호를 따르는
+# 곳(Debian 12 이후 · Alpine · Amazon Linux · RHEL 계열의 8.2 이상 · deb.sury.org 와 Remi 의 8.2 이상)은 상류의 고친 판이 그대로
+# 기준이다. 배포판의 판은 같은 꼴 안에서만 견줄 뜻이 있어, 줄마다 공급사 · 상류 번호 · 개정의 꼴로 먼저 가른다.
 #
 # # 이 룰이 보지 않는 것
 #
@@ -25,10 +27,12 @@
 # - 실행 중인 PHP 가 고친 판을 실었는가(재시작) — 옛 파일이 지워지지 않고 남은 채 떠 있는 php-fpm 은 가리지 못한다.
 #   옛 파일이 지워졌으면 아래 `stale_php` 가 본다
 # - 선언한 자리 밖에 놓였을 뿐 실행 중이 아닌 PHP — 실행 중이거나 서비스 · Apache 설정이 싣으면 확인 필요로 그 경로를 적는다
+# - 이름 꼴 밖의 런타임 패키지 — RPM 의 `php-embedded` · `php-litespeed` 만 깔린 기계(`php-cli` 없이 `php-common` 만 끌어온다)는 0 이다
+# - 8.6 의 정식 출시 전 패키지(`8.6.0~rc3` 꼴) — 0 이다. 패키지 밖의 시험판은 확인 필요로 낸다
 # - 컨테이너 안 · Windows(`php-2026-11-check-windows` — 다음 차수)
 schema_version: 1
 id: php-2026-11-check-linux
-version: 0.1.4
+version: 0.2.0
 min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · 시작 스크립트의 서비스는 1.10.0 · package_match 는 1.7.0
 platforms: [linux]
 
@@ -97,6 +101,8 @@ detect:
         - { field: name, op: matches, value: '^(php8\.5-(cli|cgi|fpm)|libapache2-mod-php8\.5)$' }
         - { field: version, op: matches, value: '^8\.5\.' }
         - { field: version, op: pkg_version_lt, value: "8.5.13" }
+    exclude:  # Ubuntu 26.04 · 26.10(과 그 뒤 개발판의 8.5.9) — 아래 Ubuntu 줄이 맡는다
+      - { field: version, op: matches, value: '^8\.5\.(4-0ubuntu1|9-0ubuntu([2-9]|[1-9][0-9]+))(\.[0-9]+)*$' }
     label:
       ko: "PHP 11월 보안 업데이트의 영향을 받는 버전 — 8.5 계열은 8.5.13 이상으로 올리십시오(배포판 패키지는 그 배포판의 고친 패키지 · 공지를 따르십시오)"
       en: "affected by the PHP November security update - upgrade the 8.5 line to 8.5.13 or later (for a distribution package, follow that distribution's fixed package and advisory)"
@@ -119,6 +125,8 @@ detect:
         - { field: name, op: matches, value: '^(php8\.3-(cli|cgi|fpm)|libapache2-mod-php8\.3)$' }
         - { field: version, op: matches, value: '^8\.3\.' }
         - { field: version, op: pkg_version_lt, value: "8.3.37" }
+    exclude:  # Ubuntu 24.04 — 아래 Ubuntu 줄이 맡는다
+      - { field: version, op: matches, value: '^8\.3\.6-0ubuntu0\.24\.04(\.[0-9]+)*$' }
     label:
       ko: "PHP 11월 보안 업데이트의 영향을 받는 버전 — 8.3 계열은 8.3.37 이상으로 올리십시오(배포판 패키지는 그 배포판의 고친 패키지 · 공지를 따르십시오)"
       en: "affected by the PHP November security update - upgrade the 8.3 line to 8.3.37 or later (for a distribution package, follow that distribution's fixed package and advisory)"
@@ -133,6 +141,74 @@ detect:
     label:
       ko: "PHP 11월 보안 업데이트의 영향을 받는 버전 — 8.2 계열은 8.2.36 이상으로 올리십시오(배포판 패키지는 그 배포판의 고친 패키지 · 공지를 따르십시오)"
       en: "affected by the PHP November security update - upgrade the 8.2 line to 8.2.36 or later (for a distribution package, follow that distribution's fixed package and advisory)"
+  # Ubuntu — 상류 번호를 두고 개정만 올려 고친다(백포트). 릴리스마다 상류 번호와 개정의 앞부분이 달라 그것으로 가른다.
+  - id: deb_vuln_ubuntu
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^8\.3\.6-0ubuntu0\.24\.04(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "8.3.6-0ubuntu0.24.04.14" }
+            - all:
+                - { field: version, op: matches, value: '^8\.5\.4-0ubuntu1(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "8.5.4-0ubuntu1.8" }
+            - all:
+                - { field: version, op: matches, value: '^8\.5\.9-0ubuntu([2-9]|[1-9][0-9]+)(\.[0-9]+)*$' }
+                - { field: version, op: pkg_version_lt, value: "8.5.9-0ubuntu2.4" }
+    label:
+      ko: "Ubuntu 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Ubuntu 가 고친 버전(24.04 는 8.3.6-0ubuntu0.24.04.14 · 26.04 는 8.5.4-0ubuntu1.8 · 26.10 은 8.5.9-0ubuntu2.4)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(26.04 · 26.10 은 올린 뒤에도 결함 하나의 고침을 확인하지 못해 확인 필요로 나옵니다)"
+      en: "an Ubuntu PHP package affected by the PHP November security update - older than the version Ubuntu fixed (8.3.6-0ubuntu0.24.04.14 on 24.04, 8.5.4-0ubuntu1.8 on 26.04, 8.5.9-0ubuntu2.4 on 26.10); upgrade with the distribution's security updates (26.04 and 26.10 are still reported as review needed after that, because the fix for one flaw could not be confirmed)"
+  # Ubuntu 22.04 와 그 아래(ESM) — 20.04 부터 아래의 고친 패키지는 Ubuntu Pro(ESM)에만 있다.
+  - id: deb_vuln_ubuntu_old
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^8\.1\.2-1ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "8.1.2-1ubuntu2.29" }
+            - all:
+                - { field: version, op: matches, value: '^7\.4\.3-4ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.4.3-4ubuntu2.29+esm6" }
+            - all:
+                - { field: version, op: matches, value: '^7\.2\.24-0ubuntu0\.18\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.2.24-0ubuntu0.18.04.17+esm15" }
+            - all:
+                - { field: version, op: matches, value: '^7\.0\.33-0ubuntu0\.16\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.33-0ubuntu0.16.04.16+esm23" }
+            - all:
+                - { field: version, op: matches, value: '^5\.5\.9\+dfsg-1ubuntu4(\.[0-9]+)*(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.5.9+dfsg-1ubuntu4.29+esm19" }
+    label:
+      ko: "Ubuntu 22.04 이하의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Ubuntu 가 고침을 낸 버전(22.04 는 8.1.2-1ubuntu2.29 · 20.04 이하는 Ubuntu Pro 의 ESM 패키지)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(20.04 이하에서 Ubuntu Pro 를 쓰지 않으면 지원되는 Ubuntu 로 옮기십시오 · 올린 뒤에도 결함 하나의 고침을 확인하지 못해 확인 필요로 나옵니다)"
+      en: "a PHP package of Ubuntu 22.04 or older affected by the PHP November security update - older than the version in which Ubuntu released fixes (8.1.2-1ubuntu2.29 on 22.04, the ESM package of Ubuntu Pro on 20.04 and older); upgrade with the distribution's security updates (on 20.04 or older without Ubuntu Pro, move to a supported Ubuntu release; it is still reported as review needed after the upgrade, because the fix for one flaw could not be confirmed)"
+  # Debian 9 · 10 · 11 — 공개 저장소의 지원이 끝나 고친 패키지는 Freexian 의 연장 지원(ELTS)에만 있다.
+  - id: deb_vuln_elts
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^7\.4\.[0-9]+-1\+deb11u[0-9]+(\+b[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.4.33-1+deb11u15" }
+            - all:
+                - { field: version, op: matches, value: '^7\.3\.[0-9]+-1~deb10u[0-9]+(\+b[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.31-1~deb10u17" }
+            - all:
+                - { field: version, op: matches, value: '^7\.0\.[0-9]+-0\+deb9u[0-9]+(\+b[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.33-0+deb9u27" }
+    label:
+      ko: "지원이 끝난 Debian 11 이하의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전입니다 · 공개 저장소에는 고친 패키지가 없습니다 · 연장 지원(ELTS)을 쓰면 그 업데이트로 올리고(11 은 7.4.33-1+deb11u15 · 10 은 7.3.31-1~deb10u17 · 9 는 7.0.33-0+deb9u27), 쓰지 않으면 지원 중인 Debian 으로 옮기십시오"
+      en: "a PHP package of Debian 11 or older, which is no longer supported - affected by the PHP November security update with no fixed package in the public repository; with the extended support (ELTS), upgrade to its fixed version (7.4.33-1+deb11u15 on 11, 7.3.31-1~deb10u17 on 10, 7.0.33-0+deb9u27 on 9), otherwise move to a supported Debian release"
+  # Debian · Ubuntu 자신의 8.1 이하 — 위 세 꼴 말고는 고친 패키지가 없다. 자신의 개정 꼴만 받는다: Debian 은 `1` · `1+deb11u8` ·
+  # `1~deb10u7` · `2+b1`, Ubuntu 는 `1ubuntu2.22` · `0ubuntu0.18.04.17+esm1`. 다른 곳(sury · PPA 등)의 꼴은 아래 `deb_old_unknown` 이다.
   - id: deb_eol
     subject: package
     where:
@@ -140,9 +216,64 @@ detect:
         - { field: manager, op: equals, value: dpkg }
         - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
         - { field: version, op: matches, value: '^([0-9]+:)?([5-7]\.|8\.[01]\.)' }
+        - any:
+            - { field: version, op: matches, value: '^[^-]+(-[^-]+)*-[0-9]+(\.[0-9]+)*([+~](deb[0-9]+u|squeeze|wheezy|lenny)[0-9]+)*(\+b[0-9]+)?$' }
+            - { field: version, op: matches, value: '^[^-]+(-[^-]+)*-[0-9]+(\.[0-9]+)*(ubuntu[0-9]+(\.[0-9]+)*(\+esm[0-9]+)?|build[0-9]+)$' }
+    exclude:
+      - { field: version, op: matches, value: '^8\.1\.2-1ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+      - { field: version, op: matches, value: '^7\.4\.3-4ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+      - { field: version, op: matches, value: '^7\.2\.24-0ubuntu0\.18\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
+      - { field: version, op: matches, value: '^7\.0\.33-0ubuntu0\.16\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
+      - { field: version, op: matches, value: '^5\.5\.9\+dfsg-1ubuntu4(\.[0-9]+)*(\+esm[0-9]+)?$' }
+      - { field: version, op: matches, value: '^7\.4\.[0-9]+-1\+deb11u[0-9]+(\+b[0-9]+)?$' }
+      - { field: version, op: matches, value: '^7\.3\.[0-9]+-1~deb10u[0-9]+(\+b[0-9]+)?$' }
+      - { field: version, op: matches, value: '^7\.0\.[0-9]+-0\+deb9u[0-9]+(\+b[0-9]+)?$' }
     label:
-      ko: "지원이 끝난 PHP 계열(8.1 이하) — 고친 버전이 나오지 않습니다. 지원되는 계열(8.2 이상)의 고친 버전으로 옮기거나, 배포판 패키지면 그 배포판의 고친 패키지 · 공지를 따르십시오"
-      en: "an end-of-life PHP line (8.1 or older) - there is no upstream fix; move to a fixed release of a supported line (8.2 or later), or for a distribution package follow that distribution's fixed package and advisory"
+      ko: "지원이 끝난 Debian · Ubuntu 릴리스의 PHP 패키지(8.1 이하) — PHP 11월 보안 업데이트의 영향을 받는데 고친 패키지가 나오지 않습니다 · 지원되는 릴리스로 옮기거나 지원되는 계열(8.2 이상)의 고친 버전으로 옮기십시오"
+      en: "a PHP package (8.1 or older) of a Debian or Ubuntu release that is no longer supported - affected by the PHP November security update and no fixed package will be released; move to a supported release, or to a fixed version of a supported PHP line (8.2 or later)"
+  # 고친 버전을 이 룰이 모르는 곳의 8.1 이하(0.2.0) — deb.sury.org · Ondřej PPA 등은 상류가 끝난 계열에도 고침을 넣는데, 그곳은
+  # CVE 마다의 공지를 내지 않아 고친 버전을 확인하지 못했다. 8.2 ~ 8.5 는 상류의 새 버전으로 고치므로 위 줄이 그대로 견준다.
+  - id: deb_old_unknown
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
+        - { field: version, op: matches, value: '^([0-9]+:)?([5-7]\.|8\.[01]\.)' }
+    exclude:
+      - { field: version, op: matches, value: '^[^-]+(-[^-]+)*-[0-9]+(\.[0-9]+)*([+~](deb[0-9]+u|squeeze|wheezy|lenny)[0-9]+)*(\+b[0-9]+)?$' }
+      - { field: version, op: matches, value: '^[^-]+(-[^-]+)*-[0-9]+(\.[0-9]+)*(ubuntu[0-9]+(\.[0-9]+)*(\+esm[0-9]+)?|build[0-9]+)$' }
+    label:
+      ko: "PHP 패키지 — 상류의 지원이 끝난 계열(8.1 이하)인데, 이 패키지를 낸 곳이 11월의 결함을 고친 버전을 이 점검이 알지 못합니다"
+      en: "a PHP package of an end-of-life line (8.1 or older) - this check does not know which version its publisher fixed for the November security update"
+  # 공지대로면 고친 버전인데 남은 것이 있는 Ubuntu 패키지(0.2.0) — 고친 버전 아래면 위 줄의 취약이 앞선다.
+  - id: deb_ubuntu_uri
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
+        - any:
+            - { field: version, op: matches, value: '^8\.5\.4-0ubuntu1(\.[0-9]+)*$' }
+            - { field: version, op: matches, value: '^8\.5\.9-0ubuntu([2-9]|[1-9][0-9]+)(\.[0-9]+)*$' }
+    label:
+      ko: "Ubuntu 26.04 · 26.10 의 PHP 8.5 패키지입니다"
+      en: "a PHP 8.5 package of Ubuntu 26.04 or 26.10"
+  - id: deb_ubuntu_fpm
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
+        - any:
+            - { field: version, op: matches, value: '^8\.1\.2-1ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+            - { field: version, op: matches, value: '^7\.4\.3-4ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+            - { field: version, op: matches, value: '^7\.2\.24-0ubuntu0\.18\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
+            - { field: version, op: matches, value: '^7\.0\.33-0ubuntu0\.16\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
+            - { field: version, op: matches, value: '^5\.5\.9\+dfsg-1ubuntu4(\.[0-9]+)*(\+esm[0-9]+)?$' }
+    label:
+      ko: "Ubuntu 22.04 이하의 PHP 패키지입니다"
+      en: "a PHP package of Ubuntu 22.04 or older"
   # >>> 제품 php-linux pkg-epoch
   # PHP 런타임 패키지의 판에 epoch 가 붙었다 — dpkg 는 `1:` 같은 앞자리(적어 둔 `0:` 도), RPM 은 1 이상(`0:` 은 RPM 줄의 계열 꼴
   # `^(?:0:)?` 이 이미 받는다). dpkg · RPM 모두 epoch 를 먼저 견주므로 `1:8.2.35` 가 epoch 없는 고친 판보다 높게 나오고, 상류 판의
@@ -184,9 +315,11 @@ detect:
                 - { field: version, op: matches, value: '^8\.2\.' }
                 - { field: version, op: apk_version_lt, value: "8.2.36-r0" }
             - { field: version, op: matches, value: '^([5-7]\.|8\.[01]\.)' }
+    exclude:  # Alpine edge 의 php81 — 8.1.34-r8 에 고침 12건을 넣었다(0.2.0 · 소스 확인)
+      - { field: version, op: matches, value: '^8\.1\.34-r([89]|[1-9][0-9]+)$' }
     label:
-      ko: "PHP 11월 보안 업데이트의 영향을 받는 버전(Alpine 패키지) — 그 계열의 고친 버전(8.5.13 · 8.4.28 · 8.3.37 · 8.2.36) 이상으로 올리십시오(8.1 이하는 고친 버전이 없습니다)"
-      en: "affected by the PHP November security update (Alpine package) - upgrade to the fixed release of its line (8.5.13, 8.4.28, 8.3.37, 8.2.36); 8.1 and older have no fix"
+      ko: "PHP 11월 보안 업데이트의 영향을 받는 버전(Alpine 패키지) — 그 계열의 고친 버전(8.5.13 · 8.4.28 · 8.3.37 · 8.2.36) 이상으로 올리십시오(8.1 이하는 Alpine edge 의 php81 8.1.34-r8 말고는 고친 버전이 없습니다 · 쓰시는 Alpine 의 저장소에 고친 버전이 없으면 3.24 이상으로 옮기십시오)"
+      en: "affected by the PHP November security update (Alpine package) - upgrade to the fixed release of its line (8.5.13, 8.4.28, 8.3.37, 8.2.36); 8.1 and older have no fix except php81 8.1.34-r8 on Alpine edge; if your Alpine release has no fixed package, move to 3.24 or later"
   - id: rpm_vuln
     subject: package
     where:
@@ -206,10 +339,201 @@ detect:
             - all:
                 - { field: version, op: matches, value: '^(?:0:)?8\.2\.' }
                 - { field: version, op: rpm_version_lt, value: "0:8.2.36" }
-            - { field: version, op: matches, value: '^(?:0:)?([5-7]\.|8\.[01]\.)' }
+    exclude:  # Rocky Linux · AlmaLinux 가 새 상류 판보다 먼저 옛 판에 고침을 넣은 것(0.2.0 · 소스 확인)
+      - { field: version, op: matches, value: '^(?:0:)?8\.2\.35-1\.module\+(el8\.10\.0\+40473\+6f592aac|el9\.9\.0\+40474\+554e1069)\.0\.1$' }
+      - { field: version, op: matches, value: '^(?:0:)?8\.3\.36-1\.(module\+el9\.9\.0\+40475\+972eba12|el10_3)\.0\.1$' }
+      - { field: version, op: matches, value: '^(?:0:)?8\.4\.27-(1\.module\+el9\.9\.0\+40476\+dc5d3092|2\.el10_3\.1)\.0\.1$' }
+      - { field: version, op: matches, value: '^(?:0:)?8\.2\.35-1\.module_(el8\.10\.0\+4381\+cf144917|el9\.9\.0\+360\+bfa5da00)\.alma\.1$' }
+      - { field: version, op: matches, value: '^(?:0:)?8\.3\.36-1\.(module_el9\.9\.0\+361\+ab310fe6|el10_2)\.alma\.1$' }
+      - { field: version, op: matches, value: '^(?:0:)?8\.4\.27-(1\.module_el9\.9\.0\+362\+e3c29387|2\.el10_3\.1)\.alma\.1$' }
     label:
-      ko: "PHP 11월 보안 업데이트의 영향을 받는 버전(RPM 패키지) — 그 계열의 고친 버전(8.5.13 · 8.4.28 · 8.3.37 · 8.2.36) 이상으로 올리거나 공급사(RHEL · Oracle · SUSE · Remi 등)의 고친 패키지 · 공지를 따르십시오(8.1 이하는 상류의 고친 버전이 없습니다)"
-      en: "affected by the PHP November security update (RPM package) - upgrade to the fixed release of its line (8.5.13, 8.4.28, 8.3.37, 8.2.36), or follow the vendor's (RHEL, Oracle, SUSE, Remi and so on) fixed package and advisory; 8.1 and older have no upstream fix"
+      ko: "PHP 11월 보안 업데이트의 영향을 받는 버전(RPM 패키지) — 그 계열의 고친 버전(8.5.13 · 8.4.28 · 8.3.37 · 8.2.36) 이상으로 올리십시오(배포판 · 저장소의 고친 패키지와 공지를 따르십시오)"
+      en: "affected by the PHP November security update (RPM package) - upgrade to the fixed release of its line (8.5.13, 8.4.28, 8.3.37, 8.2.36); follow the fixed package and advisory of the distribution or repository"
+  # 8.1 이하의 RPM — RHEL 계열과 SUSE 는 8.0 · 7.4 · 5.4 를 상류 번호 그대로 두고 고친다(백포트). 그래서 공급사마다 그곳의 고친 첫
+  # 판과 견준다(0.2.0). RHEL 은 부 판(`el9_8`)마다 고친 판이 따로다 — 9.8 의 고치지 않은 8.0.30-8.el9_8.1 이 9.6 의 고친
+  # 8.0.30-3.el9_6.3 보다 높게 견줘져, 개정의 꼬리로 먼저 가른다. 따로 고친 판이 없는 부 판은 본류와 견준다.
+  - id: rpm_vuln_rhel
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9(_([013579]|[1-9][0-9]))?(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-8.el9_9.2" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9_8(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-8.el9_8.2" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9_6(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-3.el9_6.3" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9_4(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-1.el9_4.3" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9_2(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-1.el9_2.3" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8(\.([0-3579]|[1-9][0-9])\.|\+)' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.33-9.module+el8.10.0+25371+681fa571" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8\.8\.' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.33-1.module+el8.8.0+25407+f18f08e0.3" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8\.6\.' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.19-4.module+el8.6.0+25408+6cada03c.4" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8\.4\.' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.6-5.module+el8.4.0+25409+c1873b4e.4" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?5\.4\.16-[0-9]+\.el7_9(\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:5.4.16-48.el7_9.3" }
+    label:
+      ko: "RHEL 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Red Hat 이 고친 버전(9.9 는 8.0.30-8.el9_9.2 · 8 은 php:7.4 의 7.4.33-9 · 7 의 연장 지원은 5.4.16-48.el7_9.3 등 — 부 버전마다 다릅니다)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(연장 지원 8.4 · 8.6 · 8.8 · 9.2 · 9.4 는 올린 뒤에도 결함 하나의 상태를 확인하지 못해 확인 필요로 나옵니다)"
+      en: "a RHEL PHP package affected by the PHP November security update - older than the version Red Hat fixed (8.0.30-8.el9_9.2 on 9.9, 7.4.33-9 of php:7.4 on 8, 5.4.16-48.el7_9.3 on 7 with extended support and so on; it differs by minor release); upgrade with the distribution's security updates (the extended-support releases 8.4, 8.6, 8.8, 9.2 and 9.4 are still reported as review needed after that, because the status of one flaw could not be confirmed)"
+  - id: rpm_vuln_rocky
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: in, value: ["Rocky", "Rocky Enterprise Software Foundation"] }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-8.el9_9.1.0.1" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8[.+]' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.33-8.module+el8.10.0+40472+363a2c29.0.1" }
+    label:
+      ko: "Rocky Linux 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Rocky Linux 가 고친 버전(9 는 8.0.30-8.el9_9.2 · 8 은 php:7.4 의 7.4.33-9)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오"
+      en: "a Rocky Linux PHP package affected by the PHP November security update - older than the version Rocky Linux fixed (8.0.30-8.el9_9.2 on 9, 7.4.33-9 of php:7.4 on 8); upgrade with the distribution's security updates"
+  - id: rpm_vuln_alma
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: equals, value: "AlmaLinux" }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-8.el9_8.1.alma.1" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8[.+]' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.33-8.module_el8.10.0+4379+4cffe92b.alma.1" }
+    label:
+      ko: "AlmaLinux 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 AlmaLinux 가 고친 버전(9 는 8.0.30-8.el9_9.2 · 8 은 php:7.4 의 7.4.33-9)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오"
+      en: "an AlmaLinux PHP package affected by the PHP November security update - older than the version AlmaLinux fixed (8.0.30-8.el9_9.2 on 9, 7.4.33-9 of php:7.4 on 8); upgrade with the distribution's security updates"
+  - id: rpm_vuln_oracle
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: equals, value: "Oracle America" }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9(_|\.|$)' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-8.el9_9.2" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8[.+]' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.33-9.module+el8.10.0+91140+a813a6fa" }
+    label:
+      ko: "Oracle Linux 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Oracle 이 고친 버전(9 는 8.0.30-8.el9_9.2 · 8 은 php:7.4 의 7.4.33-9)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오"
+      en: "an Oracle Linux PHP package affected by the PHP November security update - older than the version Oracle fixed (8.0.30-8.el9_9.2 on 9, 7.4.33-9 of php:7.4 on 8); upgrade with the distribution's security updates"
+  - id: rpm_vuln_suse
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: in, value: ["SUSE LLC <https://www.suse.com/>", "openSUSE"] }
+        - any:
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-150400\.' }
+                - { field: version, op: rpm_version_lt, value: "0:8.0.30-150400.4.83.1" }
+            - all:
+                - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-150400\.' }
+                - { field: version, op: rpm_version_lt, value: "0:7.4.33-150400.4.84.1" }
+    label:
+      ko: "SUSE 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 SUSE 가 고친 버전(php8 은 8.0.30-150400.4.83.1 · php7 은 7.4.33-150400.4.84.1)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오"
+      en: "a SUSE PHP package affected by the PHP November security update - older than the version SUSE fixed (8.0.30-150400.4.83.1 for php8, 7.4.33-150400.4.84.1 for php7); upgrade with the distribution's security updates"
+  # 위 어느 꼴도 아닌 8.1 이하 — 고친 패키지가 없는 것(지원이 끝난 배포판 · 모듈 스트림 · Amazon Linux 의 8.1)이다. 새 꼴이 조용히 0 이
+  # 되지 않게, 공급사가 아는 곳이면 위 줄이 맡는 꼴만 빼고 모두 받는다. RHEL 7 의 연장 지원(`el7_9`)은
+  # 위 RHEL 줄이 맡는다.
+  - id: rpm_eol
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: in, value: ["Red Hat, Inc.", "Rocky", "Rocky Enterprise Software Foundation", "AlmaLinux", "Oracle America"] }
+        - { field: version, op: matches, value: '^(?:0:)?([5-7]\.|8\.[01]\.)' }
+    exclude:
+      - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-[0-9.]+\.el9(_|\.|$)' }
+      - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-[0-9.]+\.module[+_]el8[.+]' }
+      - { field: version, op: matches, value: '^(?:0:)?5\.4\.16-[0-9]+\.el7_9(\.|$)' }
+    label:
+      ko: "지원이 끝났거나 고친 패키지가 없는 배포판 · 모듈 스트림의 PHP 패키지(8.1 이하) — PHP 11월 보안 업데이트의 영향을 받습니다 · 지원되는 계열(8.2 이상)의 고친 버전으로 옮기십시오(RHEL 7 은 연장 지원 ELS 의 5.4.16-48.el7_9.3 에 고침이 있습니다)"
+      en: "a PHP package (8.1 or older) of a distribution release or module stream that is no longer supported or has no fixed package - affected by the PHP November security update; move to a fixed release of a supported line (8.2 or later); for RHEL 7, the extended support (ELS) has the fixes in 5.4.16-48.el7_9.3"
+  - id: rpm_eol_other
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: in, value: ["SUSE LLC <https://www.suse.com/>", "openSUSE", "Amazon Linux", "Amazon.com", "Fedora Project", "CentOS"] }
+        - { field: version, op: matches, value: '^(?:0:)?([5-7]\.|8\.[01]\.)' }
+    exclude:
+      - { field: version, op: matches, value: '^(?:0:)?8\.0\.[0-9]+-150400\.' }
+      - { field: version, op: matches, value: '^(?:0:)?7\.4\.[0-9]+-150400\.' }
+      - { field: version, op: matches, value: '[.+_]el(9|[1-9][0-9])([._+]|$)|\.module\+el8[.+]' }
+    label:
+      ko: "지원이 끝났거나 고친 패키지가 없는 배포판 · 모듈 스트림의 PHP 패키지(8.1 이하) — PHP 11월 보안 업데이트의 영향을 받습니다 · 지원되는 계열(8.2 이상)의 고친 버전으로 옮기십시오"
+      en: "a PHP package (8.1 or older) of a distribution release or module stream that is no longer supported or has no fixed package - affected by the PHP November security update; move to a fixed release of a supported line (8.2 or later)"
+  # 고친 버전을 이 룰이 모르는 곳의 8.1 이하(0.2.0) — Remi · 모르는 재빌드(공급사 칸이 빈 것도), 그리고 CVE 마다의 공지를 내지 않는
+  # CentOS Stream 9 이후 · RHEL 계열의 꼴에 공급사가 SUSE 인 것(SUSE Liberty Linux). 백포트했는지 알 수 없어 취약으로도 이상 없음으로도
+  # 내지 않는다. 8.2 ~ 8.5 는 위 `rpm_vuln` 이 견준다.
+  - id: rpm_old_unknown
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: version, op: matches, value: '^(?:0:)?([5-7]\.|8\.[01]\.)' }
+    exclude:
+      - { field: vendor, op: in, value: ["Red Hat, Inc.", "Rocky", "Rocky Enterprise Software Foundation", "AlmaLinux", "Oracle America", "SUSE LLC <https://www.suse.com/>", "openSUSE", "Amazon Linux", "Amazon.com", "Fedora Project", "CentOS"] }
+    label:
+      ko: "PHP 패키지(RPM) — 상류의 지원이 끝난 계열(8.1 이하)인데, 이 패키지를 낸 곳이 11월의 결함을 고친 버전을 이 점검이 알지 못합니다"
+      en: "a PHP package (RPM) of an end-of-life line (8.1 or older) - this check does not know which version its publisher fixed for the November security update"
+  - id: rpm_old_stream
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: in, value: ["SUSE LLC <https://www.suse.com/>", "openSUSE", "Amazon Linux", "Amazon.com", "Fedora Project", "CentOS"] }
+        - { field: version, op: matches, value: '^(?:0:)?([5-7]\.|8\.[01]\.)' }
+        - { field: version, op: matches, value: '[.+_]el(9|[1-9][0-9])([._+]|$)|\.module\+el8[.+]' }
+    label:
+      ko: "PHP 패키지(RPM) — 상류의 지원이 끝난 계열(8.1 이하)인데, 이 패키지를 낸 곳이 11월의 결함을 고친 버전을 이 점검이 알지 못합니다"
+      en: "a PHP package (RPM) of an end-of-life line (8.1 or older) - this check does not know which version its publisher fixed for the November security update"
+  # RHEL 의 연장 지원 다섯(8.4 · 8.6 · 8.8 · 9.2 · 9.4) — Red Hat 이 CVE-2026-127960 의 상태를 적지 않았다(0.2.0). 고친 판 아래면
+  # 위 줄의 취약이 앞선다.
+  - id: rpm_rhel_eus
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^((rh-)?php[0-9]+-)?php[0-9.]*(-cli|-cgi|-fpm|-fastcgi)?$|^apache2-mod_php[0-9]*$' }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - { field: version, op: matches, value: '^(?:0:)?(8\.0\.[0-9]+-[0-9.]+\.el9_[24](\.|$)|7\.4\.[0-9]+-[0-9.]+\.module[+_]el8\.[468]\.)' }
+    label:
+      ko: "RHEL 연장 지원(8.4 · 8.6 · 8.8 · 9.2 · 9.4)의 PHP 패키지입니다"
+      en: "a PHP package of a RHEL extended-support minor release (8.4, 8.6, 8.8, 9.2 or 9.4)"
   # RPM 의 PHP 런타임 패키지가 있는가 — verdict 의 첫 RPM 자리 줄(PHP 가 아닌 이름의 패키지가 깐 파일)이 쓴다. 어느
   # 패키지도 깔지 않았는지는 파일의 `package` 칸(`bin_rpm_unowned` · `sbin_fpm_unowned`)이 가른다.
   # >>> 제품 php-linux rpm-package
@@ -412,8 +736,25 @@ collect_extra:
   - { glob: "/opt/php/lib/libphp*.so", max_size: 64MB }
 
 verdict:
-  require: "((deb_vuln_85 or deb_vuln_84 or deb_vuln_83 or deb_vuln_82 or deb_eol or apk_vuln or rpm_vuln) and not pkg_bin_changed) or bin_vuln"
+  require: "((deb_vuln_85 or deb_vuln_84 or deb_vuln_83 or deb_vuln_82 or deb_vuln_ubuntu or deb_vuln_ubuntu_old or deb_vuln_elts or deb_eol or apk_vuln or rpm_vuln or rpm_vuln_rhel or rpm_vuln_rocky or rpm_vuln_alma or rpm_vuln_oracle or rpm_vuln_suse or rpm_eol or rpm_eol_other) and not pkg_bin_changed) or bin_vuln"
   unconfirmed:
+    # 패키지의 고침이 다 확인되지 않는 것(0.2.0) — 고친 버전 아래면 위 require 의 취약이 앞선다. 까닭마다 할 일이 달라 갈라 적는다.
+    - when: "deb_ubuntu_uri and not deb_vuln_ubuntu"
+      why:
+        ko: "이 Ubuntu 의 php8.5 패키지는 Ubuntu 가 11월 보안 업데이트의 18건 가운데 17건을 고쳤다고 알린 버전입니다 — 남은 CVE-2026-48841(URI 확장에 든 uriparser 의 결함)은 Ubuntu 의 공지와 보안 추적기에 없어 고쳤는지 확인하지 못했습니다. Ubuntu 의 보안 공지에서 이 CVE 를 확인하고, 고친 패키지가 나오면 올리십시오"
+        en: "this is the Ubuntu php8.5 package in which Ubuntu announced fixes for 17 of the 18 flaws in the November security update - the remaining one, CVE-2026-48841 (in the uriparser library bundled with the URI extension), is in neither Ubuntu's notices nor its security tracker, so whether it is fixed could not be confirmed; check Ubuntu's security notices for this CVE and upgrade when a fixed package is released"
+    - when: "deb_ubuntu_fpm and not deb_vuln_ubuntu_old"
+      why:
+        ko: "이 Ubuntu 의 PHP 패키지는 Ubuntu 가 11월 보안 업데이트의 고침을 냈다고 알린 버전입니다 — 다만 그 가운데 CVE-2026-129289(PHP-FPM · LSAPI 의 결함)는, 22.04 는 Ubuntu 의 보안 추적기가 아직 고쳐야 하는 것으로 적고 있고 20.04 이하(Ubuntu Pro 의 ESM)는 패키지 소스가 공개되지 않아 고침을 확인하지 못했습니다. 새 PHP 패키지가 나오면 올리고 다시 점검하십시오"
+        en: "this is the PHP package in which Ubuntu announced fixes for the November security update - but for one of them, CVE-2026-129289 (a flaw in PHP-FPM and LSAPI), Ubuntu's security tracker still lists 22.04 as needing a fix, and on 20.04 and older (the ESM packages of Ubuntu Pro) the fix could not be confirmed because the package source is not public; upgrade when a new PHP package is released and check again"
+    - when: "rpm_rhel_eus and not rpm_vuln_rhel"
+      why:
+        ko: "이 RHEL 연장 지원 버전의 PHP 패키지는 Red Hat 이 11월 보안 업데이트의 고침을 낸 버전입니다 — 다만 그 공지와 보안 추적기에 CVE-2026-127960 의 상태가 없어 이 결함까지 고쳤는지 확인하지 못했습니다. Red Hat 의 CVE 페이지에서 이 CVE 를 확인하고, 상태가 아직 없으면 새 PHP 패키지가 나올 때 올리십시오"
+        en: "this PHP package of a RHEL extended-support release is the version in which Red Hat released the November fixes - but neither its advisory nor Red Hat's tracker states the status of CVE-2026-127960, so whether this flaw is fixed could not be confirmed; check this CVE on Red Hat's CVE page, and if its status is still not stated, upgrade when a new PHP package is released"
+    - when: "deb_old_unknown or rpm_old_unknown or rpm_old_stream"
+      why:
+        ko: "위 PHP 패키지는 상류의 지원이 끝난 계열(8.1 이하)이고, 이 패키지를 낸 곳이 고친 버전을 이 점검이 알지 못합니다 — 그곳의 보안 공지나 패키지 변경 기록에서 2026년 11월의 PHP 보안 고침이 들어 있는지 확인하고, 확인되지 않으면 지원되는 계열(8.2 이상)의 고친 버전으로 옮기십시오"
+        en: "the PHP package above belongs to an end-of-life line (8.1 or older) and this check does not know which version its publisher fixed - check that publisher's security advisories or the package changelog for the November 2026 PHP security fixes, and if you cannot confirm them, move to a fixed release of a supported line (8.2 or later)"
     - when: "bin_version_unknown"
       why:
         ko: "패키지로 깔지 않은 PHP(위 경로)에서 정식 버전을 읽지 못했습니다(버전 문자열이 없거나 정식 출시 전 버전 — RC · 개발 빌드입니다) — 그 경로의 php -v 로 버전을 확인하십시오(8.5 는 8.5.13 · 8.4 는 8.4.28 · 8.3 은 8.3.37 · 8.2 는 8.2.36 보다 낮거나 8.1 이하면 영향을 받습니다)"
@@ -425,9 +766,9 @@ verdict:
       why:
         ko: "RPM 계열의 자리에 이 점검이 PHP 패키지로 알아보지 못한 패키지가 깐 PHP 실행 파일이 있습니다(위 경로 · RPM 의 PHP 패키지가 없습니다) — 그 패키지의 버전과 받은 곳을 확인하십시오"
         en: "a PHP executable in an RPM system location was installed by a package this check does not recognise as a PHP package (path above; no RPM PHP package is present) - check that package's version and origin"
-    # epoch 가 붙은 dpkg · RPM 판(0.1.4) — 고친 판과 견주지 못한다. dpkg 의 지원이 끝난 계열이면 위 require 의 deb_eol 이 2 로
-    # 앞선다(RPM 의 지원 끝 줄은 epoch 0 만 받아 6).
-    - when: "pkg_epoch"
+    # epoch 가 붙은 dpkg · RPM 판(0.1.4) — 고친 판과 견주지 못한다. Debian · Ubuntu 의 지원이 끝난 계열이면 위 require 의 deb_eol 이 2 로
+    # 앞선다(RPM 의 지원 끝 줄은 epoch 0 만 받아 6). deb.sury.org 의 8.1 이하는 epoch 가 붙어도 위 '고친 버전을 모르는 곳' 이 까닭이다.
+    - when: "pkg_epoch and not deb_old_unknown"
       why:
         ko: "PHP 패키지의 버전 앞에 이 점검이 견주지 못하는 번호(epoch — 버전의 '숫자:' 부분)가 붙어 있어 고친 버전인지 가리지 못했습니다 — 그 패키지의 PHP 버전이 고친 버전(8.5.13 · 8.4.28 · 8.3.37 · 8.2.36) 이상인지와 그 배포판 · 저장소의 공지를 확인하십시오"
         en: "the PHP package version starts with a number this check cannot compare (an epoch - the 'N:' part of the version), so whether it is fixed could not be told; check that the package's PHP version is at or above the fixed release (8.5.13, 8.4.28, 8.3.37, 8.2.36) and that distribution's or repository's advisory"
