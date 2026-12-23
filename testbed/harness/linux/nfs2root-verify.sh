@@ -2,7 +2,7 @@
 # 룰: nfs2root-check — 묶어 낸 출시(ci/batch.sh)가 바뀐 룰의 필수 점검 ① 로 이 하네스를 찾는다(--bin · --plugins · --out)
 # 이미지: debian:13 debian:12 ubuntu:24.04 fedora:44 almalinux:9 alpine:3.22
 # rc 묶음: nfs2root
-# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 — 지금 도는 커널과 이은 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래
+# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 354칸 — 지금 도는 커널과 이은 커널 패키지의 판 · 배포판마다의 고친 첫 판과 바로 앞 판(표 길 216칸) · NFS 서버 패키지 · 배포판 갈래
 # NFS2ROOT 점검 룰(nfs2root-check)을 배포판 컨테이너에서 잰다(2026-11-26 · 0.1.0 — 이 룰의 첫 하네스 · 0.2.0 에서 stretch ·
 # Ubuntu 24.04 HWE · RHEL 8.10 칸을 더했다 · 0.3.0 에서 지금 도는 커널로 판정하는 룰을 두 길로 잰다 · 0.4.0 에서 배포판마다의
 # 고친 첫 버전과 바로 앞 버전을 재는 표 길을 더했다).
