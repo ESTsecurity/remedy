@@ -1281,7 +1281,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1434,7 +1434,7 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-1): 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with root rights.
 
 What would you like to check? (17 items)
@@ -1519,7 +1519,7 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
@@ -1690,7 +1690,7 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-2): 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with root rights.
 
 What would you like to check? (17 items)
@@ -1784,7 +1784,7 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-3): 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.22
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
 Running with root rights.
 
 What would you like to check? (17 items)
