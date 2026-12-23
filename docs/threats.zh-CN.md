@@ -16,7 +16,7 @@
 | NemesIIS compromise check (detect only, CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-compromise-1-check` 0.2.0 | — | [www.microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) |
 | nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425) | 仅查找 | `nginx2root-check-windows` 0.1.1 | `nginx2root-check-linux` 0.2.0 | [xint.io](https://xint.io/ko/blog/nginx2root-remote-code-execution) |
 | Node2Shell check (CVE-2026-111497) | 仅查找 | `node2shell-check-windows` 0.4.1 | `node2shell-check-linux` 0.6.2 | [nodejs.org](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) |
-| PHP November security update check (CVE-2026-129474 and 17 more) | 仅查找 | `php-2026-11-check-windows` 0.1.0 | `php-2026-11-check-linux` 0.1.4 | [www.php.net](https://www.php.net/archive/2026.php) |
+| PHP November security update check (CVE-2026-129474 and 17 more) | 仅查找 | `php-2026-11-check-windows` 0.1.0 | `php-2026-11-check-linux` 0.2.0 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP session upload progress setting check (CVE-2026-115560) | 仅查找 | `php-session-check-windows` 0.5.1 | `php-session-check-linux` 0.6.3 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP2Shell check (CVE-2026-109618, 109619) | 仅查找 | `php2shell-check-windows` 0.4.3 | `php2shell-check-linux` 0.6.6 | [www.php.net](https://www.php.net/archive/2026.php) |
 | PHP2Shell · Apache HTTP/2 remote check (web server headers) | 从外部检查您输入的地址上的服务器（使用网络） | `php2shell-url-check` 0.2.0 | `php2shell-url-check` 0.2.0 | [www.php.net](https://www.php.net/archive/2026.php) |
@@ -27,7 +27,7 @@
 | CWPdoor Removal | 查找并清除（可恢复） | — | `cwpdoor-2-clean` 0.1.3 | [blog.xlab.qianxin.com](https://blog.xlab.qianxin.com/cwpdoor-the-invisible-backdoor-living-inside-control-web-panel/) |
 | Ebury check (detect only) | 仅查找 | — | `ebury-check` 0.2.1 | [www.welivesecurity.com](https://www.welivesecurity.com/en/eset-research/ebury-alive-unseen-400k-linux-servers-compromised-cryptotheft-financial-gain/) |
 | EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) | 仅查找 | — | `edk2-pxe-check-linux` 0.3.0 | [github.com](https://github.com/tianocore/edk2/security/advisories/GHSA-99cj-7hg9-mp4m) |
-| NFS2ROOT check (CVE-2026-99362) | 仅查找 | — | `nfs2root-check` 0.3.0 | [opensec.in](https://opensec.in/blog/nfs2root-cve-2026-99362) |
+| NFS2ROOT check (CVE-2026-99362) | 仅查找 | — | `nfs2root-check` 0.4.0 | [opensec.in](https://opensec.in/blog/nfs2root-cve-2026-99362) |
 | OpenSSH check (CVE-2026-123158, Alpine) | 仅查找 | — | `openssh-musl-check` 0.1.2 | [github.com](https://github.com/advisories/GHSA-4fcc-vm97-gx3x) |
 | Post-quantum (PQC) key exchange check (TLS, SSH) | 仅查找 | — | `pqc-kex-check-linux` 0.1.2 | [openssl-library.org](https://openssl-library.org/news/openssl-3.5-notes/) |
 
