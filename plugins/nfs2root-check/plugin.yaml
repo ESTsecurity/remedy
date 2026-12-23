@@ -2,89 +2,89 @@
 #
 # 커널 안의 NFS 서버(nfsd)는 NFSv4.1 · 4.2 세션의 SEQUENCE 응답을 담을 자리가 모자라도 그 응답을 슬롯의 응답 캐시에
 # 복사한다 — tcp/2049 에 닿는 누구나 로그인 없이 커널 heap 을 넘쳐 쓰고, 공개 분석(OpenSec · 2026-11-25)은 그것을 root
-# 셸로 이었다. 상류 커널 CVE 기록(kernel.org CVE 팀 · 2026-11-19 공개 · 11-23 갱신 · 2026-11-26 17:56 확인)의 영향 판은
-# 3.16 부터이고 고친 판은 안정 갈래마다 5.10.275 · 5.15.226 · 6.1.193 · 6.6.163 · 6.12.117 · 6.18.61 · 7.3.2 · mainline
-# 7.4-rc1(35ff1a7a7e38)이다 — 7.2 는 고친 판 없이 지원이 끝났다. **고치지 않는다** — 커널을 올리는 것은 공급사의 일이다.
+# 셸로 이었다. 상류 커널 CVE 기록(kernel.org CVE 팀 · 2026-11-19 공개 · 11-23 갱신 · 2026-11-26 17:56 확인)의 영향 버전은
+# 3.16 부터이고 고친 버전은 안정 갈래마다 5.10.275 · 5.15.226 · 6.1.193 · 6.6.163 · 6.12.117 · 6.18.61 · 7.3.2 · mainline
+# 7.4-rc1(35ff1a7a7e38)이다 — 7.2 는 고친 버전 없이 지원이 끝났다. **고치지 않는다** — 커널을 올리는 것은 공급사의 일이다.
 #
-# # 판정 (지금 도는 커널과 이은 패키지의 판 — 1차 2026-11-26 · 2차 2026-11-27 · 3차 2026-11-28)
+# # 판정 (지금 도는 커널과 이은 패키지의 버전 — 1차 2026-11-26 · 2차 11-27 · 3차 11-28 · 4차 2026-12)
 #
 # | 무엇 | 결과 |
 # |---|---|
 # | NFS 서버 패키지가 없다(nfs-kernel-server · nfs-utils) | 0 — nfsd 를 띄울 수 없다(1차 카드) |
 # | 지금 도는 커널(`kernel`)을 읽지 못했다 — `/proc` 이 없는 chroot 포함 | 확인 필요(6) — NFS 서버 패키지가 없어도(엔진의 거부) |
-# | 지금 도는 커널과 이은 패키지가 영향 판 — Debian 의 고친 판이 있는 갈래 · 지원이 끝난 Debian 5.10 · 4.19 · 4.9 · 상류 판을
-#   따르는 Fedora · RHEL 8.10(RHSA-2026:103817 · 2차) · 지원이 끝난 Ubuntu 24.04 HWE 6.14 · 6.17(2차) | 취약(2) — 고친 판이 함께
-#   깔려도 |
-# | Alpine — 지금 도는 커널의 release 가 상류의 영향 판(`build` 에 `-Alpine`) | 취약(2) — 깔린 판이 고친 판이어도 |
-# | 이은 패키지가 고친 판 · Ubuntu 꼴(`signature` 가 그 판)과 Fedora 의 3.16 아래 · Alpine 의 release 가 상류의 고친 판 | 0 — 옛
-#   영향 판이 함께 깔려 있어도. 3.16 아래라도 Debian 꼴 · Red Hat · 그 밖의 rpm 은 함께 서는 확인 필요 줄로, Debian 꼴이 아닌
-#   dpkg 파생은 빌드 줄로, Alpine 은 잇지 못함으로 6 |
-# | dpkg 로 이은 패키지가 고친 판 · 3.16 아래인데 지금 도는 빌드가 그 판이 아니다(`linux-image-<release>` 로 이은 Debian 꼴 개정은
-#   `build` 의 `Debian <판> (` · Ubuntu 꼴 개정은 `signature` 의 `Ubuntu <판>-` 로 견준다 · 그 밖의 dpkg 파생과 판으로만 이은 dpkg
-#   패키지는 견줄 빌드 꼴이 없다) | 확인 필요(6) — 같은 이름에 새 판을 깔고 다시 시작하지 않았다. 이은 패키지가 영향 판이면
-#   빌드와 상관없이 위대로 2 |
-# | 배포판이 고친 판을 아직 내지 않은 백포트 커널로 돈다(Ubuntu · RHEL 8.10 밖의 RHEL 계열 · Amazon · Debian 의 6.1 등) · Proxmox ·
-#   Fedora rawhide 병합 창 빌드 | 확인 필요(6) |
-# | 지금 도는 커널의 패키지를 찾지 못했다 — 컨테이너 · WSL · 직접 지었거나 지운 커널 · SUSE(release 와 rpm 판의 꼴이 다르다) |
-#   확인 필요(6) — 아는 고친 커널이 함께 깔려도 |
+# | 지금 도는 커널과 이은 패키지가 그 배포판 갈래의 고친 버전보다 낮다 — Debian · Ubuntu · RHEL(부 버전마다) · AlmaLinux · Rocky ·
+#   Oracle(UEK 포함) · Amazon · 상류 버전을 따르는 Fedora | 취약(2) — 고친 버전이 함께 깔려도 |
+# | 이은 패키지가 지원이 끝나 고치지 않는 갈래다 — Debian 의 4.19 · 4.9 · Ubuntu 의 5.19 · 6.2 · 6.5 · 6.11 · 6.14 · 6.17(4차 카드) ·
+#   RHEL 의 연장 지원이 없는 부 버전 | 취약(2) |
+# | Alpine · SUSE — 지금 도는 커널의 release 가 고친 버전보다 낮거나 SUSE 가 고치지 않는 15 SP1 ~ SP3 이다(그 배포판의 커널 패키지가
+#   깔린 기계에서만) | 취약(2) — 깔린 버전이 고친 버전이어도 |
+# | 이은 패키지가 그 갈래의 고친 버전 이상 · Ubuntu 꼴(`signature` 가 그 버전)과 Fedora 의 3.16 아래 · RHEL 6 · Alpine 과 SUSE 의
+#   release 가 고친 버전 이상 | 0 — 옛 영향 버전이 함께 깔려 있어도. 3.16 아래라도 Debian 꼴 · 그 밖의 rpm 은 함께 서는 확인
+#   필요 줄로, Debian 꼴이 아닌 dpkg 파생은 빌드 줄로, Alpine 은 잇지 못함으로 6 |
+# | dpkg 로 이은 패키지가 고친 버전 · 3.16 아래인데 지금 도는 빌드가 그 버전이 아니다(`linux-image-<release>` 로 이은 Debian 꼴 개정은
+#   `build` 의 `Debian <버전> (` · Ubuntu 꼴 개정은 `signature` 의 `Ubuntu <버전>-` 로 견준다 · 그 밖의 dpkg 파생과 버전으로만 이은
+#   dpkg 패키지는 견줄 빌드 꼴이 없다) | 확인 필요(6) — 같은 이름에 새 버전을 깔고 다시 시작하지 않았다. 이은 패키지가 영향
+#   버전이면 빌드와 상관없이 위대로 2 |
+# | 이은 패키지의 갈래에 아는 고친 버전이 없다 — 공지가 없는 Ubuntu 갈래 · CentOS · Debian 백포트의 6.13 ~ 6.19 · Proxmox · Fedora rawhide
+#   병합 창 빌드 | 확인 필요(6) |
+# | 지금 도는 커널의 패키지를 찾지 못했다 — 컨테이너 · WSL · 직접 지었거나 지운 커널 · 아는 고친 버전이 없는 SUSE 갈래 | 확인
+#   필요(6) — 아는 고친 커널이 함께 깔려도 |
 # | 이었는데 이 룰이 가르지 못한다(서명하지 않은 `linux-image-unsigned-*` · `linux-image-*-unsigned` 로 돎 등) | 확인 필요(6) |
 #
 # **지금 도는 커널로 판정한다**(3차 · 코어 1.28.0 의 `kernel` — `uname -r` · `uname -v` 와 같은 값). 깔린 커널 패키지는 다음
-# 부팅의 커널이라, 0.2.0 까지는 고친 커널을 깔고 다시 시작하지 않은 기계가 두 판이 깔려 확인 필요였다. 이제 지금 도는 커널과
-# 이은 패키지 하나로 판정하고, 이은 것이 고친 판 · 영향 밖(3.16 아래)일 때만 0 을 낸다(Alpine 은 지금 도는 커널의 release 가
-# 고친 판일 때). 잇는 법:
-# - dpkg 는 이름 — `linux-image-<release>` · 서명하지 않은 판의 두 이름 · Proxmox 의 `proxmox-kernel-<release>[-signed]` ·
-#   `pve-kernel-<release>`. 판을 가르는 줄은 `linux-image-<release>` · Proxmox 이름으로 잇고, 판(`release_noarch`)으로 이어도
+# 부팅의 커널이라, 고친 커널을 깔고 다시 시작하지 않은 기계를 가르지 못한다. 지금 도는 커널과 이은 패키지 하나로 판정하고, 이은
+# 것이 고친 버전 · 영향 밖일 때만 0 을 낸다(Alpine · SUSE 는 지금 도는 커널의 release 가 고친 버전일 때). 잇는 법:
+# - dpkg 는 이름 — `linux-image-<release>` · 서명하지 않은 커널의 두 이름 · Proxmox 의 `proxmox-kernel-<release>[-signed]` ·
+#   `pve-kernel-<release>`. 버전을 가르는 줄은 `linux-image-<release>` · Proxmox 이름으로 잇고, 버전(`release_noarch`)으로 이어도
 #   선다 — 아는 배포판에 없는 꼴이며 아래 빌드 줄로 6
-# - rpm 은 판 — `release_noarch`(release 끝의 `.<아키텍처>` · `+<변형>` 을 뗀 값)가 `판-개정` 이나 `<epoch>:판-개정` 과 같다.
-#   같은 판의 kernel · kernel-core · kernel-modules … 가 함께 이어진다
-# - Alpine 은 잇지 않는다 — release(`6.12.119-0-lts`)와 apk 판(`6.12.119-r0`)의 꼴이 다르다. apk 커널이 깔린 기계에서 `build`
-#   에 `-Alpine` 이 든 release 를 상류의 판과 정규식으로 견준다(release 는 판 꼴이 아니라 판 연산자는 6 을 낸다)
-# - dpkg 는 같은 이름에 판이 바뀌므로 그 판으로 지금 도는지도 견준다(위 표의 빌드 줄). 판을 가르는 식(require)에는 넣지 않는다 —
-#   넣으면 빌드 대조가 서지 않는 Ubuntu · rpm 의 영향 판이 0 이 된다. 이름이 아니라 판(`Version` 이 `release_noarch`)으로만 이은
+# - rpm 은 버전 — `release_noarch`(release 끝의 `.<아키텍처>` · `+<변형>` 을 뗀 값)가 `버전-개정` 이나 `<epoch>:버전-개정` 과 같다.
+#   같은 버전의 kernel · kernel-core · kernel-modules … 가 함께 이어진다
+# - Alpine · SUSE 는 잇지 않는다 — release(`6.12.119-0-lts` · `6.4.0-150700.53.97-default`)와 패키지 버전(`6.12.119-r0` ·
+#   `6.4.0-150700.53.97.1`)의 꼴이 다르다. 그 배포판의 커널 패키지가 깔린 기계에서 release 를 정규식으로 견준다(release 는 버전
+#   꼴이 아니라 버전 연산자는 6 을 낸다)
+# - dpkg 는 같은 이름에 버전이 바뀌므로 그 버전으로 지금 도는지도 견준다(위 표의 빌드 줄). 판정식(require)에는 넣지 않는다 —
+#   넣으면 빌드 대조가 서지 않는 Ubuntu · rpm 의 영향 버전이 0 이 된다. 이름이 아니라 버전(`Version` 이 `release_noarch`)으로만 이은
 #   dpkg 패키지도 이 줄이 받는다 — 아는 배포판에는 없는 꼴이고, 견줄 이름이 없어 빌드와 상관없이 6 이다
 # nfsd 를 실었는지 · NFSv4.1 · 4.2 를 켰는지 · 2049 를 듣는지는 판정에 넣지 않는다 — 끄는 법은 위협별 안내의 *꼭 할 일* 이다.
 #
-# # 배포판의 판 (1차 2026-11-26 17:55 ~ 18:10 · 2차 22:52 ~ 23:07 확인 — 공지 번호는 RELEASE.md)
+# # 배포판의 고친 버전 (4차 2026-12-23 확인 — 표와 공지 번호 · 소스 확인은 RELEASE.md)
 #
-# - **Debian** — 커널을 상류 안정 판으로 올리되 개정만 올려 고친 적도 있다(백포트로 본다). 추적기의 고친 판: trixie
-#   6.12.117-1 · bookworm 의 linux-6.12 6.12.117-1~deb12u1 · sid 7.3.3-1. bookworm 의 기본 6.1 은 고친 판이 없다(6).
-#   지원이 끝난 bullseye 5.10 · buster 4.19 · stretch 4.9 는 Freexian ELTS 추적기가 '(unfixed) end-of-life' 로 적었다(2)
-# - **Fedora · Alpine** — 상류 안정 판 번호를 그대로 따른다 — Fedora 는 이은 패키지의 판을, Alpine 은 지금 도는 커널의
-#   release 를 상류의 고친 판과 견준다. Fedora rawhide 의 병합 창 빌드(`7.4.0-0.rc0.*`)는 판이 7.4.0 이어도 고침(7.4-rc1)이
+# 배포판은 번호를 그대로 두고 고친 코드를 넣는다(백포트). 그래서 **갈래마다 고친 첫 버전**과 견주고, 갈래는 패키지 이름의 꼬리 ·
+# 버전의 꼴 · 공급사로 가른다. 갈래마다 두 줄이 짝이다 — `*_vulnerable`(그 꼴 + 고친 버전보다 낮음) · `*_known`(그 꼴). `*_known`
+# 만 서면 고친 버전이다. 표에 없는 갈래는 둘 다 서지 않아 확인 필요로 간다.
+# - **Debian** — 상류 안정 버전으로 올려 고치고, bookworm 의 6.1 만 개정을 올려 고쳤다(6.1.192-2 → 6.1.192-3). bullseye 의 5.10 은
+#   연장 지원(ELTS)이 5.10.275-1 로 고쳤다. buster 4.19 · stretch 4.9 는 지원이 끝났다(2)
+# - **Fedora · Alpine** — 상류 안정 버전 번호를 그대로 따른다 — Fedora 는 이은 패키지의 버전을, Alpine 은 지금 도는 커널의
+#   release 를 상류의 고친 버전과 견준다. Fedora rawhide 의 병합 창 빌드(`7.4.0-0.rc0.*`)는 번호가 7.4.0 이어도 고침(7.4-rc1)이
 #   들었는지 모른다(6)
-# - **Ubuntu · RHEL · AlmaLinux · Rocky · Oracle · CentOS Stream · Amazon · SUSE** — 같은 상류 판에 개정만 올려 고친다(백포트 —
-#   SUSE 는 CVE-2026-31431 의 고친 판으로 · Amazon 은 상류 판을 따라 올리기도 하고 release 만 올려 고치기도 한다 — AL2023
-#   공지로 쟀다 — 판 번호로 가리지 못한다). 고친 패키지 공지가 없는
-#   배포판은 6 이고, 공지가 나오면 다음 차수에서 그 줄을 더한다. 2차에 RHEL 8.10 의 RHSA-2026:103817(kernel
-#   4.18.0-553.190.1.el8_10)을 더했다 — 같은 판 문자열을 쓰는 AlmaLinux · Rocky · Oracle 은 공급사(vendor)로 가려 공지 전까지 6.
-#   RHEL 8 의 kernel-rt · EUS 8.6 · 8.8 은 그 공지에 들지 않아 6. SUSE 는 release(`6.4.0-150700.53.78-default`)가 rpm 판
-#   (`6.4.0-150700.53.78.1`)과 꼴이 달라 잇지 못한다(6)
-# - **Ubuntu 24.04 HWE 6.14 · 6.17** — Ubuntu 가 'Ignored (end of life)' 로 적었다 — 고치지 않는다고 밝힌 판이라 2(2차).
-#   바이너리 판은 `6.14.0-37.37~24.04.1` 꼴과 꼬리 없는 `6.17.0-42.42+1` 꼴이라 판 문자열 전체로 가른다 — 같은 상류 판을
-#   쓰는 25.04 · 25.10 의 커널(`6.17.0-41.41` 등)과 지원 중인 HWE 7.0 은 6 그대로다
+# - **Ubuntu** — 갈래(generic · aws · azure · gcp · oem …)마다 번호가 다르다. 공지(USN)나 추적기의 고친 버전이 있는 갈래만 견준다
+# - **RHEL** — 부 버전(개정 끝의 `.el9_8`)마다 고친 버전이 다르다. 공급사가 `Red Hat, Inc.` 인 것만 본다
+# - **AlmaLinux · Rocky · Oracle** — RHEL 의 버전 문자열을 그대로 쓴다. Oracle 의 UEK 는 따로 번호를 매긴다
+# - **Amazon** — 상류 번호를 따라 올리기도 하고 개정만 올려 고치기도 한다. 갈래(6.1 · 6.12 · 6.18 · 4.14 · 5.4 · 5.10 · 5.15)마다 견준다
+# - **SUSE** — 서비스 팩과 커널 갈래마다 견준다. 같은 서비스 팩에서도 실시간 커널(`-rt`)의 번호가 따로다. 추적기에 줄이 없는 갈래는 6
 #
-# # 판 정규식
+# # 정규식
 #
-# 판은 `upstream_version`(epoch · 개정을 뗀 앞쪽 점숫자)을 정규식으로 가른다 — 갈래마다 고친 판이 달라 한 줄의 `version_lt`
-# 로는 가르지 못한다. 아래 두 식이 감지 여럿에 같은 글자로 되풀이된다(YAML 은 식을 묶어 쓰지 못한다).
-# - 상류의 고친 판: `5.10.275+` · `5.15.226+` · `6.1.193+` · `6.6.163+` · `6.12.117+` · `6.18.61+` · `7.3.2+` · `7.4` 이상 —
+# 상류를 따르는 갈래(Debian · Fedora · Alpine)와 SUSE 의 release 는 정규식으로 가른다 — 앞은 갈래마다 고친 버전이 달라 한 줄의
+# `version_lt` 로는 가르지 못하고, 뒤는 버전 꼴이 아니다. 그 밖의 배포판은 그 패키지 관리자의 버전 연산자(`pkg_version_lt` ·
+# `rpm_version_lt`)로 견준다.
+# - 상류의 고친 버전: `5.10.275+` · `5.15.226+` · `6.1.193+` · `6.6.163+` · `6.12.117+` · `6.18.61+` · `7.3.2+` · `7.4` 이상 —
 #   Alpine 의 release 에는 같은 식 뒤에 `-<pkgrel>-<변형>` 을 붙이고, 3.16 아래(`[0-2].` · `3.0 ~ 3.15`)는 따로 뺀다
-# - Debian 의 영향 판: `6.12.0 ~ 6.12.116` · `5.10.x` · `4.19.x` · `4.9.x` · `7.0 ~ 7.3.2` / 고친 판: `6.12.117+` · `7.3.3+` ·
-#   `7.4` 이상
+# - Debian 의 영향 버전: `6.1.0 ~ 6.1.192-2` · `6.12.0 ~ 6.12.116` · `5.10.0 ~ 5.10.274` · `4.19.x` · `4.9.x` · `7.0 ~ 7.3.2` / 고친 버전:
+#   `6.1.192-3+` · `6.1.193+` · `6.12.117+` · `5.10.275+` · `7.3.3+` · `7.4` 이상
 #
 # # 이 룰이 보지 않는 것
 #
-# - nfsd 를 실었는지(다른 네트워크 이름공간(netns)의 nfsd 포함) · 켠 NFS 판(`/proc/fs/nfsd/versions`) · 2049 를 듣는지 — 판으로
+# - nfsd 를 실었는지(다른 네트워크 이름공간(netns)의 nfsd 포함) · 켠 NFS 버전(`/proc/fs/nfsd/versions`) · 2049 를 듣는지 — 버전으로
 #   판정하는 룰은 모듈 · 기능을 켰는지 보지 않는다(끄는 법은 위협별 안내의 *꼭 할 일*)
-# - livepatch 로 고친 옛 커널 — release 가 그대로라 판대로 2 · 6 이다
-# - 이름 · 판으로 잇지 못하는 커널(직접 지은 커널 · SUSE · 컨테이너 · WSL 에서 본 호스트의 커널) — 아는 고친 커널이 함께 깔려도
-#   확인 필요(6)다. Debian 의 binNMU(`+b1`)처럼 판과 빌드 문자열이 어긋나는 커널도 고친 판으로 돌아도 6 이다
+# - livepatch(Red Hat 의 kpatch 포함)로 고친 옛 커널 — release 가 그대로라 버전대로 2 · 6 이다
+# - 이름 · 버전으로 잇지 못하는 커널(직접 지은 커널 · 컨테이너 · WSL 에서 본 호스트의 커널) — 아는 고친 커널이 함께 깔려도
+#   확인 필요(6)다. Debian 의 binNMU(`+b1`)처럼 버전과 빌드 문자열이 어긋나는 커널도 고친 버전으로 돌아도 6 이다
 # - dpkg · rpm · apk 밖의 배포판(Arch 등)
 #
-# 거짓 0 이 나는 길은 아래 넷이다(판대로 서거나 문이 닫힌 것으로 읽힌다 — RELEASE.md 0.3.0 *못 보는 것*).
-# - 손수 다시 지은 커널 — rpm 의 같은 이름 · 판 · 개정(NVR) · Debian 꼴 deb 의 같은 이름 · 판 · `build` · Alpine 의 같은 release ·
-#   `build` 로 지으면 이음과 분류가 그 판대로 선다
+# 거짓 0 이 나는 길은 아래 넷이다(버전대로 서거나 문이 닫힌 것으로 읽힌다 — RELEASE.md 0.3.0 *못 보는 것*).
+# - 손수 다시 지은 커널 — rpm 의 같은 이름 · 버전 · 개정(NVR) · Debian 꼴 deb 의 같은 이름 · 버전 · `build` · Alpine · SUSE 의 같은
+#   release 로 지으면 이음과 분류가 그 버전대로 선다
 # - 설치를 마치지 못한 dpkg 상태(`half-configured` · `unpacked` · `half-installed`)의 NFS 서버 패키지 — 엔진(1.28.0)의 수집기가
 #   깔린 것으로 세지 않아 문이 닫힌 것으로 읽힌다(서버 파일은 디스크에 있다)
 # - dpkg 가 끊겨 NFS 서버 패키지의 설치가 저널(`/var/lib/dpkg/updates/`)에만 적힌 기계 — `dpkg -l` 은 `ii` 인데 엔진(1.28.0)의
@@ -92,7 +92,7 @@
 # - NFS 서버 패키지 없이 도는 nfsd — 문이 닫힌 것으로 본다(1차 카드)
 schema_version: 1
 id: nfs2root-check
-version: 0.3.0
+version: 0.4.0
 min_core: "1.28.0"  # kernel subject 는 1.28.0 · added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0
 platforms: [linux]
 
@@ -207,8 +207,8 @@ detect:
 
   # ── 3.16 아래 — 영향 밖(도입 커밋 47ee52986472 는 v3.16 의 조상 · Ubuntu 14.04 trusty 는 Not affected) ──────────────
   #
-  # 판을 가르는 줄 가운데 '영향 없음' 이다 — 가르지 못함 줄을 끈다. Debian 꼴 · Red Hat · 그 밖의 rpm 은 아래 줄이 함께 서서 6 이다
-  # (Red Hat 은 3.16 아래 판의 RHEL 6 · 7 도 영향으로 적었다).
+  # 판을 가르는 줄 가운데 '영향 없음' 이다 — 가르지 못함 줄을 끈다. Debian 꼴 · 그 밖의 rpm 은 아래 줄이 함께 서서 6 이다. RHEL 7 과
+  # 그 재빌드(`.el7`)는 뺀다 — 3.10 이지만 결함이 든 코드를 옮겨 와 Red Hat 이 영향으로 적었다(RHSA-2026:107000).
   - id: pre316
     subject: package
     where:
@@ -218,14 +218,17 @@ detect:
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
         - { field: upstream_version, op: version_lt, value: "3.16" }
+    exclude:
+      - { field: revision, op: matches, value: '\.el7' }
     label:
       ko: "커널 — 3.16 아래라 CVE-2026-99362 의 영향 밖입니다"
       en: "a kernel - below 3.16, not affected by CVE-2026-99362"
 
-  # ── Debian — 추적기의 고친 판이 있는 갈래 ─────────────────────────────────────────
+  # ── Debian — 추적기의 고친 버전이 있는 갈래 ─────────────────────────────────────────
   #
-  # Debian 의 개정은 숫자 하나에 `~deb12u1` · `~bpo12+1` · `+rpt1` 꼴이 붙는다(Ubuntu 는 `151.151` 처럼 점이 든다). 판을 가르는
-  # 줄은 모두 지금 도는 커널과 이은 패키지만 본다(dpkg 는 이름 · rpm 은 판 — 위 `run_linked` 의 셋).
+  # Debian 의 개정은 숫자 하나에 `~deb12u1` · `~bpo12+1` · `+rpt1` 꼴이 붙는다(Ubuntu 는 `151.151` 처럼 점이 든다). 버전을 가르는
+  # 줄은 모두 지금 도는 커널과 이은 패키지만 본다(dpkg 는 이름 · rpm 은 판 — 위 `run_linked` 의 셋). 6.1 은 상류 번호를 그대로
+  # 두고 개정만 올려 고쳐(6.1.192-2 → -3) 개정까지 견준다. 그 밖의 갈래는 상류 번호로 가른다.
   - id: debian_vulnerable
     subject: package
     where:
@@ -236,13 +239,12 @@ detect:
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
         - { field: name, op: matches, value: '^linux-image-[0-9]' }
-        - { field: revision, op: matches, value: '^[0-9]+([~+][^.]*)?$' }
-        - { field: upstream_version, op: matches, value: '^(6\.12\.([0-9]|[1-9][0-9]|10[0-9]|11[0-6])|5\.10(\.[0-9]+)?|4\.19(\.[0-9]+)?|4\.9(\.[0-9]+)?|7\.[0-2](\.[0-9]+)?|7\.3(\.[0-2])?)$' }
+        - { field: version, op: matches, value: '^([0-9]+:)?(6\.1(\.([0-9]|[1-9][0-9]|1[0-8][0-9]|19[01]))?-[0-9]+([~+][^.]*)?|6\.1\.192-[0-2]([~+][^.]*)?|(6\.12(\.([0-9]|[1-9][0-9]|10[0-9]|11[0-6]))?|5\.10(\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-6][0-9]|27[0-4]))?|4\.19(\.[0-9]+)?|4\.9(\.[0-9]+)?|7\.[0-2](\.[0-9]+)?|7\.3(\.[0-2])?)-[0-9]+([~+][^.]*)?)$' }
     exclude:
       - { field: name, op: matches, value: '-dbg$' }
     label:
-      ko: "지금 도는 Debian 커널 — CVE-2026-99362 의 영향 판이고 Debian 의 고친 판(6.12.117-1 · 7.3.3-1)보다 낮거나 고치지 않는 갈래(지원이 끝난 5.10 · 4.19 · 4.9)입니다"
-      en: "the running Debian kernel - affected by CVE-2026-99362 and below Debian's fixed build (6.12.117-1, 7.3.3-1) or on a branch that will not be fixed (end-of-life 5.10, 4.19, 4.9)"
+      ko: "지금 도는 Debian 커널 — CVE-2026-99362 의 영향 버전이고 Debian 의 고친 버전(6.1.192-3 · 6.12.117-1 · 7.3.3-1 · Debian 11 연장 지원 5.10.275-1)보다 낮거나 고치지 않는 갈래(지원이 끝난 4.19 · 4.9)입니다"
+      en: "the running Debian kernel - affected by CVE-2026-99362 and below Debian's fixed version (6.1.192-3, 6.12.117-1, 7.3.3-1, Debian 11 extended support 5.10.275-1) or on a branch that will not be fixed (end-of-life 4.19, 4.9)"
   - id: debian_fixed
     subject: package
     where:
@@ -253,14 +255,13 @@ detect:
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
         - { field: name, op: matches, value: '^linux-image-[0-9]' }
-        - { field: revision, op: matches, value: '^[0-9]+([~+][^.]*)?$' }
-        - { field: upstream_version, op: matches, value: '^(6\.12\.(11[7-9]|1[2-9][0-9]|[2-9][0-9]{2})|7\.3\.([3-9]|[1-9][0-9]+)|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)$' }
+        - { field: version, op: matches, value: '^6\.1\.192-([3-9]|[1-9][0-9]+)(~deb[0-9]+u[0-9]+)?$|^([0-9]+:)?((6\.1\.(193|19[4-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})|6\.12\.(117|11[89]|1[2-9][0-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})|5\.10\.(275|27[6-9]|2[89][0-9]|[3-9][0-9]{2}|[1-9][0-9]{3,})|7\.3\.(3|[4-9]|[1-9][0-9]{1,})|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)-[0-9]+([~+][^.]*)?)$' }
     exclude:
       - { field: name, op: matches, value: '-dbg$' }
     label:
-      ko: "Debian 커널 — CVE-2026-99362 를 고친 판입니다"
-      en: "a Debian kernel - a build that fixes CVE-2026-99362"
-  # Debian 꼴인데 위 두 줄에 들지 않는 갈래(bookworm 의 6.1 등) — Debian 이 고친 판을 아직 내지 않았다.
+      ko: "Debian 커널 — CVE-2026-99362 를 고친 버전입니다"
+      en: "a Debian kernel - a version that fixes CVE-2026-99362"
+  # Debian 꼴인데 위 두 줄에 들지 않는 갈래(백포트의 6.13 ~ 6.19 등) — 추적기가 세지 않는다.
   - id: debian_unknown
     subject: package
     where:
@@ -274,11 +275,11 @@ detect:
         - { field: revision, op: matches, value: '^[0-9]+([~+][^.]*)?$' }
     exclude:
       - { field: name, op: matches, value: '-dbg$' }
-      - { field: upstream_version, op: matches, value: '^(6\.12\.([0-9]|[1-9][0-9]|10[0-9]|11[0-6])|5\.10(\.[0-9]+)?|4\.19(\.[0-9]+)?|4\.9(\.[0-9]+)?|7\.[0-2](\.[0-9]+)?|7\.3(\.[0-2])?)$' }
-      - { field: upstream_version, op: matches, value: '^(6\.12\.(11[7-9]|1[2-9][0-9]|[2-9][0-9]{2})|7\.3\.([3-9]|[1-9][0-9]+)|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)$' }
+      - { field: version, op: matches, value: '^([0-9]+:)?(6\.1(\.([0-9]|[1-9][0-9]|1[0-8][0-9]|19[01]))?-[0-9]+([~+][^.]*)?|6\.1\.192-[0-2]([~+][^.]*)?|(6\.12(\.([0-9]|[1-9][0-9]|10[0-9]|11[0-6]))?|5\.10(\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-6][0-9]|27[0-4]))?|4\.19(\.[0-9]+)?|4\.9(\.[0-9]+)?|7\.[0-2](\.[0-9]+)?|7\.3(\.[0-2])?)-[0-9]+([~+][^.]*)?)$' }
+      - { field: version, op: matches, value: '^6\.1\.192-([3-9]|[1-9][0-9]+)(~deb[0-9]+u[0-9]+)?$|^([0-9]+:)?((6\.1\.(193|19[4-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})|6\.12\.(117|11[89]|1[2-9][0-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})|5\.10\.(275|27[6-9]|2[89][0-9]|[3-9][0-9]{2}|[1-9][0-9]{3,})|7\.3\.(3|[4-9]|[1-9][0-9]{1,})|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)-[0-9]+([~+][^.]*)?)$' }
     label:
-      ko: "Debian 커널 — Debian 이 이 갈래의 CVE-2026-99362 고친 판을 아직 내지 않았습니다"
-      en: "a Debian kernel - Debian has not yet released a build of this branch that fixes CVE-2026-99362"
+      ko: "Debian 커널 — Debian 이 이 갈래의 CVE-2026-99362 고친 버전을 아직 내지 않았거나 이 룰이 알지 못합니다"
+      en: "a Debian kernel - Debian has not yet released a version of this branch that fixes CVE-2026-99362, or this rule does not know it"
 
   # ── 상류 판을 따르는 배포판 — Fedora(rpm 개정의 `.fcNN`) ─────────────────────────────
   #
@@ -292,13 +293,13 @@ detect:
             - { field: name, op: equals, value: "linux-image-${run.r}" }
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-uki-dtbloader|-debug-uki-dtbloader|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
         - { field: revision, op: matches, value: '\.fc[0-9]+' }
         - { field: upstream_version, op: version_gt, value: "3.15.999" }
     exclude:
       - { field: upstream_version, op: matches, value: '^(5\.10\.(27[5-9]|2[89][0-9]|[3-9][0-9]{2})|5\.15\.(22[6-9]|2[3-9][0-9]|[3-9][0-9]{2})|6\.1\.(19[3-9]|[2-9][0-9]{2})|6\.6\.(16[3-9]|1[7-9][0-9]|[2-9][0-9]{2})|6\.12\.(11[7-9]|1[2-9][0-9]|[2-9][0-9]{2})|6\.18\.(6[1-9]|[7-9][0-9]|[1-9][0-9]{2})|7\.3\.([2-9]|[1-9][0-9]+)|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)$' }
     label:
-      ko: "지금 도는 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다"
+      ko: "지금 도는 커널 — CVE-2026-99362 의 영향 버전이고 상류의 고친 버전(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다"
       en: "the running kernel - affected by CVE-2026-99362 and not an upstream fixed release (6.12.117, 6.18.61, 7.3.2 and others)"
   - id: upstream_fixed
     subject: package
@@ -309,13 +310,13 @@ detect:
             - { field: name, op: equals, value: "linux-image-${run.r}" }
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-uki-dtbloader|-debug-uki-dtbloader|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
         - { field: revision, op: matches, value: '\.fc[0-9]+' }
         - { field: upstream_version, op: matches, value: '^(5\.10\.(27[5-9]|2[89][0-9]|[3-9][0-9]{2})|5\.15\.(22[6-9]|2[3-9][0-9]|[3-9][0-9]{2})|6\.1\.(19[3-9]|[2-9][0-9]{2})|6\.6\.(16[3-9]|1[7-9][0-9]|[2-9][0-9]{2})|6\.12\.(11[7-9]|1[2-9][0-9]|[2-9][0-9]{2})|6\.18\.(6[1-9]|[7-9][0-9]|[1-9][0-9]{2})|7\.3\.([2-9]|[1-9][0-9]+)|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)$' }
     exclude:
       - { field: revision, op: matches, value: '^0\.rc0\.' }
     label:
-      ko: "커널 — CVE-2026-99362 를 고친 상류 판입니다"
+      ko: "커널 — CVE-2026-99362 를 고친 상류 버전입니다"
       en: "a kernel - an upstream release that fixes CVE-2026-99362"
 
   # Fedora rawhide 의 병합 창 빌드(`7.4.0-0.rc0.<날짜>git<sha>.N.fc46`) — 판은 7.4.0 이지만 고침은 7.4-rc1 에 처음 든다.
@@ -329,7 +330,7 @@ detect:
             - { field: name, op: equals, value: "linux-image-${run.r}" }
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-uki-dtbloader|-debug-uki-dtbloader|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
         - { field: revision, op: matches, value: '^0\.rc0\..*\.fc[0-9]+' }
     label:
       ko: "커널 — Fedora 의 병합 창 빌드라 CVE-2026-99362 를 고쳤는지 이 룰이 모릅니다"
@@ -349,11 +350,13 @@ detect:
       ko: "Proxmox 커널 — 고친 패키지 공지가 아직 없습니다"
       en: "a Proxmox kernel - no fixed package has been announced yet"
 
-  # ── Ubuntu 24.04 HWE 6.14 · 6.17 — 지원이 끝나 고치지 않는다(2차) ─────────────────────────
+  # ── Ubuntu — 갈래(이름의 꼬리)와 릴리스(버전의 꼴)마다 고친 버전이 다르다 ─────────────────────────
   #
-  # Ubuntu CVE 페이지가 linux-hwe-6.14 · linux-hwe-6.17(24.04)을 'Ignored (end of life)' 로 적었다. 판 꼴은 `~24.04.N` 꼬리
-  # (6.14 · 클라우드 갈래 · 6.17 의 앞 판)와 꼬리 없는 `6.17.0-42.42+1` · `44.44`(24.04 에만 있는 ABI)다.
-  - id: ubuntu_hwe_eol
+  # 지원이 끝난 여섯 계열은 5.19 · 6.2 · 6.5 · 6.11 · 6.14 · 6.17 이다. 22.04 · 24.04 의 HWE · 클라우드 · OEM 은 Ubuntu CVE 추적기가
+  # 'ignored' 로 적었고, 25.04 · 25.10 의 커널은 추적기에 줄이 없지만 릴리스의 지원이 끝났다. 22.04 · 24.04 에서 추적기에 줄이 없는
+  # 갈래(nvidia-6.14 · vmware-6.17 등)는 이름으로 뺀다(6). Ubuntu 가 낸 갈래의 이름만 받는다 — 다른 곳이 같은 번호 꼴로 지은
+  # 커널(`6.5.0-10043-tuxedo` 등)은 Ubuntu 의 답을 따르지 않는다(6).
+  - id: ubuntu_eol
     subject: package
     where:
       all:
@@ -363,72 +366,169 @@ detect:
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
         - { field: name, op: matches, value: '^linux-image-[0-9]' }
-        - { field: version, op: matches, value: '^(6\.(14|17)\.0-[0-9]+\.[0-9]+(\.[0-9]+)?~24\.04\.[0-9]+.*|6\.17\.0-(42\.42|44\.44)(\+[0-9]+)?)$' }
-    label:
-      ko: "지금 도는 Ubuntu 24.04 HWE 커널(6.14 · 6.17) — 지원이 끝나 CVE-2026-99362 를 고치지 않습니다"
-      en: "the running Ubuntu 24.04 HWE kernel (6.14, 6.17) - end of life, CVE-2026-99362 will not be fixed"
-
-  # ── RHEL 8.10 — RHSA-2026:103817(2차) ─────────────────────────────────────────────
-  #
-  # kernel 소스 패키지의 바이너리(kernel-core 등)만 고쳤다 — kernel-rt(개정에 `rt` 가 든다)와 EUS(`.el8_6` · `.el8_8`)는 들지
-  # 않았다. 같은 판 문자열을 쓰는 AlmaLinux · Rocky · Oracle 은 공급사(vendor)로 가린다. 판 정규식은 epoch 가 없는 기록만
-  # 받는다 — 고친 판의 epoch 는 1차 출처로 받지 못했고(CSAF 404), 영향 판의 epoch 는 지난 RHSA-2026:102218 이 0 이다.
-  # 수집기는 epoch 가 0 이면 판에 붙이지 않으므로(crates/remedy-collect/src/package.rs), epoch 가 붙은 Red Hat 커널은
-  # rhel_other(6)로 간다.
-  - id: rhel8_vulnerable
-    subject: package
-    where:
-      all:
-        - { field: manager, op: equals, value: rpm }
-        - any:
-            - { field: name, op: equals, value: "linux-image-${run.r}" }
-            - { field: version, op: equals, value: "${run.n}" }
-            - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
-        - { field: vendor, op: equals, value: "Red Hat, Inc." }
-        - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_10$' }
-        - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.el8_10" }
-    label:
-      ko: "지금 도는 RHEL 8.10 커널 — CVE-2026-99362 의 영향 판이고 RHSA-2026:103817 의 고친 판(4.18.0-553.190.1.el8_10)보다 낮습니다"
-      en: "the running RHEL 8.10 kernel - affected by CVE-2026-99362 and below the fixed build of RHSA-2026:103817 (4.18.0-553.190.1.el8_10)"
-  - id: rhel8_fixed
-    subject: package
-    where:
-      all:
-        - { field: manager, op: equals, value: rpm }
-        - any:
-            - { field: name, op: equals, value: "linux-image-${run.r}" }
-            - { field: version, op: equals, value: "${run.n}" }
-            - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
-        - { field: vendor, op: equals, value: "Red Hat, Inc." }
-        - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_10$' }
+        - { field: version, op: matches, value: '^(5\.19|6\.2|6\.5|6\.11|6\.14|6\.17)\.0-[0-9]+\.[0-9]+([.+~][0-9.+~]*)?$' }
+        - { field: name, op: matches, value: '-((generic|lowlatency|aws|azure|gcp|gke|oracle|nvidia|realtime)(-64k|-lpae)?|azure-fde|azure-nvidia|ibm|oem|raspi(-nolpae)?|kvm|starfive|allwinner|laptop|intel-opt|xilinx)$' }
     exclude:
-      - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.el8_10" }
+      - { field: name, op: matches, value: '-dbg$' }
+      - { field: name, op: matches, value: '^linux-image-(5\.19\.0-[0-9]+-(nvidia|oracle)|6\.2\.0-[0-9]+-oracle|6\.11\.0-[0-9]+-(aws|realtime)|6\.14\.0-[0-9]+-nvidia|6\.17\.0-[0-9]+-(vmware|azure-nvidia))' }
     label:
-      ko: "RHEL 8.10 커널 — CVE-2026-99362 를 고친 판입니다(RHSA-2026:103817)"
-      en: "a RHEL 8.10 kernel - a build that fixes CVE-2026-99362 (RHSA-2026:103817)"
-  # 그 밖의 RHEL 커널(RHEL 9 · 10 · 6 · 7 · EUS · kernel-rt) — 고친 패키지 공지가 아직 없다.
-  - id: rhel_other
+      ko: "지금 도는 Ubuntu 커널(5.19 · 6.2 · 6.5 · 6.11 · 6.14 · 6.17) — 지원이 끝나 CVE-2026-99362 를 고치지 않습니다"
+      en: "the running Ubuntu kernel (5.19, 6.2, 6.5, 6.11, 6.14, 6.17) - end of life, CVE-2026-99362 will not be fixed"
+  - id: ubuntu_vulnerable
     subject: package
     where:
       all:
-        - { field: manager, op: equals, value: rpm }
+        - { field: manager, op: equals, value: dpkg }
         - any:
             - { field: name, op: equals, value: "linux-image-${run.r}" }
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
-        - { field: vendor, op: equals, value: "Red Hat, Inc." }
-    exclude:
-      - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_10$' }
+        - { field: name, op: matches, value: '^linux-image-[0-9]' }
+        - any:
+            - all:  # 26.04 linux
+                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-48.48" }
+            - all:  # 26.04 aws
+                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1021.22" }
+            - all:  # 26.04 azure
+                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1024.25" }
+            - all:  # 26.04 azure-fde
+                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1023.23" }
+            - all:  # 26.04 gcp
+                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1021.23" }
+            - all:  # 26.04 gke
+                - { field: name, op: matches, value: '-gke(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1014.15" }
+            - all:  # 26.04 ibm
+                - { field: name, op: matches, value: '-ibm$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1022.22" }
+            - all:  # 26.04 oem-7.0
+                - { field: name, op: matches, value: '-oem$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1022.22" }
+            - all:  # 26.04 oem-7.3
+                - { field: name, op: matches, value: '-oem$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-1007.7" }
+            - all:  # 26.10 linux
+                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-15.15" }
+            - all:  # 26.10 aws
+                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-1009.9" }
+            - all:  # 26.10 azure
+                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-1008.8" }
+            - all:  # 26.10 oracle
+                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-1008.8" }
+            - all:  # 26.10 gcp
+                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-1008.8" }
+            - all:  # 24.04 aws-7.0
+                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1021.22~24.04.1" }
+            - all:  # 24.04 azure-fde-7.0
+                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1023.23~24.04.1" }
+            - all:  # 24.04 gcp-7.0
+                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1021.23~24.04.1" }
+            - all:  # 24.04 oracle-7.0
+                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1020.24~24.04.1" }
     label:
-      ko: "커널 — 이 배포판이 CVE-2026-99362 를 고친 패키지를 아직 내지 않았습니다"
-      en: "a kernel - this distribution has not yet released a package that fixes CVE-2026-99362"
-
-  # ── 백포트하는 배포판 — 고친 패키지 공지가 아직 없다 ────────────────────────────────
-  #
-  # dpkg 의 Debian 꼴이 아닌 커널(Ubuntu `6.8.0-151.151` 등 — 3.16 아래의 Ubuntu 14.04 는 영향 밖).
+      ko: "지금 도는 Ubuntu 커널 — CVE-2026-99362 의 영향 버전이고 이 커널 갈래의 고친 버전보다 낮습니다(26.04 는 7.0.0-48.48 · 26.10 은 7.3.0-15.15 · 클라우드 · OEM 은 갈래마다 다릅니다)"
+      en: "the running Ubuntu kernel - affected by CVE-2026-99362 and below the fixed version of its kernel flavour (26.04 7.0.0-48.48, 26.10 7.3.0-15.15; cloud and OEM kernels each have their own)"
+  - id: ubuntu_known
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: dpkg }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^linux-image-[0-9]' }
+        - any:
+            - all:
+                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-gke(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-ibm$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-oem$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-oem$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+    label:
+      ko: "Ubuntu 커널 — CVE-2026-99362 를 고친 버전이 나온 갈래입니다"
+      en: "a Ubuntu kernel - a branch with a version that fixes CVE-2026-99362"
+  # 그 밖의 dpkg 커널(위 표에 없는 Ubuntu 갈래 등 — 3.16 아래의 Ubuntu 14.04 는 영향 밖). 판정식에서 위 줄이 선 것을 뺀다.
   - id: dpkg_backport
     subject: package
     where:
@@ -443,12 +543,293 @@ detect:
     exclude:
       - { field: name, op: matches, value: '-dbg$' }
       - { field: revision, op: matches, value: '^[0-9]+([~+][^.]*)?$' }
-      - { field: version, op: matches, value: '^(6\.(14|17)\.0-[0-9]+\.[0-9]+(\.[0-9]+)?~24\.04\.[0-9]+.*|6\.17\.0-(42\.42|44\.44)(\+[0-9]+)?)$' }
     label:
-      ko: "커널 — 이 배포판이 CVE-2026-99362 를 고친 패키지를 아직 내지 않았습니다"
-      en: "a kernel - this distribution has not yet released a package that fixes CVE-2026-99362"
-  # Fedora · Red Hat 이 아닌 rpm 커널(AlmaLinux · Rocky · Oracle · CentOS Stream · Amazon · SUSE). Red Hat 커널은 위
-  # rhel8_* · rhel_other 가 맡는다(Red Hat 은 3.16 아래 판의 RHEL 6 · 7 도 영향으로 적었다).
+      ko: "커널 — 이 배포판이 CVE-2026-99362 를 고친 버전을 아직 내지 않았거나 이 룰이 알지 못합니다"
+      en: "a kernel - this distribution has not yet released a version that fixes CVE-2026-99362, or this rule does not know it"
+
+  # ── RHEL — 부 버전(개정 끝의 `.el9_8`)마다 고친 버전이 다르다 ───────────────────────────────────
+  #
+  # 연장 지원(EUS · AUS · TUS · E4S)은 그 부 버전의 공지로 견준다 — 숫자가 큰 옛 부 버전이 낮은 부 버전의 고친 버전보다 높게 견줘지기
+  # 때문이다(9.8 의 687.69.1 은 9.6 의 고친 570.161.1 보다 높다). 연장 지원이 없는 부 버전은 그 주 버전의 지금 공지로 견준다.
+  # 판 정규식은 epoch 가 없는 기록만 받는다(Red Hat 커널의 epoch 는 0 이고 수집기는 0 을 붙이지 않는다).
+  - id: rhel_vulnerable
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - any:
+            - all:  # RHEL 10.3 — RHSA-2026:105695 · 10.1 은 지원이 끝났다
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_[13]$' }
+                - { field: version, op: rpm_version_lt, value: "0:6.12.0-264.22.1.el10_3" }
+            - all:  # RHEL 10.0 연장 지원
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_0$' }
+                - { field: version, op: rpm_version_lt, value: "0:6.12.0-55.121.1.el10_0" }
+            - all:  # RHEL 10.2 연장 지원
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_2$' }
+                - { field: version, op: rpm_version_lt, value: "0:6.12.0-211.78.1.el10_2" }
+            - all:  # RHEL 9.9 — RHSA-2026:105696 · 9.0 ~ 9.7 의 홀수와 9.0 은 지원이 끝났다
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_[013579]$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-741.29.1.el9_9" }
+            - all:  # RHEL 9.0 · 9.1 · 9.3 kernel-rt — 지원이 끝났다
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.rt[0-9.]+\.el9_[013]$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-741.29.1.el9_9" }
+            - all:  # RHEL 9.2 연장 지원
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_2$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-284.206.1.el9_2" }
+            - all:  # RHEL 9.2 연장 지원 — kernel-rt
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.rt[0-9.]+\.el9_2$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-284.206.1.rt14.491.el9_2" }
+            - all:  # RHEL 9.4 연장 지원
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_4$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-427.166.1.el9_4" }
+            - all:  # RHEL 9.6 연장 지원
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_6$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-570.161.1.el9_6" }
+            - all:  # RHEL 9.8 연장 지원
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_8$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-687.69.2.el9_8" }
+            - all:  # 687.70.1 — 번호는 69.2 보다 크지만 고침이 없다(공지에 없는 빌드)
+                - { field: version, op: matches, value: '^5\.14\.0-687\.70\.[0-9.]+\.el9_8$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-687.71.1.el9_8" }
+            - all:  # RHEL 8.10 — RHSA-2026:103817
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_10$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.el8_10" }
+            - all:  # RHEL 8.0 ~ 8.9 — 연장 지원이 없는 부 버전
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8(_[0123579])?$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.el8_10" }
+            - all:  # RHEL 8.10 kernel-rt — RHSA-2026:103838
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.rt[0-9.]+\.el8_10$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.rt7.531.el8_10" }
+            - all:  # RHEL 8.0 ~ 8.9 kernel-rt — 고친 kernel-rt 는 8.10 에만 나왔다
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.rt[0-9.]+\.el8(_[0-9])?$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.rt7.531.el8_10" }
+            - all:  # RHEL 8.4 연장 지원
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_4$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-305.222.1.el8_4" }
+            - all:  # RHEL 8.6 연장 지원
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_6$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-372.230.1.el8_6" }
+            - all:  # RHEL 8.8 연장 지원
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_8$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-477.182.1.el8_8" }
+            - all:  # RHEL 7 ELS — RHSA-2026:107000
+                - { field: version, op: matches, value: '^3\.10\.0-[0-9.]+\.el7$' }
+                - { field: version, op: rpm_version_lt, value: "0:3.10.0-1160.172.1.el7" }
+            - all:  # RHEL 7 ELS kernel-rt — RHSA-2026:107001
+                - { field: version, op: matches, value: '^3\.10\.0-[0-9.]+\.rt[0-9.]+\.el7$' }
+                - { field: version, op: rpm_version_lt, value: "0:3.10.0-1160.172.1.rt56.1324.el7" }
+    label:
+      ko: "지금 도는 RHEL 커널 — CVE-2026-99362 의 영향 버전이고 Red Hat 의 고친 버전보다 낮습니다(10.3 은 6.12.0-264.22.1 · 9.9 는 5.14.0-741.29.1 · 8.10 은 4.18.0-553.190.1 · 연장 지원은 부 버전마다 다릅니다)"
+      en: "the running RHEL kernel - affected by CVE-2026-99362 and below Red Hat's fixed version (10.3 6.12.0-264.22.1, 9.9 5.14.0-741.29.1, 8.10 4.18.0-553.190.1; extended support differs by minor release)"
+  - id: rhel_known
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - any:
+            - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_[13]$' }
+            - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_0$' }
+            - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_2$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_[013579]$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.rt[0-9.]+\.el9_[013]$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_2$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.rt[0-9.]+\.el9_2$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_4$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_6$' }
+            - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_8$' }
+            - { field: version, op: matches, value: '^5\.14\.0-687\.70\.[0-9.]+\.el9_8$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_10$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8(_[0123579])?$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.rt[0-9.]+\.el8_10$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.rt[0-9.]+\.el8(_[0-9])?$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_4$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_6$' }
+            - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8_8$' }
+            - { field: version, op: matches, value: '^3\.10\.0-[0-9.]+\.el7$' }
+            - { field: version, op: matches, value: '^3\.10\.0-[0-9.]+\.rt[0-9.]+\.el7$' }
+    label:
+      ko: "RHEL 커널 — CVE-2026-99362 를 고친 버전이 나온 갈래입니다"
+      en: "a RHEL kernel - a branch with a version that fixes CVE-2026-99362"
+  - id: rhel6
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: vendor, op: equals, value: "Red Hat, Inc." }
+        - { field: version, op: matches, value: '^2\.6\.32-[0-9.]+\.el6$' }
+    label:
+      ko: "RHEL 6 커널 — Red Hat 이 CVE-2026-99362 의 영향이 없다고 밝힌 커널입니다"
+      en: "a RHEL 6 kernel - Red Hat states it is not affected by CVE-2026-99362"
+
+  # ── AlmaLinux · Rocky Linux · Oracle Linux ─ RHEL 의 버전 문자열을 그대로 쓴다(공급사로 가린다) · Oracle UEK 는 따로 ──────────
+  #
+  # 꼬리에 부 버전이 없는 것(AlmaLinux Kitten 의 `.el10` 등)은 번호 체계가 달라 받지 않는다(6). UEK 는 RHEL 커널과 번호가 겹쳐 꼬리의
+  # `uek` 로 가른다. `exclude` 의 다섯은 Rocky 가 공지보다 먼저 낸 임시 수정판이다 — 공지의 고친 버전보다 번호가 낮지만 고침이 들었다.
+  - id: rebuild_vulnerable
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - any:
+            - all:  # 10 — ALSA · RLSA-2026:105695 · ELSA-2026-105695
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_[0-3](\.0\.[0-9]+)?$' }
+                - { field: version, op: rpm_version_lt, value: "0:6.12.0-264.22.1.el10_3" }
+            - all:  # 9 — ALSA · RLSA-2026:105696 · ELSA-2026-105696
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_[0-9](\.0\.[0-9]+)?$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-741.29.1.el9_9" }
+            - all:  # 9.0 ~ 9.2 kernel-rt — 9.3 부터는 kernel 과 번호가 같다
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.rt[0-9.]+\.el9(_[0-2])?(\.0\.[0-9]+)?$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.14.0-741.29.1.el9_9" }
+            - all:  # 8 — ALSA · RLSA-2026:103817 · ELSA-2026-103817
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8(_([0-9]|10))?(\.0\.[0-9]+)?$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.el8_10" }
+            - all:  # 8 kernel-rt — ALSA · RLSA-2026:103838
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.rt[0-9.]+\.el8(_([0-9]|10))?(\.0\.[0-9]+)?$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.18.0-553.190.1.rt7.531.el8_10" }
+            - all:  # Oracle UEK8 — ELSA-2026-500697
+                - { field: vendor, op: equals, value: "Oracle America" }
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el(9|10)uek$' }
+                - { field: version, op: rpm_version_lt, value: "0:6.12.0-208.112.5.4" }
+            - all:  # Oracle UEK7 — ELSA-2026-500698
+                - { field: vendor, op: equals, value: "Oracle America" }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9.]+\.el[89]uek$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.15.0-326.224.5.3" }
+            - all:  # Oracle UEK6 — ELSA-2026-500699
+                - { field: vendor, op: equals, value: "Oracle America" }
+                - { field: version, op: matches, value: '^5\.4\.17-[0-9.]+\.el[78]uek$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.4.17-2136.361.4.5" }
+    exclude:
+      - { field: version, op: in, value: ["4.18.0-553.189.1.el8_10.0.2", "5.14.0-741.27.1.el9_9.0.1", "5.14.0-741.28.1.el9_9.0.1", "6.12.0-264.20.1.el10_3.0.2", "6.12.0-264.21.1.el10_3.0.1"] }
+    label:
+      ko: "지금 도는 AlmaLinux · Rocky Linux · Oracle Linux 커널 — CVE-2026-99362 의 영향 버전이고 고친 버전보다 낮습니다(10 은 6.12.0-264.22.1 · 9 는 5.14.0-741.29.1 · 8 은 4.18.0-553.190.1 · UEK 는 따로입니다)"
+      en: "the running AlmaLinux, Rocky Linux or Oracle Linux kernel - affected by CVE-2026-99362 and below the fixed version (10 6.12.0-264.22.1, 9 5.14.0-741.29.1, 8 4.18.0-553.190.1; UEK has its own)"
+  - id: rebuild_known
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - any:
+            - all:
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el10_[0-3](\.0\.[0-9]+)?$' }
+            - all:
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.el9_[0-9](\.0\.[0-9]+)?$' }
+            - all:
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^5\.14\.0-[0-9.]+\.rt[0-9.]+\.el9(_[0-2])?(\.0\.[0-9]+)?$' }
+            - all:
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.el8(_([0-9]|10))?(\.0\.[0-9]+)?$' }
+            - all:
+                - { field: vendor, op: in, value: ["AlmaLinux", "Rocky", "Rocky Enterprise Software Foundation", "Oracle America"] }
+                - { field: version, op: matches, value: '^4\.18\.0-[0-9.]+\.rt[0-9.]+\.el8(_([0-9]|10))?(\.0\.[0-9]+)?$' }
+            - all:
+                - { field: vendor, op: equals, value: "Oracle America" }
+                - { field: version, op: matches, value: '^6\.12\.0-[0-9.]+\.el(9|10)uek$' }
+            - all:
+                - { field: vendor, op: equals, value: "Oracle America" }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9.]+\.el[89]uek$' }
+            - all:
+                - { field: vendor, op: equals, value: "Oracle America" }
+                - { field: version, op: matches, value: '^5\.4\.17-[0-9.]+\.el[78]uek$' }
+    label:
+      ko: "AlmaLinux · Rocky Linux · Oracle Linux 커널 — CVE-2026-99362 를 고친 버전이 나온 갈래입니다"
+      en: "an AlmaLinux, Rocky Linux or Oracle Linux kernel - a branch with a version that fixes CVE-2026-99362"
+
+  # ── Amazon Linux — 상류 번호의 앞자리로 갈래를 가른다 ────────────────────────────────────────
+  #
+  # AL2023 의 epoch 는 6.1.141-167.250 · 6.12.37-61.105 부터 1 이고 그 앞은 0(기록에 없음)이다. 0 은 늘 낮게 견줘져 영향으로 선다.
+  - id: amazon_vulnerable
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - any:
+            - all:  # AL2023 kernel — ALAS2023-2026-3540
+                - { field: version, op: matches, value: '^(1:)?6\.1\.[0-9]+-[0-9.]+\.amzn2023$' }
+                - { field: version, op: rpm_version_lt, value: "1:6.1.190-237.446.amzn2023" }
+            - all:  # AL2023 kernel6.12 — ALAS2023-2026-3539
+                - { field: version, op: matches, value: '^(1:)?6\.12\.[0-9]+-[0-9.]+\.amzn2023$' }
+                - { field: version, op: rpm_version_lt, value: "1:6.12.115-140.213.amzn2023" }
+            - all:  # AL2023 kernel6.18 — ALAS2023-2026-3538
+                - { field: version, op: matches, value: '^(1:)?6\.18\.[0-9]+-[0-9.]+\.amzn2023$' }
+                - { field: version, op: rpm_version_lt, value: "1:6.18.62-127.179.amzn2023" }
+            - all:  # AL2 — ALAS2-2026-4166
+                - { field: version, op: matches, value: '^4\.14\.[0-9]+-[0-9.]+\.amzn2$' }
+                - { field: version, op: rpm_version_lt, value: "0:4.14.355-287.771.amzn2" }
+            - all:  # AL2 kernel-5.4
+                - { field: version, op: matches, value: '^5\.4\.[0-9]+-[0-9.]+\.amzn2$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.4.302-229.521.amzn2" }
+            - all:  # AL2 kernel-5.10
+                - { field: version, op: matches, value: '^5\.10\.[0-9]+-[0-9.]+\.amzn2$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.10.273-275.1137.amzn2" }
+            - all:  # AL2 kernel-5.15
+                - { field: version, op: matches, value: '^5\.15\.[0-9]+-[0-9.]+\.amzn2$' }
+                - { field: version, op: rpm_version_lt, value: "0:5.15.224-160.267.amzn2" }
+    label:
+      ko: "지금 도는 Amazon Linux 커널 — CVE-2026-99362 의 영향 버전이고 이 갈래의 고친 버전보다 낮습니다(AL2023 은 6.1.190-237.446 · 6.12.115-140.213 · 6.18.62-127.179)"
+      en: "the running Amazon Linux kernel - affected by CVE-2026-99362 and below the fixed version of its branch (AL2023 6.1.190-237.446, 6.12.115-140.213, 6.18.62-127.179)"
+  - id: amazon_known
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - any:
+            - { field: name, op: equals, value: "linux-image-${run.r}" }
+            - { field: version, op: equals, value: "${run.n}" }
+            - { field: version, op: ends_with, value: ":${run.n}" }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - any:
+            - { field: version, op: matches, value: '^(1:)?6\.1\.[0-9]+-[0-9.]+\.amzn2023$' }
+            - { field: version, op: matches, value: '^(1:)?6\.12\.[0-9]+-[0-9.]+\.amzn2023$' }
+            - { field: version, op: matches, value: '^(1:)?6\.18\.[0-9]+-[0-9.]+\.amzn2023$' }
+            - { field: version, op: matches, value: '^4\.14\.[0-9]+-[0-9.]+\.amzn2$' }
+            - { field: version, op: matches, value: '^5\.4\.[0-9]+-[0-9.]+\.amzn2$' }
+            - { field: version, op: matches, value: '^5\.10\.[0-9]+-[0-9.]+\.amzn2$' }
+            - { field: version, op: matches, value: '^5\.15\.[0-9]+-[0-9.]+\.amzn2$' }
+    label:
+      ko: "Amazon Linux 커널 — CVE-2026-99362 를 고친 버전이 나온 갈래입니다"
+      en: "an Amazon Linux kernel - a branch with a version that fixes CVE-2026-99362"
+
+  # 그 밖의 rpm 커널(CentOS 등 · 위 표에 없는 갈래). 판정식에서 위 줄이 선 것을 뺀다.
   - id: rpm_backport
     subject: package
     where:
@@ -458,13 +839,73 @@ detect:
             - { field: name, op: equals, value: "linux-image-${run.r}" }
             - { field: version, op: equals, value: "${run.n}" }
             - { field: version, op: ends_with, value: ":${run.n}" }
-        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
+        - { field: name, op: matches, value: '^kernel(-core|-default|-default-base|-rt|-rt-core|-rt-debug|-rt-debug-core|-uek|-uek-core|-rt-64k|-rt-64k-core|-rt-64k-debug|-rt-64k-debug-core|-64k|-64k-core|-64k-debug|-64k-debug-core|-16k|-16k-core|-debug|-debug-core|-uki-virt|-debug-uki-virt|-64k-uki-virt|-64k-debug-uki-virt|-kvm|-kvm-core|-kvm-debug|-kvm-debug-core|-longterm|-longterm-core|-azure|-preempt|-kvmsmall|-vanilla|-zfcpdump|-zfcpdump-core|[0-9]+\.[0-9]+)?$' }
     exclude:
       - { field: revision, op: matches, value: '\.fc[0-9]+' }
-      - { field: vendor, op: equals, value: "Red Hat, Inc." }
     label:
-      ko: "커널 — 이 배포판이 CVE-2026-99362 를 고친 패키지를 아직 내지 않았습니다"
-      en: "a kernel - this distribution has not yet released a package that fixes CVE-2026-99362"
+      ko: "커널 — 이 배포판이 CVE-2026-99362 를 고친 버전을 아직 내지 않았거나 이 룰이 알지 못합니다"
+      en: "a kernel - this distribution has not yet released a version that fixes CVE-2026-99362, or this rule does not know it"
+
+  # ── SUSE — 패키지와 잇지 못해 지금 도는 커널의 release 로 본다 ─────────────────────────────────
+  #
+  # release(`6.4.0-150700.53.97-default`)는 rpm 판(`6.4.0-150700.53.97.1`)에서 끝 숫자를 뺀 꼴이라 잇지 못한다. SUSE 의 커널
+  # 패키지가 깔린 기계에서만 쓴다(판정식) — 컨테이너에서 보이는 SUSE 호스트의 커널은 잇지 못함 줄로 6 이다. 앞자리(`150700`)가
+  # 서비스 팩을, 가운데 숫자와 끝의 이름(`53` · `-default` / `7` · `-rt`)이 커널 갈래를 가른다 — 고친 번호가 갈래마다 다르다. 표에
+  # 없는 갈래(15 SP4 ~ SP6 의 azure · Tumbleweed · 끝에 글자가 더 붙는 지원용 개별 커널)는 어느 줄도 서지 않아 6 이다.
+  - id: suse_kernel
+    subject: package
+    where:
+      all:
+        - { field: manager, op: equals, value: rpm }
+        - { field: name, op: matches, value: '^kernel-(default|default-base|64kb|azure|rt|zfcpdump|kvmsmall|debug|preempt|nvidia64kb)$' }
+        - { field: vendor, op: matches, value: '^(SUSE LLC|openSUSE)' }
+    label:
+      ko: "SUSE 커널 패키지가 깔려 있습니다"
+      en: "a SUSE kernel package is installed"
+  - id: run_suse_vulnerable
+    subject: kernel
+    where:
+      any:
+        - { field: release, op: matches, value: '^6\.4\.0-150700\.(([0-9]|[1-4][0-9]|5[0-2])(\.[0-9]+)*|53(\.([0-9]|[1-8][0-9]|9[0-6]))?)-(default|64kb|zfcpdump|kvmsmall|debug|azure)$' }  # 15 SP7 — SUSE-SU-2026:5762
+        - { field: release, op: matches, value: '^6\.4\.0-150700\.([0-6](\.[0-9]+)*|7(\.([0-9]|[1-7][0-9]|8[0-8]))?)-rt$' }  # 15 SP7 rt — SUSE-SU-2026:5707
+        - { field: release, op: matches, value: '^6\.4\.0-150600\.(([0-9]|1[0-9]|2[0-2])(\.[0-9]+)*|23(\.([0-9]|[1-9][0-9]|1[0-3][0-9]|14[0-8]))?)-(default|64kb|zfcpdump|kvmsmall|debug)$' }  # 15 SP6 LTSS — SUSE-SU-2026:5704
+        - { field: release, op: matches, value: '^5\.14\.21-150500\.(([0-9]|[1-4][0-9]|5[0-4])(\.[0-9]+)*|55(\.([0-9]|[1-9][0-9]|1[0-9]{2}|20[0-2]))?)-(default|64kb|zfcpdump|kvmsmall|debug)$' }  # 15 SP5 LTSS · Micro 5.5 — SUSE-SU-2026:5706
+        - { field: release, op: matches, value: '^5\.14\.21-150500\.(([0-9]|1[0-2])(\.[0-9]+)*|13(\.([0-9]|[1-9][0-9]|1[0-6][0-9]|17[0-4]))?)-rt$' }  # Micro 5.5 rt — SUSE-SU-2026:5709
+        - { field: release, op: matches, value: '^5\.14\.21-150400\.(([0-9]|1[0-9]|2[0-3])(\.[0-9]+)*|24(\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[01]))?)-(default|64kb|zfcpdump|kvmsmall|debug)$' }  # 15 SP4 LTSS · Micro 5.4 — SUSE-SU-2026:5755
+        - { field: release, op: matches, value: '^5\.14\.21-150400\.(([0-9]|1[0-4])(\.[0-9]+)*|15(\.([0-9]|[1-9][0-9]|1[0-8][0-9]|19[0-7]))?)-rt$' }  # Micro 5.4 rt — SUSE-SU-2026:5705
+        - { field: release, op: matches, value: '^4\.12\.14-(120(\.[0-9]+)*|122(\.([0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-3][0-9]|34[0-3]))?)-(default|64kb|zfcpdump|kvmsmall|debug)$' }  # 12 SP5 LTSS — SUSE-SU-2026:5757
+        - { field: release, op: matches, value: '^6\.12\.0-160000\.([0-9]|[1-3][0-9]|4[01])-(default|64kb|zfcpdump|kvmsmall|debug|azure|rt)$' }  # 16.0 · Micro 6.2 · Leap 16.0 — SUSE-SU-2026:25295 · 24978
+        - { field: release, op: matches, value: '^6\.12\.0-160100\.[0-9]-(default|64kb|zfcpdump|kvmsmall|debug|azure|rt)$' }  # 16.1 · Leap 16.1 — SUSE-SU-2026:25773
+        - { field: release, op: matches, value: '^6\.12\.0-160100\.[0-8]-nvidia64kb$' }  # 16.1 nvidia64kb — SUSE-SU-2026:25755
+        - { field: release, op: matches, value: '^6\.4\.0-159998\.([0-9]|[1-4][0-9]|5[0-7])-(default|64kb|zfcpdump|kvmsmall|debug)$' }  # Micro 6.0 · 6.1 — SUSE-SU-2026:25093 · 24996
+        - { field: release, op: matches, value: '^6\.4\.0-159998\.([0-9]|[1-4][0-9]|5[0-6])-rt$' }  # Micro 6.0 · 6.1 rt — SUSE-SU-2026:25094 · 24997
+        - { field: release, op: matches, value: '^4\.12\.14-(150100\.)?19[57](\.[0-9]+)*-default$' }  # 15 SP1 — 고친 버전이 없다
+        - { field: release, op: matches, value: '^5\.3\.18-(150200\.)?2[24](\.[0-9]+)*-default$' }  # 15 SP2 · Micro 5.0 — 고친 버전이 없다
+        - { field: release, op: matches, value: '^5\.3\.18-(150300\.)?5[79](\.[0-9]+)*-default$' }  # 15 SP3 · Micro 5.1 · 5.2 — 고친 버전이 없다
+        - { field: release, op: matches, value: '^6\.4\.0-[0-9]{1,3}-(default|64kb|zfcpdump|kvmsmall|debug|rt)$' }  # Micro 6.0 · 6.1 의 옛 번호(6.4.0-52)
+    label:
+      ko: "지금 도는 SUSE 커널 — CVE-2026-99362 의 영향 버전이고 SUSE 의 고친 버전보다 낮거나 고치지 않는 갈래(15 SP1 ~ SP3)입니다(15 SP7 은 6.4.0-150700.53.97 · 16.0 은 6.12.0-160000.42 · 서비스 팩과 커널 갈래마다 다릅니다)"
+      en: "the running SUSE kernel - affected by CVE-2026-99362 and below SUSE's fixed version or on a branch that will not be fixed (15 SP1 to SP3) (15 SP7 6.4.0-150700.53.97, 16.0 6.12.0-160000.42; each service pack and kernel flavour has its own)"
+  - id: run_suse_fixed
+    subject: kernel
+    where:
+      any:
+        - { field: release, op: matches, value: '^6\.4\.0-150700\.53\.(97|9[89]|[1-9][0-9]{2,})-(default|64kb|zfcpdump|kvmsmall|debug|azure)$' }
+        - { field: release, op: matches, value: '^6\.4\.0-150700\.7\.(89|9[0-9]|[1-9][0-9]{2,})-rt$' }
+        - { field: release, op: matches, value: '^6\.4\.0-150600\.23\.(149|1[5-9][0-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})-(default|64kb|zfcpdump|kvmsmall|debug)$' }
+        - { field: release, op: matches, value: '^5\.14\.21-150500\.55\.(203|20[4-9]|2[1-9][0-9]|[3-9][0-9]{2}|[1-9][0-9]{3,})-(default|64kb|zfcpdump|kvmsmall|debug)$' }
+        - { field: release, op: matches, value: '^5\.14\.21-150500\.13\.(175|17[6-9]|1[89][0-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})-rt$' }
+        - { field: release, op: matches, value: '^5\.14\.21-150400\.24\.(252|25[3-9]|2[6-9][0-9]|[3-9][0-9]{2}|[1-9][0-9]{3,})-(default|64kb|zfcpdump|kvmsmall|debug)$' }
+        - { field: release, op: matches, value: '^5\.14\.21-150400\.15\.(198|199|[2-9][0-9]{2}|[1-9][0-9]{3,})-rt$' }
+        - { field: release, op: matches, value: '^4\.12\.14-122\.(344|34[5-9]|3[5-9][0-9]|[4-9][0-9]{2}|[1-9][0-9]{3,})-(default|64kb|zfcpdump|kvmsmall|debug)$' }
+        - { field: release, op: matches, value: '^6\.12\.0-160000\.(42|4[3-9]|[5-9][0-9]|[1-9][0-9]{2,})-(default|64kb|zfcpdump|kvmsmall|debug|azure|rt)$' }
+        - { field: release, op: matches, value: '^6\.12\.0-160100\.(10|1[1-9]|[2-9][0-9]|[1-9][0-9]{2,})-(default|64kb|zfcpdump|kvmsmall|debug|azure|rt)$' }
+        - { field: release, op: matches, value: '^6\.12\.0-160100\.(9|[1-9][0-9]{1,})-nvidia64kb$' }
+        - { field: release, op: matches, value: '^6\.4\.0-159998\.(58|59|[6-9][0-9]|[1-9][0-9]{2,})-(default|64kb|zfcpdump|kvmsmall|debug)$' }
+        - { field: release, op: matches, value: '^6\.4\.0-159998\.(57|5[89]|[6-9][0-9]|[1-9][0-9]{2,})-rt$' }
+    label:
+      ko: "지금 도는 SUSE 커널 — CVE-2026-99362 를 고친 버전입니다"
+      en: "the running SUSE kernel - a version that fixes CVE-2026-99362"
 
   # ── Alpine — 패키지와 잇지 못해 지금 도는 커널의 release 로 본다 ───────────────────────────
   #
@@ -490,7 +931,7 @@ detect:
       - { field: release, op: matches, value: '^([0-2]\.|3\.([0-9]|1[0-5])[.-])' }
       - { field: release, op: matches, value: '^(5\.10\.(27[5-9]|2[89][0-9]|[3-9][0-9]{2})|5\.15\.(22[6-9]|2[3-9][0-9]|[3-9][0-9]{2})|6\.1\.(19[3-9]|[2-9][0-9]{2})|6\.6\.(16[3-9]|1[7-9][0-9]|[2-9][0-9]{2})|6\.12\.(11[7-9]|1[2-9][0-9]|[2-9][0-9]{2})|6\.18\.(6[1-9]|[7-9][0-9]|[1-9][0-9]{2})|7\.3\.([2-9]|[1-9][0-9]+)|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)-[0-9]+-(lts|virt|edge|stable|rpi[0-9]*)$' }
     label:
-      ko: "지금 도는 Alpine 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다"
+      ko: "지금 도는 Alpine 커널 — CVE-2026-99362 의 영향 버전이고 상류의 고친 버전(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다"
       en: "the running Alpine kernel - affected by CVE-2026-99362 and not an upstream fixed release (6.12.117, 6.18.61, 7.3.2 and others)"
   - id: run_apk_fixed
     subject: kernel
@@ -499,23 +940,25 @@ detect:
         - { field: build, op: contains, value: "-Alpine" }
         - { field: release, op: matches, value: '^(5\.10\.(27[5-9]|2[89][0-9]|[3-9][0-9]{2})|5\.15\.(22[6-9]|2[3-9][0-9]|[3-9][0-9]{2})|6\.1\.(19[3-9]|[2-9][0-9]{2})|6\.6\.(16[3-9]|1[7-9][0-9]|[2-9][0-9]{2})|6\.12\.(11[7-9]|1[2-9][0-9]|[2-9][0-9]{2})|6\.18\.(6[1-9]|[7-9][0-9]|[1-9][0-9]{2})|7\.3\.([2-9]|[1-9][0-9]+)|7\.([4-9]|[1-9][0-9])(\.[0-9]+)*|([89]|[1-9][0-9])\.[0-9]+(\.[0-9]+)*)-[0-9]+-(lts|virt|edge|stable|rpi[0-9]*)$' }
     label:
-      ko: "지금 도는 Alpine 커널 — CVE-2026-99362 를 고친 상류 판입니다"
+      ko: "지금 도는 Alpine 커널 — CVE-2026-99362 를 고친 상류 버전입니다"
       en: "the running Alpine kernel - an upstream release that fixes CVE-2026-99362"
 
-# 판정식에는 판을 가르는 줄만 둔다 — 빌드 대조는 넷째 확인 필요 줄이 막는다. 0 은 문이 닫혔거나 이은 고친 판 · 3.16 아래(Alpine
-# 은 release 가 고친 판)일 때만 난다 — 확인 필요 줄이 하나라도 빠지면 그 기계가 0 이다.
+
+# 판정식에는 판을 가르는 줄만 둔다 — 빌드 대조는 넷째 확인 필요 줄이 막는다. `*_known` 은 고친 버전이 나온 갈래라는 뜻이라, 같은
+# 갈래의 `*_vulnerable` 이 서지 않으면 고친 버전이다. 0 은 문이 닫혔거나 이은 고친 버전 · 영향 밖(3.16 아래 · RHEL 6)이거나, 지금 도는
+# 커널의 release 가 고친 버전(Alpine · SUSE)일 때만 난다 — 확인 필요 줄이 하나라도 빠지면 그 기계가 0 이다.
 verdict:
-  require: "nfs_server and (debian_vulnerable or ubuntu_hwe_eol or upstream_vulnerable or rhel8_vulnerable or (apk_kernel and run_apk_vulnerable))"
+  require: "nfs_server and (debian_vulnerable or ubuntu_eol or ubuntu_vulnerable or upstream_vulnerable or rhel_vulnerable or rebuild_vulnerable or amazon_vulnerable or (apk_kernel and run_apk_vulnerable) or (suse_kernel and run_suse_vulnerable))"
   unconfirmed:
-    - when: "nfs_server and (debian_unknown or dpkg_backport or rpm_backport or rhel_other or fedora_rc0 or proxmox_kernel)"
+    - when: "nfs_server and (debian_unknown or fedora_rc0 or proxmox_kernel or ((dpkg_backport or rpm_backport) and not (ubuntu_known or ubuntu_eol or rhel_known or rhel6 or rebuild_known or amazon_known)))"
       why:
-        ko: "지금 도는 커널은 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않은 갈래입니다 — 배포판의 보안 공지를 보고 커널을 올린 뒤 다시 시작하십시오. 그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오"
-        en: "the running kernel is on a branch for which the distribution has not yet released a kernel that fixes CVE-2026-99362 - watch its security advisories, upgrade the kernel and restart. Until then, open tcp/2049 only to trusted machines"
-    - when: "nfs_server and not run_linked and not (apk_kernel and (run_apk_vulnerable or run_apk_fixed))"
+        ko: "지금 도는 커널은 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않았거나, 그 고친 버전을 이 룰이 알지 못하는 갈래입니다 — 배포판의 보안 공지나 커널 패키지의 변경 기록으로 고친 커널인지 확인하고, 아니면 커널을 올린 뒤 다시 시작하십시오. 그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오"
+        en: "the running kernel is on a branch for which the distribution has not yet released a kernel that fixes CVE-2026-99362, or whose fixed version this rule does not know - check the distribution's security advisories or the changelog of the kernel package for whether it is fixed and, if it is not, upgrade the kernel and restart. Until then, open tcp/2049 only to trusted machines"
+    - when: "nfs_server and not run_linked and not (apk_kernel and (run_apk_vulnerable or run_apk_fixed)) and not (suse_kernel and (run_suse_vulnerable or run_suse_fixed))"
       why:
-        ko: "이 룰이 지금 도는 커널(uname -r)을 깔린 커널 패키지와 잇지 못했습니다(SUSE · WSL · 직접 지었거나 지운 커널 · 컨테이너) — 컨테이너면 그 커널을 띄운 호스트에서 점검하십시오. 그 밖에는 커널을 낸 곳(배포판 · WSL 은 Microsoft)의 보안 공지로 지금 도는 커널이 CVE-2026-99362 를 고쳤는지 확인하고, 고친 커널을 깔았다면 다시 시작하십시오. 그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오"
-        en: "this rule could not link the running kernel (uname -r) to an installed kernel package (SUSE, WSL, a self-built or removed kernel, a container) - in a container, check on the host that booted that kernel. Otherwise check the security advisories of whoever ships the kernel (the distribution; Microsoft for WSL) for whether the running kernel fixes CVE-2026-99362, and if you installed a fixed kernel, restart. Until then, open tcp/2049 only to trusted machines"
-    - when: "nfs_server and run_linked and not (debian_vulnerable or debian_fixed or debian_unknown or upstream_vulnerable or upstream_fixed or fedora_rc0 or proxmox_kernel or ubuntu_hwe_eol or rhel8_vulnerable or rhel8_fixed or rhel_other or dpkg_backport or rpm_backport or pre316)"
+        ko: "이 룰이 지금 도는 커널(uname -r)을 깔린 커널 패키지와 잇지 못했습니다(고친 버전을 알지 못하는 SUSE 갈래 · WSL · 직접 지었거나 지운 커널 · 컨테이너) — 컨테이너면 그 커널을 띄운 호스트에서 점검하십시오. 그 밖에는 커널을 낸 곳(배포판 · WSL 은 Microsoft)의 보안 공지로 지금 도는 커널이 CVE-2026-99362 를 고쳤는지 확인하고, 고친 커널을 깔았다면 다시 시작하십시오. 그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오"
+        en: "this rule could not link the running kernel (uname -r) to an installed kernel package (a SUSE branch whose fixed version it does not know, WSL, a self-built or removed kernel, a container) - in a container, check on the host that booted that kernel. Otherwise check the security advisories of whoever ships the kernel (the distribution; Microsoft for WSL) for whether the running kernel fixes CVE-2026-99362, and if you installed a fixed kernel, restart. Until then, open tcp/2049 only to trusted machines"
+    - when: "nfs_server and run_linked and not (debian_vulnerable or debian_fixed or debian_unknown or upstream_vulnerable or upstream_fixed or fedora_rc0 or proxmox_kernel or ubuntu_known or ubuntu_eol or rhel_known or rhel6 or rebuild_known or amazon_known or dpkg_backport or rpm_backport or pre316)"
       why:
         ko: "지금 도는 커널의 패키지가 이 룰이 가르지 못하는 커널 패키지입니다 — 배포판의 보안 공지로 그 커널이 CVE-2026-99362 를 고쳤는지 확인하십시오"
         en: "the running kernel's package is a kernel package this rule cannot classify - check the distribution's security advisories for whether it fixes CVE-2026-99362"

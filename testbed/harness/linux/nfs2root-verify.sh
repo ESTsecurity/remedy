@@ -4,7 +4,8 @@
 # rc 묶음: nfs2root
 # 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 — 지금 도는 커널과 이은 커널 패키지의 판 · NFS 서버 패키지 · 배포판 갈래
 # NFS2ROOT 점검 룰(nfs2root-check)을 배포판 컨테이너에서 잰다(2026-11-26 · 0.1.0 — 이 룰의 첫 하네스 · 0.2.0 에서 stretch ·
-# Ubuntu 24.04 HWE · RHEL 8.10 칸을 더했다 · 0.3.0 에서 지금 도는 커널로 판정하는 룰을 두 길로 잰다).
+# Ubuntu 24.04 HWE · RHEL 8.10 칸을 더했다 · 0.3.0 에서 지금 도는 커널로 판정하는 룰을 두 길로 잰다 · 0.4.0 에서 배포판마다의
+# 고친 첫 버전과 바로 앞 버전을 재는 표 길을 더했다).
 #
 # 호스트(WSL · 러너)에서, 저장소 루트:
 #
@@ -26,9 +27,9 @@
 # 경우마다 네트워크 없는 일회용 컨테이너에서 remedy 가 읽기만 하고, 주입 길은 그 결과 파일의 `kernel` 배열만 호스트에서
 # 갈아 끼운다.
 #
-# # 두 길 (0.3.0 — 룰이 지금 도는 커널 `kernel` 과 이은 패키지로 판정한다)
+# # 세 길 (룰이 지금 도는 커널 `kernel` 과 이은 패키지로 판정한다)
 #
-# docker 로는 지금 도는 커널을 꾸미지 못한다 — 컨테이너는 호스트(WSL · 러너)의 커널을 함께 쓴다. 그래서 둘로 나눠 잰다.
+# docker 로는 지금 도는 커널을 꾸미지 못한다 — 컨테이너는 호스트(WSL · 러너)의 커널을 함께 쓴다. 그래서 나눠 잰다.
 #
 # - **(가) scan 실물 길 `가-*`** — 컨테이너 안에서 `remedy scan`. 호스트 커널은 컨테이너의 패키지 기록과 이어지지 않으므로
 #   문이 열린 칸은 모두 6(잇지 못함)이다 — 0.2.0 의 0 칸 · 2 칸이 컨테이너에서 0 · 2 를 내지 않는지 본다. 자리 채우기 칸
@@ -38,6 +39,10 @@
 # - **(나) evaluate 주입 길** — 컨테이너에서 `remedy collect` → 호스트에서 `python3 -I -X utf8` 로 결과 파일의 `kernel` 배열만
 #   갈아 끼움 → 호스트에서 `remedy evaluate`. 룰 머리 주석의 판정 표 행마다 칸을 둔다. 칸 id 는 0.2.0 그대로이고, 두 판이 함께
 #   깔린 칸은 a(영향 판으로 돎) · b(고친 판으로 돎)로 나눴다.
+# - **(다) 표 길 `표-*`** — 배포판마다의 고친 첫 버전(0)과 바로 앞 버전(2)을 잰다(0.4.0). 고친 버전의
+#   근거는 룰 폴더의 RELEASE.md 표이고, 앞 버전과 그 밖의 버전은 배포판 저장소에 실제로 있던 것이다(PTF 칸의 끝 번호만 꾸몄다).
+#   배포판마다 컨테이너 하나에 표의 커널 기록을 모두 더해 collect 를 한 번 하고, 줄마다 지금 도는 커널만 갈아 끼워 evaluate
+#   한다 — 다른 버전 수십 개가 함께 깔려 있어도 지금 도는 커널 하나로 판정하는지도 함께 잰다.
 # - **V1 — 두 길의 대조** — 자리 채우기 칸(`가-TD*` · `가-TU*`)의 같은 컨테이너에서 collect 도 받아 호스트 커널 그대로를 주입한
 #   evaluate 가 scan 과 종료 코드 · 감지 id 가 같아야 한다 — 주입 길이 손으로 지은 `kernel` 기록으로 실제 수집과 같은 판정을
 #   내는가. Debian 칸(TD)은 호스트 build 를 견주는 빌드 대조를, Ubuntu 칸(TU)은 signature 대조를 탄다.
@@ -57,16 +62,17 @@
 #   P    전제 5 — P1(Debian 13 에 실제로 깐 커널이 설치 상태이고 Debian 의 고친 판 6.12.117-1 이상 — dpkg 자신이 견준다) · P-a ~ P-d
 #   가   scan 실물 42 — 문이 닫힘 D6 · R2 0 · 대상 없음 N1 0(화면에 '점검 대상이 이 기계에 없습니다') · 문이 열린 0.2.0 칸
 #        D1 ~ D11(D6 밖) · U1 ~ U7 · F1 ~ F5 · R1 · R3 ~ R8 · A1 · A2 모두 6 · 자리 채우기 TD2 2 · TD1 6 · TU1 6 · TU2 6 ·
-#        TU3 2 · TU4 2 · TU5 6 · TU6 6
-#   나   주입 67 — 판정 표의 행마다(1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D8 · D10 · D11 · U3 · U4 · U7a · F2 ·
-#        F3a · F5a · R3 · R8a / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 · R8b / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 ·
-#        B7 · B7e / 6 D4 · D9a · U1 · U5 · U6 · U7b · F4 · R1 · R5 · R6 · R7 · R9 · L2 · L4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 /
-#        10 A5 · A6 · A7 · A8 · D7 · K1 · K2 · K5 · L5)
+#        TU3 ~ TU6(지원이 끝난 Ubuntu 계열)은 호스트 커널의 이름이 Ubuntu 의 갈래면 2(러너의 `-azure`) · 아니면 6(WSL)
+#   나   주입 87 — 판정 표의 행마다(번호는 아래 `나` 의 묶음 번호이고, 룰 머리 표의 행 차례가 아니다. 1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D4 · D8 · D10 · D11 · D13 · U3 · U4 · U6 ·
+#        U7a · F2 · F3a · F5a · F7b · R1 · R3 · R6 · R7 · R8a · R9 · R12b · L2 · L4 · L5 / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 ·
+#        R5 · R8b · R10 · R11 · R12a · F7a · L9a · L9b · L9c / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 · B7 · B7e / 6 D9a · D12 · D14 · U1 · U5 · U7b · U8 · F4 · C1 · C2 ·
+#        C3 · C4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 / 10 A5 · A6 · A7 · A8 · D7 · K1 · K2 · K5 · L6 · L7 · L8)
 #        D6b · L3c 는 문이 닫힌 기계에서 넷째 · 셋째 확인 필요 줄이 서지 않는지, B5 · B6 은 빌드 대조의 끝 글자(` (` · `-`)가
 #        앞자리가 같은 판을 맞다고 보지 않는지, B7 · B7e 는 판으로만 이은 dpkg 커널(B7e 는 epoch 가 붙은 판)도 넷째 줄을 받는지,
 #        A7 · A8 은 apk 커널 없이 Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
-#   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구(Debian 가-TD2 · 상류 F2 · HWE U4 · RHEL 8.10 R3 ·
-#        Alpine A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은 완화 문장까지 · 이은 칸에는 잇지 못함 까닭이
+#   다   표 216 — Debian · Ubuntu(26.04 와 26.10 · 24.04) · RHEL · AlmaLinux · Rocky · Oracle · Amazon · SUSE 상자 아홉
+#   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구(Debian 가-TD2 · 상류 F2 · 지원 끝 U4 · Ubuntu
+#        표-u26.04-앞 · RHEL R3 · 다시 짓는 배포판 R1 · Amazon L2 · SUSE L5 · Alpine A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은 완화 문장까지 · 이은 칸에는 잇지 못함 까닭이
 #        없다) · S3 대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
 #   V1   두 길의 대조 1(자리 채우기 8칸)
 #
@@ -133,7 +139,7 @@ skip() {
     done
 }
 # 칸 수까지 본다 — 경우를 짓다 멈추면 남은 경우가 조용히 사라지고 "실패 0" 이 남는다.
-EXPECTED=118 # P 5 · 가 42 · 나 67 · S 3 · V 1
+EXPECTED=354 # P 5 · 가 42 · 나 87 · 다 216 · S 3 · V 1
 verdict() {
     local pass fail
     pass=$(awk -F"$TAB" '$2 == 1' "$OUT/checks.tsv" | wc -l)
@@ -167,12 +173,14 @@ noarch_of() {
 # osrelease 를 읽지 못했을 때의 꼴로, `/proc` 이 없는 chroot 가 이 꼴이다). build 는 배포판의 `uname -v`
 # 꼴이다 — Debian 은 `Debian <패키지 판> (` · Alpine 은 `-Alpine`. signature 는 Ubuntu 의 `/proc/version_signature` 꼴이다.
 k_deb() { printf '%s|#1 SMP PREEMPT_DYNAMIC Debian %s (2026-11-20)|%s|' "$2" "$1" "$2"; } # 패키지 판 · ABI
-k_ub() { # ABI · 패키지 판 · 상류 판
-    printf '%s|#50-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov 20 2026|%s|Ubuntu %s-generic %s' "$1" "$1" "$2" "$3"
+k_ub() { # ABI · 패키지 판 · 상류 판 — signature 의 꼬리는 release 의 갈래(`-generic` · `-aws` …)다
+    local f=${1#*-}
+    printf '%s|#50-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov 20 2026|%s|Ubuntu %s-%s %s' "$1" "$1" "$2" "${f#*-}" "$3"
 }
 k_rpm() { printf '%s|#1 SMP PREEMPT_DYNAMIC Fri Nov 20 2026|%s|' "$1" "$(noarch_of "$1")"; } # release
 k_apk() { printf '%s|#1-Alpine SMP PREEMPT_DYNAMIC 2026-11-20 10:00:00|%s|' "$1" "$1"; }   # release
-k_raw() { printf '%s|%s|%s|' "$1" "$2" "$1"; } # release · build — 직접 지은 커널 · WSL · SUSE · Proxmox
+k_raw() { printf '%s|%s|%s|' "$1" "$2" "$1"; } # release · build — 직접 지은 커널 · WSL · Proxmox
+k_suse() { printf '%s|#1 SMP PREEMPT_DYNAMIC Fri Nov 20 10:00:00 UTC 2026 (3d1a2b3)|%s|' "$1" "$1"; } # release
 
 # ── 이미지 — 배포판의 NFS 서버 패키지를 깐다(망이 필요한 것은 여기뿐) ───────────────────────────────
 IMG=remedy-harness/nfs2root
@@ -235,7 +243,7 @@ if [ "$JUDGE" = 1 ]; then
     check "P-c 호스트 release 가 숫자로 시작한다" "$a" "release $KREL · release_noarch $KNOARCH"
     [ "$a" = 1 ] || stop98 P-c
     # 자리 채우기 Ubuntu 칸(가-TU*)의 판 — 아래 칸과 같은 값이다.
-    TU_VERSIONS="6.8.0-151.151 3.13.0-170.220 6.17.0-42.42+1 6.14.0-37.37~24.04.1 7.0.0-44.44~24.04.1 6.17.0-41.41"
+    TU_VERSIONS="7.1.0-10.10 3.13.0-170.220 6.17.0-42.42+1 6.14.0-37.37~24.04.1 6.2.0-39.40~22.04.1 6.17.0-41.41"
     a=1; hit=""
     for v in $TU_VERSIONS; do case "$KSIG" in *"Ubuntu $v-"*) a=0; hit="$hit $v" ;; esac; done
     check "P-d 호스트 signature 에 자리 채우기 판이 없다" "$a" "signature ${KSIG:-(없음)}${hit:+ · 든 판:$hit}"
@@ -264,8 +272,8 @@ printf '\nP:%s\nV:%s\nA:x86_64\nS:1\nI:1\nT:placeholder\nL:GPL-2.0-only\no:%s\n'
 grep -qx "P:$1" /lib/apk/db/installed && echo "apk 기록: $1 $2"
 APK
     # rpm 의 빈 커널 패키지(파일 없음) — `sh /b/rpm-add.sh <패키지> <판> <개정> [공급사] [epoch]`(공급사 · epoch 를 주지 않으면
-    # 그 칸을 적지 않는다 — Fedora · AlmaLinux 칸). `rpm -i` 라 같은 이름의 다른 판과 함께 깔린다(커널처럼 — 낮은 판부터 깐다.
-    # 높은 판이 깔린 뒤의 낮은 판은 rpm 이 거부한다).
+    # 그 칸을 적지 않는다 — Fedora 칸). `rpm -i` 라 같은 이름의 다른 판과 함께 깔린다(커널처럼 — 깔린 것보다 낮은 판도
+    # `--oldpackage` 로 깔린다).
     cat >"$W/b/rpm-add.sh" <<'RPM'
 set -e
 mkdir -p /tmp/rb/SPECS
@@ -284,7 +292,7 @@ spec="/tmp/rb/SPECS/$1-$2-$3.spec"
   echo "%files"
 } >"$spec"
 rpmbuild -bb --define "_topdir /tmp/rb" "$spec" >/dev/null 2>&1
-rpm -i --nodeps --noscripts "/tmp/rb/RPMS/noarch/$1-$2-$3.noarch.rpm"
+rpm -i --oldpackage --nodeps --noscripts "/tmp/rb/RPMS/noarch/$1-$2-$3.noarch.rpm"
 rpm -q --qf '%{NAME}-%{EPOCH}:%{VERSION}-%{RELEASE} vendor=%{VENDOR}\n' "$1-$2-$3"
 RPM
     # 호스트 커널과 이어지는 기록이 있나(전제 P-a) — 룰의 run_linked 와 같은 셋: dpkg 이름 여섯 꼴 · 판(dpkg 의 Version · apk 의
@@ -370,6 +378,7 @@ json_has() { # 경우 · 글 — (가) 칸은 scan.json · (나) 칸은 s.json
 box() { # 칸 · 이미지 꼬리표 또는 바탕 이미지 · 준비 셸 · 할 일(scan | collect | both) · P-a 를 볼까(1 | -)
     local name=$1 image=$2 d="$W/res/$1"
     case "$image" in */*|*:*) ;; *) image="$IMG:$image" ;; esac
+    rm -rf "$OUT/cases/$name" # 앞 회차의 결과를 이번 것으로 읽지 않는다
     mkdir -p "$d" "$OUT/cases/$name"
     printf '%s\n' "$3" >"$d/setup.sh"
     docker run --rm --pull=never --network none -v "$W/b:/b:ro" -v "$d:/o" "$image" \
@@ -431,6 +440,50 @@ na_case() { # 칸 · 이미지 · 기대 · 준비 셸 · 커널 · id · 메모
     judge "$name" "$3" "$OUT/cases/$name/s.json" "$6" "$7" "${8:-}"
 }
 
+# (다) 표 길 — 상자(컨테이너) 하나에 줄의 커널 기록을 모두 더해 collect 를 한 번 하고, 줄마다 그 커널로 돈 것으로 evaluate 한다.
+# 줄(표준 입력) — `칸|기대|꼴(deb · ub · rpm · suse)|패키지|버전|공급사|도는 release|선 줄|메모`. 선 줄이 비면 상자의 갈래와
+# 기대로 정한다. rpm 의 버전은 `[epoch:]버전-개정` 이다.
+tbl() { # 상자 · 이미지 · 갈래(debian | ubuntu | rhel | rebuild | amazon | suse) · 줄 앞에 할 준비(`:` 은 없음)
+    local box="표-$1" image=$2 fam=$3 setup=$4 rows n want kind pkg ver vendor rel ids note k v e name
+    rows=$(cat)
+    if [ "$JUDGE" != 1 ]; then
+        while IFS='|' read -r n _; do skip "$n"; done <<<"$rows"
+        return
+    fi
+    while IFS='|' read -r n want kind pkg ver vendor rel ids note; do
+        case "$kind" in
+            deb|ub) setup="$setup && sh /b/deb-add.sh $pkg $ver" ;;
+            *) e=""; v=$ver; case "$ver" in *:*) e=${ver%%:*}; v=${ver#*:} ;; esac
+               setup="$setup && sh /b/rpm-add.sh $pkg ${v%%-*} ${v#*-} '$vendor' $e" ;;
+        esac
+    done <<<"$rows"
+    box "$box" "$image" "$setup" collect -
+    while IFS='|' read -r n want kind pkg ver vendor rel ids note; do
+        name=$n
+        case "$kind" in
+            deb) k=$(k_deb "$ver" "$rel") ;;
+            ub) k=$(k_ub "$rel" "$ver" "${ver%%-*}") ;;
+            suse) k=$(k_suse "$rel") ;;
+            *) k=$(k_rpm "$rel") ;;
+        esac
+        if [ -z "$ids" ]; then
+            case "$fam$want" in
+                debian0) ids="debian_fixed !debian_vulnerable run_deb_build_ok" ;;
+                suse0) ids="suse_kernel run_suse_fixed !run_suse_vulnerable !run_linked" ;;
+                suse2) ids="suse_kernel run_suse_vulnerable !run_suse_fixed !run_linked" ;;
+                *0) ids="${fam}_known !${fam}_vulnerable" ;;
+                *2) ids="${fam}_vulnerable" ;;
+            esac
+        fi
+        if [ "$(cat "$OUT/cases/$box/crc" 2>/dev/null)" = 0 ]; then
+            inject "$W/res/$box/collect.json" "$OUT/cases/$name" "$k"
+        else
+            mkdir -p "$OUT/cases/$name"; echo 98 >"$OUT/cases/$name/rc"
+        fi
+        judge "$name" "$want" "$OUT/cases/$name/s.json" "nfs_server $ids" "$pkg $ver${note:+ · $note}" ""
+    done <<<"$rows"
+}
+
 # ── 경우의 기록(0.2.0 의 칸 그대로) ──────────────────────────────────────────────────────────────
 DEB13_VULN='sh /b/deb-add.sh linux-image-6.12.116+deb13-amd64 6.12.116-1'
 DEB13_FIX='sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64 6.12.118-1'
@@ -452,14 +505,17 @@ F_OLD='sh /b/rpm-add.sh kernel-core 7.3.1 300.fc45'
 F_EOL='sh /b/rpm-add.sh kernel-core 7.2.15 200.fc43'
 F_RC0='sh /b/rpm-add.sh kernel-core 7.4.0 0.rc0.20261020git1a2b3c4.1.fc46'
 F_16K='sh /b/rpm-add.sh kernel-16k-core 7.2.15 200.fc43'
-ALMA_K='sh /b/rpm-add.sh kernel-core 5.14.0 741.27.1.el9_9'
+ALMA_K='sh /b/rpm-add.sh kernel-core 5.14.0 741.27.1.el9_9 AlmaLinux'
 ALMA_NONFS="$ALMA_K && rpm -e --nodeps --noscripts nfs-utils"
 # Red Hat 칸 — AlmaLinux 9 이미지(nfs-utils)에 공급사를 'Red Hat, Inc.' 로 적은 빈 커널 패키지(룰은 패키지 기록만 읽는다).
+CENT9='sh /b/rpm-add.sh kernel-core 5.14.0 765.el9 CentOS'
 RH8_OLD="sh /b/rpm-add.sh kernel-core 4.18.0 553.189.1.el8_10 'Red Hat, Inc.'"
 RH8_FIX="sh /b/rpm-add.sh kernel-core 4.18.0 553.190.1.el8_10 'Red Hat, Inc.'"
 RH8_ALMA='sh /b/rpm-add.sh kernel-core 4.18.0 553.190.1.el8_10 AlmaLinux'
 RH8_RT="sh /b/rpm-add.sh kernel-rt-core 4.18.0 553.84.1.rt7.425.el8_10 'Red Hat, Inc.'"
 RH9="sh /b/rpm-add.sh kernel-core 5.14.0 741.27.1.el9_9 'Red Hat, Inc.'"
+SUSE_V="'SUSE LLC <https://www.suse.com/>'"
+SUSE_NFS="rpm -e --nodeps --noscripts nfs-utils && sh /b/rpm-add.sh nfs-kernel-server 2.6.4 150700.1.1 $SUSE_V"
 APK_FIX='sh /b/apk-add.sh linux-lts 6.12.119-r0'
 APK_OLD='sh /b/apk-add.sh linux-lts 6.12.116-r0'
 NONE_MSG='점검 대상이 이 기계에 없습니다'
@@ -476,7 +532,7 @@ NOLINK="run nfs_server !run_linked"
 ga_case D1 debian13-kernel 6 ":" "$NOLINK !debian_fixed" "Debian 13 실물 — 저장소의 nfs-kernel-server + linux-image-amd64"
 ga_case D2 debian13-nfs 6 "$DEB13_VULN" "$NOLINK !debian_vulnerable" "Debian 13 · 커널 기록 6.12.116-1"
 ga_case D3 debian13-kernel 6 "$DEB13_VULN" "$NOLINK" "Debian 13 · 6.12.116-1 과 깐 고친 판이 함께"
-ga_case D4 debian12-nfs 6 "$DEB12_61" "$NOLINK !debian_unknown" "Debian 12 · 6.1.192-2"
+ga_case D4 debian12-nfs 6 "$DEB12_61" "$NOLINK !debian_vulnerable" "Debian 12 · 6.1.192-2"
 ga_case D5 debian12-nfs 6 "$DEB12_612" "$NOLINK !debian_fixed" "Debian 12 · linux-6.12 의 고친 판 6.12.117-1~deb12u1"
 ga_case D7 debian13-nfs 6 ":" "$NOLINK" "nfs-kernel-server 만 · 커널 패키지 없음(바탕 컨테이너)"
 ga_case D8 debian12-nfs 6 "$DEB_510" "$NOLINK" "bullseye 꼴 5.10.262-1"
@@ -485,8 +541,8 @@ ga_case D10 debian12-nfs 6 "$DEB_419" "$NOLINK" "buster 꼴 4.19.316-1"
 ga_case D11 debian12-nfs 6 "$DEB_49" "$NOLINK" "stretch 꼴 4.9.320-3"
 ga_case U1 ubuntu2404-nfs 6 "$UB68" "$NOLINK !dpkg_backport" "Ubuntu 24.04 · 6.8.0-151.151"
 ga_case U2 ubuntu2404-nfs 6 "$UB313" "$NOLINK !pre316" "Ubuntu 14.04 꼴 3.13.0-170.220"
-ga_case U3 ubuntu2404-nfs 6 "$HWE617" "$NOLINK !ubuntu_hwe_eol" "Ubuntu 24.04 HWE 6.17 · 6.17.0-42.42+1"
-ga_case U4 ubuntu2404-nfs 6 "$HWE614" "$NOLINK !ubuntu_hwe_eol" "Ubuntu 24.04 HWE 6.14 · 6.14.0-37.37~24.04.1"
+ga_case U3 ubuntu2404-nfs 6 "$HWE617" "$NOLINK !ubuntu_eol" "Ubuntu 24.04 HWE 6.17 · 6.17.0-42.42+1"
+ga_case U4 ubuntu2404-nfs 6 "$HWE614" "$NOLINK !ubuntu_eol" "Ubuntu 24.04 HWE 6.14 · 6.14.0-37.37~24.04.1"
 ga_case U5 ubuntu2404-nfs 6 "$HWE70" "$NOLINK" "Ubuntu 24.04 HWE 7.0 · 7.0.0-44.44~24.04.1"
 ga_case U6 ubuntu2404-nfs 6 "$UB617" "$NOLINK" "25.10 꼴 6.17.0-41.41"
 ga_case U7 ubuntu2404-nfs 6 "$HWE617 && $HWE70" "$NOLINK" "HWE 6.17 과 HWE 7.0 이 함께"
@@ -495,9 +551,9 @@ ga_case F2 fedora44-nfs 6 "$F_EOL" "$NOLINK !upstream_vulnerable" "kernel-core 7
 ga_case F3 fedora44-nfs 6 "$F_OLD && $F_FIX" "$NOLINK" "7.3.1-300.fc45 와 7.3.4-300.fc45 가 함께"
 ga_case F4 fedora44-nfs 6 "$F_RC0" "$NOLINK" "rawhide 병합 창 7.4.0-0.rc0"
 ga_case F5 fedora44-nfs 6 "$F_16K && $F_FIX" "$NOLINK" "kernel-16k-core 7.2.15 와 kernel-core 7.3.4 가 함께"
-ga_case R1 alma9-nfs 6 "$ALMA_K" "$NOLINK !rpm_backport" "AlmaLinux 9 · kernel-core 5.14.0-741.27.1.el9_9"
-ga_case R3 alma9-nfs 6 "$RH8_OLD" "$NOLINK !rhel8_vulnerable" "RHEL 8.10 · 553.189.1 · Red Hat"
-ga_case R4 alma9-nfs 6 "$RH8_FIX" "$NOLINK !rhel8_fixed" "RHEL 8.10 · 553.190.1 · Red Hat"
+ga_case R1 alma9-nfs 6 "$ALMA_K" "$NOLINK !rebuild_vulnerable" "AlmaLinux 9 · kernel-core 5.14.0-741.27.1.el9_9"
+ga_case R3 alma9-nfs 6 "$RH8_OLD" "$NOLINK !rhel_vulnerable" "RHEL 8.10 · 553.189.1 · Red Hat"
+ga_case R4 alma9-nfs 6 "$RH8_FIX" "$NOLINK !rhel_known" "RHEL 8.10 · 553.190.1 · Red Hat"
 ga_case R5 alma9-nfs 6 "$RH8_ALMA" "$NOLINK" "RHEL 8.10 의 판 · 공급사 AlmaLinux"
 ga_case R6 alma9-nfs 6 "$RH8_RT" "$NOLINK" "RHEL 8.10 · kernel-rt-core · Red Hat"
 ga_case R7 alma9-nfs 6 "$RH9" "$NOLINK" "RHEL 9 · Red Hat"
@@ -506,25 +562,31 @@ ga_case A1 alpine322-nfs 6 "$APK_FIX" "$NOLINK apk_kernel !run_apk_fixed" "linux
 ga_case A2 alpine322-nfs 6 "$APK_OLD" "$NOLINK apk_kernel !run_apk_vulnerable" "linux-lts 6.12.116-r0 · 호스트 build 에 -Alpine 없음"
 
 echo "── 가. scan 실물 — 자리 채우기: dpkg 에 linux-image-<호스트 release> ──"
-# 이은 판이 영향 판이면 판정식이 먼저라 2, 고친 판 · 3.16 아래면 호스트의 build · signature 가 그 판이 아니라 6(넷째 확인
-# 필요 줄), 공지 없는 갈래면 6(첫째 줄).
+# 이은 판이 영향 판 · 지원이 끝난 갈래면 판정식이 먼저라 2, 고친 판 · 3.16 아래면 호스트의 build · signature 가 그 판이 아니라
+# 6(넷째 확인 필요 줄), 룰이 모르는 갈래면 6(첫째 줄). 이름의 꼬리가 호스트의 것이라(러너는 `-azure`) Ubuntu 의 갈래를 가르는 표는
+# 여기서 재지 않는다 — 표 길이 잰다. 버전은 어느 꼬리로도 표에 들지 않는 것만 쓴다. 지원이 끝난 계열은 Ubuntu 가 낸 갈래의
+# 이름이라야 2 다 — 러너(`-azure`)에서는 2, 이름이 Ubuntu 의 갈래가 아닌 호스트(WSL)에서는 6 이다.
 TP="linux-image-$KREL"
+case "$KREL" in
+    *-azure | *-generic | *-aws | *-gcp) TU_EOL=2 TU_ID='ubuntu_eol' ;;
+    *) TU_EOL=6 TU_ID='dpkg_backport !ubuntu_eol' ;;
+esac
 ga_case TD2 debian13-nfs 2 "sh /b/deb-add.sh $TP 6.12.116-1" "nfs_server run_linked run_named debian_vulnerable !run_deb_build_ok" \
     "Debian 꼴 영향 판 6.12.116-1 · 호스트 build 에 Debian 없음"
 ga_case TD1 debian13-nfs 6 "sh /b/deb-add.sh $TP 6.12.118-1" "nfs_server run_named debian_fixed !run_deb_build_ok" \
     "Debian 꼴 고친 판 6.12.118-1 · 호스트 build 에 Debian 없음"
-ga_case TU1 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 6.8.0-151.151 linux-signed" "nfs_server run_named dpkg_backport !run_ub_sig_ok" \
-    "Ubuntu 꼴 6.8.0-151.151 — 공지 없음"
+ga_case TU1 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 7.1.0-10.10 linux-signed" "nfs_server run_named dpkg_backport !run_ub_sig_ok" \
+    "Ubuntu 꼴 7.1.0-10.10 — 룰이 모르는 갈래"
 ga_case TU2 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 3.13.0-170.220 linux-signed" "nfs_server run_named pre316 !run_ub_sig_ok" \
     "Ubuntu 꼴 3.13.0-170.220 — 3.16 아래지만 호스트 signature 가 그 판이 아님"
-ga_case TU3 ubuntu2404-nfs 2 "sh /b/deb-add.sh $TP 6.17.0-42.42+1 linux-signed-hwe-6.17" "nfs_server run_named ubuntu_hwe_eol !run_ub_sig_ok" \
+ga_case TU3 ubuntu2404-nfs $TU_EOL "sh /b/deb-add.sh $TP 6.17.0-42.42+1 linux-signed-hwe-6.17" "nfs_server run_named $TU_ID !run_ub_sig_ok" \
     "Ubuntu 꼴 HWE 6.17 · 6.17.0-42.42+1 — 지원 끝"
-ga_case TU4 ubuntu2404-nfs 2 "sh /b/deb-add.sh $TP 6.14.0-37.37~24.04.1 linux-signed-hwe-6.14" "nfs_server run_named ubuntu_hwe_eol !run_ub_sig_ok" \
+ga_case TU4 ubuntu2404-nfs $TU_EOL "sh /b/deb-add.sh $TP 6.14.0-37.37~24.04.1 linux-signed-hwe-6.14" "nfs_server run_named $TU_ID !run_ub_sig_ok" \
     "Ubuntu 꼴 HWE 6.14 · 6.14.0-37.37~24.04.1 — 지원 끝"
-ga_case TU5 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 7.0.0-44.44~24.04.1 linux-signed-hwe-7.0" "nfs_server run_named dpkg_backport !ubuntu_hwe_eol" \
-    "Ubuntu 꼴 HWE 7.0 · 7.0.0-44.44~24.04.1 — 지원 중 · 공지 없음"
-ga_case TU6 ubuntu2404-nfs 6 "sh /b/deb-add.sh $TP 6.17.0-41.41 linux-signed" "nfs_server run_named dpkg_backport !ubuntu_hwe_eol" \
-    "Ubuntu 꼴 6.17.0-41.41 — 25.10 꼴 · 공지 없음"
+ga_case TU5 ubuntu2404-nfs $TU_EOL "sh /b/deb-add.sh $TP 6.2.0-39.40~22.04.1 linux-signed-hwe-6.2" "nfs_server run_named $TU_ID !run_ub_sig_ok" \
+    "Ubuntu 꼴 22.04 HWE 6.2 · 6.2.0-39.40~22.04.1 — 지원 끝"
+ga_case TU6 ubuntu2404-nfs $TU_EOL "sh /b/deb-add.sh $TP 6.17.0-41.41 linux-signed" "nfs_server run_named $TU_ID !run_ub_sig_ok" \
+    "Ubuntu 꼴 6.17.0-41.41 — 25.10 · 지원 끝"
 
 # 전제 P-a — 자리 채우기 칸 밖에는 이음이 없고(우연한 이음을 막는다), 자리 채우기 칸에는 있다(대조 — 그 칸이 이음을 잰다).
 if [ "$JUDGE" = 1 ]; then
@@ -562,7 +624,7 @@ PLAIN_BUILD='#1 SMP PREEMPT_DYNAMIC Fri Nov 20 2026'
 
 echo "── 나. 주입 — 1 문이 닫힘 · 2 kernel 기록을 읽지 못함 ──"
 na_case D6 debian:13 0 "$DEB13_VULN" "$K_D13_VULN" "run_linked debian_vulnerable !nfs_server" "문 닫힘 · 이은 영향 판으로 돎"
-na_case R2 alma9-nfs 0 "$ALMA_NONFS" "$K_ALMA" "run_linked rpm_backport !nfs_server" "문 닫힘 · 이은 AlmaLinux 커널로 돎"
+na_case R2 alma9-nfs 0 "$ALMA_NONFS" "$K_ALMA" "run_linked rebuild_vulnerable !nfs_server" "문 닫힘 · 이은 AlmaLinux 커널로 돎"
 # 문이 닫힌 기계에서는 넷째(이은 판으로 돌지 않음) · 셋째(가르지 못함) 확인 필요 줄도 서지 않는다.
 na_case D6b debian:13 0 "$DEB13_VULN" "$(k_raw 6.12.116+deb13-amd64 "$PLAIN_BUILD")" "run_named !nfs_server !run_deb_build_ok" \
     "문 닫힘 · 같은 이름으로 이었는데 build 가 Debian 빌드가 아님"
@@ -574,14 +636,19 @@ na_case K4 debian:13 6 "$DEB13_FIX" denied "!nfs_server !run" "kernel 을 읽지
 echo "── 나. 주입 — 3 이은 영향 판(고친 판이 함께 깔려도 2) ──"
 na_case D2 debian13-nfs 2 "$DEB13_VULN" "$K_D13_VULN" "nfs_server run_linked debian_vulnerable run_deb_build_ok" "Debian 13 영향 판 6.12.116-1 로 돎"
 na_case D3a debian13-kernel 2 "$DEB13_VULN" "$K_D13_VULN" "nfs_server debian_vulnerable !debian_fixed" "영향 판과 깐 고친 판이 함께 · 영향 판으로 돎"
+na_case D4 debian12-nfs 2 "$DEB12_61" "$(k_deb 6.1.192-2 6.1.0-56-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" \
+    "bookworm 6.1.192-2 로 돎 — 고친 버전 6.1.192-3 의 바로 앞"
+na_case D13 debian12-nfs 2 "sh /b/deb-add.sh linux-image-6.1.0-rpi8-rpi-v8 1:6.1.73-1+rpt1 linux" "$(k_deb 1:6.1.73-1+rpt1 6.1.0-rpi8-rpi-v8)" \
+    "nfs_server debian_vulnerable run_deb_build_ok" "Raspberry Pi 꼴 — epoch 가 붙은 1:6.1.73-1+rpt1 로 돎"
 na_case D8 debian12-nfs 2 "$DEB_510" "$(k_deb 5.10.262-1 5.10.0-40-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" "bullseye 꼴 5.10.262-1 로 돎"
 na_case D10 debian12-nfs 2 "$DEB_419" "$(k_deb 4.19.316-1 4.19.0-27-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" "buster 꼴 4.19.316-1 로 돎"
 na_case D11 debian12-nfs 2 "$DEB_49" "$(k_deb 4.9.320-3 4.9.0-19-amd64)" "nfs_server debian_vulnerable run_deb_build_ok" "stretch 꼴 4.9.320-3 으로 돎"
-na_case U3 ubuntu2404-nfs 2 "$HWE617" "$(k_ub 6.17.0-42-generic 6.17.0-42.42 6.17.9)" "nfs_server ubuntu_hwe_eol !run_ub_sig_ok" \
+na_case U3 ubuntu2404-nfs 2 "$HWE617" "$(k_ub 6.17.0-42-generic 6.17.0-42.42 6.17.9)" "nfs_server ubuntu_eol !run_ub_sig_ok" \
     "HWE 6.17 · signature 6.17.0-42.42(패키지는 +1) — 빌드 대조가 서지 않아도 판정식이 먼저"
-na_case U4 ubuntu2404-nfs 2 "$HWE614" "$(k_ub 6.14.0-37-generic 6.14.0-37.37~24.04.1 6.14.11)" "nfs_server ubuntu_hwe_eol run_ub_sig_ok" \
+na_case U4 ubuntu2404-nfs 2 "$HWE614" "$(k_ub 6.14.0-37-generic 6.14.0-37.37~24.04.1 6.14.11)" "nfs_server ubuntu_eol run_ub_sig_ok" \
     "HWE 6.14 · 6.14.0-37.37~24.04.1 로 돎"
-na_case U7a ubuntu2404-nfs 2 "$HWE617 && $HWE70" "$K_HWE617" "nfs_server ubuntu_hwe_eol run_ub_sig_ok !dpkg_backport" \
+na_case U6 ubuntu2404-nfs 2 "$UB617" "$(k_ub 6.17.0-41-generic 6.17.0-41.41 6.17.8)" "nfs_server ubuntu_eol run_ub_sig_ok" "25.10 의 6.17.0-41.41 로 돎 — 지원 끝"
+na_case U7a ubuntu2404-nfs 2 "$HWE617 && $HWE70" "$K_HWE617" "nfs_server ubuntu_eol run_ub_sig_ok" \
     "HWE 6.17 과 7.0 이 함께 · 6.17 로 돎"
 na_case F2 fedora44-nfs 2 "$F_EOL && sh /b/rpm-add.sh kernel-modules 7.2.15 200.fc43" "$(k_rpm 7.2.15-200.fc43.x86_64)" \
     "nfs_server run_linked upstream_vulnerable" "Fedora 7.2.15(kernel-core · kernel-modules)로 돎"
@@ -589,8 +656,25 @@ na_case F3a fedora44-nfs 2 "$F_OLD && $F_FIX" "$(k_rpm 7.3.1-300.fc45.x86_64)" "
     "7.3.1 과 7.3.4 가 함께 · 7.3.1 로 돎"
 na_case F5a fedora44-nfs 2 "$F_16K && $F_FIX" "$(k_rpm 7.2.15-200.fc43.aarch64+16k)" "nfs_server upstream_vulnerable !upstream_fixed" \
     "kernel-16k-core 7.2.15 와 kernel-core 7.3.4 가 함께 · 16k 로 돎(release 꼬리 .aarch64+16k)"
-na_case R3 alma9-nfs 2 "$RH8_OLD" "$K_RH8_OLD" "nfs_server run_linked rhel8_vulnerable" "RHEL 8.10 · 553.189.1 로 돎"
-na_case R8a alma9-nfs 2 "$RH8_OLD && $RH8_FIX" "$K_RH8_OLD" "nfs_server rhel8_vulnerable !rhel8_fixed" "553.189.1 과 553.190.1 이 함께 · 189.1 로 돎"
+na_case R1 alma9-nfs 2 "$ALMA_K" "$K_ALMA" "nfs_server run_linked rebuild_vulnerable !rhel_known" "AlmaLinux 9 · 5.14.0-741.27.1.el9_9 로 돎"
+na_case R3 alma9-nfs 2 "$RH8_OLD" "$K_RH8_OLD" "nfs_server run_linked rhel_vulnerable" "RHEL 8.10 · 553.189.1 로 돎"
+na_case R6 alma9-nfs 2 "$RH8_RT" "$(k_rpm 4.18.0-553.84.1.rt7.425.el8_10.x86_64)" "nfs_server rhel_vulnerable" "RHEL 8.10 kernel-rt-core · 553.84.1.rt7.425 로 돎"
+na_case R7 alma9-nfs 2 "$RH9" "$K_ALMA" "nfs_server rhel_vulnerable !rebuild_known" "RHEL 9.9 · Red Hat 의 741.27.1 로 돎"
+na_case R9 alma9-nfs 2 "sh /b/rpm-add.sh kernel-rt-core 5.14.0 503.23.1.el9_5 'Red Hat, Inc.'" "$(k_rpm 5.14.0-503.23.1.el9_5.x86_64+rt)" \
+    "nfs_server run_linked rhel_vulnerable" "RHEL 9.5 kernel-rt-core · 지원이 끝난 부 버전 · release 꼬리 .x86_64+rt"
+na_case R8a alma9-nfs 2 "$RH8_OLD && $RH8_FIX" "$K_RH8_OLD" "nfs_server rhel_vulnerable" "553.189.1 과 553.190.1 이 함께 · 189.1 로 돎"
+na_case R12b alma9-nfs 2 "sh /b/rpm-add.sh kernel-kvm-core 5.14.0 741.28.1.el9_9 AlmaLinux" "$(k_rpm 5.14.0-741.28.1.el9_9.ppc64le+kvm)" \
+    "nfs_server run_linked rebuild_vulnerable" "AlmaLinux 9 ppc64le 의 kernel-kvm 만 · 고친 버전의 바로 앞으로 돎"
+na_case F7b fedora44-nfs 2 "sh /b/rpm-add.sh kernel-uki-virt 6.19.10 300.fc44" "$(k_rpm 6.19.10-300.fc44.x86_64)" \
+    "nfs_server run_linked upstream_vulnerable !upstream_fixed" "Fedora 의 kernel-uki-virt 만 깔린 가상 머신 · 영향 버전으로 돎"
+na_case L2 alma9-nfs 2 "sh /b/rpm-add.sh kernel 6.1.190 237.442.amzn2023 'Amazon Linux' 1" "$(k_rpm 6.1.190-237.442.amzn2023.x86_64)" \
+    "nfs_server run_linked amazon_vulnerable" "Amazon Linux 2023 · epoch 1 이 붙은 rpm 판(1:6.1.190-237.442.amzn2023)으로 이음"
+na_case L4 alma9-nfs 2 "sh /b/rpm-add.sh kernel 3.10.0 1160.el7 'Red Hat, Inc.'" "$(k_rpm 3.10.0-1160.el7.x86_64)" \
+    "nfs_server rhel_vulnerable !pre316" "RHEL 7 · 3.10 — 3.16 아래지만 결함이 든 코드를 옮겨 와 Red Hat 이 영향으로 적었다"
+# SUSE 의 NFS 서버 패키지는 rpm 의 nfs-kernel-server 다 — 이미지의 nfs-utils 를 지우고 그것으로 바꾼다. release 가 rpm 판에서 끝
+# 숫자를 뺀 꼴이라 잇지 못하고, 지금 도는 커널의 release 로 가른다.
+na_case L5 alma9-nfs 2 "$SUSE_NFS && sh /b/rpm-add.sh kernel-default 6.4.0 150700.53.78.1 $SUSE_V" "$(k_suse 6.4.0-150700.53.78-default)" \
+    "nfs_server suse_kernel run_suse_vulnerable !run_linked" "SUSE 15 SP7 · 6.4.0-150700.53.78-default 로 돎"
 
 echo "── 나. 주입 — 4 이은 고친 판 · 3.16 아래(옛 영향 판이 함께 깔려도 0) ──"
 na_case D1 debian13-kernel 0 ":" "$K_D13_REAL" "nfs_server debian_fixed run_deb_build_ok" "Debian 13 실물 — 깐 고친 판(${kn:-?} ${kv:-?})으로 돎"
@@ -606,8 +690,24 @@ na_case F5b fedora44-nfs 0 "$F_16K && $F_FIX" "$K_F_FIX" "nfs_server upstream_fi
     "kernel-16k-core 7.2.15 와 kernel-core 7.3.4 가 함께 · 7.3.4 로 돎"
 na_case F6 fedora44-nfs 0 "sh /b/rpm-add.sh kernel-core 3.14.4 200.fc20 && $F_EOL" "$(k_rpm 3.14.4-200.fc20.x86_64)" \
     "nfs_server run_linked pre316 !upstream_vulnerable" "Fedora 3.14.4-200.fc20 으로 돎 — 3.16 아래 · 영향 판 7.2.15 가 함께"
-na_case R4 alma9-nfs 0 "$RH8_FIX" "$K_RH8_FIX" "nfs_server run_linked rhel8_fixed" "RHEL 8.10 · RHSA-2026:103817 의 고친 판 553.190.1 로 돎"
-na_case R8b alma9-nfs 0 "$RH8_OLD && $RH8_FIX" "$K_RH8_FIX" "nfs_server rhel8_fixed !rhel8_vulnerable" "553.189.1 과 553.190.1 이 함께 · 190.1 로 돎"
+na_case R4 alma9-nfs 0 "$RH8_FIX" "$K_RH8_FIX" "nfs_server run_linked rhel_known !rhel_vulnerable" "RHEL 8.10 · RHSA-2026:103817 의 고친 판 553.190.1 로 돎"
+na_case R5 alma9-nfs 0 "$RH8_ALMA" "$K_RH8_FIX" "nfs_server rebuild_known !rebuild_vulnerable !rhel_known" "AlmaLinux 8 · 553.190.1 로 돎"
+na_case R12a alma9-nfs 0 "sh /b/rpm-add.sh kernel-kvm-core 5.14.0 741.29.1.el9_9 AlmaLinux" "$(k_rpm 5.14.0-741.29.1.el9_9.ppc64le+kvm)" \
+    "nfs_server run_linked rebuild_known !rebuild_vulnerable" "AlmaLinux 9 ppc64le 의 kernel-kvm 만 · 고친 버전으로 돎"
+na_case F7a fedora44-nfs 0 "sh /b/rpm-add.sh kernel-uki-virt 7.3.10 200.fc44" "$(k_rpm 7.3.10-200.fc44.x86_64)" \
+    "nfs_server run_linked upstream_fixed !upstream_vulnerable" "Fedora 의 kernel-uki-virt 만 깔린 가상 머신 · 고친 버전으로 돎"
+na_case R11 alma9-nfs 0 "sh /b/rpm-add.sh kernel-uki-virt 5.14.0 741.29.1.el9_9 'Red Hat, Inc.'" "$(k_rpm 5.14.0-741.29.1.el9_9.x86_64)" \
+    "nfs_server run_linked rhel_known !rhel_vulnerable" "RHEL 9.9 kernel-uki-virt 만 깔린 가상 머신 · 고친 버전으로 돎"
+# SUSE 의 커널은 이름마다 하나씩만 깔고 잰다 — 표 길의 상자에는 kernel-default 가 늘 함께 있다.
+na_case L9a alma9-nfs 0 "$SUSE_NFS && sh /b/rpm-add.sh kernel-rt 6.4.0 150700.7.89.1 $SUSE_V" "$(k_suse 6.4.0-150700.7.89-rt)" \
+    "nfs_server suse_kernel run_suse_fixed !run_suse_vulnerable" "SUSE 15 SP7 kernel-rt 만 · 고친 버전으로 돎"
+na_case L9b alma9-nfs 0 "$SUSE_NFS && sh /b/rpm-add.sh kernel-azure 6.12.0 160000.42.1 $SUSE_V" "$(k_suse 6.12.0-160000.42-azure)" \
+    "nfs_server suse_kernel run_suse_fixed !run_suse_vulnerable" "SUSE 16.0 kernel-azure 만 · 고친 버전으로 돎"
+na_case L9c alma9-nfs 0 "$SUSE_NFS && sh /b/rpm-add.sh kernel-nvidia64kb 6.12.0 160100.9.1 $SUSE_V" "$(k_suse 6.12.0-160100.9-nvidia64kb)" \
+    "nfs_server suse_kernel run_suse_fixed !run_suse_vulnerable" "SUSE 16.1 kernel-nvidia64kb 만 · 고친 버전으로 돎"
+na_case R10 alma9-nfs 0 "sh /b/rpm-add.sh kernel-rt-64k-core 6.12.0 264.22.1.el10_3 'Rocky Enterprise Software Foundation'" \
+    "$(k_rpm 6.12.0-264.22.1.el10_3.aarch64+rt_64k)" "nfs_server run_linked rebuild_known !rebuild_vulnerable" "Rocky 10 kernel-rt-64k-core · release 꼬리 .aarch64+rt_64k"
+na_case R8b alma9-nfs 0 "$RH8_OLD && $RH8_FIX" "$K_RH8_FIX" "nfs_server rhel_known !rhel_vulnerable" "553.189.1 과 553.190.1 이 함께 · 190.1 로 돎"
 
 echo "── 나. 주입 — 5 dpkg 로 이었는데 빌드가 그 판이 아님 ──"
 na_case B2 debian13-nfs 2 "$DEB13_VULN" "$(k_deb 6.12.110-1 6.12.116+deb13-amd64)" "nfs_server debian_vulnerable !run_deb_build_ok" \
@@ -632,25 +732,27 @@ na_case B7e debian13-nfs 6 "sh /b/deb-add.sh linux-image-6.12.118+deb13-amd64 1:
     "nfs_server run_linked debian_fixed run_dpkg_ver !run_named" \
     "5b — linux-image-6.12.118+deb13-amd64 를 epoch 가 붙은 판 1:6.12.118-1 로만 이음(release 6.12.118-1) · 고친 판 · build 는 옛 판 6.12.116-1"
 
-echo "── 나. 주입 — 6 공지 없는 갈래 ──"
-na_case D4 debian12-nfs 6 "$DEB12_61" "$(k_deb 6.1.192-2 6.1.0-56-amd64)" "nfs_server debian_unknown" "bookworm 6.1.192-2 로 돎"
+echo "── 나. 주입 — 6 룰이 고친 버전을 모르는 갈래 ──"
+na_case D12 debian13-nfs 6 "sh /b/deb-add.sh linux-image-6.16.12+deb13-amd64 6.16.12-1~bpo13+1" "$(k_deb 6.16.12-1~bpo13+1 6.16.12+deb13-amd64)" \
+    "nfs_server debian_unknown !debian_fixed !debian_vulnerable" "Debian 13 의 옛 백포트 6.16.12-1~bpo13+1 로 돎"
+na_case D14 debian12-nfs 6 "sh /b/deb-add.sh linux-image-6.1.0-rpi9-rpi-v8 1:6.1.192-3+rpt1 linux" "$(k_deb 1:6.1.192-3+rpt1 6.1.0-rpi9-rpi-v8)" \
+    "nfs_server debian_unknown !debian_fixed" "Raspberry Pi 꼴 1:6.1.192-3+rpt1 — 개정을 따로 매겨 Debian 의 고침이 들었는지 모른다"
 na_case D9a debian13-nfs 6 "$PMX" "$(k_raw 6.14.8-2-pve '#1 SMP PREEMPT_DYNAMIC PMX 6.14.8-2 (2026-11-20)')" \
     "nfs_server run_linked proxmox_kernel !debian_fixed" "Proxmox 커널 6.14.8-2-pve 로 돎 · Debian 고친 판이 함께"
-na_case U1 ubuntu2404-nfs 6 "$UB68" "$(k_ub 6.8.0-151-generic 6.8.0-151.151 6.8.12)" "nfs_server dpkg_backport run_ub_sig_ok" "Ubuntu 24.04 · 6.8.0-151.151 로 돎"
-na_case U5 ubuntu2404-nfs 6 "$HWE70" "$K_HWE70" "nfs_server dpkg_backport" "HWE 7.0 · 7.0.0-44.44~24.04.1 로 돎"
-na_case U6 ubuntu2404-nfs 6 "$UB617" "$(k_ub 6.17.0-41-generic 6.17.0-41.41 6.17.8)" "nfs_server dpkg_backport !ubuntu_hwe_eol" "25.10 꼴 6.17.0-41.41 로 돎"
-na_case U7b ubuntu2404-nfs 6 "$HWE617 && $HWE70" "$K_HWE70" "nfs_server dpkg_backport !ubuntu_hwe_eol" "HWE 6.17 과 7.0 이 함께 · 7.0 으로 돎"
+na_case U1 ubuntu2404-nfs 6 "$UB68" "$(k_ub 6.8.0-151-generic 6.8.0-151.151 6.8.12)" "nfs_server dpkg_backport run_ub_sig_ok !ubuntu_known" "Ubuntu 24.04 · 6.8.0-151.151 로 돎"
+na_case U5 ubuntu2404-nfs 6 "$HWE70" "$K_HWE70" "nfs_server dpkg_backport !ubuntu_known" "24.04 HWE 7.0 · 7.0.0-44.44~24.04.1 로 돎 — 26.04 의 같은 번호와 갈라야 한다"
+na_case U8 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-6.14.0-1015-nvidia 6.14.0-1015.15 linux-signed-nvidia-6.14" \
+    "$(k_ub 6.14.0-1015-nvidia 6.14.0-1015.15 6.14.11)" "nfs_server dpkg_backport !ubuntu_eol" "24.04 의 nvidia-6.14 — Ubuntu 의 추적기에 줄이 없다"
+na_case U7b ubuntu2404-nfs 6 "$HWE617 && $HWE70" "$K_HWE70" "nfs_server dpkg_backport !ubuntu_eol" "HWE 6.17 과 7.0 이 함께 · 7.0 으로 돎"
 na_case F4 fedora44-nfs 6 "$F_RC0" "$(k_rpm 7.4.0-0.rc0.20261020git1a2b3c4.1.fc46.x86_64)" "nfs_server fedora_rc0" "rawhide 병합 창 7.4.0-0.rc0 으로 돎"
-na_case R1 alma9-nfs 6 "$ALMA_K" "$K_ALMA" "nfs_server rpm_backport" "AlmaLinux 9 · 5.14.0-741.27.1.el9_9 로 돎"
-na_case R5 alma9-nfs 6 "$RH8_ALMA" "$K_RH8_FIX" "nfs_server rpm_backport !rhel8_fixed" "RHEL 8.10 의 고친 판 문자열 · 공급사 AlmaLinux 로 돎"
-na_case R6 alma9-nfs 6 "$RH8_RT" "$(k_rpm 4.18.0-553.84.1.rt7.425.el8_10.x86_64)" "nfs_server rhel_other" "RHEL 8.10 kernel-rt-core 로 돎"
-na_case R7 alma9-nfs 6 "$RH9" "$K_ALMA" "nfs_server rhel_other" "RHEL 9 · Red Hat 커널로 돎"
-na_case R9 alma9-nfs 6 "sh /b/rpm-add.sh kernel-rt-core 5.14.0 503.23.1.el9_5 'Red Hat, Inc.'" "$(k_rpm 5.14.0-503.23.1.el9_5.x86_64+rt)" \
-    "nfs_server run_linked rhel_other" "RHEL 9 kernel-rt-core · release 꼬리 .x86_64+rt"
-na_case L2 alma9-nfs 6 "sh /b/rpm-add.sh kernel 6.1.190 237.442.amzn2023 'Amazon Linux' 1" "$(k_rpm 6.1.190-237.442.amzn2023.x86_64)" \
-    "nfs_server run_linked rpm_backport" "Amazon Linux 2023 · epoch 1 이 붙은 rpm 판(1:6.1.190-237.442.amzn2023)으로 이음"
-na_case L4 alma9-nfs 6 "sh /b/rpm-add.sh kernel 3.10.0 1160.el7 'Red Hat, Inc.'" "$(k_rpm 3.10.0-1160.el7.x86_64)" \
-    "nfs_server rhel_other pre316" "RHEL 7 · 3.10 — Red Hat 은 3.16 아래도 영향으로 적었다(공지 없음 줄이 함께 선다)"
+# RHEL 의 꼬리(`.el9_9`)가 아닌 것은 번호 체계가 다르다 — 고치지 않은 765.el9 · 284.el10 이 RHEL 의 고친 번호보다 높다.
+na_case C1 alma9-nfs 6 "$CENT9" "$(k_rpm 5.14.0-765.el9.x86_64)" "nfs_server run_linked rpm_backport !rebuild_known !rhel_known" "CentOS Stream 9 · 5.14.0-765.el9 로 돎"
+na_case C2 alma9-nfs 6 "sh /b/rpm-add.sh kernel-core 6.12.0 284.el10 AlmaLinux" "$(k_rpm 6.12.0-284.el10.x86_64)" \
+    "nfs_server rpm_backport !rebuild_known" "AlmaLinux Kitten 10 · 6.12.0-284.el10 로 돎"
+na_case C3 alma9-nfs 6 "sh /b/rpm-add.sh kernel-core 6.12.0 265.33.el10nv 'Red Hat, Inc.'" "$(k_rpm 6.12.0-265.33.el10nv.aarch64)" \
+    "nfs_server rpm_backport !rhel_known" "RHEL 10 의 NVIDIA 용 커널 265.33.el10nv 로 돎"
+na_case C4 alma9-nfs 6 "sh /b/rpm-add.sh kernel 3.10.0 1160.119.1.el7 CentOS" "$(k_rpm 3.10.0-1160.119.1.el7.x86_64)" \
+    "nfs_server rpm_backport !pre316 !rhel_known" "CentOS 7 · 3.10.0-1160.119.1.el7 로 돎"
 
 echo "── 나. 주입 — 7 이었지만 가르지 못함 ──"
 na_case L3a ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-unsigned-6.8.0-49-generic 6.8.0-49.49 linux" \
@@ -682,12 +784,249 @@ na_case K1 debian13-nfs 6 "$DEB13_FIX" "$(k_raw 6.12.200-custom "$PLAIN_BUILD")"
     "직접 지은 커널 6.12.200-custom 으로 돎 · 아는 고친 커널이 함께"
 na_case K2 debian13-nfs 6 "$DEB13_FIX" "$(k_raw 5.15.167.4-microsoft-standard-WSL2 '#1 SMP Tue Nov 5 00:21:55 UTC 2024')" \
     "nfs_server run !run_linked" "WSL 커널 release · 아는 고친 커널이 함께"
-# SUSE 의 NFS 서버 패키지는 rpm 의 nfs-kernel-server 다 — 이미지의 nfs-utils 를 지우고 그것으로 바꾼다.
-SUSE_V="'SUSE LLC <https://www.suse.com/>'"
-na_case L5 alma9-nfs 6 "rpm -e --nodeps --noscripts nfs-utils && sh /b/rpm-add.sh nfs-kernel-server 2.6.4 150700.1.1 $SUSE_V && sh /b/rpm-add.sh kernel-default 6.4.0 150700.53.78.1 $SUSE_V" \
-    "$(k_raw 6.4.0-150700.53.78-default "$PLAIN_BUILD (3d1a2b3)")" "nfs_server run !run_linked" \
-    "SUSE — nfs-kernel-server(rpm) · release 6.4.0-150700.53.78-default 와 rpm 판 6.4.0-150700.53.78.1 의 꼴이 다르다"
+na_case L6 alma9-nfs 6 "$SUSE_NFS && sh /b/rpm-add.sh kernel-default 7.2.15 1.1 'openSUSE'" "$(k_suse 7.2.15-1-default)" \
+    "nfs_server suse_kernel !run_linked !run_suse_vulnerable !run_suse_fixed" "openSUSE Tumbleweed 7.2.15-1-default 로 돎 — 룰이 모르는 갈래"
+# SUSE 의 판정은 SUSE 커널 패키지가 깔린 기계에서만 쓴다 — 컨테이너에서 보이는 SUSE 호스트의 커널은 6 이다.
+na_case L7 alma9-nfs 6 "$SUSE_NFS" "$(k_suse 6.4.0-150700.53.97-default)" "nfs_server run_suse_fixed !suse_kernel !run_linked" \
+    "커널 패키지 없음 · SUSE 15 SP7 의 고친 버전으로 돎(SUSE 호스트 위의 컨테이너)"
+na_case L8 alma9-nfs 6 "$SUSE_NFS" "$(k_suse 6.4.0-150700.53.78-default)" "nfs_server run_suse_vulnerable !suse_kernel !run_linked" \
+    "커널 패키지 없음 · SUSE 15 SP7 의 영향 버전으로 돎(SUSE 호스트 위의 컨테이너)"
 
+echo "── 다. 표 — 배포판마다의 고친 첫 버전(0)과 바로 앞 버전(2) ──"
+tbl debian debian13-nfs debian : <<'ROWS'
+표-d12-6.1-고침|0|deb|linux-image-6.1.0-57-amd64|6.1.192-3||6.1.0-57-amd64||DLA-4942-1
+표-d12-6.1-앞|2|deb|linux-image-6.1.0-56-amd64|6.1.192-2||6.1.0-56-amd64||
+표-d12-6.12-고침|0|deb|linux-image-6.12.117+deb12-amd64|6.12.117-1~deb12u1||6.12.117+deb12-amd64||DLA-4927-1
+표-d12-6.12-앞|2|deb|linux-image-6.12.115+deb12-amd64|6.12.115-2~deb12u1||6.12.115+deb12-amd64||
+표-d12-bpo-6.12-앞|2|deb|linux-image-6.12.95+deb12-amd64|6.12.95-1~bpo12+1||6.12.95+deb12-amd64||지원이 끝난 갈래
+표-d13-6.12-고침|0|deb|linux-image-6.12.117+deb13-amd64|6.12.117-1||6.12.117+deb13-amd64||DSA-6628-1
+표-d13-6.12-앞|2|deb|linux-image-6.12.116+deb13-amd64|6.12.116-1||6.12.116+deb13-amd64||
+표-d13-bpo-고침|0|deb|linux-image-7.3.4+deb13-amd64|7.3.4-1~bpo13+1||7.3.4+deb13-amd64||변경 기록(추적기는 백포트를 세지 않음)
+표-d13-bpo-앞|2|deb|linux-image-7.2.12+deb13-amd64|7.2.12-1~bpo13+1||7.2.12+deb13-amd64||
+표-d-sid-forky-고침|0|deb|linux-image-7.3.3+deb14-amd64|7.3.3-1||7.3.3+deb14-amd64||추적기
+표-d-sid-forky-앞|2|deb|linux-image-7.2.15+deb14-amd64|7.2.15-1||7.2.15+deb14-amd64||
+표-d11e-5.10-고침|0|deb|linux-image-5.10.0-48-amd64|5.10.275-1||5.10.0-48-amd64||ELA-1906-1
+표-d11e-5.10-앞|2|deb|linux-image-5.10.0-47-amd64|5.10.272-1||5.10.0-47-amd64||
+표-d11e-6.1-고침|0|deb|linux-image-6.1.0-0.deb11.57-amd64|6.1.192-3~deb11u1||6.1.0-0.deb11.57-amd64||ELA-1924-1
+표-d11e-6.1-앞|2|deb|linux-image-6.1.0-0.deb11.54-amd64|6.1.190-1~deb11u1||6.1.0-0.deb11.54-amd64||
+표-d10e-6.1-고침|0|deb|linux-image-6.1.0-0.deb10.57-amd64|6.1.192-3~deb10u1||6.1.0-0.deb10.57-amd64||ELA-1924-1
+표-d10e-6.1-앞|2|deb|linux-image-6.1.0-0.deb10.54-amd64|6.1.190-1~deb10u1||6.1.0-0.deb10.54-amd64||
+표-d9e-6.1-고침|0|deb|linux-image-6.1.0-0.deb9.57-amd64|6.1.192-3~deb9u1||6.1.0-0.deb9.57-amd64||ELA-1924-1
+표-d9e-6.1-앞|2|deb|linux-image-6.1.0-0.deb9.54-amd64|6.1.190-1~deb9u1||6.1.0-0.deb9.54-amd64||
+표-d10e-5.10-앞|2|deb|linux-image-5.10.0-0.deb10.46-amd64|5.10.262-1~deb10u1||5.10.0-0.deb10.46-amd64||지원이 끝난 갈래
+표-d9e-5.10-앞|2|deb|linux-image-5.10.0-0.deb9.46-amd64|5.10.262-1~deb9u1||5.10.0-0.deb9.46-amd64||지원이 끝난 갈래
+표-d10-4.19-앞|2|deb|linux-image-4.19.0-27-amd64|4.19.316-1||4.19.0-27-amd64||지원이 끝난 갈래
+표-d9-4.9-앞|2|deb|linux-image-4.9.0-19-amd64|4.9.320-3||4.9.0-19-amd64||지원이 끝난 갈래
+표-d9e-4.19-앞|2|deb|linux-image-4.19.0-0.deb9.27-amd64|4.19.316-1~deb9u1||4.19.0-0.deb9.27-amd64||지원이 끝난 갈래
+ROWS
+tbl ubuntu26 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u26.04-고침|0|ub|linux-image-7.0.0-48-generic|7.0.0-48.48||7.0.0-48-generic||USN-9766-1
+표-u26.04-앞|2|ub|linux-image-7.0.0-44-generic|7.0.0-44.44||7.0.0-44-generic||
+표-u26.04-aws-고침|0|ub|linux-image-7.0.0-1021-aws|7.0.0-1021.22||7.0.0-1021-aws||USN-9766-1
+표-u26.04-aws-앞|2|ub|linux-image-7.0.0-1018-aws|7.0.0-1018.19||7.0.0-1018-aws||
+표-u26.04-azure-고침|0|ub|linux-image-7.0.0-1024-azure|7.0.0-1024.25||7.0.0-1024-azure||USN-9766-1
+표-u26.04-azure-앞|2|ub|linux-image-7.0.0-1021-azure|7.0.0-1021.22||7.0.0-1021-azure||
+표-u26.04-azure-fde-고침|0|ub|linux-image-7.0.0-1023-azure-fde|7.0.0-1023.23||7.0.0-1023-azure-fde||USN-9766-1
+표-u26.04-azure-fde-앞|2|ub|linux-image-7.0.0-1020-azure-fde|7.0.0-1020.20||7.0.0-1020-azure-fde||
+표-u26.04-gcp-고침|0|ub|linux-image-7.0.0-1021-gcp|7.0.0-1021.23||7.0.0-1021-gcp||USN-9766-1
+표-u26.04-gcp-앞|2|ub|linux-image-7.0.0-1018-gcp|7.0.0-1018.20||7.0.0-1018-gcp||
+표-u26.04-gke-고침|0|ub|linux-image-7.0.0-1014-gke|7.0.0-1014.15||7.0.0-1014-gke||USN-9766-1
+표-u26.04-gke-앞|2|ub|linux-image-7.0.0-1011-gke|7.0.0-1011.12||7.0.0-1011-gke||
+표-u26.04-ibm-고침|0|ub|linux-image-7.0.0-1022-ibm|7.0.0-1022.22||7.0.0-1022-ibm||USN-9766-1
+표-u26.04-ibm-앞|2|ub|linux-image-7.0.0-1019-ibm|7.0.0-1019.19||7.0.0-1019-ibm||
+표-u26.04-oem-7.0-고침|0|ub|linux-image-7.0.0-1022-oem|7.0.0-1022.22||7.0.0-1022-oem||USN-9766-1
+표-u26.04-oem-7.0-앞|2|ub|linux-image-7.0.0-1019-oem|7.0.0-1019.19||7.0.0-1019-oem||
+표-u26.04-oem-7.3-고침|0|ub|linux-image-7.3.0-1007-oem|7.3.0-1007.7||7.3.0-1007-oem||추적기
+표-u26.04-oem-7.3-앞|2|ub|linux-image-7.3.0-1004-oem|7.3.0-1004.4||7.3.0-1004-oem||
+표-u26.10-고침|0|ub|linux-image-7.3.0-15-generic|7.3.0-15.15||7.3.0-15-generic||USN-9765-1
+표-u26.10-앞|2|ub|linux-image-7.3.0-11-generic|7.3.0-11.12||7.3.0-11-generic||
+표-u26.10-aws-고침|0|ub|linux-image-7.3.0-1009-aws|7.3.0-1009.9||7.3.0-1009-aws||USN-9765-1
+표-u26.10-aws-앞|2|ub|linux-image-7.3.0-1005-aws|7.3.0-1005.5||7.3.0-1005-aws||
+표-u26.10-azure-고침|0|ub|linux-image-7.3.0-1008-azure|7.3.0-1008.8||7.3.0-1008-azure||USN-9765-1
+표-u26.10-azure-앞|2|ub|linux-image-7.3.0-1005-azure|7.3.0-1005.5||7.3.0-1005-azure||
+표-u26.10-oracle-고침|0|ub|linux-image-7.3.0-1008-oracle|7.3.0-1008.8||7.3.0-1008-oracle||USN-9765-1
+표-u26.10-oracle-앞|2|ub|linux-image-7.3.0-1005-oracle|7.3.0-1005.5||7.3.0-1005-oracle||
+표-u26.10-gcp-고침|0|ub|linux-image-7.3.0-1008-gcp|7.3.0-1008.8||7.3.0-1008-gcp||추적기
+표-u26.10-gcp-앞|2|ub|linux-image-7.3.0-1005-gcp|7.3.0-1005.5||7.3.0-1005-gcp||
+ROWS
+tbl ubuntu24 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u24.04-aws-7.0-고침|0|ub|linux-image-7.0.0-1021-aws|7.0.0-1021.22~24.04.1||7.0.0-1021-aws||USN-9766-1
+표-u24.04-aws-7.0-앞|2|ub|linux-image-7.0.0-1018-aws|7.0.0-1018.19~24.04.1||7.0.0-1018-aws||
+표-u24.04-azure-fde-7.0-고침|0|ub|linux-image-7.0.0-1023-azure-fde|7.0.0-1023.23~24.04.1||7.0.0-1023-azure-fde||USN-9766-1
+표-u24.04-azure-fde-7.0-앞|2|ub|linux-image-7.0.0-1020-azure-fde|7.0.0-1020.20~24.04.1||7.0.0-1020-azure-fde||
+표-u24.04-gcp-7.0-고침|0|ub|linux-image-7.0.0-1021-gcp|7.0.0-1021.23~24.04.1||7.0.0-1021-gcp||USN-9766-1
+표-u24.04-gcp-7.0-앞|2|ub|linux-image-7.0.0-1018-gcp|7.0.0-1018.20~24.04.1||7.0.0-1018-gcp||
+표-u24.04-oracle-7.0-고침|0|ub|linux-image-7.0.0-1020-oracle|7.0.0-1020.24~24.04.1||7.0.0-1020-oracle||USN-9766-1
+표-u24.04-oracle-7.0-앞|2|ub|linux-image-7.0.0-1017-oracle|7.0.0-1017.21~24.04.1||7.0.0-1017-oracle||
+표-u22.04-hwe-5.19|2|ub|linux-image-5.19.0-50-generic|5.19.0-50.50||5.19.0-50-generic|ubuntu_eol !ubuntu_vulnerable|지원이 끝난 계열
+표-u22.04-hwe-6.2|2|ub|linux-image-6.2.0-39-generic|6.2.0-39.40~22.04.1||6.2.0-39-generic|ubuntu_eol !ubuntu_vulnerable|지원이 끝난 계열
+표-u22.04-hwe-6.5|2|ub|linux-image-6.5.0-45-generic|6.5.0-45.45~22.04.1||6.5.0-45-generic|ubuntu_eol !ubuntu_vulnerable|지원이 끝난 계열
+표-u24.04-hwe-6.11|2|ub|linux-image-6.11.0-29-generic|6.11.0-29.29~24.04.1||6.11.0-29-generic|ubuntu_eol !ubuntu_vulnerable|지원이 끝난 계열
+표-tuxedo-6.5|6|ub|linux-image-6.5.0-10043-tuxedo|6.5.0-10043.47||6.5.0-10043-tuxedo|dpkg_backport !ubuntu_eol|같은 번호 꼴로 Ubuntu 가 아닌 곳이 지은 커널
+표-u22.04-lowlatency-64k|2|ub|linux-image-6.5.0-45-lowlatency-64k|6.5.0-45.45.1~22.04.1||6.5.0-45-lowlatency-64k|ubuntu_eol !ubuntu_vulnerable|지원이 끝난 계열
+표-tuxedo-6.17|6|ub|linux-image-6.17.0-124040-tuxedo|6.17.0-124040.40~24.04.1tux1||6.17.0-124040-tuxedo|dpkg_backport !ubuntu_eol|Ubuntu 가 아닌 곳이 다시 지은 커널
+ROWS
+tbl rhel alma9-nfs rhel : <<'ROWS'
+표-rhel10.3-고침|0|rpm|kernel-core|6.12.0-264.22.1.el10_3|Red Hat, Inc.|6.12.0-264.22.1.el10_3.x86_64||RHSA-2026:105695
+표-rhel10.3-앞|2|rpm|kernel-core|6.12.0-264.21.1.el10_3|Red Hat, Inc.|6.12.0-264.21.1.el10_3.x86_64||
+표-rhel10.2-eus-고침|0|rpm|kernel-core|6.12.0-211.78.1.el10_2|Red Hat, Inc.|6.12.0-211.78.1.el10_2.x86_64||RHSA-2026:104044
+표-rhel10.2-eus-앞|2|rpm|kernel-core|6.12.0-211.76.1.el10_2|Red Hat, Inc.|6.12.0-211.76.1.el10_2.x86_64||
+표-rhel10.0-eus-고침|0|rpm|kernel-core|6.12.0-55.121.1.el10_0|Red Hat, Inc.|6.12.0-55.121.1.el10_0.x86_64||RHSA-2026:104032
+표-rhel10.0-eus-앞|2|rpm|kernel-core|6.12.0-55.119.1.el10_0|Red Hat, Inc.|6.12.0-55.119.1.el10_0.x86_64||
+표-rhel9.9-고침|0|rpm|kernel-core|5.14.0-741.29.1.el9_9|Red Hat, Inc.|5.14.0-741.29.1.el9_9.x86_64||RHSA-2026:105696
+표-rhel9.9-앞|2|rpm|kernel-core|5.14.0-741.28.1.el9_9|Red Hat, Inc.|5.14.0-741.28.1.el9_9.x86_64||
+표-rhel9.8-eus-고침|0|rpm|kernel-core|5.14.0-687.69.2.el9_8|Red Hat, Inc.|5.14.0-687.69.2.el9_8.x86_64||RHSA-2026:104951
+표-rhel9.8-eus-앞|2|rpm|kernel-core|5.14.0-687.69.1.el9_8|Red Hat, Inc.|5.14.0-687.69.1.el9_8.x86_64||
+표-rhel9.6-eus-고침|0|rpm|kernel-core|5.14.0-570.161.1.el9_6|Red Hat, Inc.|5.14.0-570.161.1.el9_6.x86_64||RHSA-2026:104959
+표-rhel9.6-eus-앞|2|rpm|kernel-core|5.14.0-570.159.1.el9_6|Red Hat, Inc.|5.14.0-570.159.1.el9_6.x86_64||
+표-rhel9.4-e4s-고침|0|rpm|kernel-core|5.14.0-427.166.1.el9_4|Red Hat, Inc.|5.14.0-427.166.1.el9_4.x86_64||RHSA-2026:104677
+표-rhel9.4-e4s-앞|2|rpm|kernel-core|5.14.0-427.164.1.el9_4|Red Hat, Inc.|5.14.0-427.164.1.el9_4.x86_64||
+표-rhel9.2-e4s-고침|0|rpm|kernel-core|5.14.0-284.206.1.el9_2|Red Hat, Inc.|5.14.0-284.206.1.el9_2.x86_64||RHSA-2026:104738
+표-rhel9.2-e4s-앞|2|rpm|kernel-core|5.14.0-284.204.1.el9_2|Red Hat, Inc.|5.14.0-284.204.1.el9_2.x86_64||
+표-rhel9.2-e4s-rt-고침|0|rpm|kernel-rt-core|5.14.0-284.206.1.rt14.491.el9_2|Red Hat, Inc.|5.14.0-284.206.1.rt14.491.el9_2.x86_64||RHSA-2026:104737
+표-rhel9.2-e4s-rt-앞|2|rpm|kernel-rt-core|5.14.0-284.204.1.rt14.489.el9_2|Red Hat, Inc.|5.14.0-284.204.1.rt14.489.el9_2.x86_64||
+표-rhel8.10-고침|0|rpm|kernel-core|4.18.0-553.190.1.el8_10|Red Hat, Inc.|4.18.0-553.190.1.el8_10.x86_64||RHSA-2026:103817
+표-rhel8.10-앞|2|rpm|kernel-core|4.18.0-553.189.1.el8_10|Red Hat, Inc.|4.18.0-553.189.1.el8_10.x86_64||
+표-rhel8.10-rt-고침|0|rpm|kernel-rt-core|4.18.0-553.190.1.rt7.531.el8_10|Red Hat, Inc.|4.18.0-553.190.1.rt7.531.el8_10.x86_64||RHSA-2026:103838
+표-rhel8.10-rt-앞|2|rpm|kernel-rt-core|4.18.0-553.189.1.rt7.530.el8_10|Red Hat, Inc.|4.18.0-553.189.1.rt7.530.el8_10.x86_64||
+표-rhel8.8-tus-e4s-고침|0|rpm|kernel-core|4.18.0-477.182.1.el8_8|Red Hat, Inc.|4.18.0-477.182.1.el8_8.x86_64||RHSA-2026:104958
+표-rhel8.8-tus-e4s-앞|2|rpm|kernel-core|4.18.0-477.181.1.el8_8|Red Hat, Inc.|4.18.0-477.181.1.el8_8.x86_64||
+표-rhel8.6-aus-고침|0|rpm|kernel-core|4.18.0-372.230.1.el8_6|Red Hat, Inc.|4.18.0-372.230.1.el8_6.x86_64||RHSA-2026:104030
+표-rhel8.6-aus-앞|2|rpm|kernel-core|4.18.0-372.228.1.el8_6|Red Hat, Inc.|4.18.0-372.228.1.el8_6.x86_64||
+표-rhel8.4-aus-고침|0|rpm|kernel-core|4.18.0-305.222.1.el8_4|Red Hat, Inc.|4.18.0-305.222.1.el8_4.x86_64||RHSA-2026:104853
+표-rhel8.4-aus-앞|2|rpm|kernel-core|4.18.0-305.220.1.el8_4|Red Hat, Inc.|4.18.0-305.220.1.el8_4.x86_64||
+표-rhel7-els-고침|0|rpm|kernel|3.10.0-1160.172.1.el7|Red Hat, Inc.|3.10.0-1160.172.1.el7.x86_64||RHSA-2026:107000
+표-rhel7-els-앞|2|rpm|kernel|3.10.0-1160.170.1.el7|Red Hat, Inc.|3.10.0-1160.170.1.el7.x86_64||
+표-rhel7-els-rt-고침|0|rpm|kernel-rt|3.10.0-1160.172.1.rt56.1324.el7|Red Hat, Inc.|3.10.0-1160.172.1.rt56.1324.el7.x86_64||RHSA-2026:107001
+표-rhel7-els-rt-앞|2|rpm|kernel-rt|3.10.0-1160.170.1.rt56.1322.el7|Red Hat, Inc.|3.10.0-1160.170.1.rt56.1322.el7.x86_64||
+표-rhel9.0-e4s-앞|2|rpm|kernel-core|5.14.0-70.180.1.el9_0|Red Hat, Inc.|5.14.0-70.180.1.el9_0.x86_64||지원이 끝난 갈래
+표-rhel8.2-aus-앞|2|rpm|kernel-core|4.18.0-193.195.1.el8_2|Red Hat, Inc.|4.18.0-193.195.1.el8_2.x86_64||지원이 끝난 갈래
+표-rhel9.7-앞|2|rpm|kernel-core|5.14.0-611.55.1.el9_7|Red Hat, Inc.|5.14.0-611.55.1.el9_7.x86_64||지원이 끝난 갈래
+표-rhel10.1-앞|2|rpm|kernel-core|6.12.0-124.56.1.el10_1|Red Hat, Inc.|6.12.0-124.56.1.el10_1.x86_64||지원이 끝난 갈래
+표-rhel9.8-70.1|2|rpm|kernel-core|5.14.0-687.70.1.el9_8|Red Hat, Inc.|5.14.0-687.70.1.el9_8.x86_64||번호는 고친 69.2 보다 높지만 고침이 없다
+표-rhel9.0-rt-앞|2|rpm|kernel-rt-core|5.14.0-70.180.1.rt21.252.el9_0|Red Hat, Inc.|5.14.0-70.180.1.rt21.252.el9_0.x86_64||지원이 끝난 갈래
+표-rhel8.2-rt-앞|2|rpm|kernel-rt-core|4.18.0-193.128.1.rt13.179.el8_2|Red Hat, Inc.|4.18.0-193.128.1.rt13.179.el8_2.x86_64||연장 지원이 없는 부 버전의 실시간 커널
+표-rhel8.8-rt-앞|2|rpm|kernel-rt-core|4.18.0-477.27.1.rt7.290.el8_8|Red Hat, Inc.|4.18.0-477.27.1.rt7.290.el8_8.x86_64||고친 실시간 커널이 나오지 않은 부 버전
+표-rhel8.0-앞|2|rpm|kernel-core|4.18.0-80.11.2.el8_0|Red Hat, Inc.|4.18.0-80.11.2.el8_0.x86_64||지원이 끝난 부 버전
+표-rhel6|0|rpm|kernel|2.6.32-754.70.1.el6|Red Hat, Inc.|2.6.32-754.70.1.el6.x86_64|rhel6 !rhel_vulnerable|Red Hat 이 영향 없음으로 적었다
+ROWS
+tbl alma alma9-nfs rebuild : <<'ROWS'
+표-alma8-고침|0|rpm|kernel-core|4.18.0-553.190.1.el8_10|AlmaLinux|4.18.0-553.190.1.el8_10.x86_64||ALSA-2026:103817
+표-alma8-앞|2|rpm|kernel-core|4.18.0-553.189.1.el8_10|AlmaLinux|4.18.0-553.189.1.el8_10.x86_64||
+표-alma8-rt-고침|0|rpm|kernel-rt-core|4.18.0-553.190.1.rt7.531.el8_10|AlmaLinux|4.18.0-553.190.1.rt7.531.el8_10.x86_64||ALSA-2026:103838
+표-alma8-rt-앞|2|rpm|kernel-rt-core|4.18.0-553.189.1.rt7.530.el8_10|AlmaLinux|4.18.0-553.189.1.rt7.530.el8_10.x86_64||
+표-alma9-고침|0|rpm|kernel-core|5.14.0-741.29.1.el9_9|AlmaLinux|5.14.0-741.29.1.el9_9.x86_64||ALSA-2026:105696
+표-alma9-앞|2|rpm|kernel-core|5.14.0-741.28.1.el9_9|AlmaLinux|5.14.0-741.28.1.el9_9.x86_64||
+표-alma10-고침|0|rpm|kernel-core|6.12.0-264.22.1.el10_3|AlmaLinux|6.12.0-264.22.1.el10_3.x86_64||ALSA-2026:105695
+표-alma10-앞|2|rpm|kernel-core|6.12.0-264.21.1.el10_3|AlmaLinux|6.12.0-264.21.1.el10_3.x86_64||
+표-alma9.2-rt-앞|2|rpm|kernel-rt-core|5.14.0-284.30.1.rt14.315.el9_2|AlmaLinux|5.14.0-284.30.1.rt14.315.el9_2.x86_64||지원이 끝난 부 버전의 실시간 커널
+ROWS
+tbl rocky alma9-nfs rebuild : <<'ROWS'
+표-rocky8-고침|0|rpm|kernel-core|4.18.0-553.190.1.el8_10|Rocky|4.18.0-553.190.1.el8_10.x86_64||RLSA-2026:103817
+표-rocky8-앞|2|rpm|kernel-core|4.18.0-553.189.1.el8_10|Rocky|4.18.0-553.189.1.el8_10.x86_64||
+표-rocky8-rt-고침|0|rpm|kernel-rt-core|4.18.0-553.190.1.rt7.531.el8_10|Rocky|4.18.0-553.190.1.rt7.531.el8_10.x86_64||RLSA-2026:103838
+표-rocky8-rt-앞|2|rpm|kernel-rt-core|4.18.0-553.189.1.rt7.530.el8_10|Rocky|4.18.0-553.189.1.rt7.530.el8_10.x86_64||
+표-rocky8-security-고침|0|rpm|kernel-core|4.18.0-553.189.1.el8_10.0.2|Rocky|4.18.0-553.189.1.el8_10.0.2.x86_64||공지보다 먼저 낸 임시 수정판
+표-rocky8-security-앞|2|rpm|kernel-core|4.18.0-553.187.1.el8_10.0.1|Rocky|4.18.0-553.187.1.el8_10.0.1.x86_64||
+표-rocky9-고침|0|rpm|kernel-core|5.14.0-741.29.1.el9_9|Rocky Enterprise Software Foundation|5.14.0-741.29.1.el9_9.x86_64||RLSA-2026:105696
+표-rocky9-앞|2|rpm|kernel-core|5.14.0-741.28.1.el9_9|Rocky Enterprise Software Foundation|5.14.0-741.28.1.el9_9.x86_64||
+표-rocky9-security-고침|0|rpm|kernel-core|5.14.0-741.27.1.el9_9.0.1|Rocky Enterprise Software Foundation|5.14.0-741.27.1.el9_9.0.1.x86_64||공지보다 먼저 낸 임시 수정판
+표-rocky9-security-앞|2|rpm|kernel-core|5.14.0-741.26.1.el9_9.0.1|Rocky Enterprise Software Foundation|5.14.0-741.26.1.el9_9.0.1.x86_64||
+표-rocky10-고침|0|rpm|kernel-core|6.12.0-264.22.1.el10_3|Rocky Enterprise Software Foundation|6.12.0-264.22.1.el10_3.x86_64||RLSA-2026:105695
+표-rocky10-앞|2|rpm|kernel-core|6.12.0-264.21.1.el10_3|Rocky Enterprise Software Foundation|6.12.0-264.21.1.el10_3.x86_64||
+표-rocky10-security-고침|0|rpm|kernel-core|6.12.0-264.20.1.el10_3.0.2|Rocky Enterprise Software Foundation|6.12.0-264.20.1.el10_3.0.2.x86_64||공지보다 먼저 낸 임시 수정판
+표-rocky10-security-앞|2|rpm|kernel-core|6.12.0-264.20.1.el10_3.0.1|Rocky Enterprise Software Foundation|6.12.0-264.20.1.el10_3.0.1.x86_64||
+표-rocky9.0-rt-앞|2|rpm|kernel-rt-core|5.14.0-70.30.1.rt21.102.el9|Rocky Enterprise Software Foundation|5.14.0-70.30.1.rt21.102.el9.x86_64||지원이 끝난 부 버전의 실시간 커널 — 꼬리에 부 버전이 없다
+표-rocky9-security-28|0|rpm|kernel-core|5.14.0-741.28.1.el9_9.0.1|Rocky Enterprise Software Foundation|5.14.0-741.28.1.el9_9.0.1.x86_64||같은 숫자의 정규 741.28.1.el9_9 는 영향 버전이다
+표-rocky10-security-21|0|rpm|kernel-core|6.12.0-264.21.1.el10_3.0.1|Rocky Enterprise Software Foundation|6.12.0-264.21.1.el10_3.0.1.x86_64||같은 숫자의 정규 264.21.1.el10_3 은 영향 버전이다
+ROWS
+tbl oracle alma9-nfs rebuild : <<'ROWS'
+표-ol8-rhck-고침|0|rpm|kernel-core|4.18.0-553.190.1.el8_10|Oracle America|4.18.0-553.190.1.el8_10.x86_64||ELSA-2026-103817
+표-ol8-rhck-앞|2|rpm|kernel-core|4.18.0-553.189.1.el8_10|Oracle America|4.18.0-553.189.1.el8_10.x86_64||
+표-ol9-rhck-고침|0|rpm|kernel-core|5.14.0-741.29.1.el9_9|Oracle America|5.14.0-741.29.1.el9_9.x86_64||ELSA-2026-105696
+표-ol9-rhck-앞|2|rpm|kernel-core|5.14.0-741.28.1.el9_9|Oracle America|5.14.0-741.28.1.el9_9.x86_64||
+표-ol9-modrhck-고침|0|rpm|kernel-core|5.14.0-741.29.1.0.1.el9_9|Oracle America|5.14.0-741.29.1.0.1.el9_9.x86_64||ELBA-2026-105696-1
+표-ol9-modrhck-앞|2|rpm|kernel-core|5.14.0-741.28.1.0.1.el9_9|Oracle America|5.14.0-741.28.1.0.1.el9_9.x86_64||
+표-ol10-rhck-고침|0|rpm|kernel-core|6.12.0-264.22.1.el10_3|Oracle America|6.12.0-264.22.1.el10_3.x86_64||ELSA-2026-105695
+표-ol10-rhck-앞|2|rpm|kernel-core|6.12.0-264.21.1.el10_3|Oracle America|6.12.0-264.21.1.el10_3.x86_64||
+표-ol7-uek6-고침|0|rpm|kernel-uek|5.4.17-2136.361.4.5.el7uek|Oracle America|5.4.17-2136.361.4.5.el7uek.x86_64||ELSA-2026-500699
+표-ol7-uek6-앞|2|rpm|kernel-uek|5.4.17-2136.361.4.4.el7uek|Oracle America|5.4.17-2136.361.4.4.el7uek.x86_64||
+표-ol8-uek6-고침|0|rpm|kernel-uek|5.4.17-2136.361.4.5.el8uek|Oracle America|5.4.17-2136.361.4.5.el8uek.x86_64||ELSA-2026-500699
+표-ol8-uek6-앞|2|rpm|kernel-uek|5.4.17-2136.361.4.4.el8uek|Oracle America|5.4.17-2136.361.4.4.el8uek.x86_64||
+표-ol8-uek7-고침|0|rpm|kernel-uek-core|5.15.0-326.224.5.3.el8uek|Oracle America|5.15.0-326.224.5.3.el8uek.x86_64||ELSA-2026-500698
+표-ol8-uek7-앞|2|rpm|kernel-uek-core|5.15.0-326.224.5.2.el8uek|Oracle America|5.15.0-326.224.5.2.el8uek.x86_64||
+표-ol9-uek7-고침|0|rpm|kernel-uek-core|5.15.0-326.224.5.3.el9uek|Oracle America|5.15.0-326.224.5.3.el9uek.x86_64||ELSA-2026-500698
+표-ol9-uek7-앞|2|rpm|kernel-uek-core|5.15.0-326.224.5.2.el9uek|Oracle America|5.15.0-326.224.5.2.el9uek.x86_64||
+표-ol9-uek8-고침|0|rpm|kernel-uek-core|6.12.0-208.112.5.4.el9uek|Oracle America|6.12.0-208.112.5.4.el9uek.x86_64||ELSA-2026-500697
+표-ol9-uek8-앞|2|rpm|kernel-uek-core|6.12.0-208.112.5.3.el9uek|Oracle America|6.12.0-208.112.5.3.el9uek.x86_64||
+표-ol10-uek8-고침|0|rpm|kernel-uek-core|6.12.0-208.112.5.4.el10uek|Oracle America|6.12.0-208.112.5.4.el10uek.x86_64||ELSA-2026-500697
+표-ol10-uek8-앞|2|rpm|kernel-uek-core|6.12.0-208.112.5.3.el10uek|Oracle America|6.12.0-208.112.5.3.el10uek.x86_64||
+표-ol8.0-앞|2|rpm|kernel-core|4.18.0-80.11.2.el8_0|Oracle America|4.18.0-80.11.2.el8_0.x86_64||지원이 끝난 부 버전
+ROWS
+tbl amazon alma9-nfs amazon : <<'ROWS'
+표-al2023-6.1-고침|0|rpm|kernel|1:6.1.190-237.446.amzn2023|Amazon Linux|6.1.190-237.446.amzn2023.x86_64||ALAS2023-2026-3540
+표-al2023-6.1-앞|2|rpm|kernel|1:6.1.190-237.442.amzn2023|Amazon Linux|6.1.190-237.442.amzn2023.x86_64||
+표-al2023-6.12-고침|0|rpm|kernel6.12|1:6.12.115-140.213.amzn2023|Amazon Linux|6.12.115-140.213.amzn2023.x86_64||ALAS2023-2026-3539
+표-al2023-6.12-앞|2|rpm|kernel6.12|1:6.12.115-140.210.amzn2023|Amazon Linux|6.12.115-140.210.amzn2023.x86_64||
+표-al2023-6.18-고침|0|rpm|kernel6.18|1:6.18.62-127.179.amzn2023|Amazon Linux|6.18.62-127.179.amzn2023.x86_64||ALAS2023-2026-3538
+표-al2023-6.18-앞|2|rpm|kernel6.18|1:6.18.56-126.188.amzn2023|Amazon Linux|6.18.56-126.188.amzn2023.x86_64||
+표-al2-4.14-고침|0|rpm|kernel|4.14.355-287.771.amzn2|Amazon Linux|4.14.355-287.771.amzn2.x86_64||ALAS2-2026-4166
+표-al2-4.14-앞|2|rpm|kernel|4.14.355-287.769.amzn2|Amazon Linux|4.14.355-287.769.amzn2.x86_64||
+표-al2-5.4-고침|0|rpm|kernel|5.4.302-229.521.amzn2|Amazon Linux|5.4.302-229.521.amzn2.x86_64||ALAS2KERNEL-5.4-2026-139
+표-al2-5.4-앞|2|rpm|kernel|5.4.302-229.517.amzn2|Amazon Linux|5.4.302-229.517.amzn2.x86_64||
+표-al2-5.10-고침|0|rpm|kernel|5.10.273-275.1137.amzn2|Amazon Linux|5.10.273-275.1137.amzn2.x86_64||ALAS2KERNEL-5.10-2026-140
+표-al2-5.10-앞|2|rpm|kernel|5.10.273-275.1133.amzn2|Amazon Linux|5.10.273-275.1133.amzn2.x86_64||
+표-al2-5.15-고침|0|rpm|kernel|5.15.224-160.267.amzn2|Amazon Linux|5.15.224-160.267.amzn2.x86_64||ALAS2KERNEL-5.15-2026-123
+표-al2-5.15-앞|2|rpm|kernel|5.15.224-160.263.amzn2|Amazon Linux|5.15.224-160.263.amzn2.x86_64||
+표-al2023-6.1-epoch없음|2|rpm|kernel|6.1.141-165.249.amzn2023|Amazon Linux|6.1.141-165.249.amzn2023.x86_64||epoch 가 붙기 전의 마지막 버전
+표-al2023-6.12-epoch없음|2|rpm|kernel6.12|6.12.35-55.103.amzn2023|Amazon Linux|6.12.35-55.103.amzn2023.x86_64||epoch 가 붙기 전의 마지막 버전
+ROWS
+tbl suse alma9-nfs suse "$SUSE_NFS" <<'ROWS'
+표-sles15sp7-default-고침|0|suse|kernel-default|6.4.0-150700.53.97.1|SUSE LLC <https://www.suse.com/>|6.4.0-150700.53.97-default||SUSE-SU-2026:5762-1
+표-sles15sp7-default-앞|2|suse|kernel-default|6.4.0-150700.53.90.1|SUSE LLC <https://www.suse.com/>|6.4.0-150700.53.90-default||
+표-sles15sp7-rt-고침|0|suse|kernel-rt|6.4.0-150700.7.89.1|SUSE LLC <https://www.suse.com/>|6.4.0-150700.7.89-rt||SUSE-SU-2026:5707-1
+표-sles15sp7-rt-앞|2|suse|kernel-rt|6.4.0-150700.7.84.1|SUSE LLC <https://www.suse.com/>|6.4.0-150700.7.84-rt||
+표-sles15sp6-ltss-default-고침|0|suse|kernel-default|6.4.0-150600.23.149.1|SUSE LLC <https://www.suse.com/>|6.4.0-150600.23.149-default||SUSE-SU-2026:5704-1
+표-sles15sp6-ltss-default-앞|2|suse|kernel-default|6.4.0-150600.23.146.1|SUSE LLC <https://www.suse.com/>|6.4.0-150600.23.146-default||
+표-sles15sp5-ltss-default-고침|0|suse|kernel-default|5.14.21-150500.55.203.2|SUSE LLC <https://www.suse.com/>|5.14.21-150500.55.203-default||SUSE-SU-2026:5706-1
+표-sles15sp5-ltss-default-앞|2|suse|kernel-default|5.14.21-150500.55.198.1|SUSE LLC <https://www.suse.com/>|5.14.21-150500.55.198-default||
+표-slemicro5.5-rt-고침|0|suse|kernel-rt|5.14.21-150500.13.175.1|SUSE LLC <https://www.suse.com/>|5.14.21-150500.13.175-rt||SUSE-SU-2026:5709-1
+표-slemicro5.5-rt-앞|2|suse|kernel-rt|5.14.21-150500.13.170.1|SUSE LLC <https://www.suse.com/>|5.14.21-150500.13.170-rt||
+표-sles15sp4-ltss-default-고침|0|suse|kernel-default|5.14.21-150400.24.252.1|SUSE LLC <https://www.suse.com/>|5.14.21-150400.24.252-default||SUSE-SU-2026:5755-1
+표-sles15sp4-ltss-default-앞|2|suse|kernel-default|5.14.21-150400.24.249.1|SUSE LLC <https://www.suse.com/>|5.14.21-150400.24.249-default||
+표-slemicro5.4-rt-고침|0|suse|kernel-rt|5.14.21-150400.15.198.2|SUSE LLC <https://www.suse.com/>|5.14.21-150400.15.198-rt||SUSE-SU-2026:5705-1
+표-slemicro5.4-rt-앞|2|suse|kernel-rt|5.14.21-150400.15.195.1|SUSE LLC <https://www.suse.com/>|5.14.21-150400.15.195-rt||
+표-sles12sp5-ltss-default-고침|0|suse|kernel-default|4.12.14-122.344.1|SUSE LLC <https://www.suse.com/>|4.12.14-122.344-default||SUSE-SU-2026:5757-1
+표-sles12sp5-ltss-default-앞|2|suse|kernel-default|4.12.14-122.339.1|SUSE LLC <https://www.suse.com/>|4.12.14-122.339-default||
+표-sles16.0-고침|0|suse|kernel-default|6.12.0-160000.42.1|SUSE LLC <https://www.suse.com/>|6.12.0-160000.42-default||SUSE-SU-2026:25295-1
+표-sles16.0-앞|2|suse|kernel-default|6.12.0-160000.41.1|SUSE LLC <https://www.suse.com/>|6.12.0-160000.41-default||
+표-slmicro6.2-rt-고침|0|suse|kernel-rt|6.12.0-160000.42.1|SUSE LLC <https://www.suse.com/>|6.12.0-160000.42-rt||SUSE-SU-2026:24978-1
+표-slmicro6.2-rt-앞|2|suse|kernel-rt|6.12.0-160000.41.1|SUSE LLC <https://www.suse.com/>|6.12.0-160000.41-rt||
+표-leap16.0-azure-고침|0|suse|kernel-azure|6.12.0-160000.42.1|SUSE LLC <https://www.suse.com/>|6.12.0-160000.42-azure||openSUSE-Leap-16.0-2241
+표-leap16.0-azure-앞|2|suse|kernel-azure|6.12.0-160000.41.1|SUSE LLC <https://www.suse.com/>|6.12.0-160000.41-azure||
+표-sles16.1-고침|0|suse|kernel-default|6.12.0-160100.10.1|SUSE LLC <https://www.suse.com/>|6.12.0-160100.10-default||SUSE-SU-2026:25773-1
+표-sles16.1-앞|2|suse|kernel-default|6.12.0-160100.9.1|SUSE LLC <https://www.suse.com/>|6.12.0-160100.9-default||
+표-leap16.1-azure-고침|0|suse|kernel-azure|6.12.0-160100.10.1|SUSE LLC <https://www.suse.com/>|6.12.0-160100.10-azure||openSUSE-Leap-16.1-235
+표-leap16.1-azure-앞|2|suse|kernel-azure|6.12.0-160100.9.1|SUSE LLC <https://www.suse.com/>|6.12.0-160100.9-azure||
+표-sles16.1-nvidia64kb-고침|0|suse|kernel-nvidia64kb|6.12.0-160100.9.1|SUSE LLC <https://www.suse.com/>|6.12.0-160100.9-nvidia64kb||SUSE-SU-2026:25755-1 · openSUSE-Leap-16.1-267
+표-sles16.1-nvidia64kb-앞|2|suse|kernel-nvidia64kb|6.12.0-160100.8.1|SUSE LLC <https://www.suse.com/>|6.12.0-160100.8-nvidia64kb||
+표-slmicro6.0-6.1-default-고침|0|suse|kernel-default|6.4.0-159998.58.1|SUSE LLC <https://www.suse.com/>|6.4.0-159998.58-default||SUSE-SU-2026:25093-1 · SUSE-SU-2026:24996-1
+표-slmicro6.0-6.1-default-앞|2|suse|kernel-default|6.4.0-159998.56.1|SUSE LLC <https://www.suse.com/>|6.4.0-159998.56-default||
+표-slmicro6.0-6.1-rt-고침|0|suse|kernel-rt|6.4.0-159998.57.1|SUSE LLC <https://www.suse.com/>|6.4.0-159998.57-rt||SUSE-SU-2026:25094-1 · SUSE-SU-2026:24997-1
+표-slmicro6.0-6.1-rt-앞|2|suse|kernel-rt|6.4.0-159998.55.1|SUSE LLC <https://www.suse.com/>|6.4.0-159998.55-rt||
+표-leap15.6-앞|2|suse|kernel-default|6.4.0-150600.23.103.1|SUSE LLC <https://www.suse.com/>|6.4.0-150600.23.103-default||지원이 끝난 갈래
+표-slemicro5.3-앞|2|suse|kernel-default|5.14.21-150400.24.246.1|SUSE LLC <https://www.suse.com/>|5.14.21-150400.24.246-default||고친 커널이 나오지 않은 제품
+표-sles15sp3-ltss-앞|2|suse|kernel-default|5.3.18-150300.59.229.3|SUSE LLC <https://www.suse.com/>|5.3.18-150300.59.229-default||고친 버전이 없는 갈래
+표-sles15sp2-ltss-앞|2|suse|kernel-default|5.3.18-150200.24.245.1|SUSE LLC <https://www.suse.com/>|5.3.18-150200.24.245-default||고친 버전이 없는 갈래
+표-sles15sp1-ltss-앞|2|suse|kernel-default|4.12.14-150100.197.168.1|SUSE LLC <https://www.suse.com/>|4.12.14-150100.197.168-default||고친 버전이 없는 갈래
+표-sles15sp7-첫버전|2|suse|kernel-default|6.4.0-150700.51.1|SUSE LLC <https://www.suse.com/>|6.4.0-150700.51-default||번호가 한 칸 짧은 첫 버전
+표-sles15sp7-azure-첫버전|2|suse|kernel-azure|6.4.0-150700.18.9|SUSE LLC <https://www.suse.com/>|6.4.0-150700.18-azure||번호가 한 칸 짧은 첫 버전
+표-sles12sp5-첫버전|2|suse|kernel-default|4.12.14-120.1|SUSE LLC <https://www.suse.com/>|4.12.14-120-default||번호가 한 칸 짧은 첫 버전
+표-slmicro6.0-첫버전|2|suse|kernel-default|6.4.0-17.1|SUSE LLC <https://www.suse.com/>|6.4.0-17-default||서비스 팩 숫자가 없던 때의 번호
+표-sles15sp6-azure|6|suse|kernel-azure|6.4.0-150600.8.58.1|SUSE LLC <https://www.suse.com/>|6.4.0-150600.8.58-azure|suse_kernel !run_suse_vulnerable !run_suse_fixed !run_linked|SUSE 의 표에 없는 갈래
+표-sles12sp5-rt|6|suse|kernel-rt|4.12.14-10.203.1|SUSE LLC <https://www.suse.com/>|4.12.14-10.203-rt|suse_kernel !run_suse_vulnerable !run_suse_fixed !run_linked|SUSE 의 표에 없는 갈래
+표-sles15sp7-ptf|6|suse|kernel-default|6.4.0-150700.53.90.1.PTF.1234567|SUSE LLC <https://www.suse.com/>|6.4.0-150700.53.90.1.PTF.1234567-default|suse_kernel !run_suse_vulnerable !run_suse_fixed !run_linked|지원 요청으로 받은 개별 커널 — 번호로 가르지 못한다
+ROWS
 echo "── S. 화면 · 결과 ──"
 if [ "$JUDGE" = 1 ]; then
     # 찾은 줄 **바로 아래 줄**이 그 문구다(코어 1.13.0 의 `label`).
@@ -697,36 +1036,40 @@ if [ "$JUDGE" = 1 ]; then
     }
     # 영향 판 줄은 판정식이 서는 줄이라 그 커널로 돈다 — 문구 머리가 '지금 도는' 이다(고친 판 · 공지 없음 줄은 빌드가 다를 때
     # 틀린 말이 되어 그대로 둔다).
-    s1d=$(screen_under 가-TD2 "$TP" '지금 도는 Debian 커널 — CVE-2026-99362 의 영향 판이고 Debian 의 고친 판(6.12.117-1 · 7.3.3-1)보다 낮')
-    s1f=$(screen_under F2 'kernel-core' '지금 도는 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
-    s1u=$(screen_under U4 'linux-image-6.14.0-37-generic' '지금 도는 Ubuntu 24.04 HWE 커널(6.14 · 6.17) — 지원이 끝나 CVE-2026-99362 를 고치지 않습니다')
-    s1r=$(screen_under R3 'kernel-core' '지금 도는 RHEL 8.10 커널 — CVE-2026-99362 의 영향 판이고 RHSA-2026:103817 의 고친 판(4.18.0-553.190.1.el8_10)보다 낮습니다')
-    s1a=$(screen_under A2 '6.12.116-0-lts' '지금 도는 Alpine 커널 — CVE-2026-99362 의 영향 판이고 상류의 고친 판(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
-    check "S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구" "$([ "$s1d$s1f$s1u$s1r$s1a" = 11111 ] && echo 1 || echo 0)" \
-        "Debian 가-TD2 $s1d · 상류 F2 $s1f · HWE U4 $s1u · RHEL 8.10 R3 $s1r · Alpine A2 $s1a"
-    W1='지금 도는 커널은 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않은 갈래입니다'
+    s1d=$(screen_under 가-TD2 "$TP" '지금 도는 Debian 커널 — CVE-2026-99362 의 영향 버전이고 Debian 의 고친 버전(6.1.192-3 · 6.12.117-1 · 7.3.3-1')
+    s1f=$(screen_under F2 'kernel-core' '지금 도는 커널 — CVE-2026-99362 의 영향 버전이고 상류의 고친 버전(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
+    s1u=$(screen_under U4 'linux-image-6.14.0-37-generic' '지금 도는 Ubuntu 커널(5.19 · 6.2 · 6.5 · 6.11 · 6.14 · 6.17) — 지원이 끝나 CVE-2026-99362 를 고치지 않습니다')
+    s1v=$(screen_under 표-u26.04-앞 'linux-image-7.0.0-44-generic' '지금 도는 Ubuntu 커널 — CVE-2026-99362 의 영향 버전이고 이 커널 갈래의 고친 버전보다 낮습니다')
+    s1r=$(screen_under R3 'kernel-core' '지금 도는 RHEL 커널 — CVE-2026-99362 의 영향 버전이고 Red Hat 의 고친 버전보다 낮습니다')
+    s1c=$(screen_under R1 'kernel-core' '지금 도는 AlmaLinux · Rocky Linux · Oracle Linux 커널 — CVE-2026-99362 의 영향 버전이고 고친 버전보다 낮습니다')
+    s1m=$(screen_under L2 'kernel' '지금 도는 Amazon Linux 커널 — CVE-2026-99362 의 영향 버전이고 이 갈래의 고친 버전보다 낮습니다')
+    s1s=$(screen_under L5 '6.4.0-150700.53.78-default' '지금 도는 SUSE 커널 — CVE-2026-99362 의 영향 버전이고 SUSE 의 고친 버전보다 낮거나 고치지 않는 갈래(15 SP1 ~ SP3)입니다')
+    s1a=$(screen_under A2 '6.12.116-0-lts' '지금 도는 Alpine 커널 — CVE-2026-99362 의 영향 버전이고 상류의 고친 버전(6.12.117 · 6.18.61 · 7.3.2 등)이 아닙니다')
+    check "S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구" "$([ "$s1d$s1f$s1u$s1v$s1r$s1c$s1m$s1s$s1a" = 111111111 ] && echo 1 || echo 0)" \
+        "Debian 가-TD2 $s1d · 상류 F2 $s1f · Ubuntu 지원 끝 U4 $s1u · Ubuntu 표-u26.04-앞 $s1v · RHEL R3 $s1r · AlmaLinux R1 $s1c · Amazon L2 $s1m · SUSE L5 $s1s · Alpine A2 $s1a"
+    W1='지금 도는 커널은 배포판이 CVE-2026-99362 를 고친 커널을 아직 내지 않았거나, 그 고친 버전을 이 룰이 알지 못하는 갈래입니다'
     W2='이 룰이 지금 도는 커널(uname -r)을 깔린 커널 패키지와 잇지 못했습니다'
     W3='지금 도는 커널의 패키지가 이 룰이 가르지 못하는 커널 패키지입니다'
     W4='지금 도는 커널이 같은 이름으로 깔린 커널 패키지의 버전으로 지어진 것이 아닙니다'
-    # 잇지 못함 줄만 서는 칸(SUSE · WSL · 직접 지은 커널)에도 완화 할 일이 화면에 남는다 — 공지 없음 줄(W1)이 서지 않는 칸이다.
+    # 잇지 못함 줄만 서는 칸(SUSE · WSL · 직접 지은 커널)에도 완화 할 일이 화면에 남는다 — 모르는 갈래 줄(W1)이 서지 않는 칸이다.
     W2T='그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오'
     s2=""
-    for c in D4 U1 R1; do json_has "$c" "$W1" || s2="$s2 공지없음:$c"; done
-    for c in D7 K2 L5 가-D2 가-A1; do
+    for c in D12 U1 U8 C1 F4 D9a; do json_has "$c" "$W1" || s2="$s2 모르는갈래:$c"; done
+    for c in D7 K2 L6 L7 L8 가-D2 가-A1; do
         { json_has "$c" "$W2" && json_has "$c" "$W2T" && ! json_has "$c" "$W1"; } || s2="$s2 잇지못함:$c"
     done
     # 이은 칸에는 잇지 못함 까닭이 붙지 않는다(이음 셋에서 이름이 빠지면 이은 기계에 틀린 지시가 붙는다).
-    for c in D4 D9a U1 R1 L3a L3b B1 B3 B4; do json_has "$c" "$W2" && s2="$s2 잇지못함이붙음:$c"; done
+    for c in D12 D9a U1 C1 L3a L3b B1 B3 B4; do json_has "$c" "$W2" && s2="$s2 잇지못함이붙음:$c"; done
     for c in L3a L3b; do json_has "$c" "$W3" || s2="$s2 가르지못함:$c"; done
     for c in B1 B3 B4 가-TD1 가-TU2; do json_has "$c" "$W4" || s2="$s2 빌드:$c"; done
     check "S2 확인 필요 까닭 넷(결과 파일)" "$([ -z "$s2" ] && echo 1 || echo 0)" \
-        "공지 없음 D4 · U1 · R1 / 잇지 못함 D7 · K2 · L5 · 가-D2 · 가-A1(완화 문장까지) / 잇지 못함이 없음 D4 · D9a · U1 · R1 · L3a · L3b · B1 · B3 · B4 / 가르지 못함 L3a · L3b / 이은 판으로 돌지 않음 B1 · B3 · B4 · 가-TD1 · 가-TU2${s2:+ — 어긋난 곳:$s2}"
+        "모르는 갈래 D12 · U1 · U8 · C1 · F4 · D9a / 잇지 못함 D7 · K2 · L6 · L7 · L8 · 가-D2 · 가-A1(완화 문장까지) / 잇지 못함이 없음 D12 · D9a · U1 · C1 · L3a · L3b · B1 · B3 · B4 / 가르지 못함 L3a · L3b / 이은 판으로 돌지 않음 B1 · B3 · B4 · 가-TD1 · 가-TU2${s2:+ — 어긋난 곳:$s2}"
     # 대상이 있는 0 칸에는 '대상 없음' 안내가 나오지 않는다(화면이 있어야 잰다 — 없으면 실패).
     s3=1; s3n=""
-    for c in 가-D6 가-R2 D1 D5 U2 F1 A1; do
+    for c in 가-D6 가-R2 D1 D5 U2 F1 A1 표-sles15sp7-default-고침; do
         if [ ! -s "$OUT/cases/$c/screen.txt" ] || grep -qF -- "$NONE_MSG" "$OUT/cases/$c/screen.txt"; then s3=0; s3n="$s3n $c"; fi
     done
-    check "S3 대상이 있는 0 칸에 '대상 없음' 안내 없음" "$s3" "가-D6 · 가-R2 · D1 · D5 · U2 · F1 · A1${s3n:+ — 어긋남:$s3n}"
+    check "S3 대상이 있는 0 칸에 '대상 없음' 안내 없음" "$s3" "가-D6 · 가-R2 · D1 · D5 · U2 · F1 · A1 · 표-sles15sp7-default-고침${s3n:+ — 어긋남:$s3n}"
 
     # V1 — 자리 채우기 칸을 두 길로: 같은 컨테이너의 collect 에 호스트 커널(위 P 의 값 그대로)을 주입한 evaluate 가 scan 과
     # 종료 코드 · 감지 id 가 같아야 한다. TD 는 호스트 build 를, TU 는 호스트 signature 를 견주는 대조를 탄다.
