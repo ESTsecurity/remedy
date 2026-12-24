@@ -13,7 +13,7 @@
 # - 스킬 폴더째 삭제(설명서 · 그림 등은 남는다) · 작업 폴더 안의 스킬 · 로그온하지 않은 사용자의 레지스트리 값 · 자격 증명 교체
 schema_version: 1
 id: leaderboardcoup-3-clean-windows
-version: 0.1.0
+version: 0.1.1
 min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
 platforms: [windows]
 added: "2026-12-24"
@@ -31,8 +31,8 @@ references:
   - "https://www.air.security/blog-posts/trojanpony"
 must_do:
   - { ko: "치료했으면 악성 스킬을 폴더째 지우고 다시 시작해 재검사하십시오.", en: "If treated, delete malicious skill folders, restart and rescan." }
-  - { ko: "다른 기기에서 비밀번호와 코인 지갑을 바꾸고 전부 로그아웃하십시오.", en: "On another device: new passwords, sign out all, new crypto wallet." }
-  - { ko: "악성 파일이 나왔거나 스킬이 실행됐으면 Windows 를 재설치하십시오.", en: "Reinstall Windows if malware was found or the skill has run." }
+  - { ko: "다른 기기로 암호, 지갑, 모든 API 키를 바꾸고 다 로그아웃하십시오.", en: "Another device: new passwords, all API keys, wallet; sign out all." }
+  - { ko: "백신으로 전체 검사하고, 백도어가 나왔으면 재설치를 검토하십시오.", en: "Run a full antivirus scan; consider a reinstall if backdoored." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # 1-check 의 사용자 폴더 · 레지스트리 자리와 같다(자리마다의 근거는 그쪽 주석).
@@ -130,7 +130,7 @@ detect:
                     - "ca8de5af4a61204c137406a6469f58f929d0c8efacb056fb8fafc7d6ba690d3e"  # JFrog · SafeDep · StepSecurity — 덧붙이기 전의 탈취기
                     - "ab5b768a75e2d45bb3c4256e2ab81bb2e9e4a80ca1c50b5838e022b09e01b6af"  # JFrog — 백도어
                 - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_stealer" }
-    label: { ko: "LeaderboardCoup 의 악성코드 파일(정보 탈취 · 백도어)", en: "LeaderboardCoup malware file (infostealer or backdoor)" }
+    label: { ko: "LeaderboardCoup 의 악성코드 파일", en: "LeaderboardCoup malware file" }
   - id: backdoor-setting
     subject: registry_value
     where:

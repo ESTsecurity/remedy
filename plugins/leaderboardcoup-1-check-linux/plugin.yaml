@@ -1,0 +1,237 @@
+# LeaderboardCoup 점검(Linux) — 탐지만
+#
+# AI 코딩 에이전트(Claude Code · Cursor · Codex 등)의 스킬 장터 skills.sh 에 올라온 악성 스킬이 Linux(WSL 포함)의 사용자 폴더에
+# 남아 있는지 찾는다. **치료하지 않는다.** 스킬은 OS 와 무관하게 같은 파일을 담아 오므로 스킬을 보는 규칙은 Windows 룰
+# (leaderboardcoup-1-check-windows)과 같다. Linux 에는 실행 파일이 놓이지 않고 지속성도 공개된 것이 없어(JFrog · SafeDep) 그 룰의
+# 파일 · 예약 작업 · 백신 예외 · 레지스트리 · 프로세스 근거는 없다.
+#
+# 스킬이 실행된 Linux 에서 일어나는 일(JFrog 2026-12-23 갱신본 · SafeDep 12-21): 탈취기를 놓거나 파일을 훔치지 않는다. 다만 변종에
+# 따라 컴퓨터 이름 · 사용자 이름 · OS 정보를 공격자에게 보내고, 자기 파일을 깨끗해 보이는 것으로 덮는다. Windows 드라이브가 보이는
+# Linux(WSL 등)에서는 앞선 변종이 그 드라이브에 탈취기를 놓으려 한다.
+#
+# # 판정 — 독립 근거마다 홀로 위협(docs/긴급-대응.md '사람의 자리' 의 악성코드 판정식)
+#
+# | 근거 | 결과 |
+# |---|---|
+# | 스킬 폴더 안 도우미 파일(`node_modules/…/index.js`)의 해시 · 내용(로더 · 실행 뒤 남는 파일) · 가짜 패키지 이름 | 위협(2) — 악성 스킬 |
+# | skills CLI 의 설치 기록이 캠페인의 사이트 · 저장소를 가리킨다 | 흔적(0) — 과거에 설치한 기록이다. 지금 있다는 근거가 아니다 |
+# | 스킬이 담아 온 보통 패키지 | 흔적(0) — 정상 스킬에도 있을 수 있다 |
+#
+# # 이 룰이 보지 않는 것 — RELEASE.md 와 위협별 안내 '못 보는 것' 에 꼴마다 적었다
+#
+# - **작업 폴더(프로젝트) 안에 설치한 스킬** — skills CLI 의 기본 설치 자리다. 디스크 전체를 걸어야 해 이 룰은 보지 않는다
+# - `/home` **바로 아래**의 폴더와 `/root` 가 아닌 홈(`/home/<도메인>/<사용자>` · 다른 자리로 이은 링크인 홈 포함) · 64개를 넘는 홈 · 환경
+#   변수로 옮긴 스킬 폴더 · 스킬 하나를 이은 링크가 아래 뿌리 밖을 가리키는 것 · 도우미 파일이 링크인 것(가짜 이름이면 본다)
+# - 이미 전송된 정보 · 네트워크 지표 · WSL 에서 본 Windows 드라이브(그쪽은 Windows 룰이 Windows 에서 본다)
+schema_version: 1
+id: leaderboardcoup-1-check-linux
+version: 0.1.0
+min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
+platforms: [linux]
+added: "2026-12-24"
+name:
+  ko: "LeaderboardCoup 점검 (탐지만 · skills.sh 악성 스킬)"
+  en: "LeaderboardCoup check (detect only, malicious AI skills)"
+# 첫 칸은 릴리스 본문 · 위협 표의 참고 링크가 된다 — Windows 룰과 같은 주소라 위협 표에서 한 줄로 합쳐진다.
+references:
+  - "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/"
+  - "https://safedep.io/blog/malicious-agent-skills-skills-sh-infostealer"
+  - "https://www.stepsecurity.io/blog/fake-ai-agent-skills-topped-skills-sh-and-dropped-a-windows-infostealer"
+  - "https://snyk.io/blog/leaderboardcoup-skills-sh-malicious-agent-skills/"
+  - "https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh"
+# 찾은 뒤 사람이 할 일 — 메뉴의 검사 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다. Windows 룰의 암호 · 지갑 · API 키 교체와 백신 검사 ·
+# 재설치 검토는 옮기지 않았다 — Linux 에서는 탈취기가 돌지 않는다(WSL 의 교체는 위협별 안내가 맡는다). 차례가 곧 할 일의 차례다 — 지운
+# 뒤에는 다시 검사해도 경로와 실행 여부를 알 수 없어 알리기가 먼저이고, Windows 드라이브가 보이는 Linux 는 JFrog("assume the stealer ran …
+# Isolate the machine.")가 네트워크 끊기를 맨 앞에 두고 Vercel 도 끊으라고 적는다("including WSL, treat the machine as potentially
+# compromised. Isolate it from the network."). 스킬은 폴더째 지운다 — 화면이 보이는 것은 그 안의 index.js 경로라 그 파일만 지우면 남은
+# 설명서를 에이전트가 다시 따른다. 자세한 차례는 위협별 안내에 있다.
+must_do:
+  - { ko: "회사 컴퓨터이면 지우기 전에 담당자에게 알리십시오.", en: "On a company computer, tell your contact before deleting." }
+  - { ko: "WSL 이면 네트워크를 끊고 Windows 쪽도 remedy 로 검사하십시오.", en: "On WSL, go offline and check the Windows side with remedy too." }
+  - { ko: "찾은 악성 스킬을 폴더째 모든 에이전트에서 지우십시오.", en: "Delete the whole malicious skill folder from every agent." }
+
+# ── 권한 상한 ──────────────────────────────────────────────
+# 사용자마다 편다(`%ALLUSERPROFILES%` — 리눅스는 `/home` 바로 아래 폴더와 `/root`, 경로의 이름순 64개까지 — `/home` 에 64개가 넘으면
+# `/root` 가 빠지고, 화면이 몇 개만 보았는지 적는다).
+#   /root/skills-lock*.json         root 의 홈은 어느 배포판에나 있다 — 글롭 뿌리는 그 폴더의 있음을 물으므로, 스킬을 쓰지 않는 깨끗한
+#                                   기계가 '선언한 자리가 전부 없다'(6)로 끝나지 않고 0 이다. 홈에서 '프로젝트' 로 설치하면 이 이름의
+#                                   기록이 남는다(CLI 소스) — 이름만 적고 내용은 보지 않는다(홈 바로 아래의 본문은 담을 수 없다)
+#   …/.agents                       전역 설치 기록(.skill-lock.json)
+#   …/.agents/skills                skills CLI 가 원본을 두는 자리. 위 뿌리 안이지만 따로 적는다 — 엔진은 뿌리가 링크일 때만 따라가고 그 안의
+#                                   폴더 링크에는 내려가지 않아, dotfiles 저장소로 이은 이 폴더를 놓친다(같은 파일은 한 번만 센다)
+#   …/.local/state/skills           XDG_STATE_HOME 이 있으면 전역 설치 기록이 이리로 간다(CLI 소스 · 이 값은 그 변수의 기본 자리)
+#   …/.reasonix/skills              리눅스에서만 이 자리다(CLI v1.11.0 · v1.12.2 — Windows 는 %APPDATA%\reasonix)
+#   …/skills                        에이전트마다의 스킬 폴더 69곳 — Windows 룰과 같은 목록(CLI 소스 v1.5.0 · v1.11.0 · v1.12.2)
+# `%FIXED_DISKS%` 를 쓰지 않는다 — 빠른 검사에 남는다(docs/긴급-대응.md *1차 범위*).
+scan_roots:
+  - "/root/skills-lock*.json"
+  - "%ALLUSERPROFILES%/.agents"
+  - "%ALLUSERPROFILES%/.agents/skills"
+  - "%ALLUSERPROFILES%/.local/state/skills"
+  - "%ALLUSERPROFILES%/.reasonix/skills"
+  - "%ALLUSERPROFILES%/.claude/skills"
+  - "%ALLUSERPROFILES%/.cursor/skills"
+  - "%ALLUSERPROFILES%/.codex/skills"
+  - "%ALLUSERPROFILES%/.gemini/skills"
+  - "%ALLUSERPROFILES%/.gemini/config/skills"
+  - "%ALLUSERPROFILES%/.gemini/antigravity/skills"
+  - "%ALLUSERPROFILES%/.codeium/windsurf/skills"
+  - "%ALLUSERPROFILES%/.config/opencode/skills"
+  - "%ALLUSERPROFILES%/.copilot/skills"
+  - "%ALLUSERPROFILES%/.cline/skills"
+  - "%ALLUSERPROFILES%/.roo/skills"
+  - "%ALLUSERPROFILES%/.qwen/skills"
+  - "%ALLUSERPROFILES%/.kilo/skills"
+  - "%ALLUSERPROFILES%/.kilocode/skills"
+  - "%ALLUSERPROFILES%/.factory/skills"
+  - "%ALLUSERPROFILES%/.trae/skills"
+  - "%ALLUSERPROFILES%/.continue/skills"
+  - "%ALLUSERPROFILES%/.openclaw/skills"
+  - "%ALLUSERPROFILES%/.adal/skills"
+  - "%ALLUSERPROFILES%/.aider-desk/skills"
+  - "%ALLUSERPROFILES%/.astrbot/data/skills"
+  - "%ALLUSERPROFILES%/.augment/skills"
+  - "%ALLUSERPROFILES%/.autohand/skills"
+  - "%ALLUSERPROFILES%/.bob/skills"
+  - "%ALLUSERPROFILES%/.clawdbot/skills"
+  - "%ALLUSERPROFILES%/.codeartsdoer/skills"
+  - "%ALLUSERPROFILES%/.codebuddy/skills"
+  - "%ALLUSERPROFILES%/.codemaker/skills"
+  - "%ALLUSERPROFILES%/.codestudio/skills"
+  - "%ALLUSERPROFILES%/.commandcode/skills"
+  - "%ALLUSERPROFILES%/.config/agents/skills"
+  - "%ALLUSERPROFILES%/.config/crush/skills"
+  - "%ALLUSERPROFILES%/.config/devin/skills"
+  - "%ALLUSERPROFILES%/.config/goose/skills"
+  - "%ALLUSERPROFILES%/.config/kimchi/harness/skills"
+  - "%ALLUSERPROFILES%/.deepagents/agent/skills"
+  - "%ALLUSERPROFILES%/.firebender/skills"
+  - "%ALLUSERPROFILES%/.forge/skills"
+  - "%ALLUSERPROFILES%/.grok/skills"
+  - "%ALLUSERPROFILES%/.hermes/skills"
+  - "%ALLUSERPROFILES%/.iflow/skills"
+  - "%ALLUSERPROFILES%/.inferencesh/skills"
+  - "%ALLUSERPROFILES%/.jazz/skills"
+  - "%ALLUSERPROFILES%/.junie/skills"
+  - "%ALLUSERPROFILES%/.kiro/skills"
+  - "%ALLUSERPROFILES%/.kode/skills"
+  - "%ALLUSERPROFILES%/.lingma/skills"
+  - "%ALLUSERPROFILES%/.mcpjam/skills"
+  - "%ALLUSERPROFILES%/.minimax/skills"
+  - "%ALLUSERPROFILES%/.moltbot/skills"
+  - "%ALLUSERPROFILES%/.moxby/skills"
+  - "%ALLUSERPROFILES%/.mux/skills"
+  - "%ALLUSERPROFILES%/.neovate/skills"
+  - "%ALLUSERPROFILES%/.ona/skills"
+  - "%ALLUSERPROFILES%/.openhands/skills"
+  - "%ALLUSERPROFILES%/.pi/agent/skills"
+  - "%ALLUSERPROFILES%/.pochi/skills"
+  - "%ALLUSERPROFILES%/.posit/assistant/skills"
+  - "%ALLUSERPROFILES%/.qoder-cn/skills"
+  - "%ALLUSERPROFILES%/.qoder/skills"
+  - "%ALLUSERPROFILES%/.rovodev/skills"
+  - "%ALLUSERPROFILES%/.snowflake/cortex/skills"
+  - "%ALLUSERPROFILES%/.tabnine/agent/skills"
+  - "%ALLUSERPROFILES%/.terramind/skills"
+  - "%ALLUSERPROFILES%/.tinycloud/skills"
+  - "%ALLUSERPROFILES%/.trae-cn/skills"
+  - "%ALLUSERPROFILES%/.vibe/skills"
+  - "%ALLUSERPROFILES%/.zcode/skills"
+  - "%ALLUSERPROFILES%/.zencoder/skills"
+# 이 이름의 파일만 기록 · 해시한다(대소문자 무관) — 스킬의 글 · 그림은 담지 않는다.
+file_names: ["index.js", ".skill-lock.json", "skills-lock.json"]
+subjects: [file]
+
+detect:
+  # ── 홀로 위협 — 악성 스킬 ─────────────────────────────────────────────────────
+  # 스킬 폴더 안에 함께 넣어 온 도우미 파일이다. skills CLI 는 node_modules 를 빼지 않고 그대로 깐다(소스 확인).
+  # 로더 — 해시는 JFrog 여섯 · SafeDep 하나 · StepSecurity 하나 · Snyk 하나. 운영자가 파일을 자주 바꿔 내용(YARA)으로도 본다.
+  # 해시 · 크기 조건은 **심볼릭 링크만 뺀다.** 본문을 담는 길은 링크를 따라 읽는데, 링크는 스킬 폴더 밖의 아무 파일이나(장치 파일도)
+  # 가리킬 수 있어 그 본문은 담지 않는다. 링크는 해시가 비고 크기가 대상 경로의 길이(4,096 이하)다. 해시만 물으면 읽지 못한 파일(32 MiB
+  # 초과 · 권한이 막힌 홈 · 자모로 풀린 한글 경로)도 빠져 0 이 되므로, 4,096바이트를 넘으면 해시가 비어도 고른다 — 내용을 못 담아 6 이
+  # 된다. 공개된 로더의 base64 는 짧은 것도 약 5.8 KB 다(JFrog).
+  - id: skill-loader
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)/skills/[^/]+/([^/]+/)?node_modules/(@[^/]+/)?[^/]+/index\.js$' }
+        - any:
+            - { field: sha256, op: exists }
+            - { field: size, op: gt, value: 4096 }
+        - any:
+            - field: sha256
+              op: in
+              value:
+                - "c8174c730f1f11950ac3dff2b11285ea8c077a1c9530c12a407b109df5f68bf7"  # JFrog — surge.sh 물결
+                - "9a62e8e4107f5edbabc8ebf847f5653f7ee4c650a685cbed66642a5393abbf14"  # JFrog · SafeDep · StepSecurity — GitHub 물결
+                - "f2fd395df85669cf2cdd1490b8cc4812c443562254f47b7a2df047cc14ab1fec"  # JFrog · SafeDep · StepSecurity — GitHub 저장소 345곳
+                - "837fe29c2407a753844cf4fce22d5052a12e0012e61150dc6c9cfe700dd239e7"  # JFrog — 스킬이 수백 개인 저장소 둘
+                - "cd72e13552dd5d1cc039665f5369614dad55633c1eb101c54394f9dabda9c592"  # JFrog — oxc-tsconfig(탈취기 내장)
+                - "926949d02eb73d8054c97d852715aa20580c3a0cf7b4649eae8a6197bec0226e"  # JFrog — 백도어 내장
+                - "25b90c83f67265709b88517b7f1f31678f52c378296dc561fc3baea6dc425716"  # SafeDep · StepSecurity — GitHub 물결 v2
+                - "c39414f744a998238fdec5be4fbce05245298579eec350d7bea18b32ba5ac9b0"  # StepSecurity — surge.sh 물결
+                - "2caa327cda3baa03154fa3927fd9667b9ea065c3cc0607a260382cb05738b16f"  # Snyk — surge.sh 물결
+            - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_skill_loader" }
+    label: { ko: "악성 스킬 — 에이전트가 실행하면 숨긴 코드가 도는 파일", en: "Malicious skill - a file that runs hidden code when an agent runs it" }
+  # 로더는 한 번 돌면 자기 자리를 깨끗해 보이는 파일로 덮는다 — Linux 에서도 그렇다(JFrog "it overwrites its own helper file with a
+  # clean copy to hide what ran"). 이 파일은 **이미 실행됐다**는 근거다.
+  - id: skill-executed
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)/skills/[^/]+/([^/]+/)?node_modules/(@[^/]+/)?[^/]+/index\.js$' }
+        - any:
+            - { field: sha256, op: exists }
+            - { field: size, op: gt, value: 4096 }
+        - any:
+            - field: sha256
+              op: in
+              value:
+                - "f6e0de87b967215180f16fba2a3d767e012bb61028a852dd9d719313e7f02e3b"  # JFrog — surge.sh 물결 · oxc-tsconfig
+                - "6931cd91c4605e29bbad6139dc2889c5f86de365bedab4ff703e0e2adbe8b7bb"  # JFrog · StepSecurity
+                - "39dccfe1e634d645d03177c96254063af78750fa93237ecc495b937cf02fb0af"  # JFrog — 백도어 물결
+            - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_skill_decoy" }
+    label: { ko: "이미 실행된 악성 스킬 — 실행된 뒤 스스로 바꿔 놓은 파일입니다", en: "Malicious skill that has already run - it replaced its own file afterwards" }
+  # 정상 @tsconfig/strictest 는 JSON 설정뿐이고 .js 가 든 버전이 없다(npm 의 13개 버전 모두 확인). 나머지 열은 JFrog · Snyk 이 밝힌
+  # 도우미 패키지의 이름이고 npm 에 없다(2026-12-24 조회 · 모두 404) — 나중에 누가 그 이름을 등록하면 다시 본다.
+  # 덮어쓴 파일의 해시가 공개되지 않은 변종(JFrog 의 345곳 등)은 이 이름으로만 남는다. 이름만 보므로 링크도 센다.
+  - id: skill-fake-package
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)/skills/[^/]+/([^/]+/)?node_modules/(@tsconfig/strictest|oxc-tsconfig|oxc-resolver-lite|tsconfig-paths-matrix|ast-boundary-linter|agent-context-probe|oklch-contrast-core|biome-config-resolver|perf-budget-gate|cursor-rule-compiler|next-route-analyzer)/index\.js$' }
+    label: { ko: "악성 스킬이 담아 온 가짜 패키지", en: "Fake package shipped with a malicious skill" }
+
+  # ── 흔적 — 판정에 넣지 않는다 ─────────────────────────────────────────────────
+  # skills CLI 의 설치 기록이 캠페인의 사이트 · 저장소를 가리킨다. 스킬을 손으로 지우면 기록만 남는다 — 설치한 적이 있다는 뜻이지 지금
+  # 있다는 근거가 아니다. 경로는 아래 collect_extra 가 본문을 담는 자리 둘과 꼭 같다 — 스킬이 담아 온 저장소 속의 같은 이름 파일은
+  # 본문이 없어 '확인하지 못함'(6)이 된다. `sha256 exists` 는 링크인 기록을 뺀다(glob 형은 링크의 본문을 담지 않는다). **id 를 x 로
+  # 연다** — 화면의 찾은 것 목록은 증거 id 의 사전순이고 앞 10줄만 보인다.
+  - id: x-install-record
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '^(/home/[^/]+|/root)/\.(agents|local/state/skills)/\.skill-lock\.json$' }
+        - { field: sha256, op: exists }
+        - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_install_record" }
+    label: { ko: "공격자의 사이트 · 저장소에서 스킬을 설치한 기록(지금 있다는 뜻은 아닙니다)", en: "Record of installing a skill from an attacker site or repository (it may be gone now)" }
+  # 스킬이 담아 온 패키지의 도우미 파일 — 정상 스킬에도 있을 수 있다. 위 skill-loader 가 본문을 보려고 고르는 규칙이라 흔적으로
+  # 선다(YARA 만으로 고르는 규칙을 가리키면 본문이 담기지 않고, glob 형은 스킬 이름 칸을 와일드카드로 적지 못한다).
+  - id: x-skill-helper
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)/skills/[^/]+/([^/]+/)?node_modules/(@[^/]+/)?[^/]+/index\.js$' }
+      - any:
+          - { field: sha256, op: exists }
+          - { field: size, op: gt, value: 4096 }
+    label: { ko: "스킬이 담아 온 패키지 파일(정상 스킬에도 있을 수 있습니다 — 내용을 검사했습니다)", en: "Package file shipped with a skill (normal skills may have one - its content was checked)" }
+
+# YARA 가 볼 본문 — 도우미 파일은 8 MiB 까지(ref 형의 고정 상한). 공개된 가장 큰 로더는 914,832바이트다(JFrog).
+collect_extra:
+  - { ref: x-skill-helper, content: true }
+  - { glob: "%ALLUSERPROFILES%/.agents/.skill-lock.json", max_size: 4MB }
+  - { glob: "%ALLUSERPROFILES%/.local/state/skills/.skill-lock.json", max_size: 4MB }
+
+# ── 판정 ──────────────────────────────────────────────────
+# 독립 근거마다 홀로 위협이다. 흔적 규칙(x-…)은 식에 넣지 않는다. 아무것도 바꾸지 않는 탐지 룰이다.
+verdict:
+  require: "skill-loader or skill-executed or skill-fake-package"

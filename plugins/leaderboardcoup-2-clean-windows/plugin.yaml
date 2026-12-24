@@ -21,7 +21,7 @@
 # - 프로세스 강제 종료 · 폴더째 삭제(정상 작업이 함께 든 폴더가 있다) · 백도어 폴더 밖의 백신 예외 · Windows 재설치를 갈음하는 것
 schema_version: 1
 id: leaderboardcoup-2-clean-windows
-version: 0.1.0
+version: 0.1.1
 min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · added 는 1.25.0
 platforms: [windows]
 added: "2026-12-24"
@@ -38,9 +38,9 @@ references:
   - "https://socket.dev/blog/github-mops-stealer"
   - "https://www.air.security/blog-posts/trojanpony"
 must_do:
-  - { ko: "치료했으면 작업을 저장하고 '다시 시작' 하십시오('종료' 아님).", en: "If treated, save your work and choose Restart (not Shut down)." }
-  - { ko: "다시 시작한 뒤 이 항목으로 한 번 더 검사하십시오.", en: "After the restart, run this check once more." }
-  - { ko: "다른 기기에서 비밀번호를 바꾸고 Windows 를 재설치하십시오.", en: "Change passwords on another device, then reinstall Windows." }
+  - { ko: "치료했으면 저장하고 다시 시작해('종료' 아님) 재검사하십시오.", en: "If treated, save work, choose Restart (not Shut down) and rescan." }
+  - { ko: "다른 기기로 암호, 지갑, 모든 API 키를 바꾸고 다 로그아웃하십시오.", en: "Another device: new passwords, all API keys, wallet; sign out all." }
+  - { ko: "네트워크에 연결하기 전에 Windows 재설치를 검토하십시오.", en: "Before reconnecting the PC, consider reinstalling Windows." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # 백도어의 설치 자리 하나다. 둘째 줄은 늘 있는 C:\ProgramData 를 부모로 둔 글롭 뿌리다 — 깨끗한 PC 가 '선언한 자리가 전부 없다'(6)로
