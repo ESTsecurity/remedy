@@ -178,16 +178,16 @@ detect:
   # ── 홀로 위협 — 되살리는 지속성 · 백도어가 바꾼 설정 ────────────────────────────────────
   # 폴더와 이름의 짝은 StepSecurity · AIR 가 전체 경로로, Socket 이 이름과 폴더의 표로 밝혔다("Some builds add an A to each name"). JFrog 는 코드에서
   # 이름을 보았고 어느 것이 등록되는지는 확인하지 못했다. 비슷한 정상 작업(ProgramDataUpdater · SvcRestartTaskLogon · ScheduledDefrag)이
-  # 있어 폴더까지 전체가 맞을 때만 본다. 위 파일을 실행하는 작업은 이름과 무관하게 본다.
+  # 있어 폴더까지 전체가 맞을 때만 본다. 실행 파일이 위 파일 자체인 작업은 이름과 무관하게 본다 — 백도어는 작업 넷에 자기 실행 파일을
+  # 그대로 등록한다(Socket "each running the same malware executable file"). 명령줄에 그 경로가 적히기만 한 작업(담당자가 만든 정리 ·
+  # 확인 작업)은 위협이 아니다 — 아래 x-task-mention.
   - id: backdoor-task
     subject: persistence
     where:
       any:
         - { field: id, op: matches, value: '(?i)^\\Microsoft\\(Windows\\SoftwareProtectionPlatform\\SvcRestartTaskWindowsLogins|Windows\\RegisterDeviceAccountChange\\ProgramDataUpdate|Windows\\EDP\\ScheduledDef|Location\\MicrosoftUpdaterMachineCore)A?$' }
-        - { field: command, op: matches, value: '(?i)(\\ProgramData|%ProgramData%|%ALLUSERSPROFILE%)\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe' }
-        - { field: args, op: matches, value: '(?i)(\\ProgramData|%ProgramData%|%ALLUSERSPROFILE%)\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe' }
-        - { field: command, op: matches, value: '(?i)\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe' }
-        - { field: args, op: matches, value: '(?i)\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe' }
+        - { field: command, op: matches, value: '(?i)^\s*"?([a-z]:\\ProgramData|%ProgramData%|%ALLUSERSPROFILE%)\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe("|\s|$)' }
+        - { field: command, op: matches, value: '(?i)^\s*"?([a-z]:\\([^\\":/]+\\)+AppData\\Local|%USERPROFILE%\\AppData\\Local|%LOCALAPPDATA%)\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe("|\s|$)' }
     label: { ko: "백도어의 예약 작업 — PC 를 켤 때 악성코드가 다시 시작됩니다", en: "Scheduled task of the backdoor - it restarts the malware" }
   # JFrog: "Add-MpPreference -ExclusionPath 'C:\ProgramData\Windows\Microsoft','C:\ProgramData\Microsoft\Windows'". 뒤의 것은 정상
   # 폴더라 보지 않는다 — 앞의 것은 정상 Windows 에 없는 폴더다.
@@ -285,6 +285,13 @@ detect:
     where:
       - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
     label: { ko: "스킬이 담아 온 패키지 파일(정상 스킬에도 있을 수 있습니다 — 내용을 검사했습니다)", en: "Package file shipped with a skill (normal skills may have one - its content was checked)" }
+  # 인자에 위 파일의 경로가 적힌 작업(실행 파일이 그 파일이면 위의 backdoor-task 다) — 담당자가 지우거나 있는지 확인하려고 만든
+  # 작업도 같은 꼴이다. 그 파일이 실제로 있으면 위의 파일 규칙이 위협으로 답하므로, cmd 를 거쳐 띄우는 작업만 남은 PC 도 흔적이다.
+  - id: x-task-mention
+    subject: persistence
+    where:
+      - { field: args, op: matches, value: '(?i)(\\Windows\\Microsoft\\RuntimeBroker[a-z]?|\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost))\.exe' }
+    label: { ko: "명령줄에 악성코드의 경로가 적힌 예약 작업(정리 · 확인용 작업일 수 있습니다)", en: "Scheduled task whose command line names the malware path (it may be a cleanup or check task)" }
 
 # YARA 가 볼 본문. 탈취기는 3.4 MB(1,328,128 + 2 MiB) · 백도어는 0.6 MB 다(JFrog).
 collect_extra:

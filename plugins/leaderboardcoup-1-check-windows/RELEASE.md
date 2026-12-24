@@ -12,6 +12,7 @@
 | `AppData\Local` 바로 아래의 `dxgi*.exe` 가운데 내용이 다른 것 | 이름 꼴만 맞다 — 흔적(본문을 담으려고 고르는 규칙이다) | `S6` |
 | 다른 자리의 `dxgibudget.exe` | 결정(2026-12-24 카드): 공격이 쓰는 그 폴더에 그 이름일 때만 위협이다. 이름만 같고 자리가 다르면 세지 않는다 | `S7` |
 | `ProgramData\Windows\Microsoft` 의 다른 이름 · 차례가 뒤바뀐 정상 폴더 `ProgramData\Microsoft\Windows` | 출처가 밝힌 이름은 `RuntimeBroker.exe` 와 끝에 글자 하나가 붙은 꼴이다 · 뒤의 폴더는 Windows 의 것이다 | `B3` · `B4` · `X2` · `X3` |
+| 명령줄에 악성코드의 경로가 적히기만 한 예약 작업 | 담당자가 그 파일을 지우거나 있는지 확인하려고 만든 작업도 같은 꼴이다 — 흔적(`x-task-mention`). 파일이 실제로 있으면 파일 규칙이 위협으로 답한다 | `T7` · `T10` |
 | 이름이 비슷한 예약 작업 | 정상 Windows 에 `ProgramDataUpdater` · `SvcRestartTaskLogon` · `ScheduledDefrag` 가 있다 — 폴더까지 전체가 맞을 때만 본다 | `T8` · `T9` |
 | `HKCU\Software\Microsoft\EventSystem` 의 다른 값 | 키는 정상 Windows 에도 있다 — 값 이름 `System` 까지 본다 | `G2` |
 | 스킬이 담아 온 보통 패키지 · 로더를 인용만 한 파일 | 정상 스킬도 `node_modules` 를 담을 수 있다 — 흔적(본문을 담으려고 고르는 규칙이다) | `K9` · `K10` · `K13` |
@@ -32,7 +33,7 @@
 | 사용자마다의 `…\AppData\Local\Microsoft\Windows\ICM\dxgibudget.exe` · `icmhost.exe`(`stealer`) | 위협(2) — 자리 + 이름(2026-12-24 결정 카드) | JFrog — *"drop path %LOCALAPPDATA%\Microsoft\Windows\ICM\dxgibudget.exe"* · SafeDep · StepSecurity(둘 다 같은 자리 · `icmhost.exe` 는 앞 판의 이름). 뒤에 2 MB 를 덧붙여 PC 마다 해시가 다르다 — *"Each victim ends up with a different file hash, so blocking by hash won't work."*(JFrog) |
 | ICM 폴더의 실행 파일 · `AppData\Local` 바로 아래 `dxgi*.exe` 의 내용이나 SHA-256(`stealer-content`) | 위협(2) — 이름을 바꾼 사본 | JFrog — 정보 탈취 악성코드의 버전 정보(`DXGIMemory Tools Corp.` · `DXGI Memory Budget Viewer`) · 백도어의 버전 정보(회사 이름 `MS Windows Platform`) · 매니페스트 · 표지 문자열 · 뒤에 덧붙이는 글 · SHA-256 둘 |
 | `C:\ProgramData\Windows\Microsoft\RuntimeBroker.exe` · 이름 끝에 글자 하나가 붙은 꼴(`backdoor`) | 위협(2) — 자리 + 이름(같은 결정) | JFrog — *"It then copies itself to C:\ProgramData\Windows\Microsoft\RuntimeBroker.exe, marks the file and its folders hidden and system"* · 끝 글자는 StepSecurity(12-08)의 `RuntimeBrokerA.exe` · `RuntimeBrokerS.exe` |
-| 그 파일들을 실행하는 예약 작업 · 이름과 폴더가 모두 맞는 예약 작업 넷과 끝에 `A` 가 붙은 꼴(`backdoor-task`) | 위협(2) — 되살리는 지속성 | 이름 넷과 폴더 넷은 JFrog, 이름과 폴더의 짝은 StepSecurity(12-08) · AIR Security(전체 경로) · Socket(이름과 폴더의 표). **JFrog 는 어느 작업이 등록되는지 확인하지 못했다** — *"which scheduled task it registers"* 를 모르는 것으로 적었다 |
+| 실행 파일이 그 파일 자체인 예약 작업(출처는 *"each running the same malware executable file"* — Socket) · 이름과 폴더가 모두 맞는 예약 작업 넷과 끝에 `A` 가 붙은 꼴(`backdoor-task`) | 위협(2) — 되살리는 지속성 | 이름 넷과 폴더 넷은 JFrog, 이름과 폴더의 짝은 StepSecurity(12-08) · AIR Security(전체 경로) · Socket(이름과 폴더의 표). **JFrog 는 어느 작업이 등록되는지 확인하지 못했다** — *"which scheduled task it registers"* 를 모르는 것으로 적었다 |
 | 백신 예외 `C:\ProgramData\Windows\Microsoft`(하위 포함 · `backdoor-exclusion`) | 위협(2) — 정상 Windows 에 없는 폴더를 검사에서 뺀 것 | JFrog — *"Add-MpPreference -ExclusionPath 'C:\ProgramData\Windows\Microsoft','C:\ProgramData\Microsoft\Windows'"*. 뒤의 것은 Windows 의 폴더라 보지 않는다 |
 | 레지스트리 값 `HKCU\Software\Microsoft\EventSystem` 의 `System`(`backdoor-setting`) | 위협(2) — 백도어가 서버와 통신한 뒤 적는 값 | JFrog — *"It saves the last server that answered in HKCU\Software\Microsoft\EventSystem, value System."* |
 | 위 자리에서 도는 프로세스 · `AppData\Local` 아래 어느 폴더든 `dxgibudget.exe`(`running`) | 위협(2) | JFrog — 첫 변종의 폴더는 *"a folder under %LOCALAPPDATA%"* 로만 밝혔다 |
@@ -103,13 +104,13 @@
 
 - `remedy plugin lint` — 오류 0 · 경고 0.
 - 하네스 `testbed/harness/host/Invoke-LeaderboardcoupVerify.ps1` — 랩 VM(Windows 10 22H2 · Defender 실시간 감시 켜짐) 개발 빌드
-  1.39.2 로 73/73(2026-12-24 12:14 · 약 4분). 첫 회차(11:57)는 58/58 이었고, 독립 검토가 짚은 여덟을 고치며 칸 열다섯을 더했다 — 긴 base64
+  1.39.2 로 76/76(2026-12-24 12:44 · 약 2분). 첫 회차(11:57)는 58/58 이었고, 독립 검토가 짚은 여덟을 고치며 칸 열다섯을 더했다(12:14 · 73/73) — 긴 base64
   에서 느려지는 정규식(`K12` 1.6초 · `K13` 2.4초) · 가짜 패키지 이름 아홉(`W01` ~ `W09`) · 실행되지 않은 로더를 이미 실행됐다고 하던
   문구(`K14`) · 스킬이 담아 온 설치 기록(`L4`) · 빠진 스킬 폴더(`K15`) · 이름을 바꾼 백도어(`S8`). 해시 · 가짜 이름 · 백신 예외 칸은
   랩의 실물 수집본에 레코드를 넣어 evaluate 로 잰다. 실행 파일은 PE 가 아닌 자리 채우기이고 로더는 돌 코드가 아니다. 판정식 변이
   열둘을 모두 칸이 잡았다 — 첫 회차의 룰에서 일곱(`skill-loader` 를 판정식에서 빼기 K1 등 · 레지스트리 값 이름을 아무 이름으로 G2 · 해시 하나의 끝
   글자 H12 · `collect_extra` 하나 빼기 S4 · ICM 의 이름을 아무 이름으로 S5 · 설치 기록을 판정식에 넣기 L1 · L2 · 백도어의 이름을 아무 이름으로
-  B3), 고친 룰에서 다섯(고친 것 다섯을 함께 되돌린 판 — K12 · K13 · K14 · L4 · S8 · W06). 두 회차 모두 치우기 칸 `C1` 통과.
+  B3), 고친 룰에서 다섯(고친 것 다섯을 함께 되돌린 판 — K12 · K13 · K14 · L4 · S8 · W06). 두 회차 모두 치우기 칸 `C1` 통과. PR 을 연 뒤 하나를 더 고쳤다 — 명령줄에 경로가 적히기만 한 작업도 위협으로 답하던 것(파일을 지우는 정리 작업을 실물 수집본에 넣어 재면 고치기 전 2 · 고친 뒤 0) — 칸 셋(`T10` ~ `T12`)을 더하고 `T7` 의 기대값을 흔적으로 바꿨다.
 - G1(청정 코퍼스) — 판정 0 · 파괴 0(룰 28개 · 스냅샷 30개 · 짝 440). 코퍼스에 스킬 폴더가 든 스냅샷이 없어 스킬 규칙은 여기서 재지 못한다 — 하네스
   `K9` · `K10` · `K13` 과 아래 G9 가 정상 대조다.
 - G9 — `cargo xtask yara --rules plugins/leaderboardcoup-1-check-windows/rules --rule <규칙> --expect clean --max-bytes 67108864` 를 규칙 넷에

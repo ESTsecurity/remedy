@@ -34,8 +34,9 @@
          시작하는 다른 파일 0(흔적) · 다른 자리의 dxgibudget.exe 0 · ICM 의 이름을 바꾼 백도어(회사 이름) 2
       B  백도어의 자리 4 — ProgramData\Windows\Microsoft 의 RuntimeBroker.exe(파일과 폴더에 숨김 · 시스템) 2 · RuntimeBrokerA.exe 2 ·
          그 폴더의 다른 파일 0 · 차례가 뒤바뀐 정상 폴더 ProgramData\Microsoft\Windows 의 같은 이름 0
-      T  예약 작업 9 — 출처가 전체 경로를 밝힌 넷 2 · 끝에 A 가 붙은 꼴 2 · 백도어 파일을 실행하는 다른 이름 2 · cmd 로 탈취기를
-         띄우는 다른 이름 2 · 다른 폴더의 같은 이름 0 · 정상 작업과 비슷한 이름 0
+      T  예약 작업 12 — 출처가 전체 경로를 밝힌 넷 2 · 끝에 A 가 붙은 꼴 2 · 백도어 파일을 바로 실행하는 다른 이름 2(환경 변수로 적은
+         꼴 · 탈취기 꼴 포함) · 다른 폴더의 같은 이름 0 · 정상 작업과 비슷한 이름 0 · 명령줄에 그 경로가 적히기만 한 작업(파일을 지우는
+         정리 작업 · cmd 를 거치는 작업) 0(흔적)
       G  레지스트리 2 — EventSystem 의 값 System 2 · 다른 값 0
       P  프로세스 1 — AppData\Local 의 다른 폴더에서 도는 dxgibudget.exe 2
       K  스킬 15 — 로더(이름 그대로 · 이름을 바꾼 꼴 · 한 단계 안쪽 폴더 · Windsurf 와 .pi 자리) 2 · 실행 뒤 남는 파일 2 · 가짜
@@ -50,7 +51,7 @@
       W  가짜 패키지 이름 9 — 출처가 밝힌 이름을 하나씩 넣으면 2
       X  백신 예외 3 — 백도어 폴더 2 · 차례가 뒤바뀐 정상 폴더 0 · 이름이 이어지는 다른 폴더 0
       C  치우기 1 — 놓은 것이 남지 않는다
-      칸은 모두 73이다.
+      칸은 모두 76이다.
 
     `-LogDir` 에 칸마다 화면(`<칸>.txt`) · 수집본과 summary.txt 를 남긴다. 끝줄은 `판정 N/T · 실패 M` 이다.
     종료 코드: 0 = 모든 칸 통과 · 1 = 하나라도 실패.
@@ -136,9 +137,12 @@ $cases = @(
     @{ id = 'T4'; what = '예약 작업 Location\MicrosoftUpdaterMachineCore'; tasks = @('\Microsoft\Location\MicrosoftUpdaterMachineCore|exit'); expect = 2; threats = 1 },
     @{ id = 'T5'; what = '끝에 A 가 붙은 예약 작업 EDP\ScheduledDefA'; tasks = @('\Microsoft\Windows\EDP\ScheduledDefA|exit'); expect = 2; threats = 1 },
     @{ id = 'T6'; what = '다른 이름으로 백도어 파일을 실행하는 예약 작업'; tasks = @('\remedylab-a|backdoor'); expect = 2; threats = 1 },
-    @{ id = 'T7'; what = '다른 이름으로 cmd 를 거쳐 탈취기를 띄우는 예약 작업'; tasks = @('\remedylab-b|stealer'); expect = 2; threats = 1 },
+    @{ id = 'T7'; what = 'cmd 를 거쳐 탈취기를 띄우는 예약 작업만 남음(파일은 없다) — 흔적만'; tasks = @('\remedylab-b|stealer'); expect = 0; threats = 0; tracesUp = $true },
     @{ id = 'T8'; what = '다른 폴더의 같은 이름 remedylab\ProgramDataUpdate'; tasks = @('\remedylab\ProgramDataUpdate|exit'); expect = 0; threats = 0; tracesUp = $false },
     @{ id = 'T9'; what = '정상 작업과 비슷한 이름 EDP\ScheduledDefrag · SoftwareProtectionPlatform\SvcRestartTaskLogonB'; tasks = @('\Microsoft\Windows\EDP\ScheduledDefrag|exit', '\Microsoft\Windows\SoftwareProtectionPlatform\SvcRestartTaskLogonB|exit'); expect = 0; threats = 0; tracesUp = $false },
+    @{ id = 'T10'; what = '백도어 파일을 지우는 담당자의 정리 작업 — 위협이 아니다(흔적만)'; tasks = @('\remedylab-c|cleanup'); expect = 0; threats = 0; tracesUp = $true },
+    @{ id = 'T11'; what = '환경 변수로 적은 백도어 파일을 실행하는 예약 작업'; tasks = @('\remedylab-d|backdoor-env'); expect = 2; threats = 1 },
+    @{ id = 'T12'; what = '다른 이름으로 탈취기를 바로 실행하는 예약 작업'; tasks = @('\remedylab-e|stealer-direct'); expect = 2; threats = 1 },
     @{ id = 'G1'; what = '레지스트리 값 EventSystem 의 System'; reg = 'System'; expect = 2; threats = 1 },
     @{ id = 'G2'; what = '레지스트리 값 EventSystem 의 다른 이름'; reg = 'RemedyLab'; expect = 0; threats = 0; tracesUp = $false },
     @{ id = 'P1'; what = 'AppData\Local 의 다른 폴더에서 도는 dxgibudget.exe'; run = $true; expect = 2; threats = 1 },
@@ -296,6 +300,9 @@ $guestTools = {
             $tr = switch ($kind) {
                 'backdoor' { "$env:ProgramData\Windows\Microsoft\RuntimeBroker.exe" }
                 'stealer'  { "$env:SystemRoot\System32\cmd.exe /c start /min $env:LOCALAPPDATA\Microsoft\Windows\ICM\dxgibudget.exe" }
+                'cleanup'  { "$env:SystemRoot\System32\cmd.exe /c del /f /q $env:ProgramData\Windows\Microsoft\RuntimeBroker.exe" }
+                'backdoor-env'   { '%ProgramData%\Windows\Microsoft\RuntimeBroker.exe' }
+                'stealer-direct' { "$env:LOCALAPPDATA\Microsoft\Windows\ICM\dxgibudget.exe" }
                 default    { "$env:SystemRoot\System32\cmd.exe /c exit" }
             }
             # 하루 한 번 03:00 — 하네스가 도는 동안 돌지 않는다.
