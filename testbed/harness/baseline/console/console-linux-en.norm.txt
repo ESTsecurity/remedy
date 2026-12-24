@@ -1281,71 +1281,72 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.24.3
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
-What would you like to check? (17 items)
-  1. Quick scan (recommended · 14 items · changes nothing)
-  2. Full scan (15 items · whole disks too · can take a long time)
+What would you like to check? (18 items)
+  1. Quick scan (recommended · 15 items · changes nothing)
+  2. Full scan (16 items · whole disks too · can take a long time)
 
 Recently added
-  3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]
-  4. Post-quantum (PQC) key exchange check (TLS, SSH) [added Dec 4]
+  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
 
 Other items
-  5. CWPdoor check (detect only)
-  6. CWPdoor Removal
-  7. Ebury check (detect only)
-  8. Apache HTTP/2 check (CVE-2026-119618)
-  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  10. Java4Shell check (CVE-2026-114938)
-  11. Log4j check (CVE-2021-44228 and related)
-  12. NFS2ROOT check (CVE-2026-99362)
-  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  14. Node2Shell check (CVE-2026-111497)
-  15. OpenSSH check (CVE-2026-123158, Alpine)
-  16. PHP November security update check (CVE-2026-129474 and 17 more)
-  17. PHP session upload progress setting check (CVE-2026-115560)
-  18. PHP2Shell check (CVE-2026-109618, 109619)
+  4. CWPdoor check (detect only)
+  5. CWPdoor Removal
+  6. Ebury check (detect only)
+  7. Apache HTTP/2 check (CVE-2026-119618)
+  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  9. Java4Shell check (CVE-2026-114938)
+  10. Log4j check (CVE-2021-44228 and related)
+  11. NFS2ROOT check (CVE-2026-99362)
+  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  13. Node2Shell check (CVE-2026-111497)
+  14. OpenSSH check (CVE-2026-123158, Alpine)
+  15. PHP November security update check (CVE-2026-129474 and 17 more)
+  16. PHP session upload progress setting check (CVE-2026-115560)
+  17. PHP2Shell check (CVE-2026-109618, 109619)
+  18. Post-quantum (PQC) key exchange check (TLS, SSH)
   19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  20. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-19): Quick scan — 14 items. Nothing is changed.
+Choose a number (0-20): Quick scan — 15 items. Nothing is changed.
 
-[1/14] Post-quantum (PQC) key exchange check (TLS, SSH)
-
-Starting scan.
-Scan done : 1 trace(s) · 0 not applied
-
-No unapplied item was found.
-
-[2/14] CWPdoor check (detect only)
-
-Starting scan.
-Scan done : 0 trace(s) · 0 threat(s)
-  Note: 'no threat' cannot be concluded, for these reasons:
-     - all 1 paths to scan are missing on this machine, so nothing was opened at all: /usr/local/cwpsrv/bin
-
-Observation incomplete: cannot declare 'no threat'.
-
-[3/14] CWPdoor Removal
-
-Starting scan.
-Scan done : 0 trace(s) · 0 threat(s)
-  Note: 'no threat' cannot be concluded, for these reasons:
-     - all 1 paths to scan are missing on this machine, so nothing was opened at all: /usr/local/cwpsrv/bin
-
-Observation incomplete: cannot declare 'no threat'.
-
-[4/14] Ebury check (detect only)
+[1/15] LeaderboardCoup check (detect only, malicious AI skills)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
 
 No threat was found.
 
-[5/14] Apache HTTP/2 check (CVE-2026-119618)
+[2/15] CWPdoor check (detect only)
+
+Starting scan.
+Scan done : 0 trace(s) · 0 threat(s)
+  Note: 'no threat' cannot be concluded, for these reasons:
+     - all 1 paths to scan are missing on this machine, so nothing was opened at all: /usr/local/cwpsrv/bin
+
+Observation incomplete: cannot declare 'no threat'.
+
+[3/15] CWPdoor Removal
+
+Starting scan.
+Scan done : 0 trace(s) · 0 threat(s)
+  Note: 'no threat' cannot be concluded, for these reasons:
+     - all 1 paths to scan are missing on this machine, so nothing was opened at all: /usr/local/cwpsrv/bin
+
+Observation incomplete: cannot declare 'no threat'.
+
+[4/15] Ebury check (detect only)
+
+Starting scan.
+Scan done : 0 trace(s) · 0 threat(s)
+
+No threat was found.
+
+[5/15] Apache HTTP/2 check (CVE-2026-119618)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
@@ -1354,7 +1355,7 @@ Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[6/14] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+[6/15] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
 Output    : /tmp/console-capture/scan-all/pkg/out/<T>  (artifacts.json · scan.json · plan.json)
@@ -1364,66 +1365,73 @@ Scan done : 0 trace(s) · 0 vulnerable
 
 Review needed: there is no basis to call the items listed above not vulnerable.
 
-[7/14] Java4Shell check (CVE-2026-114938)
+[7/15] Java4Shell check (CVE-2026-114938)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[8/14] NFS2ROOT check (CVE-2026-99362)
+[8/15] NFS2ROOT check (CVE-2026-99362)
 
 Starting scan.
 Scan done : 1 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[9/14] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+[9/15] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[10/14] Node2Shell check (CVE-2026-111497)
+[10/15] Node2Shell check (CVE-2026-111497)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[11/14] OpenSSH check (CVE-2026-123158, Alpine)
+[11/15] OpenSSH check (CVE-2026-123158, Alpine)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[12/14] PHP November security update check (CVE-2026-129474 and 17 more)
+[12/15] PHP November security update check (CVE-2026-129474 and 17 more)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[13/14] PHP session upload progress setting check (CVE-2026-115560)
+[13/15] PHP session upload progress setting check (CVE-2026-115560)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[14/14] PHP2Shell check (CVE-2026-109618, 109619)
+[14/15] PHP2Shell check (CVE-2026-109618, 109619)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
+
+[15/15] Post-quantum (PQC) key exchange check (TLS, SSH)
+
+Starting scan.
+Scan done : 1 trace(s) · 0 not applied
+
+No unapplied item was found.
 
 ────────────────────────────────────────────────────────
-Quick scan results — 14 items · found 0 · needs review 1 · no changes
+Quick scan results — 15 items · found 0 · needs review 1 · no changes
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
-  The other 13 — nothing found 11 · not applicable 2
+  The other 14 — nothing found 12 · not applicable 2
   1 item(s) left out — full scan only (it reads whole disks)
   2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)
 
@@ -1434,36 +1442,37 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-1): 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.24.3
 Running with root rights.
 
-What would you like to check? (17 items)
-  1. Quick scan (recommended · 14 items · changes nothing)
-  2. Full scan (15 items · whole disks too · can take a long time)
+What would you like to check? (18 items)
+  1. Quick scan (recommended · 15 items · changes nothing)
+  2. Full scan (16 items · whole disks too · can take a long time)
 
 Recently added
-  3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]
-  4. Post-quantum (PQC) key exchange check (TLS, SSH) [added Dec 4]
+  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
 
 Other items
-  5. CWPdoor check (detect only)
-  6. CWPdoor Removal
-  7. Ebury check (detect only)
-  8. Apache HTTP/2 check (CVE-2026-119618)
-  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  10. Java4Shell check (CVE-2026-114938)
-  11. Log4j check (CVE-2021-44228 and related)
-  12. NFS2ROOT check (CVE-2026-99362)
-  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  14. Node2Shell check (CVE-2026-111497)
-  15. OpenSSH check (CVE-2026-123158, Alpine)
-  16. PHP November security update check (CVE-2026-129474 and 17 more)
-  17. PHP session upload progress setting check (CVE-2026-115560)
-  18. PHP2Shell check (CVE-2026-109618, 109619)
+  4. CWPdoor check (detect only)
+  5. CWPdoor Removal
+  6. Ebury check (detect only)
+  7. Apache HTTP/2 check (CVE-2026-119618)
+  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  9. Java4Shell check (CVE-2026-114938)
+  10. Log4j check (CVE-2021-44228 and related)
+  11. NFS2ROOT check (CVE-2026-99362)
+  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  13. Node2Shell check (CVE-2026-111497)
+  14. OpenSSH check (CVE-2026-123158, Alpine)
+  15. PHP November security update check (CVE-2026-129474 and 17 more)
+  16. PHP session upload progress setting check (CVE-2026-115560)
+  17. PHP2Shell check (CVE-2026-109618, 109619)
+  18. Post-quantum (PQC) key exchange check (TLS, SSH)
   19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  20. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-19): Exiting.
+Choose a number (0-20): Exiting.
 
 ########## A12. 원격 점검 — 서명을 확인한 remedy-net 을 띄운다 (닫힌 포트) · 서명이 없으면 띄우지 않는다
 
@@ -1519,46 +1528,47 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.24.3
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
-What would you like to check? (17 items)
-  1. Quick scan (recommended · 14 items · changes nothing)
-  2. Full scan (15 items · whole disks too · can take a long time)
+What would you like to check? (18 items)
+  1. Quick scan (recommended · 15 items · changes nothing)
+  2. Full scan (16 items · whole disks too · can take a long time)
 
 Recently added
-  3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]
-  4. Post-quantum (PQC) key exchange check (TLS, SSH) [added Dec 4]
+  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
 
 Other items
-  5. CWPdoor check (detect only)
-  6. CWPdoor Removal
-  7. Ebury check (detect only)
-  8. Apache HTTP/2 check (CVE-2026-119618)
-  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  10. Java4Shell check (CVE-2026-114938)
-  11. Log4j check (CVE-2021-44228 and related)
-  12. NFS2ROOT check (CVE-2026-99362)
-  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  14. Node2Shell check (CVE-2026-111497)
-  15. OpenSSH check (CVE-2026-123158, Alpine)
-  16. PHP November security update check (CVE-2026-129474 and 17 more)
-  17. PHP session upload progress setting check (CVE-2026-115560)
-  18. PHP2Shell check (CVE-2026-109618, 109619)
+  4. CWPdoor check (detect only)
+  5. CWPdoor Removal
+  6. Ebury check (detect only)
+  7. Apache HTTP/2 check (CVE-2026-119618)
+  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  9. Java4Shell check (CVE-2026-114938)
+  10. Log4j check (CVE-2021-44228 and related)
+  11. NFS2ROOT check (CVE-2026-99362)
+  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  13. Node2Shell check (CVE-2026-111497)
+  14. OpenSSH check (CVE-2026-123158, Alpine)
+  15. PHP November security update check (CVE-2026-129474 and 17 more)
+  16. PHP session upload progress setting check (CVE-2026-115560)
+  17. PHP2Shell check (CVE-2026-109618, 109619)
+  18. Post-quantum (PQC) key exchange check (TLS, SSH)
   19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  20. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-19): Quick scan — 14 items. Nothing is changed.
+Choose a number (0-20): Quick scan — 15 items. Nothing is changed.
 
-[1/14] Post-quantum (PQC) key exchange check (TLS, SSH)
+[1/15] LeaderboardCoup check (detect only, malicious AI skills)
 
 Starting scan.
-Scan done : 1 trace(s) · 0 not applied
+Scan done : 0 trace(s) · 0 threat(s)
 
-No unapplied item was found.
+No threat was found.
 
-[2/14] CWPdoor check (detect only)
+[2/15] CWPdoor check (detect only)
 
 Starting scan.
 Output    : /tmp/console-capture/scan-all/pkg/out/<T>  (artifacts.json · scan.json · plan.json)
@@ -1567,7 +1577,7 @@ Scan done : 2 trace(s) · 1 threat(s)
 
 Threat found, not treated.
 
-[3/14] CWPdoor Removal
+[3/15] CWPdoor Removal
 
 Starting scan.
 Output    : /tmp/console-capture/scan-all/pkg/out/<T>  (artifacts.json · scan.json · plan.json)
@@ -1584,14 +1594,14 @@ If treated, 4 action(s) will run (nothing is changed now):
 
 Threat found, not treated.
 
-[4/14] Ebury check (detect only)
+[4/15] Ebury check (detect only)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
 
 No threat was found.
 
-[5/14] Apache HTTP/2 check (CVE-2026-119618)
+[5/15] Apache HTTP/2 check (CVE-2026-119618)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
@@ -1600,7 +1610,7 @@ Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[6/14] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+[6/15] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
 Output    : /tmp/console-capture/scan-all/pkg/out/<T>  (artifacts.json · scan.json · plan.json)
@@ -1610,64 +1620,71 @@ Scan done : 0 trace(s) · 0 vulnerable
 
 Review needed: there is no basis to call the items listed above not vulnerable.
 
-[7/14] Java4Shell check (CVE-2026-114938)
+[7/15] Java4Shell check (CVE-2026-114938)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[8/14] NFS2ROOT check (CVE-2026-99362)
+[8/15] NFS2ROOT check (CVE-2026-99362)
 
 Starting scan.
 Scan done : 1 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[9/14] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+[9/15] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[10/14] Node2Shell check (CVE-2026-111497)
+[10/15] Node2Shell check (CVE-2026-111497)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[11/14] OpenSSH check (CVE-2026-123158, Alpine)
+[11/15] OpenSSH check (CVE-2026-123158, Alpine)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[12/14] PHP November security update check (CVE-2026-129474 and 17 more)
+[12/15] PHP November security update check (CVE-2026-129474 and 17 more)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[13/14] PHP session upload progress setting check (CVE-2026-115560)
+[13/15] PHP session upload progress setting check (CVE-2026-115560)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[14/14] PHP2Shell check (CVE-2026-109618, 109619)
+[14/15] PHP2Shell check (CVE-2026-109618, 109619)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
+
+[15/15] Post-quantum (PQC) key exchange check (TLS, SSH)
+
+Starting scan.
+Scan done : 1 trace(s) · 0 not applied
+
+No unapplied item was found.
 
 ────────────────────────────────────────────────────────
-Quick scan results — 14 items · found 2 · needs review 1 · no changes
+Quick scan results — 15 items · found 2 · needs review 1 · no changes
   CWPdoor check (detect only) — Threat found, not treated.
     Must do: Treat it with CWPdoor Removal.
              Reinstall the latest CWP panel from the vendor and start it.
@@ -1677,7 +1694,7 @@ Quick scan results — 14 items · found 2 · needs review 1 · no changes
              Change all panel credentials.
              Then check that ss -axp | grep integrity prints nothing.
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
-  The other 11 — nothing found 11 · not applicable 0
+  The other 12 — nothing found 12 · not applicable 0
   1 item(s) left out — full scan only (it reads whole disks)
   2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)
 
@@ -1690,37 +1707,38 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-2): 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.24.3
 Running with root rights.
 
-What would you like to check? (17 items)
-  1. Quick scan (recommended · 14 items · changes nothing)
-  2. Full scan (15 items · whole disks too · can take a long time)
+What would you like to check? (18 items)
+  1. Quick scan (recommended · 15 items · changes nothing)
+  2. Full scan (16 items · whole disks too · can take a long time)
 
 Recently added
-  3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]
-  4. Post-quantum (PQC) key exchange check (TLS, SSH) [added Dec 4]
+  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
 
 Other items
-  5. CWPdoor check (detect only)
-  6. CWPdoor Removal
-  7. Ebury check (detect only)
-  8. Apache HTTP/2 check (CVE-2026-119618)
-  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  10. Java4Shell check (CVE-2026-114938)
-  11. Log4j check (CVE-2021-44228 and related)
-  12. NFS2ROOT check (CVE-2026-99362)
-  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  14. Node2Shell check (CVE-2026-111497)
-  15. OpenSSH check (CVE-2026-123158, Alpine)
-  16. PHP November security update check (CVE-2026-129474 and 17 more)
-  17. PHP session upload progress setting check (CVE-2026-115560)
-  18. PHP2Shell check (CVE-2026-109618, 109619)
+  4. CWPdoor check (detect only)
+  5. CWPdoor Removal
+  6. Ebury check (detect only)
+  7. Apache HTTP/2 check (CVE-2026-119618)
+  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  9. Java4Shell check (CVE-2026-114938)
+  10. Log4j check (CVE-2021-44228 and related)
+  11. NFS2ROOT check (CVE-2026-99362)
+  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  13. Node2Shell check (CVE-2026-111497)
+  14. OpenSSH check (CVE-2026-123158, Alpine)
+  15. PHP November security update check (CVE-2026-129474 and 17 more)
+  16. PHP session upload progress setting check (CVE-2026-115560)
+  17. PHP2Shell check (CVE-2026-109618, 109619)
+  18. Post-quantum (PQC) key exchange check (TLS, SSH)
   19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
-  20. Treat everything found (1 item(s) · shows the changes first)
+  20. Post-quantum (PQC) key exchange remote check [uses the network]
+  21. Treat everything found (1 item(s) · shows the changes first)
   0. Quit
 
-Choose a number (0-20): Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.
+Choose a number (0-21): Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.
 
 [1/1] CWPdoor Removal
 
@@ -1784,36 +1802,37 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-3): 
-ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.23
+ESTsecurity Dedicated Cleaner 1.39.2 · rules 2026.12.24.3
 Running with root rights.
 
-What would you like to check? (17 items)
-  1. Quick scan (recommended · 14 items · changes nothing)
-  2. Full scan (15 items · whole disks too · can take a long time)
+What would you like to check? (18 items)
+  1. Quick scan (recommended · 15 items · changes nothing)
+  2. Full scan (16 items · whole disks too · can take a long time)
 
 Recently added
-  3. Post-quantum (PQC) key exchange remote check [uses the network] [added Dec 5]
-  4. Post-quantum (PQC) key exchange check (TLS, SSH) [added Dec 4]
+  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
 
 Other items
-  5. CWPdoor check (detect only)
-  6. CWPdoor Removal
-  7. Ebury check (detect only)
-  8. Apache HTTP/2 check (CVE-2026-119618)
-  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  10. Java4Shell check (CVE-2026-114938)
-  11. Log4j check (CVE-2021-44228 and related)
-  12. NFS2ROOT check (CVE-2026-99362)
-  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  14. Node2Shell check (CVE-2026-111497)
-  15. OpenSSH check (CVE-2026-123158, Alpine)
-  16. PHP November security update check (CVE-2026-129474 and 17 more)
-  17. PHP session upload progress setting check (CVE-2026-115560)
-  18. PHP2Shell check (CVE-2026-109618, 109619)
+  4. CWPdoor check (detect only)
+  5. CWPdoor Removal
+  6. Ebury check (detect only)
+  7. Apache HTTP/2 check (CVE-2026-119618)
+  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  9. Java4Shell check (CVE-2026-114938)
+  10. Log4j check (CVE-2021-44228 and related)
+  11. NFS2ROOT check (CVE-2026-99362)
+  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  13. Node2Shell check (CVE-2026-111497)
+  14. OpenSSH check (CVE-2026-123158, Alpine)
+  15. PHP November security update check (CVE-2026-129474 and 17 more)
+  16. PHP session upload progress setting check (CVE-2026-115560)
+  17. PHP2Shell check (CVE-2026-109618, 109619)
+  18. Post-quantum (PQC) key exchange check (TLS, SSH)
   19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  20. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-19): Exiting.
+Choose a number (0-20): Exiting.
 
 ########## 끝
 
