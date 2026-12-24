@@ -23,12 +23,12 @@
 #
 # # 이 룰이 보지 않는 것 — RELEASE.md 와 위협별 안내 '못 보는 것' 에 꼴마다 적었다
 #
-# - **작업 폴더(프로젝트) 안에 설치한 스킬** — skills CLI 의 기본 설치 자리다. 디스크 전체를 걸어야 해 따로 낸다(3차)
+# - **작업 폴더(프로젝트) 안에 설치한 스킬** — skills CLI 의 기본 설치 자리다. 디스크 전체를 걸어야 해 따로 낸다(다음 차수 후보)
 # - 메모리에서만 도는 탈취 단계 · 이미 빠져나간 정보 · 네트워크 지표
 # - 로그온하지 않은 사용자의 레지스트리 값
 schema_version: 1
 id: leaderboardcoup-1-check-windows
-version: 0.1.0
+version: 0.1.1
 min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
 platforms: [windows]
 added: "2026-12-24"
@@ -46,10 +46,13 @@ references:
   - "https://socket.dev/blog/github-mops-stealer"
   - "https://www.air.security/blog-posts/trojanpony"
 # 찾은 뒤 사람이 할 일 — 메뉴의 검사 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다(JFrog · SafeDep · StepSecurity 의 권고).
+# '모든 API 키' 는 0.1.1 에 더했다 — JFrog "Rotate API tokens and keys that were stored on the machine or reachable from it." · Vercel
+# "rotate API keys and tokens accessible from the machine". 바꾸는 방법은 위협별 안내의 *API 키 모두 바꾸기* 에 있다.
+# 재설치는 0.1.1 부터 백도어가 나온 PC 만 '검토' 로 적는다 — 까닭과 출처의 권고는 위협별 안내의 *Windows 재설치 검토* 에 있다.
 must_do:
   - { ko: "네트워크를 끊고, 찾은 악성 스킬을 모든 에이전트에서 지우십시오.", en: "Disconnect the PC and delete the malicious skill from every agent." }
-  - { ko: "다른 기기에서 비밀번호와 코인 지갑을 바꾸고 전부 로그아웃하십시오.", en: "On another device: new passwords, sign out all, new crypto wallet." }
-  - { ko: "악성 파일이 나왔거나 스킬이 실행됐으면 Windows 를 재설치하십시오.", en: "Reinstall Windows if malware was found or the skill has run." }
+  - { ko: "다른 기기로 암호, 지갑, 모든 API 키를 바꾸고 다 로그아웃하십시오.", en: "Another device: new passwords, all API keys, wallet; sign out all." }
+  - { ko: "백신으로 전체 검사하고, 백도어가 나왔으면 재설치를 검토하십시오.", en: "Run a full antivirus scan; consider a reinstall if backdoored." }
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # 출처가 밝힌 자리만 읽는다. 사람 계정마다 편다(`%ALLUSERPROFILES%` — S-1-5-21 만 64개까지).
@@ -151,7 +154,7 @@ detect:
     subject: file
     where:
       - { field: path, op: matches, value: '(?i)\\AppData\\Local\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe$' }
-    label: { ko: "LeaderboardCoup 의 악성코드가 놓이는 자리와 이름의 실행 파일(정보 탈취 · 백도어)", en: "Executable with the place and name LeaderboardCoup malware uses (infostealer or backdoor)" }
+    label: { ko: "LeaderboardCoup 의 악성코드가 놓이는 자리와 이름의 실행 파일", en: "Executable with the place and name LeaderboardCoup malware uses" }
   # 같은 자리의 다른 이름 · 첫 변종의 자리 — 내용(YARA)이나 공개된 해시로 본다. 해시 둘은 덧붙이기 전의 탈취기와 백도어(JFrog).
   # 본문은 아래 collect_extra 의 glob 이 담는다 — 규칙의 경로를 글롭이 담는 범위와 맞춘다(23-collect-and-submit.md).
   - id: stealer-content
