@@ -65,6 +65,8 @@
 | EvilAI (Locust) Removal | 查找并清除（可恢复） | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell check (CVE-2026-114938) | 仅查找 | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
 | LeaderboardCoup check (detect only, malicious AI skills) | 仅查找 | `leaderboardcoup-1-check-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup Backdoor Removal | 查找并清除（可恢复） | `leaderboardcoup-2-clean-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup Infostealer and Skill Removal | 查找并清除（可恢复） | `leaderboardcoup-3-clean-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
 | Log4j check (CVE-2021-44228 and related) | 仅查找 | `log4j-check` 0.2.2 | `log4j-check` 0.2.2 | [logging.apache.org](https://logging.apache.org/security.html) |
 | NemesIIS check (CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-check` 0.1.0 | — | [msrc.microsoft.com](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) |
 | NemesIIS compromise check (detect only, CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-compromise-1-check` 0.2.0 | — | [www.microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) |
