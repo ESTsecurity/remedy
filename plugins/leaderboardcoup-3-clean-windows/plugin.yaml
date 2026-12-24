@@ -1,0 +1,209 @@
+# LeaderboardCoup 정보 탈취 악성코드 · 악성 스킬 제거(Windows)
+#
+# 사용자 폴더의 몫이다 — 정보 탈취 악성코드의 파일 · 악성 스킬이 담아 온 도우미 파일 · 백도어가 사용자마다 적어 둔 레지스트리 값을
+# 없앤다. 근거의 조건은 leaderboardcoup-1-check-windows 와 같은 줄이다(실행 중인 프로세스만 다르다 — 그쪽은 판정에 쓰고 여기서는
+# 쓰지 않는다). 한쪽만 고치지 않는다 — 제거 하네스의 판정 짝이 근거마다 세 룰의 답을 견준다. 출처 · 지표의 근거는 그 룰의
+# RELEASE.md 에 있다.
+#
+# 백도어의 예약 작업 · 파일 · 백신 예외는 leaderboardcoup-2-clean-windows 가 맡는다(룰을 둘로 나눈 까닭 · 프로세스를 끝내지 않는
+# 까닭은 그 룰의 머리). 도는 악성코드의 파일은 다음에 다시 시작할 때 지우도록 예약한다.
+#
+# # 하지 않는 것 — 위협별 안내에 적었다
+#
+# - 스킬 폴더째 삭제(설명서 · 그림 등은 남는다) · 작업 폴더 안의 스킬 · 로그온하지 않은 사용자의 레지스트리 값 · 자격 증명 교체
+schema_version: 1
+id: leaderboardcoup-3-clean-windows
+version: 0.1.0
+min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
+platforms: [windows]
+added: "2026-12-24"
+name:
+  ko: "LeaderboardCoup 악성코드 · 악성 스킬 제거"
+  en: "LeaderboardCoup Infostealer and Skill Removal"
+references:
+  - "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/"
+  - "https://safedep.io/blog/malicious-agent-skills-skills-sh-infostealer"
+  - "https://www.stepsecurity.io/blog/fake-ai-agent-skills-topped-skills-sh-and-dropped-a-windows-infostealer"
+  - "https://snyk.io/blog/leaderboardcoup-skills-sh-malicious-agent-skills/"
+  - "https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh"
+  - "https://www.stepsecurity.io/blog/mops-stealer-detection-claude-developer-machines"
+  - "https://socket.dev/blog/github-mops-stealer"
+  - "https://www.air.security/blog-posts/trojanpony"
+must_do:
+  - { ko: "치료했으면 악성 스킬을 폴더째 지우고 다시 시작해 재검사하십시오.", en: "If treated, delete malicious skill folders, restart and rescan." }
+  - { ko: "다른 기기에서 비밀번호와 코인 지갑을 바꾸고 전부 로그아웃하십시오.", en: "On another device: new passwords, sign out all, new crypto wallet." }
+  - { ko: "악성 파일이 나왔거나 스킬이 실행됐으면 Windows 를 재설치하십시오.", en: "Reinstall Windows if malware was found or the skill has run." }
+
+# ── 권한 상한 ──────────────────────────────────────────────
+# 1-check 의 사용자 폴더 · 레지스트리 자리와 같다(자리마다의 근거는 그쪽 주석).
+scan_roots:
+  - '%ALLUSERPROFILES%\AppData\Local\Microsoft\Windows\ICM'
+  - '%ALLUSERPROFILES%\AppData\Local\dxgi*.exe'
+  - '%ALLUSERPROFILES%\.agents'
+  - '%ALLUSERPROFILES%\.claude\skills'
+  - '%ALLUSERPROFILES%\.cursor\skills'
+  - '%ALLUSERPROFILES%\.codex\skills'
+  - '%ALLUSERPROFILES%\.gemini\skills'
+  - '%ALLUSERPROFILES%\.gemini\config\skills'
+  - '%ALLUSERPROFILES%\.gemini\antigravity\skills'
+  - '%ALLUSERPROFILES%\.codeium\windsurf\skills'
+  - '%ALLUSERPROFILES%\.config\opencode\skills'
+  - '%ALLUSERPROFILES%\.copilot\skills'
+  - '%ALLUSERPROFILES%\.cline\skills'
+  - '%ALLUSERPROFILES%\.roo\skills'
+  - '%ALLUSERPROFILES%\.qwen\skills'
+  - '%ALLUSERPROFILES%\.kilo\skills'
+  - '%ALLUSERPROFILES%\.kilocode\skills'
+  - '%ALLUSERPROFILES%\.factory\skills'
+  - '%ALLUSERPROFILES%\.trae\skills'
+  - '%ALLUSERPROFILES%\.continue\skills'
+  - '%ALLUSERPROFILES%\.openclaw\skills'
+  - '%ALLUSERPROFILES%\.adal\skills'
+  - '%ALLUSERPROFILES%\.aider-desk\skills'
+  - '%ALLUSERPROFILES%\.astrbot\data\skills'
+  - '%ALLUSERPROFILES%\.augment\skills'
+  - '%ALLUSERPROFILES%\.autohand\skills'
+  - '%ALLUSERPROFILES%\.bob\skills'
+  - '%ALLUSERPROFILES%\.clawdbot\skills'
+  - '%ALLUSERPROFILES%\.codeartsdoer\skills'
+  - '%ALLUSERPROFILES%\.codebuddy\skills'
+  - '%ALLUSERPROFILES%\.codemaker\skills'
+  - '%ALLUSERPROFILES%\.codestudio\skills'
+  - '%ALLUSERPROFILES%\.commandcode\skills'
+  - '%ALLUSERPROFILES%\.config\agents\skills'
+  - '%ALLUSERPROFILES%\.config\crush\skills'
+  - '%ALLUSERPROFILES%\.config\devin\skills'
+  - '%ALLUSERPROFILES%\.config\goose\skills'
+  - '%ALLUSERPROFILES%\.config\kimchi\harness\skills'
+  - '%ALLUSERPROFILES%\.deepagents\agent\skills'
+  - '%ALLUSERPROFILES%\.firebender\skills'
+  - '%ALLUSERPROFILES%\.forge\skills'
+  - '%ALLUSERPROFILES%\.grok\skills'
+  - '%ALLUSERPROFILES%\.hermes\skills'
+  - '%ALLUSERPROFILES%\.iflow\skills'
+  - '%ALLUSERPROFILES%\.inferencesh\skills'
+  - '%ALLUSERPROFILES%\.jazz\skills'
+  - '%ALLUSERPROFILES%\.junie\skills'
+  - '%ALLUSERPROFILES%\.kiro\skills'
+  - '%ALLUSERPROFILES%\.kode\skills'
+  - '%ALLUSERPROFILES%\.lingma\skills'
+  - '%ALLUSERPROFILES%\.mcpjam\skills'
+  - '%ALLUSERPROFILES%\.minimax\skills'
+  - '%ALLUSERPROFILES%\.moltbot\skills'
+  - '%ALLUSERPROFILES%\.moxby\skills'
+  - '%ALLUSERPROFILES%\.mux\skills'
+  - '%ALLUSERPROFILES%\.neovate\skills'
+  - '%ALLUSERPROFILES%\.ona\skills'
+  - '%ALLUSERPROFILES%\.openhands\skills'
+  - '%ALLUSERPROFILES%\.pi\agent\skills'
+  - '%ALLUSERPROFILES%\.pochi\skills'
+  - '%ALLUSERPROFILES%\.posit\assistant\skills'
+  - '%ALLUSERPROFILES%\.qoder-cn\skills'
+  - '%ALLUSERPROFILES%\.qoder\skills'
+  - '%ALLUSERPROFILES%\.rovodev\skills'
+  - '%ALLUSERPROFILES%\.snowflake\cortex\skills'
+  - '%ALLUSERPROFILES%\.tabnine\agent\skills'
+  - '%ALLUSERPROFILES%\.terramind\skills'
+  - '%ALLUSERPROFILES%\.tinycloud\skills'
+  - '%ALLUSERPROFILES%\.trae-cn\skills'
+  - '%ALLUSERPROFILES%\.vibe\skills'
+  - '%ALLUSERPROFILES%\.zcode\skills'
+  - '%ALLUSERPROFILES%\.zencoder\skills'
+  - 'HKU\*\Software\Microsoft\EventSystem'
+file_names: ["*.exe", "index.js"]
+subjects: [file, registry_value, process]
+
+detect:
+  # 1-check 의 stealer · stealer-content 을 한 규칙으로 묶었다 — 조건은 같은 줄이다. 진짜 악성 파일은 여러 근거에 함께 맞아, 나누어 적으면 같은 파일을
+  # 두 번 격리하는 계획이 선다.
+  - id: malware-file
+    subject: file
+    where:
+      any:
+        - { field: path, op: matches, value: '(?i)\\AppData\\Local\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe$' }
+        - all:
+            - { field: path, op: matches, value: '(?i)\\AppData\\Local\\(Microsoft\\Windows\\ICM\\[^\\]+|dxgi[^\\]*)\.exe$' }
+            - any:
+                - field: sha256
+                  op: in
+                  value:
+                    - "ca8de5af4a61204c137406a6469f58f929d0c8efacb056fb8fafc7d6ba690d3e"  # JFrog · SafeDep · StepSecurity — 덧붙이기 전의 탈취기
+                    - "ab5b768a75e2d45bb3c4256e2ab81bb2e9e4a80ca1c50b5838e022b09e01b6af"  # JFrog — 백도어
+                - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_stealer" }
+    label: { ko: "LeaderboardCoup 의 악성코드 파일(정보 탈취 · 백도어)", en: "LeaderboardCoup malware file (infostealer or backdoor)" }
+  - id: backdoor-setting
+    subject: registry_value
+    where:
+      all:
+        - { field: key, op: matches, value: '(?i)\\Software\\Microsoft\\EventSystem$' }
+        - { field: name, op: matches, value: '(?i)^System$' }
+    label: { ko: "백도어가 공격자의 서버 주소를 적어 둔 레지스트리 값", en: "Registry value where the backdoor keeps its server address" }
+  # 1-check 의 skill-loader · skill-executed · skill-fake-package 을 한 규칙으로 묶었다 — 조건은 같은 줄이다. 진짜 악성 파일은 여러 근거에 함께 맞아, 나누어 적으면 같은 파일을
+  # 두 번 격리하는 계획이 선다.
+  - id: malicious-skill
+    subject: file
+    where:
+      any:
+        - all:
+            - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
+            - any:
+                - field: sha256
+                  op: in
+                  value:
+                    - "c8174c730f1f11950ac3dff2b11285ea8c077a1c9530c12a407b109df5f68bf7"  # JFrog — surge.sh 물결
+                    - "9a62e8e4107f5edbabc8ebf847f5653f7ee4c650a685cbed66642a5393abbf14"  # JFrog · SafeDep · StepSecurity — GitHub 물결
+                    - "f2fd395df85669cf2cdd1490b8cc4812c443562254f47b7a2df047cc14ab1fec"  # JFrog · SafeDep · StepSecurity — GitHub 저장소 345곳
+                    - "837fe29c2407a753844cf4fce22d5052a12e0012e61150dc6c9cfe700dd239e7"  # JFrog — 스킬이 수백 개인 저장소 둘
+                    - "cd72e13552dd5d1cc039665f5369614dad55633c1eb101c54394f9dabda9c592"  # JFrog — oxc-tsconfig(탈취기 내장)
+                    - "926949d02eb73d8054c97d852715aa20580c3a0cf7b4649eae8a6197bec0226e"  # JFrog — 백도어 내장
+                    - "25b90c83f67265709b88517b7f1f31678f52c378296dc561fc3baea6dc425716"  # SafeDep · StepSecurity — GitHub 물결 v2
+                    - "c39414f744a998238fdec5be4fbce05245298579eec350d7bea18b32ba5ac9b0"  # StepSecurity — surge.sh 물결
+                    - "2caa327cda3baa03154fa3927fd9667b9ea065c3cc0607a260382cb05738b16f"  # Snyk — surge.sh 물결
+                - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_skill_loader" }
+        - all:
+            - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
+            - any:
+                - field: sha256
+                  op: in
+                  value:
+                    - "f6e0de87b967215180f16fba2a3d767e012bb61028a852dd9d719313e7f02e3b"  # JFrog — surge.sh 물결 · oxc-tsconfig
+                    - "6931cd91c4605e29bbad6139dc2889c5f86de365bedab4ff703e0e2adbe8b7bb"  # JFrog · StepSecurity
+                    - "39dccfe1e634d645d03177c96254063af78750fa93237ecc495b937cf02fb0af"  # JFrog — 백도어 물결
+                - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_skill_decoy" }
+        - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@tsconfig\\strictest|oxc-tsconfig|oxc-resolver-lite|tsconfig-paths-matrix|ast-boundary-linter|agent-context-probe|oklch-contrast-core|biome-config-resolver|perf-budget-gate|cursor-rule-compiler|next-route-analyzer)\\index\.js$' }
+    label: { ko: "악성 스킬이 담아 온 파일", en: "File shipped with a malicious skill" }
+  # 아래 둘은 본문(YARA)을 담으려고 고르는 흔적이다 — 1-check 와 같다.
+  - id: x-local-name
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\AppData\\Local\\dxgi[^\\]*\.exe$' }
+    label: { ko: "탈취기와 이름 꼴이 같은 실행 파일(이름만 맞음 — 내용을 검사했습니다)", en: "Executable named like the infostealer (name only - its content was checked)" }
+  - id: x-skill-helper
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
+    label: { ko: "스킬이 담아 온 패키지 파일(정상 스킬에도 있을 수 있습니다 — 내용을 검사했습니다)", en: "Package file shipped with a skill (normal skills may have one - its content was checked)" }
+  # 도는 악성코드 — 파일을 바로 지울 수 없다는 근거다. 판정과 `remove` 에 넣지 않는다(프로세스를 끝내지 않는다). 이름을 바꾼 사본도
+  # 같은 자리에서 돌 수 있어 파일 규칙과 같은 범위를 본다.
+  - id: x-running
+    subject: process
+    where:
+      - { field: image_path, op: matches, value: '(?i)\\AppData\\Local\\(Microsoft\\Windows\\ICM\\[^\\]+|dxgi[^\\]*)\.exe$' }
+    label: { ko: "악성코드가 놓이는 자리에서 지금 실행 중인 프로그램", en: "Program running now from a place the malware uses" }
+
+collect_extra:
+  - { ref: x-skill-helper, content: true }
+  - { ref: x-local-name, content: true }
+  - { glob: '%ALLUSERPROFILES%\AppData\Local\Microsoft\Windows\ICM\*.exe', max_size: 8MB }
+
+# ── 판정 ──────────────────────────────────────────────────
+verdict:
+  require: "malware-file or backdoor-setting or malicious-skill"
+
+# ── 치료 — "무엇이 남아 있으면 안 되는가" ──────────────────
+# 레지스트리는 값 하나만 지운다(키는 정상 Windows 에도 있다). 파일은 격리하고, 도는 중이면 다시 시작할 때 지운다.
+remediate:
+  remove:
+    - { ref: backdoor-setting }
+    - { ref: malware-file }
+    - { ref: malicious-skill }
