@@ -1,0 +1,102 @@
+# LeaderboardCoup 백도어 제거(Windows)
+#
+# skills.sh 의 악성 스킬이 내려놓는 백도어의 지속성 · 파일 · 백신 예외를 없앤다. 근거의 조건은 leaderboardcoup-1-check-windows 와
+# 같은 줄이다(실행 중인 프로세스만 다르다 — 그쪽은 판정에 쓰고 여기서는 쓰지 않는다). 한쪽만 고치지 않는다 — 제거 하네스의 판정 짝이
+# 근거마다 세 룰의 답을 견준다. 출처 · 지표의 근거는 그 룰의 RELEASE.md 에 있다.
+#
+# # 프로세스를 끝내지 않는다
+#
+# 이 백도어에는 강제로 끝내면 Windows 가 멈추는 호출이 준비되어 있다(JFrog "the call that makes Windows crash if the process is
+# killed"). 엔진은 그 표시를 확인하지 않는다. 그래서 도는 백도어를 끝내지 않고 (1) 다시 띄우는 예약 작업을 먼저 지우고 (2) 파일은
+# 다음에 다시 시작할 때 지우도록 예약한다. `x-running` 은 그 갈래를 고르게 하는 근거일 뿐이다 — `remove` 에 넣으면 프로세스를
+# 끝내는 계획이 서므로 넣지 않는다.
+#
+# # 룰을 둘로 나눈 까닭
+#
+# 엔진은 한 번의 치료가 걸치는 최상위 자리를 5곳으로 막는다. 이 위협의 흔적이 다 있는 PC 는 6곳이라 한 룰로는 치료 전체가
+# 거부된다. 사용자마다 늘어나는 자리(사용자 폴더 · 레지스트리 값)는 leaderboardcoup-3-clean-windows 가 맡는다.
+#
+# # 하지 않는 것 — 위협별 안내에 적었다
+#
+# - 프로세스 강제 종료 · 폴더째 삭제(정상 작업이 함께 든 폴더가 있다) · 백도어 폴더 밖의 백신 예외 · Windows 재설치를 갈음하는 것
+schema_version: 1
+id: leaderboardcoup-2-clean-windows
+version: 0.1.0
+min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · added 는 1.25.0
+platforms: [windows]
+added: "2026-12-24"
+name:
+  ko: "LeaderboardCoup 백도어 제거"
+  en: "LeaderboardCoup Backdoor Removal"
+references:
+  - "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/"
+  - "https://safedep.io/blog/malicious-agent-skills-skills-sh-infostealer"
+  - "https://www.stepsecurity.io/blog/fake-ai-agent-skills-topped-skills-sh-and-dropped-a-windows-infostealer"
+  - "https://snyk.io/blog/leaderboardcoup-skills-sh-malicious-agent-skills/"
+  - "https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh"
+  - "https://www.stepsecurity.io/blog/mops-stealer-detection-claude-developer-machines"
+  - "https://socket.dev/blog/github-mops-stealer"
+  - "https://www.air.security/blog-posts/trojanpony"
+must_do:
+  - { ko: "치료했으면 작업을 저장하고 '다시 시작' 하십시오('종료' 아님).", en: "If treated, save your work and choose Restart (not Shut down)." }
+  - { ko: "다시 시작한 뒤 이 항목으로 한 번 더 검사하십시오.", en: "After the restart, run this check once more." }
+  - { ko: "다른 기기에서 비밀번호를 바꾸고 Windows 를 재설치하십시오.", en: "Change passwords on another device, then reinstall Windows." }
+
+# ── 권한 상한 ──────────────────────────────────────────────
+# 백도어의 설치 자리 하나다. 둘째 줄은 늘 있는 C:\ProgramData 를 부모로 둔 글롭 뿌리다 — 깨끗한 PC 가 '선언한 자리가 전부 없다'(6)로
+# 끝나지 않고 0 이다. 예약 작업 · 백신 예외 · 프로세스는 `scan_roots` 와 무관하게 모인다.
+scan_roots:
+  - '%PROGRAMDATA%\Windows\Microsoft\*.exe'
+  - '%PROGRAMDATA%\RuntimeBroker*.exe'
+subjects: [file, persistence, av_exclusion, process]
+
+detect:
+  - id: backdoor
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)^[a-z]:\\ProgramData\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe$' }
+    label: { ko: "Windows 의 RuntimeBroker 를 흉내 낸 백도어", en: "Backdoor posing as the Windows RuntimeBroker" }
+  - id: backdoor-task
+    subject: persistence
+    where:
+      any:
+        - { field: id, op: matches, value: '(?i)^\\Microsoft\\(Windows\\SoftwareProtectionPlatform\\SvcRestartTaskWindowsLogins|Windows\\RegisterDeviceAccountChange\\ProgramDataUpdate|Windows\\EDP\\ScheduledDef|Location\\MicrosoftUpdaterMachineCore)A?$' }
+        - { field: command, op: matches, value: '(?i)^\s*"?([a-z]:\\ProgramData|%ProgramData%|%ALLUSERSPROFILE%)\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe("|\s|$)' }
+        - { field: command, op: matches, value: '(?i)^\s*"?([a-z]:\\([^\\":/]+\\)+AppData\\Local|%USERPROFILE%\\AppData\\Local|%LOCALAPPDATA%)\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe("|\s|$)' }
+    label: { ko: "백도어의 예약 작업 — PC 를 켤 때 악성코드가 다시 시작됩니다", en: "Scheduled task of the backdoor - it restarts the malware" }
+  - id: backdoor-exclusion
+    subject: av_exclusion
+    where:
+      - { field: value, op: matches, value: '(?i)^[a-z]:\\ProgramData\\Windows\\Microsoft(\\.*)?$' }
+    capture: { where: "source" }
+    label: { ko: "백도어가 자기 폴더를 뺀 백신 예외", en: "Antivirus exclusion the backdoor made for its own folder" }
+  # 백도어가 함께 넣는 둘째 예외(JFrog — C:\ProgramData\Microsoft\Windows)는 정상 Windows 의 폴더라 홀로는 근거가 아니다. 백도어 폴더의
+  # 예외와 함께 있을 때만 백도어가 넣은 것으로 보고 함께 되돌린다.
+  - id: x-exclusion-pair
+    subject: av_exclusion
+    where:
+      all:
+        - { field: source, op: equals, value: "${backdoor-exclusion.where}" }
+        - { field: value, op: matches, value: '(?i)^[a-z]:\\ProgramData\\Microsoft\\Windows\\?$' }
+    label: { ko: "백도어가 함께 넣은 백신 예외", en: "Second antivirus exclusion the backdoor added" }
+  # 도는 백도어 — 파일을 바로 지울 수 없다는 근거다(머리의 *프로세스를 끝내지 않는다*). 판정과 `remove` 에 넣지 않는다.
+  - id: x-running
+    subject: process
+    where:
+      - { field: image_path, op: matches, value: '(?i)^[a-z]:\\ProgramData\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe$' }
+    label: { ko: "지금 실행 중인 백도어 — 강제로 끝내지 말고 PC 를 다시 시작하십시오", en: "Backdoor that is running now - do not end it; restart the PC" }
+
+# ── 판정 ──────────────────────────────────────────────────
+verdict:
+  require: "backdoor or backdoor-task or backdoor-exclusion"
+
+# ── 치료 — "무엇이 남아 있으면 안 되는가" ──────────────────
+# 차례는 계획기가 정한다 — 예약 작업(사용 안 함 → 삭제) → 파일(격리 · 도는 중이면 다시 시작할 때 삭제) → 백신 예외.
+remediate:
+  remove:
+    - { ref: backdoor-task }
+    - { ref: backdoor }
+  restore:
+    - av_exclusions
+  verify:
+    after_reboot: true
