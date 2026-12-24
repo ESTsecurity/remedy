@@ -64,9 +64,9 @@
 | Apache HTTP/2 check (CVE-2026-119618) | 仅查找 | `apache-http2-check-windows` 0.1.2 | `apache-http2-check-linux` 0.1.3 | [httpd.apache.org](https://httpd.apache.org/security/vulnerabilities_24.html) |
 | EvilAI (Locust) Removal | 查找并清除（可恢复） | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell check (CVE-2026-114938) | 仅查找 | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
-| LeaderboardCoup check (detect only, malicious AI skills) | 仅查找 | `leaderboardcoup-1-check-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
-| LeaderboardCoup Backdoor Removal | 查找并清除（可恢复） | `leaderboardcoup-2-clean-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
-| LeaderboardCoup Infostealer and Skill Removal | 查找并清除（可恢复） | `leaderboardcoup-3-clean-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup check (detect only, malicious AI skills) | 仅查找 | `leaderboardcoup-1-check-windows` 0.1.1 | `leaderboardcoup-1-check-linux` 0.1.0 | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup Backdoor Removal | 查找并清除（可恢复） | `leaderboardcoup-2-clean-windows` 0.1.1 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup Infostealer and Skill Removal | 查找并清除（可恢复） | `leaderboardcoup-3-clean-windows` 0.1.1 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
 | Log4j check (CVE-2021-44228 and related) | 仅查找 | `log4j-check` 0.2.2 | `log4j-check` 0.2.2 | [logging.apache.org](https://logging.apache.org/security.html) |
 | NemesIIS check (CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-check` 0.1.0 | — | [msrc.microsoft.com](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) |
 | NemesIIS compromise check (detect only, CVE-2026-142748, CVE-2026-105519) | 仅查找 | `nemesiis-compromise-1-check` 0.2.0 | — | [www.microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) |
@@ -100,7 +100,7 @@
 | EvilAI(Locust) | Windows | [指南（韩语）](docs/위협별-안내.md#evilai-locust) |
 | WinWyvern (vulnerable NeacSafe64 driver) | Windows | [指南（韩语）](docs/위협별-안내.md#winwyvern) |
 | NemesIIS compromise (IIS and ASP.NET) | Windows | [指南（韩语）](docs/위협별-안내.md#nemesiis-compromise) |
-| LeaderboardCoup (malicious skills.sh skills) | Windows | [指南（韩语）](docs/위협별-안내.md#leaderboardcoup) |
+| LeaderboardCoup (malicious skills.sh skills) | Windows · Linux | [指南（韩语）](docs/위협별-안내.md#leaderboardcoup) |
 | Log4j | Windows · Linux | [指南（韩语）](docs/위협별-안내.md#log4j) |
 | Java — Java4Shell | Windows · Linux | [指南（韩语）](docs/위협별-안내.md#java4shell) |
 | OpenSSH (Alpine) | Linux | [指南（韩语）](docs/위협별-안내.md#openssh-musl) |
