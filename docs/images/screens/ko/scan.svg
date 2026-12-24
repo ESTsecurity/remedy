@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1148" height="412" viewBox="0 0 1148 412" role="img">
-<title>remedy rules-2026.12.23 — 빠른 검사 결과와 다음 할 일</title>
+<title>remedy rules-2026.12.24 — 빠른 검사 결과와 다음 할 일</title>
 <rect width="1148" height="412" rx="8" fill="#0C0C0C"/>
 <rect x="16" y="336" width="252" height="20" fill="#CCCCCC"/>
 <g font-family="'Cascadia Mono', Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', 'Malgun Gothic', monospace" font-size="15" fill="#CCCCCC" xml:space="preserve">
@@ -8,7 +8,7 @@
 <text x="106" y="31" textLength="36">결과</text>
 <text x="151" y="31" textLength="9">—</text>
 <text x="169" y="31" textLength="36">항목</text>
-<text x="214" y="31" textLength="18">12</text>
+<text x="214" y="31" textLength="18">13</text>
 <text x="232" y="31" textLength="18">개</text>
 <text x="259" y="31" textLength="9">·</text>
 <text x="277" y="31" textLength="36">찾음</text>
@@ -79,13 +79,13 @@
 <text x="979" y="131" textLength="72" fill="#C19C00">없습니다</text>
 <text x="1051" y="131" textLength="9" fill="#C19C00">.</text>
 <text x="34" y="151" textLength="54">나머지</text>
-<text x="97" y="151" textLength="18">10</text>
+<text x="97" y="151" textLength="18">11</text>
 <text x="115" y="151" textLength="18">개</text>
 <text x="142" y="151" textLength="9">—</text>
 <text x="160" y="151" textLength="36">찾은</text>
 <text x="205" y="151" textLength="18">것</text>
 <text x="232" y="151" textLength="36">없음</text>
-<text x="277" y="151" textLength="36">10 ·</text>
+<text x="277" y="151" textLength="36">11 ·</text>
 <text x="322" y="151" textLength="36">해당</text>
 <text x="367" y="151" textLength="36">없음</text>
 <text x="412" y="151" textLength="9">0</text>

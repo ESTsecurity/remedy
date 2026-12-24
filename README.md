@@ -77,6 +77,7 @@ captured again at every release.*
 | Apache HTTP/2 check (CVE-2026-119618) | Finds only | `apache-http2-check-windows` 0.1.2 | `apache-http2-check-linux` 0.1.3 | [httpd.apache.org](https://httpd.apache.org/security/vulnerabilities_24.html) |
 | EvilAI (Locust) Removal | Finds and removes it (can be restored) | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell check (CVE-2026-114938) | Finds only | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
+| LeaderboardCoup check (detect only, malicious AI skills) | Finds only | `leaderboardcoup-1-check-windows` 0.1.0 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
 | Log4j check (CVE-2021-44228 and related) | Finds only | `log4j-check` 0.2.2 | `log4j-check` 0.2.2 | [logging.apache.org](https://logging.apache.org/security.html) |
 | NemesIIS check (CVE-2026-142748, CVE-2026-105519) | Finds only | `nemesiis-check` 0.1.0 | — | [msrc.microsoft.com](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) |
 | NemesIIS compromise check (detect only, CVE-2026-142748, CVE-2026-105519) | Finds only | `nemesiis-compromise-1-check` 0.2.0 | — | [www.microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) |
@@ -117,6 +118,7 @@ same steps are in `plugins/<rule>/RELEASE.md` in the downloaded folder.
 | EvilAI(Locust) | Windows | [Guide (Korean)](docs/위협별-안내.md#evilai-locust) |
 | WinWyvern (vulnerable NeacSafe64 driver) | Windows | [Guide (Korean)](docs/위협별-안내.md#winwyvern) |
 | NemesIIS compromise (IIS and ASP.NET) | Windows | [Guide (Korean)](docs/위협별-안내.md#nemesiis-compromise) |
+| LeaderboardCoup (malicious skills.sh skills) | Windows | [Guide (Korean)](docs/위협별-안내.md#leaderboardcoup) |
 | Log4j | Windows · Linux | [Guide (Korean)](docs/위협별-안내.md#log4j) |
 | Java — Java4Shell | Windows · Linux | [Guide (Korean)](docs/위협별-안내.md#java4shell) |
 | OpenSSH (Alpine) | Linux | [Guide (Korean)](docs/위협별-안내.md#openssh-musl) |
