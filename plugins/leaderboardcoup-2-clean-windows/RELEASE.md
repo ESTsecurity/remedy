@@ -74,7 +74,7 @@
 
 Windows 10 22H2 랩 VM(Defender 실시간 감시 켜짐) · 개발 빌드 1.39.2. 실검체는 없다 — 도는 프로그램은 Windows 의 `cmd.exe` 뒤에 글을
 덧붙인 사본(서명 없는 파일이 된다)이 기다리는 것이고, 예약 작업 · 백신 예외 · 레지스트리 값은 실제로 넣고 뺐다. 하네스
-`testbed/harness/host/Invoke-LeaderboardcoupCleanVerify.ps1` — 73/73(2026-12-24 13:23 · `-Reboot` 포함 · 약 5분).
+`testbed/harness/host/Invoke-LeaderboardcoupVerifyRemoval.ps1` — 73/73(2026-12-24 13:23 · `-Reboot` 포함 · 약 5분).
 
 | 무엇 | 결과 |
 |---|---|

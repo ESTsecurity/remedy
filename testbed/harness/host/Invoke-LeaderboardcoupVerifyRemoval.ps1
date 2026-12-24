@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
-# 룰: leaderboardcoup-2-clean-windows, leaderboardcoup-3-clean-windows — 묶어 낸 출시의 필수 점검 ① 과 PR CI 가 이 하네스를 찾아 돌린다(Invoke-RuleHarness.ps1 · -Package · -LogDir)
-# 탐지 룰(leaderboardcoup-1-check-windows)의 조건을 고치면 이 하네스도 손으로 돌린다 — 그 룰의 PR 은 Invoke-LeaderboardcoupVerify.ps1 하나만 고르고, 세 룰의 판정을 견주는 칸(E)은 여기에 있다
+# 룰: leaderboardcoup-1-check-windows, leaderboardcoup-2-clean-windows, leaderboardcoup-3-clean-windows — 묶어 낸 출시의 필수 점검 ① 과 PR CI 가 이 하네스를 찾아 돌린다(Invoke-RuleHarness.ps1 · -Package · -LogDir)
+# 세 룰을 모두 적는다 — PR CI 의 꾸러미에는 이 줄의 룰만 든다. 탐지 룰만 고친 PR 은 이름순으로 앞인 Invoke-LeaderboardcoupVerify.ps1 하나를 고르므로, 그 조건을 고치면 이 하네스도 손으로 돌린다(세 룰의 판정이 같은지 본다).
 # 입력: 없음
 # rc 묶음: leaderboardcoup-clean
 # 하네스 표: Windows 랩(러너 · 랩 VM) | LeaderboardCoup 제거 룰 둘 — 흔적을 모두 놓은 PC 에서 백도어의 예약 작업 · 파일 · 백신 예외와 사용자 폴더의 악성코드 · 악성 스킬 · 레지스트리 값을 치료 → 다시 검사 → 복원(같은 바이트 · 같은 작업 정의) → 다시 치료. 도는 백도어를 끝내지 않고 다시 시작할 때 지우도록 예약하는가 · 정상 작업 · 파일 · 값 · 백신 예외가 그대로인가 · 근거 하나씩을 넣은 수집본에서 세 룰의 판정이 맞는가 · `-Reboot` 을 준 랩 VM 에서만 재부팅 뒤 남은 것이 없는가까지
@@ -41,7 +41,7 @@
     종료 코드: 0 = 모든 칸 통과 · 1 = 하나라도 실패.
 
 .EXAMPLE
-    .\testbed\harness\host\Invoke-LeaderboardcoupCleanVerify.ps1 -Package D:\dl\x\remedy-windows-x64 -LogDir D:\dl\lbclean -Reboot
+    .\testbed\harness\host\Invoke-LeaderboardcoupVerifyRemoval.ps1 -Package D:\dl\x\remedy-windows-x64 -LogDir D:\dl\lbclean -Reboot
 #>
 param(
     [Parameter(Mandatory = $true)][string] $Package,

@@ -59,7 +59,7 @@
 
 ### 잰 것 — 2026-12-24 랩
 
-2-clean 과 같은 하네스 · 같은 회차다(`Invoke-LeaderboardcoupCleanVerify.ps1` — 73/73(2026-12-24 13:23 · `-Reboot` 포함 · 약 5분)).
+2-clean 과 같은 하네스 · 같은 회차다(`Invoke-LeaderboardcoupVerifyRemoval.ps1` — 73/73(2026-12-24 13:23 · `-Reboot` 포함 · 약 5분)).
 
 | 무엇 | 결과 |
 |---|---|
