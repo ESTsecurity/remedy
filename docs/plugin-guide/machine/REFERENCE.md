@@ -184,7 +184,7 @@
 | 토큰 | 확장 대상 | allow_removable 필요 |
 |---|---|---|
 | `HKU\*` | 모든 사용자 레지스트리 하이브 (프로필 수 상한 적용) | - |
-| `%ALLUSERPROFILES%` | 모든 사용자 프로필 디렉터리 | - |
+| `%ALLUSERPROFILES%` | 사람 계정의 프로필 디렉터리 전부 — Windows 는 로컬 · 회사 도메인 · Microsoft Entra ID 계정 (프로필 수 상한 적용) | - |
 | `%REMOVABLE%` | 연결된 이동식 매체 | O |
 | `%FIXED_DISKS%` | 고정 디스크 전부 — Windows 는 고정 드라이브, 리눅스는 로컬 디스크 마운트(가상 · 네트워크 · tmpfs 제외). 다른 마운트로 넘어가지 않고 걷는다 | - |
 

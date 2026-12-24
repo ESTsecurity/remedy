@@ -14,8 +14,8 @@
 //! 곧 스냅샷의 경로여야 한다.
 
 use crate::read::{
-    EnvRead, ExpandRoots, FsRead, ProcessRead, RawProcess, RegValue, RegistryRead, RootExpansion,
-    WalkResult,
+    is_entra_sid, is_person_sid, EnvRead, ExpandRoots, FsRead, ProcessRead, RawProcess, RegValue,
+    RegistryRead, RootExpansion, WalkResult,
 };
 use crate::write::{PlatformWrite, DEFENDER_EXCLUSIONS, DEFENDER_EXCLUSION_ROOT};
 use crate::PlatformError;
@@ -330,38 +330,13 @@ impl EnvRead for Live {
 
     /// `ProfileList` 에서 찾는다 — `%ALLUSERPROFILES%` 가 쓰는 그 출처다.
     ///
-    /// SID(`S-1-5-21-…`)면 그 항목의 `ProfileImagePath` 다. 계정 이름(`COMPUTER\user`
-    /// · `user`)이면 프로필 폴더 이름이 그 이름과 같은 것이 **하나뿐일 때만** 답한다
-    /// — 도메인 계정은 폴더가 `user.DOMAIN` 일 수 있고, 둘 이상이면 고를 근거가 없다.
-    /// 시스템 계정(`S-1-5-18/19/20`)과 그룹은 답하지 않는다 — 작업 계정의 사용자 변수를
-    /// 펴려는 것이고, 그 계정들은 사용자가 아니다.
+    /// 고르는 규칙은 [`profile_in`] 에 있다.
     fn profile_of(&self, principal: &str) -> Option<String> {
-        let path_of =
-            |sid: &str| match self.value(&format!("{PROFILE_LIST}\\{sid}"), "ProfileImagePath") {
-                Ok(Some(RegValue::Str(p))) => Some(self.expand(&p)).filter(|p| !p.is_empty()),
-                _ => None,
-            };
-        if principal.starts_with("S-1-") {
-            return principal
-                .starts_with("S-1-5-21-")
-                .then(|| path_of(principal))
-                .flatten();
-        }
-        let user = principal.rsplit('\\').next().filter(|u| !u.is_empty())?;
-        let mut hits = self
-            .subkeys(PROFILE_LIST)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|sid| sid.starts_with("S-1-5-21-"))
-            .filter_map(|sid| path_of(&sid))
-            .filter(|p| {
-                p.trim_end_matches('\\')
-                    .rsplit('\\')
-                    .next()
-                    .is_some_and(|leaf| leaf.eq_ignore_ascii_case(user))
-            });
-        let first = hits.next()?;
-        hits.next().is_none().then_some(first)
+        profile_in(
+            principal,
+            |sid| self.profile_dir(sid),
+            || self.profile_sids(),
+        )
     }
 
     /// `sysinfo` 가 이 프로세스의 토큰 사용자를 SID 문자열로 준다 — 이 크레이트는
@@ -1944,6 +1919,108 @@ const MAX_PROFILES: usize = 64;
 /// 사용자가 아닌 것이 섞이며, 지워진 계정의 잔여 폴더도 남는다.
 const PROFILE_LIST: &str = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList";
 
+impl Live {
+    /// `ProfileList` 의 `sid` 항목이 가리키는 프로필 폴더(변수를 편 것). 읽지 못했거나 비었으면 `None` 이다.
+    ///
+    /// **어느 계정을 볼지는 여기서 정하지 않는다** — [`expand_profiles`] 와 [`profile_in`] 이 정하고, 그래서 레지스트리
+    /// 없이 시험한다.
+    fn profile_dir(&self, sid: &str) -> Option<String> {
+        match self.value(&format!("{PROFILE_LIST}\\{sid}"), "ProfileImagePath") {
+            Ok(Some(RegValue::Str(p))) => Some(self.expand(&p)).filter(|p| !p.is_empty()),
+            _ => None,
+        }
+    }
+
+    /// `ProfileList` 에 선 항목의 이름(SID) 전부.
+    fn profile_sids(&self) -> Vec<String> {
+        self.subkeys(PROFILE_LIST).unwrap_or_default()
+    }
+}
+
+/// 작업 계정(`principal`)의 프로필 폴더를 고른다 — `dir_of` 는 SID 의 폴더, `sids` 는 `ProfileList` 의 항목 이름이다.
+///
+/// SID 면 **사람 계정일 때만**([`is_person_sid`]) 그 항목의 폴더다. 계정 이름(`COMPUTER\user` · `AzureAD\user` · `user`)이면
+/// 프로필 폴더 이름이 그 이름과 같은 것이 **하나뿐일 때만** 답한다 — 도메인 계정은 폴더가 `user.DOMAIN` 일 수 있고, 둘
+/// 이상이면 고를 근거가 없다. 어느 종류의 계정에서 찾을지는 이름의 앞부분이 말한다: `AzureAD\` 면 Entra ID 계정, 아니면
+/// 로컬 · 회사 도메인 계정이다 — 함께 찾으면 `PC\alice` 의 작업이 이름만 같은 Entra ID 계정의 폴더로 펴진다. 시스템
+/// 계정(`S-1-5-18/19/20`)과 그룹은 답하지 않는다 — 작업 계정의 사용자 변수를 펴려는 것이고, 그 계정들은 사용자가 아니다.
+fn profile_in(
+    principal: &str,
+    dir_of: impl Fn(&str) -> Option<String>,
+    sids: impl FnOnce() -> Vec<String>,
+) -> Option<String> {
+    if principal.starts_with("S-1-") {
+        return is_person_sid(principal)
+            .then(|| dir_of(principal))
+            .flatten();
+    }
+    let (domain, user) = principal.rsplit_once('\\').unwrap_or(("", principal));
+    if user.is_empty() {
+        return None;
+    }
+    let entra = domain.eq_ignore_ascii_case("AzureAD");
+    let mut hits = sids()
+        .into_iter()
+        .filter(|sid| is_person_sid(sid) && is_entra_sid(sid) == entra)
+        .filter_map(|sid| dir_of(&sid))
+        .filter(|p| {
+            p.trim_end_matches('\\')
+                .rsplit('\\')
+                .next()
+                .is_some_and(|leaf| leaf.eq_ignore_ascii_case(user))
+        });
+    let first = hits.next()?;
+    hits.next().is_none().then_some(first)
+}
+
+/// `%ALLUSERPROFILES%` 를 편다 — `root` 는 원문(메모에 적는다), `rest` 는 토큰 뒤, `sids` · `dir_of` 는 [`profile_in`] 과 같다.
+///
+/// **사람 계정만**([`is_person_sid`]). 시스템 프로필까지 열면 `C:\Windows\system32\config\systemprofile` 이 사용자 폴더로
+/// 들어와 범위가 크게 넓어진다. 상한을 넘으면 로컬 · 회사 도메인 계정의 폴더부터 남긴다 — 이름순으로만 자르면 Entra ID
+/// 계정이 많은 PC 에서 1.39.2 까지 보던 폴더가 밀려난다.
+fn expand_profiles(
+    root: &str,
+    rest: &str,
+    sids: Vec<String>,
+    dir_of: impl Fn(&str) -> Option<String>,
+) -> RootExpansion {
+    let mut out = RootExpansion::default();
+    let dirs_of = |entra: bool| -> Vec<String> {
+        let mut dirs: Vec<String> = sids
+            .iter()
+            .filter(|sid| is_person_sid(sid) && is_entra_sid(sid) == entra)
+            .filter_map(|sid| dir_of(sid))
+            .collect();
+        dirs.sort();
+        dirs.dedup();
+        dirs
+    };
+    let mut dirs = dirs_of(false);
+    let mut entra = dirs_of(true);
+    entra.retain(|d| !dirs.contains(d));
+    dirs.append(&mut entra);
+    if dirs.len() > MAX_PROFILES {
+        let n = dirs.len();
+        out.notes.push(remedy_sdk::i18n::current().pick(
+            format!("{root}: 프로필 {n}개 중 {MAX_PROFILES}개까지만 봅니다"),
+            format!("{root}: looking at only {MAX_PROFILES} of {n} profiles"),
+        ));
+        dirs.truncate(MAX_PROFILES);
+    }
+    if dirs.is_empty() {
+        out.notes.push(remedy_sdk::i18n::current().pick(
+            format!("{root}: 사용자 프로필을 하나도 읽지 못했습니다"),
+            format!("{root}: not one user profile could be read"),
+        ));
+    }
+    dirs.sort();
+    out.roots = dirs
+        .into_iter()
+        .map(|d| normalize::for_record(&format!("{d}{rest}"), Platform::Windows))
+        .collect();
+    out
+}
+
 impl ExpandRoots for Live {
     fn expand_roots(&self, root: &str, allow_removable: bool) -> RootExpansion {
         let mut out = RootExpansion::default();
@@ -1985,44 +2062,7 @@ impl ExpandRoots for Live {
 
         // `%ALLUSERPROFILES%` — 모든 사용자 프로필 디렉터리.
         if let Some(rest) = crate::local::strip_token(root, "%ALLUSERPROFILES%") {
-            let mut dirs = Vec::new();
-            for sid in self.subkeys(PROFILE_LIST).unwrap_or_default() {
-                // **진짜 사용자 계정만.** `S-1-5-18/19/20` 은 시스템 프로필이고
-                // 그것까지 열면 `C:\Windows\system32\config\systemprofile` 이
-                // 사용자 폴더로 들어와 범위가 크게 넓어진다.
-                if !sid.starts_with("S-1-5-21-") {
-                    continue;
-                }
-                if let Ok(Some(RegValue::Str(p))) =
-                    self.value(&format!("{PROFILE_LIST}\\{sid}"), "ProfileImagePath")
-                {
-                    let p = self.expand(&p);
-                    if !p.is_empty() {
-                        dirs.push(p);
-                    }
-                }
-            }
-            dirs.sort();
-            dirs.dedup();
-            if dirs.len() > MAX_PROFILES {
-                let n = dirs.len();
-                out.notes.push(remedy_sdk::i18n::current().pick(
-                    format!("{root}: 프로필 {n}개 중 {MAX_PROFILES}개까지만 봅니다"),
-                    format!("{root}: looking at only {MAX_PROFILES} of {n} profiles"),
-                ));
-                dirs.truncate(MAX_PROFILES);
-            }
-            if dirs.is_empty() {
-                out.notes.push(remedy_sdk::i18n::current().pick(
-                    format!("{root}: 사용자 프로필을 하나도 읽지 못했습니다"),
-                    format!("{root}: not one user profile could be read"),
-                ));
-            }
-            out.roots = dirs
-                .into_iter()
-                .map(|d| normalize::for_record(&format!("{d}{rest}"), Platform::Windows))
-                .collect();
-            return out;
+            return expand_profiles(root, rest, self.profile_sids(), |sid| self.profile_dir(sid));
         }
 
         // `%FIXED_DISKS%` — 고정 드라이브 전부(코어 1.11.0). `sysinfo` 는 고정 · 이동식 볼륨만 내고 네트워크 ·
@@ -2473,6 +2513,196 @@ mod tests {
         }
         assert!(split_hive("HKNOPE").is_err());
         assert!(split_hive("HKNOPE\\x").is_err());
+    }
+
+    const LOCAL: &str = "S-1-5-21-1-2-3-1001";
+    const DOMAIN: &str = "S-1-5-21-7-8-9-1104";
+    const ENTRA: &str = "S-1-12-1-1111111111-2222222222-3333333333-4444444444";
+
+    /// 손으로 만든 `ProfileList` — 어느 Windows 에나 있는 사람 아닌 항목 셋을 앞에 붙인다.
+    struct Profiles(Vec<(String, String)>);
+
+    impl Profiles {
+        fn new(people: &[(&str, &str)]) -> Self {
+            Self(
+                [
+                    ("S-1-5-18", r"C:\Windows\system32\config\systemprofile"),
+                    ("S-1-5-19", r"C:\Windows\ServiceProfiles\LocalService"),
+                    ("S-1-5-20", r"C:\Windows\ServiceProfiles\NetworkService"),
+                ]
+                .iter()
+                .chain(people)
+                .map(|(sid, dir)| (sid.to_string(), dir.to_string()))
+                .collect(),
+            )
+        }
+        fn sids(&self) -> Vec<String> {
+            self.0.iter().map(|(sid, _)| sid.clone()).collect()
+        }
+        fn dir_of(&self, sid: &str) -> Option<String> {
+            let (_, dir) = self.0.iter().find(|(s, _)| s == sid)?;
+            Some(dir.clone())
+        }
+        fn expand(&self, rest: &str) -> RootExpansion {
+            let root = format!("%ALLUSERPROFILES%{rest}");
+            expand_profiles(&root, rest, self.sids(), |sid| self.dir_of(sid))
+        }
+        fn of(&self, principal: &str) -> Option<String> {
+            profile_in(principal, |sid| self.dir_of(sid), || self.sids())
+        }
+    }
+
+    /// **Entra ID 계정의 프로필도 사용자 폴더다**(코어 1.39.3). 1.39.2 까지는 `S-1-5-21-` 만 봐서, 로컬 계정의 폴더가
+    /// 함께 있는 PC 에서는 Entra ID 계정의 뿌리만 빠진 채 메모도 없이 0 으로 끝났다.
+    #[test]
+    fn the_all_user_profiles_token_covers_entra_accounts() {
+        let roots = |people: &[(&str, &str)]| Profiles::new(people).expand(r"\AppData");
+
+        let e = roots(&[(ENTRA, r"C:\Users\alice")]);
+        assert_eq!(e.roots, [r"C:\Users\alice\AppData"], "Entra 만");
+        assert!(e.notes.is_empty(), "{:?}", e.notes);
+
+        let e = roots(&[
+            (LOCAL, r"C:\Users\bob"),
+            ("S-1-5-21-1-2-3-1001.bak", r"C:\Users\bob"),
+            (ENTRA, r"C:\Users\alice"),
+            (DOMAIN, r"D:\Profiles\test.CORP"),
+            ("S-1-12-1-5-6-7-8", r"D:\Profiles\test.CORP"),
+        ]);
+        assert_eq!(
+            e.roots,
+            [
+                r"C:\Users\alice\AppData",
+                r"C:\Users\bob\AppData",
+                r"D:\Profiles\test.CORP\AppData",
+            ],
+            "섞임 — 시스템 · 서비스 프로필은 들지 않고, 두 항목이 같은 폴더를 가리켜도 한 번이다"
+        );
+        assert!(e.notes.is_empty(), "{:?}", e.notes);
+
+        let e = roots(&[]);
+        assert!(e.roots.is_empty(), "사람 계정이 없다: {:?}", e.roots);
+        assert_eq!(e.notes.len(), 1, "하나도 못 폈다고 말한다");
+    }
+
+    /// 상한은 두 종류를 **함께** 세고, 넘으면 로컬 · 도메인 계정의 폴더부터 남긴다 — 이름이 뒤여도 밀려나지 않는다.
+    /// 잘랐으면 잘랐다고 말한다.
+    #[test]
+    fn the_profile_cap_counts_both_kinds_and_keeps_the_local_ones() {
+        let entra: Vec<(String, String)> = (1..=MAX_PROFILES)
+            .map(|i| {
+                (
+                    format!("S-1-12-1-1-2-3-{i}"),
+                    format!(r"D:\Profiles\a{i:03}"),
+                )
+            })
+            .collect();
+        let with_locals = |locals: &[(&str, &str)], n: usize| {
+            let mut people: Vec<(&str, &str)> = entra[..n]
+                .iter()
+                .map(|(sid, dir)| (sid.as_str(), dir.as_str()))
+                .collect();
+            people.extend(locals);
+            Profiles::new(&people).expand("")
+        };
+        let locals = [
+            (LOCAL, r"D:\Profiles\y-local"),
+            (DOMAIN, r"D:\Profiles\z-domain"),
+        ];
+
+        let e = with_locals(&locals, MAX_PROFILES - 2);
+        assert_eq!(e.roots.len(), MAX_PROFILES);
+        assert!(e.notes.is_empty(), "딱 맞으면 말이 없다: {:?}", e.notes);
+
+        let e = with_locals(&locals, MAX_PROFILES);
+        assert_eq!(e.roots.len(), MAX_PROFILES);
+        assert_eq!(e.roots[0], r"D:\Profiles\a001");
+        assert_eq!(
+            e.roots[MAX_PROFILES - 3..],
+            [
+                r"D:\Profiles\a062",
+                r"D:\Profiles\y-local",
+                r"D:\Profiles\z-domain",
+            ],
+            "Entra 쪽이 잘리고 로컬 · 도메인은 남는다"
+        );
+        assert_eq!(
+            e.notes,
+            ["%ALLUSERPROFILES%: looking at only 64 of 66 profiles"]
+        );
+    }
+
+    /// 작업 계정의 변수는 **그 계정의** 폴더로 편다 — Entra ID 계정은 SID 로도 `AzureAD\이름` 으로도 적힌다.
+    #[test]
+    fn a_task_principal_finds_its_own_profile() {
+        let list = Profiles::new(&[
+            (LOCAL, r"C:\Users\bob\"),
+            (ENTRA, r"C:\Users\alice"),
+            (DOMAIN, r"D:\Profiles\test.CORP"),
+        ]);
+        for (principal, dir) in [
+            (LOCAL, r"C:\Users\bob\"),
+            (ENTRA, r"C:\Users\alice"),
+            (r"AzureAD\alice", r"C:\Users\alice"),
+            (r"azuread\ALICE", r"C:\Users\alice"),
+            (r"PC\BOB", r"C:\Users\bob\"),
+            ("bob", r"C:\Users\bob\"),
+        ] {
+            assert_eq!(list.of(principal).as_deref(), Some(dir), "{principal}");
+        }
+        for none in [
+            "S-1-5-18",
+            "S-1-5-32-545",
+            "S-1-12-1-9-9-9-9",
+            "systemprofile",
+            r"CORP\test",
+            r"PC\",
+            "",
+            // 이름만 같은 다른 종류의 계정이다 — 남의 폴더로 펴지 않는다.
+            r"PC\alice",
+            "alice",
+            r"AzureAD\bob",
+        ] {
+            assert_eq!(list.of(none), None, "{none:?}");
+        }
+    }
+
+    /// 같은 이름의 폴더가 두 종류에 하나씩이면 이름의 앞부분이 가른다. 한 종류 안에서 둘이면 고를 근거가 없다.
+    #[test]
+    fn a_task_principal_is_told_apart_by_its_domain_part() {
+        let twins = Profiles::new(&[(LOCAL, r"C:\Users\alice"), (ENTRA, r"D:\Users\Alice")]);
+        for (principal, dir) in [
+            (r"PC\alice", r"C:\Users\alice"),
+            ("alice", r"C:\Users\alice"),
+            (r"AzureAD\alice", r"D:\Users\Alice"),
+            (LOCAL, r"C:\Users\alice"),
+            (ENTRA, r"D:\Users\Alice"),
+        ] {
+            assert_eq!(twins.of(principal).as_deref(), Some(dir), "{principal}");
+        }
+        let both = Profiles::new(&[(LOCAL, r"C:\Users\alice"), (DOMAIN, r"D:\Users\alice")]);
+        assert_eq!(both.of(r"PC\alice"), None);
+        assert_eq!(both.of(DOMAIN).as_deref(), Some(r"D:\Users\alice"));
+    }
+
+    /// 실제 레지스트리로 — 이 시험을 돌리는 계정의 프로필이 두 길에서 모두 나온다.
+    #[test]
+    fn the_running_account_is_found_in_the_real_profile_list() {
+        let live = Live::new();
+        // SYSTEM 처럼 사람이 아닌 계정으로 도는 자리에는 견줄 것이 없다.
+        let Some(me) = live.own_sid().filter(|sid| is_person_sid(sid)) else {
+            return;
+        };
+        let home = std::env::var("USERPROFILE").expect("사람 계정에는 이 변수가 있다");
+        let found = live.profile_of(&me).expect("자기 프로필이 목록에 있다");
+        assert!(found.eq_ignore_ascii_case(&home), "작업 계정의 폴더");
+        let e = expand(&live, r"%ALLUSERPROFILES%\AppData", false);
+        let want = format!(r"{home}\AppData");
+        assert!(
+            e.roots.iter().any(|r| r.eq_ignore_ascii_case(&want)),
+            "뿌리 {}곳에 자기 폴더가 없다",
+            e.roots.len()
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@
 # 룰: leaderboardcoup-1-check-windows — 묶어 낸 출시의 필수 점검 ① 과 PR CI 가 이 하네스를 찾아 돌린다(Invoke-RuleHarness.ps1 · -Package · -LogDir)
 # 입력: 없음
 # rc 묶음: leaderboardcoup
-# 하네스 표: Windows 랩(러너 · 랩 VM) | LeaderboardCoup 점검(탐지만) — 정보 탈취 악성코드 · 백도어의 자리와 이름(숨김 · 시스템 특성 포함) · 이름을 바꾼 사본의 내용 · 백도어의 예약 작업 넷과 그 파일을 실행하는 작업 · 레지스트리 값 · 백신 예외 · 실행 중인 프로세스 · 스킬 폴더의 로더 · 실행 뒤 남는 파일 · 가짜 패키지는 홀로 위협 · 출처가 밝힌 SHA-256 열넷은 실물 수집본에 넣어 evaluate 로 각각 위협 · 비슷한 정상 이름 · 차례가 뒤바뀐 정상 폴더 · 정상 스킬 패키지 · 설치 기록만은 0 · 작업 폴더에 깐 스킬은 보지 않는 꼴 0
+# 하네스 표: Windows 랩(러너 · 랩 VM) | LeaderboardCoup 점검(탐지만) — 정보 탈취 악성코드 · 백도어의 자리와 이름(숨김 · 시스템 특성 포함 · 로컬 계정과 Microsoft Entra ID 계정의 사용자 폴더) · 이름을 바꾼 사본의 내용 · 백도어의 예약 작업 넷과 그 파일을 실행하는 작업 · 레지스트리 값 · 백신 예외 · 실행 중인 프로세스 · 스킬 폴더의 로더 · 실행 뒤 남는 파일 · 가짜 패키지는 홀로 위협 · 출처가 밝힌 SHA-256 열넷은 실물 수집본에 넣어 evaluate 로 각각 위협 · 비슷한 정상 이름 · 차례가 뒤바뀐 정상 폴더 · 정상 스킬 패키지 · 설치 기록만은 0 · 작업 폴더에 깐 스킬은 보지 않는 꼴 0
 <#
 .SYNOPSIS
     LeaderboardCoup 점검 룰(leaderboardcoup-1-check-windows · 탐지만)을 랩에서 잰다 — 놓은 꼴마다 종료 코드와 흔적 · 위협 수,
@@ -16,7 +16,8 @@
 
     실검체는 없다. 실행 파일은 PE 가 아닌 작은 자리 채우기거나, 앞 두 글자 'MZ' 뒤에 공개된 문자열만 적은 글이다(실행되지 않는다).
     스킬의 도우미 파일은 룰이 보는 낱말과 뜻 없는 base64 뿐이다(돌 코드가 아니다 — 실행하지도 않는다). 예약 작업은 이름과 명령
-    줄만 출처와 같고 만들기만 한다(돌리지 않는다 · 가리키는 파일도 없다). 레지스트리 값은 `example.invalid` 다. 도는 프로세스 칸은
+    줄만 출처와 같고 만들기만 한다(돌리지 않는다 · 가리키는 파일도 없다). EventSystem 의 레지스트리 값은 `example.invalid` 다.
+    U 칸은 ProfileList 에 어느 기계에도 없는 가짜 SID 의 항목(폴더 경로 값 하나)을 만들었다가 그 칸이 끝나면 지운다. 도는 프로세스 칸은
     Windows 의 cmd.exe 사본에 그 이름을 붙여 기다리게 한다. 놓은 것은 칸마다, 그리고 끝에 모두 치운다. 치우는 자리가 시작 전에
     이미 있으면(랩에 원래 있던 것) 건드리지 않고 멈춘다.
 
@@ -32,6 +33,9 @@
       S  탈취기의 자리 8 — ICM 의 dxgibudget.exe 2 · icmhost.exe 2 · 이름을 바꾼 사본(버전 정보 문자열) 2 · AppData\Local 바로
          아래의 사본(뒤에 덧붙인 글) 2 · ICM 의 다른 파일 0 · AppData\Local 의 dxgi 로
          시작하는 다른 파일 0(흔적) · 다른 자리의 dxgibudget.exe 0 · ICM 의 이름을 바꾼 백도어(회사 이름) 2
+      U  사용자 폴더의 계정 3 — 같은 폴더 · 같은 파일에 레지스트리 ProfileList 의 항목만 바꾼다(가짜 SID): 항목이 없으면 0 ·
+         로컬 계정(S-1-5-21-) 2 · Microsoft Entra ID 계정(S-1-12-1-) 2(엔진 1.39.3 부터 — 그 전 엔진은 이 폴더를 보지 않아
+         잰 값만 `해당 없음` 으로 적고 판정에 넣지 않는다 · 룰만 바뀐 출시는 지난 공개본의 엔진을 싣는다)
       B  백도어의 자리 4 — ProgramData\Windows\Microsoft 의 RuntimeBroker.exe(파일과 폴더에 숨김 · 시스템) 2 · RuntimeBrokerA.exe 2 ·
          그 폴더의 다른 파일 0 · 차례가 뒤바뀐 정상 폴더 ProgramData\Microsoft\Windows 의 같은 이름 0
       T  예약 작업 12 — 출처가 전체 경로를 밝힌 넷 2 · 끝에 A 가 붙은 꼴 2 · 백도어 파일을 바로 실행하는 다른 이름 2(환경 변수로 적은
@@ -51,7 +55,7 @@
       W  가짜 패키지 이름 9 — 출처가 밝힌 이름을 하나씩 넣으면 2
       X  백신 예외 3 — 백도어 폴더 2 · 차례가 뒤바뀐 정상 폴더 0 · 이름이 이어지는 다른 폴더 0
       C  치우기 1 — 놓은 것이 남지 않는다
-      칸은 모두 76이다.
+      칸은 모두 79다(엔진 1.39.3 전이면 U3 를 뺀 78).
 
     `-LogDir` 에 칸마다 화면(`<칸>.txt`) · 수집본과 summary.txt 를 남긴다. 끝줄은 `판정 N/T · 실패 M` 이다.
     종료 코드: 0 = 모든 칸 통과 · 1 = 하나라도 실패.
@@ -117,6 +121,12 @@ $hashes = [ordered]@{
 $icm = '<UP>\AppData\Local\Microsoft\Windows\ICM'
 $bd = '<PD>\Windows\Microsoft'
 $sk = '<UP>\.agents\skills\remedy-lab'
+# 가짜 계정 — 어느 기계에도 없는 SID 둘과 폴더 하나. 항목은 칸마다 만들고 지운다(게스트의 도구가 같은 값을 든다).
+$pf = '<EP>\AppData\Local\Microsoft\Windows\ICM\dxgibudget.exe'
+$localSid = 'S-1-5-21-1111111111-2222222222-3333333333-4999'
+$entraSid = 'S-1-12-1-1111111111-2222222222-3333333333-4444444444'
+# U3 가 보는 폴더는 엔진 1.39.3 부터 본다 — 판을 읽지 못하면 그대로 잰다.
+$engine = Get-RemedyEngineVersion -Exe $exe
 $cases = @(
     @{ id = 'N1'; what = '아무것도 없음'; expect = 0; threats = 0; tracesUp = $false },
     @{ id = 'S1'; what = 'ICM 의 dxgibudget.exe'; files = @("$icm\dxgibudget.exe|plain"); expect = 2; threats = 1 },
@@ -127,6 +137,9 @@ $cases = @(
     @{ id = 'S6'; what = 'AppData\Local 의 dxgi 로 시작하는 다른 파일 — 흔적만'; files = @('<UP>\AppData\Local\dxgi-remedylab.exe|plain'); expect = 0; threats = 0; tracesUp = $true },
     @{ id = 'S7'; what = '다른 자리(공용 폴더)의 dxgibudget.exe — 이름만으로는 보지 않는다'; files = @('<PUB>\dxgibudget.exe|plain'); expect = 0; threats = 0; tracesUp = $false },
     @{ id = 'S8'; what = 'ICM 의 이름을 바꾼 백도어(버전 정보의 회사 이름)'; files = @("$icm\remedy-lab.exe|bdcompany"); expect = 2; threats = 1 },
+    @{ id = 'U1'; what = '프로필 목록에 없는 폴더의 dxgibudget.exe — 사용자 폴더가 아니다'; files = @("$pf|plain"); expect = 0; threats = 0; tracesUp = $false },
+    @{ id = 'U2'; what = '로컬 계정(S-1-5-21-)의 폴더에 있는 같은 파일'; files = @("$pf|plain"); sid = $localSid; expect = 2; threats = 1 },
+    @{ id = 'U3'; what = 'Microsoft Entra ID 계정(S-1-12-1-)의 폴더에 있는 같은 파일(엔진 1.39.3 부터)'; files = @("$pf|plain"); sid = $entraSid; sinceEngine = '1.39.3'; expect = 2; threats = 1 },
     @{ id = 'B1'; what = 'ProgramData\Windows\Microsoft 의 RuntimeBroker.exe(파일 · 폴더에 숨김 · 시스템)'; files = @("$bd\RuntimeBroker.exe|plain"); hide = $true; expect = 2; threats = 1 },
     @{ id = 'B2'; what = 'ProgramData\Windows\Microsoft 의 RuntimeBrokerA.exe'; files = @("$bd\RuntimeBrokerA.exe|plain"); expect = 2; threats = 1 },
     @{ id = 'B3'; what = 'ProgramData\Windows\Microsoft 의 다른 파일'; files = @("$bd\remedy-lab.exe|plain"); expect = 0; threats = 0; tracesUp = $false },
@@ -178,8 +191,11 @@ $guestTools = {
     $runDir = Join-Path $env:LOCALAPPDATA 'remedylab'
     $junctionPath = Join-Path $env:USERPROFILE '.claude\skills\remedy-lab-link'
     $junctionTarget = Join-Path $env:USERPROFILE '.agents\skills\remedy-lab'
+    $profDir = Join-Path $env:SystemDrive 'Users\remedylab-profile'
+    $profBase = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+    $profKeys = @('S-1-5-21-1111111111-2222222222-3333333333-4999', 'S-1-12-1-1111111111-2222222222-3333333333-4444444444' | ForEach-Object { "$profBase\$_" })
     function Expand-Lab([string] $p) {
-        $p.Replace('<PD>', $env:ProgramData).Replace('<SD>', $env:SystemDrive).Replace('<UP>', $env:USERPROFILE).Replace('<PUB>', $env:PUBLIC)
+        $p.Replace('<PD>', $env:ProgramData).Replace('<SD>', $env:SystemDrive).Replace('<UP>', $env:USERPROFILE).Replace('<PUB>', $env:PUBLIC).Replace('<EP>', $profDir)
     }
     # 자리 채우기 — 룰이 보는 낱말만 든 무해한 글이다. 돌 코드도 실검체의 조각도 아니다.
     function Get-LabBytes([string] $kind) {
@@ -228,7 +244,7 @@ $guestTools = {
         $left = @()
         foreach ($t in @($tasks)) { if ($t -and (Test-LabTask $t)) { $left += "예약 작업 $t" } }
         foreach ($f in @($files)) { if ($f) { $x = Expand-Lab $f; if (Test-Path -LiteralPath $x) { $left += $x } } }
-        foreach ($x in @($runDir, $junctionPath)) { if (Test-Path -LiteralPath $x) { $left += $x } }
+        foreach ($x in @($runDir, $junctionPath) + $profKeys) { if (Test-Path -LiteralPath $x) { $left += $x } }
         if (Test-Path -LiteralPath $evKey) {
             $names = @((Get-Item -LiteralPath $evKey).GetValueNames())
             foreach ($n in $regNames) { if ($names -contains $n) { $left += "레지스트리 값 $evKey $n" } }
@@ -255,6 +271,7 @@ $guestTools = {
             }
         }
         if (Test-Path -LiteralPath $runDir) { Remove-Item -LiteralPath $runDir -Recurse -Force }
+        foreach ($k in $profKeys) { if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force } }
         if (Test-Path -LiteralPath $evKey) {
             foreach ($n in $regNames) { Remove-ItemProperty -LiteralPath $evKey -Name $n -ErrorAction SilentlyContinue }
         }
@@ -293,7 +310,7 @@ $guestTools = {
         }
         @($miss | Sort-Object -Property Length -Descending)
     }
-    function New-Layout([string[]] $tasks, [string[]] $files, [string] $regName, [bool] $hide, [bool] $junction, [bool] $run) {
+    function New-Layout([string[]] $tasks, [string[]] $files, [string] $regName, [bool] $hide, [bool] $junction, [bool] $run, [string] $sid) {
         foreach ($t in @($tasks)) {
             if (-not $t) { continue }
             $name, $kind = $t -split '\|'
@@ -329,6 +346,12 @@ $guestTools = {
         if ($regName) {
             if (-not (Test-Path -LiteralPath $evKey)) { New-Item -Path $evKey -Force | Out-Null }
             New-ItemProperty -LiteralPath $evKey -Name $regName -Value 'example.invalid' -PropertyType String -Force | Out-Null
+        }
+        if ($sid) {
+            $k = "$profBase\$sid"
+            if ($profKeys -notcontains $k) { throw "치울 목록에 없는 SID: $sid" }
+            New-Item -Path $k -Force | Out-Null
+            New-ItemProperty -LiteralPath $k -Name ProfileImagePath -Value $profDir -PropertyType ExpandString -Force | Out-Null
         }
         if ($run) {
             New-Item -ItemType Directory -Force $runDir | Out-Null
@@ -424,10 +447,10 @@ try {
     # 실제로 놓는 칸 — 칸마다 놓기 → 검사 → 치우기.
     $baseTraces = -1
     foreach ($c in $cases) {
-        Invoke-Command -Session $session -ArgumentList $guestTools.ToString(), $c.tasks, $c.files, ([string]$c.reg), ([bool]$c.hide), ([bool]$c.junction), ([bool]$c.run) -ScriptBlock {
-            param($tools, $tasks, $files, $regName, $hide, $junction, $run)
+        Invoke-Command -Session $session -ArgumentList $guestTools.ToString(), $c.tasks, $c.files, ([string]$c.reg), ([bool]$c.hide), ([bool]$c.junction), ([bool]$c.run), ([string]$c.sid) -ScriptBlock {
+            param($tools, $tasks, $files, $regName, $hide, $junction, $run, $sid)
             . ([scriptblock]::Create($tools))
-            New-Layout $tasks $files $regName $hide $junction $run
+            New-Layout $tasks $files $regName $hide $junction $run $sid
         }
         $r = Invoke-Scan $c.id
         # 증거 순서 칸 — scan.json 의 증거 id 차례(메뉴의 찾은 것 목록이 그 차례로 앞 10줄을 보인다)에서 그 규칙의 증거 자리.
@@ -463,7 +486,12 @@ try {
         if ($c.ContainsKey('tracesUp')) {
             if ($c.tracesUp) { $ok = $ok -and ($r.traces -gt $baseTraces) } else { $ok = $ok -and ($r.traces -eq $baseTraces) }
         }
-        Check $c.id ('{0} → {1}' -f $c.what, $c.expect) $ok ('종료 {0} · 위협 {1} · 흔적 {2}(바탕 {3}){4}' -f $r.exit, $r.threats, $r.traces, $baseTraces, $orderNote)
+        $got = '종료 {0} · 위협 {1} · 흔적 {2}(바탕 {3}){4}' -f $r.exit, $r.threats, $r.traces, $baseTraces, $orderNote
+        if ($c.sinceEngine -and $engine -and $engine -lt [version]$c.sinceEngine) {
+            Note ('{0,-4} 해당 없음  {1} — 받은 엔진 {2} · {3}' -f $c.id, $c.what, $engine, $got)
+            continue
+        }
+        Check $c.id ('{0} → {1}' -f $c.what, $c.expect) $ok $got
     }
 
     # R1 — 실물: 아무것도 놓지 않은 랩의 scan 과, 그 scan 이 남긴 수집본(artifacts.json)의 evaluate 가 같은 종료 코드.
@@ -543,7 +571,7 @@ finally {
             $l
         }
         $left = @($left | Where-Object { $_ })
-        Check 'C1' '치운 뒤 남은 것 0(예약 작업 · 놓은 파일 · 연결 · 프로세스 · 레지스트리 · 만든 폴더)' ($left.Count -eq 0) $(if ($left.Count) { $left -join ' · ' } else { '없음' })
+        Check 'C1' '치운 뒤 남은 것 0(예약 작업 · 놓은 파일 · 연결 · 프로세스 · 레지스트리 · 가짜 프로필 항목 · 만든 폴더)' ($left.Count -eq 0) $(if ($left.Count) { $left -join ' · ' } else { '없음' })
     } catch {
         Check 'C1' '치운 뒤 남은 것 0' $false ('치우지 못했다: ' + $_.Exception.Message)
     } finally { Remove-PSSession $session }

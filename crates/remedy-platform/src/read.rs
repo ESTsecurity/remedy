@@ -610,6 +610,24 @@ pub trait EnvRead {
     }
 }
 
+/// Windows 의 SID 가 **사람 계정**의 것인가 — 로컬 · 회사 도메인 계정(`S-1-5-21-`)과 Microsoft Entra ID(옛 Azure AD)
+/// 계정(`S-1-12-1-`).
+///
+/// 프로필 폴더(`%ALLUSERPROFILES%`) · 다른 사용자의 Run 값 · 작업 계정의 변수가 **이 하나로** 가른다. 자리마다 따로
+/// 적던 1.39.2 까지는 셋 다 `S-1-5-21-` 만 봐서, Entra ID 계정의 사용자 폴더가 범위에서 빠졌다 — 로컬 계정의 폴더가
+/// 하나라도 함께 있으면 빠졌다는 메모도 없었다.
+///
+/// 시스템 · 서비스 · 앱 풀 · 가상 계정(`S-1-5-18/19/20` · `-80-` · `-82-` · `-83-` · `-90-` · `-96-`)은 사람이 아니다 —
+/// 그 프로필까지 열면 `C:\Windows\system32\config\systemprofile` 같은 자리가 사용자 폴더로 들어온다.
+pub fn is_person_sid(sid: &str) -> bool {
+    sid.starts_with("S-1-5-21-") || is_entra_sid(sid)
+}
+
+/// 사람 계정 가운데 **Microsoft Entra ID 계정**(`S-1-12-1-`)인가.
+pub fn is_entra_sid(sid: &str) -> bool {
+    sid.starts_with("S-1-12-1-")
+}
+
 /// `scan_root` 하나를 편 결과.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RootExpansion {
@@ -1038,5 +1056,39 @@ mod elevation_tests {
         // "Uid:" 로 시작하는 줄만 본다. `Umask:` 같은 이웃에 걸리지 않는다.
         let s = "Umask:\t0022\nUid:\t0\t0\t0\t0\n";
         assert_eq!(euid_is_root(s), Some(true));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_entra_sid, is_person_sid};
+
+    #[test]
+    fn person_sids_are_local_domain_and_entra_accounts_only() {
+        for (sid, entra) in [
+            ("S-1-5-21-1-2-3-500", false),
+            ("S-1-5-21-1111111111-2222222222-3333333333-1001", false),
+            ("S-1-12-1-1111111111-2222222222-3333333333-4444444444", true),
+        ] {
+            assert!(is_person_sid(sid), "{sid}");
+            assert_eq!(is_entra_sid(sid), entra, "{sid}");
+        }
+        for sid in [
+            "S-1-5-18",
+            "S-1-5-19",
+            "S-1-5-20",
+            "S-1-5-32-544",
+            "S-1-5-80-1-2-3-4-5",
+            "S-1-5-82-1-2-3-4-5",
+            "S-1-5-83-1-2-3-4",
+            "S-1-5-90-0-1",
+            "S-1-5-96-0-1",
+            "S-1-5-210-1",
+            "S-1-12-10-1",
+            ".DEFAULT",
+            "",
+        ] {
+            assert!(!is_person_sid(sid) && !is_entra_sid(sid), "{sid:?}");
+        }
     }
 }
