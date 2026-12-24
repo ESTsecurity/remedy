@@ -1,0 +1,299 @@
+# LeaderboardCoup 점검(Windows) — 탐지만
+#
+# AI 코딩 에이전트(Claude Code · Cursor · Codex 등)의 스킬 장터 skills.sh 에 올라온 악성 스킬과, 그 스킬이 Windows 에 내려놓는
+# 정보 탈취 악성코드 · 백도어의 흔적을 찾는다. **치료하지 않는다**(1차는 탐지만 — docs/긴급-대응.md 의 S3).
+# 백도어에는 강제로 끝내면 Windows 가 멈출 수 있는 보호 장치가 준비되어 있어(JFrog) 치료는 다음 차수에서 따로 잰다.
+#
+# 지표는 공개 출처에 있는 것만 원문과 글자로 대조해 썼다(2026-12-24 · 출처 표 · 뺀 값은 RELEASE.md).
+#   JFrog(2026-12-21 · 갱신 12-23) · SafeDep(12-21) · StepSecurity(12-22) · Snyk — 캠페인
+#   StepSecurity(12-08) · Socket · AIR Security — 백도어가 쓰는 자리 · 예약 작업 · 레지스트리 값(같은 흔적의 악성코드 분석)
+#
+# # 판정 — 독립 근거마다 홀로 위협(docs/긴급-대응.md '사람의 자리' 의 악성코드 판정식 · 40-review-checklist 2번)
+#
+# | 근거 | 결과 |
+# |---|---|
+# | 사용자마다의 `…\AppData\Local\Microsoft\Windows\ICM\dxgibudget.exe` · `icmhost.exe` | 위협(2) — 자리 + 이름(2026-12-24 결정 카드) |
+# | 그 자리의 실행 파일의 내용(버전 정보 · 덧붙이는 글) · 공개된 SHA-256 | 위협(2) — 이름을 바꾼 사본 |
+# | `C:\ProgramData\Windows\Microsoft\RuntimeBroker.exe`(· `…A.exe` · `…S.exe`) | 위협(2) — 자리 + 이름(같은 결정) |
+# | 그 파일들을 실행하는 예약 작업 · 백도어가 쓰는 예약 작업 넷(폴더 + 이름) | 위협(2) — 되살리는 지속성 |
+# | 백도어 폴더의 백신 예외 · 백도어가 서버 주소를 적는 레지스트리 값 | 위협(2) — 백도어가 돌아야 생긴다 · 정상 Windows 에 없는 자리 |
+# | 그 자리에서 도는 프로세스 | 위협(2) |
+# | 스킬 폴더 안 도우미 파일(`node_modules\…\index.js`)의 해시 · 내용 · 가짜 패키지 이름 | 위협(2) — 악성 스킬 |
+# | skills CLI 의 설치 기록이 캠페인의 사이트 · 저장소를 가리킨다 | 흔적(0) — 과거에 설치한 기록이다. 지금 있다는 근거가 아니다 |
+#
+# # 이 룰이 보지 않는 것 — RELEASE.md 와 위협별 안내 '못 보는 것' 에 꼴마다 적었다
+#
+# - **작업 폴더(프로젝트) 안에 설치한 스킬** — skills CLI 의 기본 설치 자리다. 디스크 전체를 걸어야 해 따로 낸다(3차)
+# - 메모리에서만 도는 탈취 단계 · 이미 빠져나간 정보 · 네트워크 지표
+# - 로그온하지 않은 사용자의 레지스트리 값
+schema_version: 1
+id: leaderboardcoup-1-check-windows
+version: 0.1.0
+min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
+platforms: [windows]
+added: "2026-12-24"
+name:
+  ko: "LeaderboardCoup 점검 (탐지만 · skills.sh 악성 스킬)"
+  en: "LeaderboardCoup check (detect only, malicious AI skills)"
+# 첫 칸은 릴리스 본문 · 위협 표의 참고 링크가 된다 — 절대 주소를 앞에 둔다.
+references:
+  - "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/"
+  - "https://safedep.io/blog/malicious-agent-skills-skills-sh-infostealer"
+  - "https://www.stepsecurity.io/blog/fake-ai-agent-skills-topped-skills-sh-and-dropped-a-windows-infostealer"
+  - "https://snyk.io/blog/leaderboardcoup-skills-sh-malicious-agent-skills/"
+  - "https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh"
+  - "https://www.stepsecurity.io/blog/mops-stealer-detection-claude-developer-machines"
+  - "https://socket.dev/blog/github-mops-stealer"
+  - "https://www.air.security/blog-posts/trojanpony"
+# 찾은 뒤 사람이 할 일 — 메뉴의 검사 뒤 화면이 이 항목 아래에 '꼭 할 일:' 로 싣는다(JFrog · SafeDep · StepSecurity 의 권고).
+must_do:
+  - { ko: "네트워크를 끊고, 찾은 악성 스킬을 모든 에이전트에서 지우십시오.", en: "Disconnect the PC and delete the malicious skill from every agent." }
+  - { ko: "다른 기기에서 비밀번호와 코인 지갑을 바꾸고 전부 로그아웃하십시오.", en: "On another device: new passwords, sign out all, new crypto wallet." }
+  - { ko: "악성 파일이 나왔거나 스킬이 실행됐으면 Windows 를 재설치하십시오.", en: "Reinstall Windows if malware was found or the skill has run." }
+
+# ── 권한 상한 ──────────────────────────────────────────────
+# 출처가 밝힌 자리만 읽는다. 사람 계정마다 편다(`%ALLUSERPROFILES%` — S-1-5-21 만 64개까지).
+#   …\Local\Microsoft\Windows\ICM   탈취기 · 백도어가 떨어지는 자리(SafeDep · StepSecurity · JFrog). 정상 Windows 에 없는 폴더다
+#   …\Local\dxgi*.exe               첫 변종은 폴더 이름이 공개되지 않았다(JFrog "a folder under %LOCALAPPDATA%") — 바로 아래의
+#                                   그 이름 꼴만 본다. AppData\Local 은 늘 있어, 스킬을 쓰지 않는 깨끗한 PC 가 '선언한 자리가
+#                                   전부 없다'(6)로 끝나지 않고 0 이다
+#   ProgramData\Windows\Microsoft   백도어의 설치 자리(JFrog 외 셋). 정상 폴더 ProgramData\Microsoft\Windows 와 차례가 반대다
+#   …\.agents · …\skills            에이전트마다의 스킬 폴더 — skills CLI 소스(v1.5.0 · v1.11.0 · v1.12.2)의 전역 설치 자리를
+#                                   모두 합쳤다. `.agents` 에는 설치 기록(.skill-lock.json)도 있다
+#   HKU\*\…\EventSystem             백도어가 마지막 서버를 적는 값(JFrog) — 로그온한 사용자만. 키 자체는 정상 Windows 에도 있다
+# `%FIXED_DISKS%` 를 쓰지 않는다 — 빠른 검사에 남는다(docs/긴급-대응.md *1차 범위*).
+# 예약 작업 · 백신 예외 · 프로세스는 `scan_roots` 와 무관하게 모인다(10-manifest.md).
+scan_roots:
+  - '%ALLUSERPROFILES%\AppData\Local\Microsoft\Windows\ICM'
+  - '%ALLUSERPROFILES%\AppData\Local\dxgi*.exe'
+  - '%PROGRAMDATA%\Windows\Microsoft\*.exe'
+  - '%ALLUSERPROFILES%\.agents'
+  - '%ALLUSERPROFILES%\.claude\skills'
+  - '%ALLUSERPROFILES%\.cursor\skills'
+  - '%ALLUSERPROFILES%\.codex\skills'
+  - '%ALLUSERPROFILES%\.gemini\skills'
+  - '%ALLUSERPROFILES%\.gemini\config\skills'
+  - '%ALLUSERPROFILES%\.gemini\antigravity\skills'
+  - '%ALLUSERPROFILES%\.codeium\windsurf\skills'
+  - '%ALLUSERPROFILES%\.config\opencode\skills'
+  - '%ALLUSERPROFILES%\.copilot\skills'
+  - '%ALLUSERPROFILES%\.cline\skills'
+  - '%ALLUSERPROFILES%\.roo\skills'
+  - '%ALLUSERPROFILES%\.qwen\skills'
+  - '%ALLUSERPROFILES%\.kilo\skills'
+  - '%ALLUSERPROFILES%\.kilocode\skills'
+  - '%ALLUSERPROFILES%\.factory\skills'
+  - '%ALLUSERPROFILES%\.trae\skills'
+  - '%ALLUSERPROFILES%\.continue\skills'
+  - '%ALLUSERPROFILES%\.openclaw\skills'
+  - '%ALLUSERPROFILES%\.adal\skills'
+  - '%ALLUSERPROFILES%\.aider-desk\skills'
+  - '%ALLUSERPROFILES%\.astrbot\data\skills'
+  - '%ALLUSERPROFILES%\.augment\skills'
+  - '%ALLUSERPROFILES%\.autohand\skills'
+  - '%ALLUSERPROFILES%\.bob\skills'
+  - '%ALLUSERPROFILES%\.clawdbot\skills'
+  - '%ALLUSERPROFILES%\.codeartsdoer\skills'
+  - '%ALLUSERPROFILES%\.codebuddy\skills'
+  - '%ALLUSERPROFILES%\.codemaker\skills'
+  - '%ALLUSERPROFILES%\.codestudio\skills'
+  - '%ALLUSERPROFILES%\.commandcode\skills'
+  - '%ALLUSERPROFILES%\.config\agents\skills'
+  - '%ALLUSERPROFILES%\.config\crush\skills'
+  - '%ALLUSERPROFILES%\.config\devin\skills'
+  - '%ALLUSERPROFILES%\.config\goose\skills'
+  - '%ALLUSERPROFILES%\.config\kimchi\harness\skills'
+  - '%ALLUSERPROFILES%\.deepagents\agent\skills'
+  - '%ALLUSERPROFILES%\.firebender\skills'
+  - '%ALLUSERPROFILES%\.forge\skills'
+  - '%ALLUSERPROFILES%\.grok\skills'
+  - '%ALLUSERPROFILES%\.hermes\skills'
+  - '%ALLUSERPROFILES%\.iflow\skills'
+  - '%ALLUSERPROFILES%\.inferencesh\skills'
+  - '%ALLUSERPROFILES%\.jazz\skills'
+  - '%ALLUSERPROFILES%\.junie\skills'
+  - '%ALLUSERPROFILES%\.kiro\skills'
+  - '%ALLUSERPROFILES%\.kode\skills'
+  - '%ALLUSERPROFILES%\.lingma\skills'
+  - '%ALLUSERPROFILES%\.mcpjam\skills'
+  - '%ALLUSERPROFILES%\.minimax\skills'
+  - '%ALLUSERPROFILES%\.moltbot\skills'
+  - '%ALLUSERPROFILES%\.moxby\skills'
+  - '%ALLUSERPROFILES%\.mux\skills'
+  - '%ALLUSERPROFILES%\.neovate\skills'
+  - '%ALLUSERPROFILES%\.ona\skills'
+  - '%ALLUSERPROFILES%\.openhands\skills'
+  - '%ALLUSERPROFILES%\.pi\agent\skills'
+  - '%ALLUSERPROFILES%\.pochi\skills'
+  - '%ALLUSERPROFILES%\.posit\assistant\skills'
+  - '%ALLUSERPROFILES%\.qoder-cn\skills'
+  - '%ALLUSERPROFILES%\.qoder\skills'
+  - '%ALLUSERPROFILES%\.rovodev\skills'
+  - '%ALLUSERPROFILES%\.snowflake\cortex\skills'
+  - '%ALLUSERPROFILES%\.tabnine\agent\skills'
+  - '%ALLUSERPROFILES%\.terramind\skills'
+  - '%ALLUSERPROFILES%\.tinycloud\skills'
+  - '%ALLUSERPROFILES%\.trae-cn\skills'
+  - '%ALLUSERPROFILES%\.vibe\skills'
+  - '%ALLUSERPROFILES%\.zcode\skills'
+  - '%ALLUSERPROFILES%\.zencoder\skills'
+  - 'HKU\*\Software\Microsoft\EventSystem'
+# 이 꼴의 파일만 기록 · 해시한다(대소문자 무관) — 스킬의 글 · 그림은 담지 않는다.
+file_names: ["*.exe", "index.js", ".skill-lock.json"]
+subjects: [file, persistence, av_exclusion, registry_value, process]
+
+detect:
+  # ── 홀로 위협 — 정보 탈취 악성코드 · 백도어의 파일 ─────────────────────────────────────
+  # SafeDep: "Writes %LOCALAPPDATA%\Microsoft\Windows\ICM\dxgibudget.exe, deletes any icmhost.exe" · StepSecurity IOC 표: "dxgibudget.exe
+  # and icmhost.exe — Drop location". 뒤에 붙는 2 MB 가 PC 마다 달라 해시로는 잡지 못한다(SafeDep: "Hunt by path and file name, not by
+  # hash") — 자리 + 이름으로 본다. 정상 Windows 에 ICM 폴더도 두 이름도 없다(RELEASE.md 의 정상 대조).
+  - id: stealer
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\AppData\\Local\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe$' }
+    label: { ko: "LeaderboardCoup 의 악성코드가 놓이는 자리와 이름의 실행 파일(정보 탈취 · 백도어)", en: "Executable with the place and name LeaderboardCoup malware uses (infostealer or backdoor)" }
+  # 같은 자리의 다른 이름 · 첫 변종의 자리 — 내용(YARA)이나 공개된 해시로 본다. 해시 둘은 덧붙이기 전의 탈취기와 백도어(JFrog).
+  # 본문은 아래 collect_extra 의 glob 이 담는다 — 규칙의 경로를 글롭이 담는 범위와 맞춘다(23-collect-and-submit.md).
+  - id: stealer-content
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\AppData\\Local\\(Microsoft\\Windows\\ICM\\[^\\]+|dxgi[^\\]*)\.exe$' }
+        - any:
+            - field: sha256
+              op: in
+              value:
+                - "ca8de5af4a61204c137406a6469f58f929d0c8efacb056fb8fafc7d6ba690d3e"  # JFrog · SafeDep · StepSecurity — 덧붙이기 전의 탈취기
+                - "ab5b768a75e2d45bb3c4256e2ab81bb2e9e4a80ca1c50b5838e022b09e01b6af"  # JFrog — 백도어
+            - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_stealer" }
+    label: { ko: "LeaderboardCoup 의 악성코드(파일 내용이 공개된 특징과 같음)", en: "LeaderboardCoup malware (file content matches published traits)" }
+  # JFrog: "copies itself to C:\ProgramData\Windows\Microsoft\RuntimeBroker.exe, marks the file and its folders hidden and system" ·
+  # StepSecurity: "RuntimeBroker.exe, RuntimeBrokerA.exe, RuntimeBrokerS.exe". 정상 RuntimeBroker.exe 는 System32 에 있다.
+  - id: backdoor
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)^[a-z]:\\ProgramData\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe$' }
+    label: { ko: "Windows 의 RuntimeBroker 를 흉내 낸 백도어", en: "Backdoor posing as the Windows RuntimeBroker" }
+
+  # ── 홀로 위협 — 되살리는 지속성 · 백도어가 바꾼 설정 ────────────────────────────────────
+  # 폴더와 이름의 짝은 StepSecurity · AIR 가 전체 경로로, Socket 이 이름과 폴더의 표로 밝혔다("Some builds add an A to each name"). JFrog 는 코드에서
+  # 이름을 보았고 어느 것이 등록되는지는 확인하지 못했다. 비슷한 정상 작업(ProgramDataUpdater · SvcRestartTaskLogon · ScheduledDefrag)이
+  # 있어 폴더까지 전체가 맞을 때만 본다. 위 파일을 실행하는 작업은 이름과 무관하게 본다.
+  - id: backdoor-task
+    subject: persistence
+    where:
+      any:
+        - { field: id, op: matches, value: '(?i)^\\Microsoft\\(Windows\\SoftwareProtectionPlatform\\SvcRestartTaskWindowsLogins|Windows\\RegisterDeviceAccountChange\\ProgramDataUpdate|Windows\\EDP\\ScheduledDef|Location\\MicrosoftUpdaterMachineCore)A?$' }
+        - { field: command, op: matches, value: '(?i)(\\ProgramData|%ProgramData%|%ALLUSERSPROFILE%)\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe' }
+        - { field: args, op: matches, value: '(?i)(\\ProgramData|%ProgramData%|%ALLUSERSPROFILE%)\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe' }
+        - { field: command, op: matches, value: '(?i)\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe' }
+        - { field: args, op: matches, value: '(?i)\\Microsoft\\Windows\\ICM\\(dxgibudget|icmhost)\.exe' }
+    label: { ko: "백도어의 예약 작업 — PC 를 켤 때 악성코드가 다시 시작됩니다", en: "Scheduled task of the backdoor - it restarts the malware" }
+  # JFrog: "Add-MpPreference -ExclusionPath 'C:\ProgramData\Windows\Microsoft','C:\ProgramData\Microsoft\Windows'". 뒤의 것은 정상
+  # 폴더라 보지 않는다 — 앞의 것은 정상 Windows 에 없는 폴더다.
+  - id: backdoor-exclusion
+    subject: av_exclusion
+    where:
+      - { field: value, op: matches, value: '(?i)^[a-z]:\\ProgramData\\Windows\\Microsoft(\\.*)?$' }
+    label: { ko: "백도어가 자기 폴더를 뺀 백신 예외", en: "Antivirus exclusion the backdoor made for its own folder" }
+  # JFrog: "It saves the last server that answered in HKCU\Software\Microsoft\EventSystem, value System." 키는 정상 Windows 에도
+  # 있고 값은 비어 있다(2026-12-24 정상 PC) — 값 이름까지 본다.
+  - id: backdoor-setting
+    subject: registry_value
+    where:
+      all:
+        - { field: key, op: matches, value: '(?i)\\Software\\Microsoft\\EventSystem$' }
+        - { field: name, op: matches, value: '(?i)^System$' }
+    label: { ko: "백도어가 공격자의 서버 주소를 적어 둔 레지스트리 값", en: "Registry value where the backdoor keeps its server address" }
+
+  # ── 홀로 위협 — 돌고 있는 악성코드 ───────────────────────────────────────────────
+  # 첫 변종의 폴더 이름은 공개되지 않아(JFrog "a folder under %LOCALAPPDATA%") 도는 것은 AppData\Local 아래 어느 폴더든 본다.
+  - id: running
+    subject: process
+    where:
+      - { field: image_path, op: matches, value: '(?i)(\\AppData\\Local\\(.+\\)?dxgibudget\.exe|\\AppData\\Local\\Microsoft\\Windows\\ICM\\icmhost\.exe|^[a-z]:\\ProgramData\\Windows\\Microsoft\\RuntimeBroker[a-z]?\.exe)$' }
+    label: { ko: "지금 실행 중인 LeaderboardCoup 의 악성코드", en: "LeaderboardCoup malware that is running now" }
+
+  # ── 홀로 위협 — 악성 스킬 ─────────────────────────────────────────────────────
+  # 스킬 폴더 안에 함께 넣어 온 도우미 파일이다. skills CLI 는 node_modules 를 빼지 않고 그대로 깐다(소스 확인).
+  # 로더 — 해시는 JFrog 여섯 · SafeDep 하나 · StepSecurity 하나 · Snyk 하나. 운영자가 파일을 자주 바꿔 내용(YARA)으로도 본다.
+  - id: skill-loader
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
+        - any:
+            - field: sha256
+              op: in
+              value:
+                - "c8174c730f1f11950ac3dff2b11285ea8c077a1c9530c12a407b109df5f68bf7"  # JFrog — surge.sh 물결
+                - "9a62e8e4107f5edbabc8ebf847f5653f7ee4c650a685cbed66642a5393abbf14"  # JFrog · SafeDep · StepSecurity — GitHub 물결
+                - "f2fd395df85669cf2cdd1490b8cc4812c443562254f47b7a2df047cc14ab1fec"  # JFrog · SafeDep · StepSecurity — GitHub 저장소 345곳
+                - "837fe29c2407a753844cf4fce22d5052a12e0012e61150dc6c9cfe700dd239e7"  # JFrog — 스킬이 수백 개인 저장소 둘
+                - "cd72e13552dd5d1cc039665f5369614dad55633c1eb101c54394f9dabda9c592"  # JFrog — oxc-tsconfig(탈취기 내장)
+                - "926949d02eb73d8054c97d852715aa20580c3a0cf7b4649eae8a6197bec0226e"  # JFrog — 백도어 내장
+                - "25b90c83f67265709b88517b7f1f31678f52c378296dc561fc3baea6dc425716"  # SafeDep · StepSecurity — GitHub 물결 v2
+                - "c39414f744a998238fdec5be4fbce05245298579eec350d7bea18b32ba5ac9b0"  # StepSecurity — surge.sh 물결
+                - "2caa327cda3baa03154fa3927fd9667b9ea065c3cc0607a260382cb05738b16f"  # Snyk — surge.sh 물결
+            - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_skill_loader" }
+    label: { ko: "악성 스킬 — 에이전트가 실행하면 악성코드를 내려받는 파일", en: "Malicious skill - a file that downloads malware when an agent runs it" }
+  # 로더는 한 번 돌면 자기 자리를 깨끗해 보이는 파일로 덮는다(JFrog · StepSecurity) — 이 파일은 **이미 실행됐다**는 근거다.
+  - id: skill-executed
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
+        - any:
+            - field: sha256
+              op: in
+              value:
+                - "f6e0de87b967215180f16fba2a3d767e012bb61028a852dd9d719313e7f02e3b"  # JFrog — surge.sh 물결 · oxc-tsconfig
+                - "6931cd91c4605e29bbad6139dc2889c5f86de365bedab4ff703e0e2adbe8b7bb"  # JFrog · StepSecurity
+                - "39dccfe1e634d645d03177c96254063af78750fa93237ecc495b937cf02fb0af"  # JFrog — 백도어 물결
+            - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_skill_decoy" }
+    label: { ko: "이미 실행된 악성 스킬 — 실행된 뒤 스스로 바꿔 놓은 파일입니다", en: "Malicious skill that has already run - it replaced its own file afterwards" }
+  # 정상 @tsconfig/strictest 는 JSON 설정뿐이고 .js 가 든 버전이 없다(npm 의 13개 버전 모두 확인). 나머지 열은 JFrog · Snyk 이 밝힌
+  # 도우미 패키지의 이름이고 npm 에 없다(2026-12-24 조회 · 모두 404) — 나중에 누가 그 이름을 등록하면 다시 본다.
+  # 덮어쓴 파일의 해시가 공개되지 않은 변종(JFrog 의 345곳 등)은 이 이름으로만 남는다.
+  - id: skill-fake-package
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@tsconfig\\strictest|oxc-tsconfig|oxc-resolver-lite|tsconfig-paths-matrix|ast-boundary-linter|agent-context-probe|oklch-contrast-core|biome-config-resolver|perf-budget-gate|cursor-rule-compiler|next-route-analyzer)\\index\.js$' }
+    label: { ko: "악성 스킬이 담아 온 가짜 패키지", en: "Fake package shipped with a malicious skill" }
+
+  # ── 흔적 — 판정에 넣지 않는다 ─────────────────────────────────────────────────
+  # skills CLI 의 설치 기록(잠금 파일)이 캠페인의 사이트 · 저장소를 가리킨다. 스킬을 손으로 지우면 기록만 남는다 — 설치한 적이
+  # 있다는 뜻이지 지금 있다는 근거가 아니다. 경로는 아래 collect_extra 가 본문을 담는 자리(사용자 폴더 바로 아래)로 좁힌다 — 스킬이
+  # 담아 온 저장소 속의 같은 이름 파일은 본문이 없어 '확인하지 못함'(6)이 된다. **id 를 x 로 연다** — 화면의 찾은 것 목록은 증거 id 의 사전순이고 앞 10줄만 보인다.
+  - id: x-install-record
+    subject: file
+    where:
+      all:
+        - { field: path, op: matches, value: '(?i)^[a-z]:\\([^\\.][^\\]*\\)+\.agents\\\.skill-lock\.json$' }
+        - { yara: "rules/leaderboardcoup.yar:leaderboardcoup_install_record" }
+    label: { ko: "공격자의 사이트 · 저장소에서 스킬을 설치한 기록(지금 있다는 뜻은 아닙니다)", en: "Record of installing a skill from an attacker site or repository (it may be gone now)" }
+  # AppData\Local 바로 아래의 dxgi 로 시작하는 실행 파일 — 이름만 맞는다. 위 stealer-content 가 내용을 보려고 고른다.
+  - id: x-local-name
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\AppData\\Local\\dxgi[^\\]*\.exe$' }
+    label: { ko: "탈취기와 이름 꼴이 같은 실행 파일(이름만 맞음 — 내용을 검사했습니다)", en: "Executable named like the infostealer (name only - its content was checked)" }
+  # 스킬이 담아 온 패키지의 도우미 파일 — 정상 스킬에도 있을 수 있다. 위 skill-loader 가 본문을 보려고 고르는 규칙이라 흔적으로
+  # 선다(YARA 만으로 고르는 규칙을 가리키면 본문이 담기지 않고, glob 형은 스킬 이름 칸을 와일드카드로 적지 못한다).
+  - id: x-skill-helper
+    subject: file
+    where:
+      - { field: path, op: matches, value: '(?i)\\skills\\[^\\]+\\([^\\]+\\)?node_modules\\(@[^\\]+\\)?[^\\]+\\index\.js$' }
+    label: { ko: "스킬이 담아 온 패키지 파일(정상 스킬에도 있을 수 있습니다 — 내용을 검사했습니다)", en: "Package file shipped with a skill (normal skills may have one - its content was checked)" }
+
+# YARA 가 볼 본문. 탈취기는 3.4 MB(1,328,128 + 2 MiB) · 백도어는 0.6 MB 다(JFrog).
+collect_extra:
+  - { ref: x-skill-helper, content: true }
+  - { ref: x-local-name, content: true }
+  - { glob: '%ALLUSERPROFILES%\AppData\Local\Microsoft\Windows\ICM\*.exe', max_size: 8MB }
+  - { glob: '%ALLUSERPROFILES%\.agents\.skill-lock.json', max_size: 4MB }
+
+# ── 판정 ──────────────────────────────────────────────────
+# 독립 근거마다 홀로 위협이다. 흔적 규칙(x-…)은 식에 넣지 않는다. 아무것도 바꾸지 않는 탐지 룰이다.
+verdict:
+  require: "stealer or stealer-content or backdoor or backdoor-task or backdoor-exclusion or backdoor-setting or running or skill-loader or skill-executed or skill-fake-package"
