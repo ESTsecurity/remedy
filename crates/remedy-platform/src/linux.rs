@@ -66,7 +66,7 @@ const SYSTEMCTL: [&str; 2] = ["/usr/bin/systemctl", "/bin/systemctl"];
 /// `/etc/passwd` 를 파싱하지 않는 이유는 **거기 있는 것이 사람이 아닐 수
 /// 있어서**다. `nobody`·`systemd-*`·`_apt` 같은 시스템 계정도 홈 경로를 갖는데,
 /// 그것까지 열면 범위가 `/`·`/nonexistent`·`/var/lib/*` 로 번진다. Windows 에서
-/// `S-1-5-21-` 로 진짜 사용자만 고르는 것과 같은 판단이다.
+/// 사람 계정의 SID 만 고르는 것(`read::is_person_sid`)과 같은 판단이다.
 ///
 /// `/root` 는 여기 없다. **그것은 홈이지 홈의 부모가 아니다** — 자세한 것은
 /// `%ALLUSERPROFILES%` 확장 자리에 적었다.

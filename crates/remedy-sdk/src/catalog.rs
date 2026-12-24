@@ -2688,7 +2688,7 @@ pub const DESIGNATED_TOKENS: [DesignatedToken; 4] = [
     },
     DesignatedToken {
         token: "%ALLUSERPROFILES%",
-        expands_to: "모든 사용자 프로필 디렉터리",
+        expands_to: "사람 계정의 프로필 디렉터리 전부 — Windows 는 로컬 · 회사 도메인 · Microsoft Entra ID 계정 (프로필 수 상한 적용)",
         requires_allow_removable: false,
     },
     DesignatedToken {

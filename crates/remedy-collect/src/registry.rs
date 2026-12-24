@@ -19,7 +19,7 @@ use remedy_artifacts::{
     AutorunRecord, AvExclusionRecord, BootConfigRecord, CollectError, FirewallRuleRecord, Harvest,
     ProxyConfigRecord, RegistryKeyRecord, RegistryValueRecord, Scope, ServiceRecord,
 };
-use remedy_platform::read::{RegValue, RegistryRead};
+use remedy_platform::read::{is_person_sid, RegValue, RegistryRead};
 use remedy_platform::write::{DEFENDER_EXCLUSIONS, DEFENDER_EXCLUSION_ROOT};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -227,9 +227,9 @@ pub fn autoruns<R: RegistryRead>(
     if let Some(own) = own_sid {
         for tail in USER_AUTORUN_TAILS {
             for key in expand_user_hive(reg, &format!("HKU\\*\\{tail}")) {
-                // 진짜 사용자 계정만 — `%ALLUSERPROFILES%` 와 같은 선이다.
+                // 사람 계정만 — `%ALLUSERPROFILES%` 와 같은 선이다.
                 let sid = key.split('\\').nth(1).unwrap_or_default();
-                if sid.starts_with("S-1-5-21-") && !sid.eq_ignore_ascii_case(own) {
+                if is_person_sid(sid) && !sid.eq_ignore_ascii_case(own) {
                     keys.push(("user", key));
                 }
             }
@@ -818,6 +818,41 @@ mod tests {
         // 자기 SID 를 모르면 `HKU` 쪽을 모으지 않는다 — 두 번 지우려 들지 않게.
         let h = autoruns(&reg, None).unwrap();
         assert_eq!(h.records.len(), 1, "{:?}", h.records);
+    }
+
+    /// Entra ID 계정(`S-1-12-1-`)도 **다른 사용자**다(코어 1.39.3) — 1.39.2 까지는 그 하이브의 Run 값을 모으지 않아
+    /// '치료 완료' 뒤에 남았다. 엔진을 돌린 계정이 Entra 여도 자기 것이 두 번 잡히지 않는다.
+    #[test]
+    fn entra_users_run_values_are_collected_and_never_doubled() {
+        let entra = "S-1-12-1-1111111111-2222222222-3333333333-4444444444";
+        let local = "S-1-5-21-1-2-3-1001";
+        let run = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
+        let val = |c: &str| vec![("Updater", RegValue::Str(c.into()))];
+        let ids = |me: &str, other: &str| -> Vec<String> {
+            let reg = FakeReg::default()
+                .sub("HKU", &[me, other, &format!("{entra}_Classes"), "S-1-5-18"])
+                .key(&format!("HKCU\\{run}"), &val("mine.exe"))
+                .key(&format!("HKU\\{me}\\{run}"), &val("mine.exe"))
+                .key(&format!("HKU\\{other}\\{run}"), &val("theirs.exe"))
+                .key(&format!("HKU\\{entra}_Classes\\{run}"), &val("classes.exe"))
+                .key(&format!("HKU\\S-1-5-18\\{run}"), &val("system.exe"));
+            autoruns(&reg, Some(me))
+                .unwrap()
+                .records
+                .into_iter()
+                .map(|r| r.id)
+                .collect()
+        };
+        for (me, other) in [(local, entra), (entra, local)] {
+            assert_eq!(
+                ids(me, other),
+                [
+                    format!("HKCU\\{run}\\Updater"),
+                    format!("HKU\\{other}\\{run}\\Updater"),
+                ],
+                "엔진을 돌린 계정 {me}"
+            );
+        }
     }
 
     #[test]
