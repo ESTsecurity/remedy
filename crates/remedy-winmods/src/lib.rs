@@ -1,13 +1,15 @@
 //! remedy-winmods — Windows 프로세스에 실린 모듈 (목표 기준 7 의 마지막 항목), 그리고 권한을 올려 이 프로그램을
 //! 다시 여는 호출 하나([`relaunch_elevated`]), 그리고 실행 파일이 무엇을 어디서 싣고 부르는지 정하는 호출
-//! 둘 — 시스템 폴더([`system_windows_dir`])와 DLL 을 찾는 자리([`restrict_dll_search_to_system32`]).
+//! 둘 — 시스템 폴더([`system_windows_dir`])와 DLL 을 찾는 자리([`restrict_dll_search_to_system32`]), 레지스트리 값을
+//! 늘어놓는 호출 하나([`registry_values`]).
 //!
 //! # 저장소에서 `unsafe` 를 쓰는 둘째 크레이트다
 //!
 //! 권한을 올려 다시 여는 `ShellExecuteExW`(`runas`)도 안전 래퍼가 없는 Windows 호출이라 여기 둔다 — 그
 //! 함수 하나 때문에 `unsafe` 예외 크레이트를 하나 더 세우지 않는다. 시스템 폴더를 묻는
 //! `GetSystemWindowsDirectoryW` 와 DLL 을 찾는 자리를 정하는 `SetDefaultDllDirectories` 도 같은 까닭으로 여기
-//! 둔다 — 본체(`remedy`)와 동반 모듈(`remedy-net`)이 함께 쓴다.
+//! 둔다 — 본체(`remedy`)와 동반 모듈(`remedy-net`)이 함께 쓴다. `RegEnumValueW` 는 `winreg` 가 감싸지만 이름 칸이 OS 의
+//! 상한보다 작아 여기서 직접 부른다(1.40.0).
 //!
 //! 모듈 목록은 Toolhelp 스냅숏(`CreateToolhelp32Snapshot` · `Module32FirstW/NextW`)으로 얻고, 스냅숏이
 //! `ERROR_MORE_DATA` 로 실패한 프로세스(경로가 ANSI 255바이트를 넘는 모듈이 실림)만 `K32EnumProcessModulesEx` ·
@@ -169,6 +171,120 @@ pub fn restrict_dll_search_to_system32() -> bool {
     #[cfg(not(windows))]
     {
         true
+    }
+}
+
+/// 레지스트리 값 하나([`registry_values`]).
+#[cfg(windows)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistryValue {
+    pub name: String,
+    /// 값의 종류 번호(`REG_SZ` = 1 …).
+    pub kind: u32,
+    /// 값의 바이트. 이름만 물었으면 비어 있다.
+    pub data: Vec<u8>,
+}
+
+/// 연 키(`key` — `RegOpenKeyExW` 가 준 핸들)의 값을 OS 가 준 차례로 모두 낸다(코어 1.40.0). `Err` 는 Win32 오류 번호다.
+///
+/// - 이름 칸을 **OS 의 상한**(16,383글자)에 맞춰 잡는다 — 어떤 이름이든 한 번에 들어온다.
+/// - `with_data` 가 거짓이면 **값의 내용을 읽지 않는다.** OS 에 이름과 종류만 묻는다.
+/// - 한 값을 읽지 못하면 그 자리에 `Err` 를 두고 다음 값으로 간다. 키 자체를 읽을 수 없으면 `Err` 하나를 두고 멈춘다.
+#[cfg(windows)]
+pub fn registry_values(key: isize, with_data: bool) -> Vec<Result<RegistryValue, u32>> {
+    registry::values(key as _, with_data)
+}
+
+#[cfg(windows)]
+mod registry {
+    //! 호출부. 넘기는 버퍼는 [`values`] 의 지역 값이고, 넘기는 크기는 늘 그 버퍼의 칸 수다 — OS 가 고쳐 쓴 크기를 다음
+    //! 호출에 넘기지 않는다.
+
+    use super::RegistryValue;
+    use windows_sys::Win32::Foundation::{
+        ERROR_INVALID_DATA, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
+    };
+    use windows_sys::Win32::System::Registry::{RegEnumValueW, HKEY};
+
+    /// 값 이름의 상한 16,383글자와 끝의 NUL(learn.microsoft.com/windows/win32/sysinfo/registry-element-size-limits).
+    const NAME_CHARS: usize = 16_384;
+    /// 처음 칸(바이트). 모자라면 OS 가 말한 크기로 늘려 다시 묻는다.
+    const FIRST_BYTES: usize = 2_048;
+    /// 묻는 사이에 값이 계속 커져도 끝없이 돌지 않게 센다.
+    const TRIES: usize = 8;
+
+    enum One {
+        Value(RegistryValue),
+        /// 이 값만 읽지 못했다.
+        Skip(u32),
+        End,
+        /// 키를 더 읽을 수 없다.
+        Stop(u32),
+    }
+
+    pub(super) fn values(key: HKEY, with_data: bool) -> Vec<Result<RegistryValue, u32>> {
+        let mut name = vec![0u16; NAME_CHARS];
+        let mut data = vec![0u8; if with_data { FIRST_BYTES } else { 0 }];
+        let mut out = Vec::new();
+        for index in 0..=u32::MAX {
+            match one(key, index, &mut name, &mut data) {
+                One::Value(v) => out.push(Ok(v)),
+                One::Skip(e) => out.push(Err(e)),
+                One::End => break,
+                One::Stop(e) => {
+                    out.push(Err(e));
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// `index` 번째 값 하나. `data` 가 비었으면 내용을 묻지 않는다.
+    fn one(key: HKEY, index: u32, name: &mut [u16], data: &mut Vec<u8>) -> One {
+        let with_data = !data.is_empty();
+        for _ in 0..TRIES {
+            let (mut chars, mut kind, mut bytes) = (name.len() as u32, 0u32, data.len() as u32);
+            let (data_ptr, bytes_ptr) = if with_data {
+                (data.as_mut_ptr(), &mut bytes as *mut u32)
+            } else {
+                (std::ptr::null_mut(), std::ptr::null_mut())
+            };
+            // SAFETY: `name` · `data` 는 부르는 동안 사는 버퍼이고 `chars` · `bytes` 는 그 칸 수 그대로다(고리마다 다시
+            // 잡는다). 내용을 묻지 않을 때는 문서가 허용하는 널을 두 자리에 함께 준다. 핸들이 틀리면 OS 가 오류로 답한다.
+            let rc = unsafe {
+                RegEnumValueW(
+                    key,
+                    index,
+                    name.as_mut_ptr(),
+                    &mut chars,
+                    std::ptr::null(),
+                    &mut kind,
+                    data_ptr,
+                    bytes_ptr,
+                )
+            };
+            match rc {
+                ERROR_SUCCESS => {
+                    let Some(Ok(name)) = name.get(..chars as usize).map(String::from_utf16) else {
+                        return One::Skip(ERROR_INVALID_DATA);
+                    };
+                    let data = match with_data {
+                        true => data.get(..bytes as usize).unwrap_or_default().to_vec(),
+                        false => Vec::new(),
+                    };
+                    return One::Value(RegistryValue { name, kind, data });
+                }
+                ERROR_NO_MORE_ITEMS => return One::End,
+                // 내용 칸이 모자랐다 — OS 가 말한 크기로 늘린다. 이름 칸은 상한이라 모자라지 않는다.
+                ERROR_MORE_DATA if with_data && bytes as usize > data.len() => {
+                    data.resize(bytes as usize, 0);
+                }
+                ERROR_MORE_DATA => return One::Skip(rc),
+                _ => return One::Stop(rc),
+            }
+        }
+        One::Skip(ERROR_MORE_DATA)
     }
 }
 

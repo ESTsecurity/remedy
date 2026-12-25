@@ -458,6 +458,17 @@ fn module_path_of(line: &str) -> Option<&str> {
     rest.starts_with('/').then_some(rest)
 }
 
+impl crate::read::NamesRead for Live {
+    fn names_in(&self, dir: &str) -> crate::read::Names {
+        local::names_in(self, dir)
+    }
+
+    /// Linux 에는 레지스트리가 없다.
+    fn value_names(&self, _key: &str) -> Result<Vec<String>, PlatformError> {
+        Ok(Vec::new())
+    }
+}
+
 /// **레지스트리는 Linux 에 없다.**
 ///
 /// 빈 결과가 아니라 [`PlatformError::Unsupported`] 다. 빈 결과를 돌려주면
@@ -489,6 +500,14 @@ impl RegistryRead for Live {
     fn key_exists(&self, _key: &str) -> bool {
         false
     }
+}
+
+/// `/home` 의 목록을 받지 못했다 — 없으면 볼 홈도 없고, 있는데 받지 못했으면(접근 거부 · 끊긴 네트워크 마운트) 그 아래의
+/// 사용자를 하나도 보지 못한 것이다.
+fn unlisted_homes(e: &std::io::Error) -> Option<String> {
+    use std::io::ErrorKind;
+    let absent = matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
+    (!absent).then(|| HOME_PARENT.to_string())
 }
 
 impl ExpandRoots for Live {
@@ -528,12 +547,15 @@ impl ExpandRoots for Live {
             //      64개면 **`/home` 의 진짜 사용자들이 잘려 나가고**, 그 기계는
             //      조용히 일부 사용자만 치료된다. 이 토큰이 존재하는 이유가
             //      바로 그 반대인데.
-            if let Ok(rd) = std::fs::read_dir(HOME_PARENT) {
-                for e in rd.flatten() {
-                    if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                        dirs.push(e.path().to_string_lossy().to_string());
+            match std::fs::read_dir(HOME_PARENT) {
+                Ok(rd) => {
+                    for e in rd.flatten() {
+                        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                            dirs.push(e.path().to_string_lossy().to_string());
+                        }
                     }
                 }
+                Err(e) => out.unseen_accounts.extend(unlisted_homes(&e)),
             }
             // `/root` 는 그 자체가 홈이다.
             //
@@ -557,7 +579,7 @@ impl ExpandRoots for Live {
                     format!("{root}: 홈 {n}개 중 {MAX_PROFILES}개까지만 봅니다"),
                     format!("{root}: looking at only {MAX_PROFILES} of {n} homes"),
                 ));
-                dirs.truncate(MAX_PROFILES);
+                out.unseen_accounts.extend(dirs.split_off(MAX_PROFILES));
             }
             if dirs.is_empty() {
                 out.notes.push(remedy_sdk::i18n::current().pick(
@@ -1931,6 +1953,22 @@ pub const NOT_IMPLEMENTED_YET: [(&str, &str); 0] = [];
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `/home` 이 없으면 볼 홈도 없고, 있는데 목록을 받지 못했으면 그 아래 사용자를 못 본 것이다(코어 1.40.0).
+    #[test]
+    fn a_home_parent_that_cannot_be_listed_is_unseen() {
+        use std::io::{Error, ErrorKind};
+        for kind in [ErrorKind::NotFound, ErrorKind::NotADirectory] {
+            assert_eq!(unlisted_homes(&Error::from(kind)), None, "{kind:?}");
+        }
+        // 접근 거부 · 끊긴 NFS 의 ESTALE(116).
+        for e in [
+            Error::from(ErrorKind::PermissionDenied),
+            Error::from_raw_os_error(116),
+        ] {
+            assert_eq!(unlisted_homes(&e).as_deref(), Some("/home"), "{e}");
+        }
+    }
     use crate::local::PathView;
 
     /// 디스크 토큰의 뿌리 — Docker 컨테이너에서 잰 마운트 목록 그대로다(2026-11-12 · ubuntu:24.04).

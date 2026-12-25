@@ -191,6 +191,9 @@ pub fn scope_from_manifest(
     let mut roots = Vec::new();
     let mut removable = Vec::new();
     let mut disks = Vec::new();
+    // 넣지 못한 계정 — 토큰을 편 자리마다 같은 계정이 나오므로 끝에서 한 번으로 줄인다. `collect_extra` 글롭의 토큰은
+    // 린트가 `scan_roots` 로 덮게 하므로(`check_collect_extra_globs`) 여기서 이미 셌다.
+    let mut unseen = Vec::new();
     let mut notes: Vec<remedy_collect::extra::Unresolved> = Vec::new();
     for r in &m.scan_roots {
         let e = expand(r);
@@ -206,6 +209,7 @@ pub fn scope_from_manifest(
             disks.extend(e.roots.iter().cloned());
         }
         roots.extend(e.roots);
+        unseen.extend(e.unseen_accounts);
         notes.extend(
             e.notes
                 .into_iter()
@@ -323,6 +327,7 @@ pub fn scope_from_manifest(
         for r in raw {
             let e = expand(r);
             out.extend(e.roots);
+            unseen.extend(e.unseen_accounts);
             notes.extend(
                 e.notes
                     .into_iter()
@@ -365,6 +370,7 @@ pub fn scope_from_manifest(
     for d in &m.text_config_dirs {
         let e = expand(d);
         expanded_config_dirs.extend(e.roots);
+        unseen.extend(e.unseen_accounts);
         notes.extend(
             e.notes
                 .into_iter()
@@ -376,6 +382,8 @@ pub fn scope_from_manifest(
     }
     expanded_config_dirs.sort();
     expanded_config_dirs.dedup();
+    unseen.sort();
+    unseen.dedup();
 
     Ok((
         Scope {
@@ -400,6 +408,7 @@ pub fn scope_from_manifest(
                 remedy_sdk::catalog::Subject::Process,
                 &["modules", "modules_denied"],
             ),
+            unseen_accounts: unseen,
         },
         notes,
     ))
@@ -627,6 +636,7 @@ pub fn scope_of(artifacts: &ArtifactsEnvelope) -> Scope {
         disk_roots: Vec::new(),
         // 평가는 프로세스를 다시 모으지 않는다.
         process_modules: false,
+        unseen_accounts: artifacts.body.scope.unseen_accounts.clone(),
     }
 }
 
@@ -1027,6 +1037,7 @@ mod tests {
         remedy_platform::read::RootExpansion {
             roots: vec![s.to_string()],
             notes: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -1054,6 +1065,7 @@ mod tests {
                     "c:\\users\\b\\appdata".into(),
                 ],
                 notes: vec!["둘만 봤다".into()],
+                ..Default::default()
             }
         })
         .expect("펼쳐졌다");
@@ -1134,10 +1146,46 @@ mod tests {
             remedy_platform::read::RootExpansion {
                 roots: vec!["c:\\같은곳".into()],
                 notes: Vec::new(),
+                ..Default::default()
             }
         })
         .expect("펼쳐졌다");
         assert_eq!(scope.scan_roots, vec!["c:\\같은곳".to_string()]);
+    }
+
+    /// **넣지 못한 계정은 스냅샷까지 간다**(코어 1.40.0) — 토큰을 편 자리마다 같은 계정이 나와도 한 번이고, 좁힌 자리
+    /// 에서만 나온 계정도 센다. 평가가 되읽는 범위에도 남는다.
+    #[test]
+    fn accounts_left_out_of_the_token_reach_the_snapshot_once() {
+        let mut m = manifest_with_roots(&["%ALLUSERPROFILES%", "%ALLUSERPROFILES%\\AppData"]);
+        m.subject_roots
+            .insert(Subject::File, vec!["%ALLUSERPROFILES%\\Temp".into()]);
+        let expand = |s: &str| remedy_platform::read::RootExpansion {
+            roots: vec![s.replace("%ALLUSERPROFILES%", r"C:\Users\alice")],
+            unseen_accounts: if s.ends_with("Temp") {
+                vec!["S-1-99-1".into()]
+            } else {
+                vec![r"D:\homes\u65".into()]
+            },
+            ..Default::default()
+        };
+        let (scope, notes) = scope_from_manifest(&m, Platform::Windows, expand).expect("펼쳐졌다");
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(scope.unseen_accounts, [r"D:\homes\u65", "S-1-99-1"]);
+        let meta = RunMeta::now();
+        let env = remedy_artifacts::assemble(
+            meta.run_id.clone(),
+            meta.created.clone(),
+            meta.host.clone(),
+            meta.core.clone(),
+            &scope,
+            Default::default(),
+        );
+        assert_eq!(
+            env.body.observation().unseen_accounts,
+            scope.unseen_accounts
+        );
+        assert_eq!(scope_of(&env).unseen_accounts, scope.unseen_accounts);
     }
 
     #[test]
@@ -1149,6 +1197,7 @@ mod tests {
             remedy_platform::read::RootExpansion {
                 roots: Vec::new(),
                 notes: vec!["allow_removable 을 선언하지 않아 펼치지 않았다".into()],
+                ..Default::default()
             }
         })
         .expect_err("멈춰야 한다");
@@ -1181,6 +1230,7 @@ mod tests {
             notes: vec![format!(
                 "{s}: not expanded because allow_removable was not declared"
             )],
+            ..Default::default()
         };
 
         let scan_roots = scope_from_manifest(

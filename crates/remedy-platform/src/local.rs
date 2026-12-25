@@ -550,6 +550,40 @@ pub(crate) fn look(view: &impl PathView, path: &str) -> crate::read::Seen {
     }
 }
 
+/// [`NamesRead::names_in`](crate::read::NamesRead::names_in) 의 실제 구현 — 폴더를 한 번 열어 이름만 읽는다.
+///
+/// 목록의 파일은 열지 않는다. Windows 에서 종류와 크기는 폴더 목록이 함께 주는 값이라 파일마다 다시 묻지도 않는다.
+/// 링크는 따라가지 않는다 — 가리키는 곳이 네트워크 공유이면 묻는 것만으로 그 서버에 연결된다.
+pub(crate) fn names_in(view: &impl PathView, dir: &str) -> crate::read::Names {
+    use crate::read::{NameItem, NameKind, Names};
+    use std::io::ErrorKind;
+    let rd = match std::fs::read_dir(view.for_access(dir)) {
+        Ok(rd) => rd,
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Names::Absent
+        }
+        Err(_) => return Names::Unreadable,
+    };
+    let mut out = Vec::new();
+    for e in rd {
+        // 목록이 중간에 끊기면 뒤의 이름을 못 본 것이다 — 앞부분만으로 '없다' 를 말하지 않는다.
+        let Ok(e) = e else { return Names::Unreadable };
+        let kind = match e.file_type() {
+            Ok(t) if t.is_symlink() => NameKind::Link,
+            Ok(t) if t.is_dir() => NameKind::Dir,
+            Ok(_) => NameKind::File,
+            Err(_) => return Names::Unreadable,
+        };
+        out.push(NameItem {
+            name: e.file_name().to_string_lossy().to_string(),
+            kind,
+            empty: kind == NameKind::File && e.metadata().is_ok_and(|m| m.len() == 0),
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Names::Found(out)
+}
+
 /// `%NAME%` 를 전개한다. 없는 변수는 **그대로 둔다.**
 ///
 /// 조용히 빈 문자열이 되면 `%FOO%\bar` 가 `\bar` 가 되어 전혀 다른 경로를

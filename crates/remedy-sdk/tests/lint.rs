@@ -439,6 +439,69 @@ fn a_must_do_line_fits_66_columns_with_hangul_counted_as_two() {
     );
 }
 
+// ───────────────────────────── 키가 저장되는 위치 (`key_places` · 코어 1.40.0)
+
+/// `key_places` 를 켠 룰의 그 칸에 걸린 오류만. 코어가 1.40.0 보다 낮은 동안의 *"이 코어보다 높다"* 는 이 칸의 검사가
+/// 아니라 뺀다(`must_do_errors` 와 같다).
+fn key_places_errors(yaml: &str) -> Vec<String> {
+    errors(yaml)
+        .into_iter()
+        .filter(|x| {
+            x.starts_with("key_places")
+                || (x.starts_with("min_core ::") && x.contains("key_places"))
+        })
+        .collect()
+}
+
+fn with_key_places() -> String {
+    let y = BASE.replace("min_core: '1.0.0'", "min_core: '1.40.0'");
+    format!("{y}key_places: true\n")
+}
+
+#[test]
+fn key_places_is_clean_in_a_windows_threat_rule() {
+    let y = with_key_places();
+    assert!(parse(&y).key_places);
+    let e = key_places_errors(&y);
+    assert!(e.is_empty(), "{e:?}");
+    // 적지 않은 것과 끈 것은 같다 — 요구 판도 오르지 않는다.
+    let off = format!("{BASE}key_places: false\n");
+    assert!(!parse(&off).key_places && !parse(BASE).key_places);
+    assert!(errors(&off).is_empty(), "{:?}", errors(&off));
+}
+
+#[test]
+fn key_places_needs_core_1_40_0() {
+    let y = with_key_places().replace("min_core: '1.40.0'", "min_core: '1.39.3'");
+    let e = key_places_errors(&y);
+    assert!(
+        e.iter()
+            .any(|x| x.starts_with("min_core ::") && x.contains("1.40.0")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn key_places_is_refused_outside_a_windows_threat_rule() {
+    // 켰는데 나오지 않는 룰을 막는다 — 점검 · 데이터 룰과 Windows 가 아닌 룰.
+    for (from, to) in [
+        ("", "kind: check\n"),
+        ("", "kind: data\n"),
+        ("platforms: [windows]", "platforms: [linux]"),
+        ("platforms: [windows]", "platforms: [windows, linux]"),
+    ] {
+        let y = if from.is_empty() {
+            format!("{}{to}", with_key_places())
+        } else {
+            let y = with_key_places();
+            assert!(y.contains(from), "{y}");
+            y.replace(from, to)
+        };
+        let e = key_places_errors(&y);
+        assert!(e.iter().any(|x| x.starts_with("key_places")), "{to}: {e:?}");
+    }
+}
+
 // ───────────────────────────── 같은 제품의 묶음 (`product` · 2026-11-16 · 코어 1.21.0)
 
 /// 점검 룰에 제품 이름을 단 모양 — 각 시험이 한 곳만 비튼다.

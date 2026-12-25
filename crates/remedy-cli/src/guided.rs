@@ -74,8 +74,9 @@ pub enum Outcome {
     ),
     /// 고르는 화면의 **찾은 것 모두 치료하기** — 이 세션의 *모두 검사만* 이 치료하는 룰에서 찾은 것을 한
     /// 번에 치료한다(목표 remedy_전체검사_운영기반 기준 5). 첫째는 그 룰(이름 · 경로 — 고르는 화면의
-    /// 차례), 둘째는 바꾸지 않고 할 일만 적을 룰(찾기만 하는 룰 · 점검 룰 가운데 찾은 것)의 이름이다.
-    TreatAll(Vec<(String, std::path::PathBuf)>, Vec<String>),
+    /// 차례), 둘째는 바꾸지 않고 할 일만 적을 룰(찾기만 하는 룰 · 점검 룰 가운데 찾은 것)이다. 둘째에도 경로가 있는 것은
+    /// 그 룰의 칸을 읽기 위해서다(`key_places` — 이름만 넘기던 동안에는 찾기만 하는 룰의 칸을 볼 수 없었다).
+    TreatAll(Vec<Named>, Vec<Named>),
 }
 
 /// 모두 검사의 꼴(목표 remedy_기본검사_룰관리 결정 ①②). 디스크 전체(`%FIXED_DISKS%`)를 걷는 룰과 그 밖의 룰이 함께
@@ -683,7 +684,7 @@ enum Choice {
     /// 뺀다. 빼 두었다는 것을 말해야 *모두* 가 거짓이 되지 않는다.
     All(Vec<Chosen>, Vec<(String, Skip)>, ScanKind),
     /// [`Outcome::TreatAll`] 그대로.
-    TreatAll(Vec<(String, std::path::PathBuf)>, Vec<String>),
+    TreatAll(Vec<Named>, Vec<Named>),
 }
 
 /// 데이터 룰(`kind: data` · 코어 1.12.0)인가 — 서명을 확인한 뒤에 부른다.
@@ -1012,8 +1013,11 @@ fn full_scan_label(lang: remedy_sdk::i18n::Lang, rules: usize) -> String {
     )
 }
 
-/// 찾은 것 한 덩어리 — (치료하는 룰에서 찾은 것의 이름 · 경로, 할 일만 적을 룰의 이름).
-type Found = (Vec<(String, std::path::PathBuf)>, Vec<String>);
+/// 룰 하나 — 화면에 쓸 이름과 룰 파일의 경로.
+pub(crate) type Named = (String, std::path::PathBuf);
+
+/// 찾은 것 한 덩어리 — (치료하는 룰에서 찾은 것, 할 일만 적을 룰).
+type Found = (Vec<Named>, Vec<Named>);
 
 /// 이 세션의 *모두 검사만* 이 찾은 것 — 고르는 화면의 **찾은 것 모두 치료하기** 줄이 이것으로 선다
 /// ([`Outcome::TreatAll`] 의 두 칸). 그 줄은 룰마다 다시 검사해 계획을 세우므로 낡은 목록이 기계를
@@ -1021,7 +1025,7 @@ type Found = (Vec<(String, std::path::PathBuf)>, Vec<String>);
 /// 화면의 것이다.
 static FOUND: std::sync::Mutex<Found> = std::sync::Mutex::new((Vec::new(), Vec::new()));
 
-pub(crate) fn set_found(treat: Vec<(String, std::path::PathBuf)>, other: Vec<String>) {
+pub(crate) fn set_found(treat: Vec<Named>, other: Vec<Named>) {
     if let Ok(mut g) = FOUND.lock() {
         *g = (treat, other);
     }

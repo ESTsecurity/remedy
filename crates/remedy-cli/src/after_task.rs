@@ -455,10 +455,24 @@ pub(super) fn back_to_menu(flow: Flow, code: Code, treats: bool, blocks: &[Block
         .iter()
         .filter(|b| !b.steps.is_empty() || !b.must_do.is_empty())
         .collect();
-    let rows = screen_rows(read.as_deref(), &shown, lang);
+    let mut rows = screen_rows(read.as_deref(), &shown, lang);
     // 번호는 화면에 그린 차례다 — 덩어리마다 해야 할 일이 먼저, 필요하면이 뒤다(`screen_rows` 와 같은 차례).
     let steps: Vec<&Step> = shown.iter().flat_map(|b| steps_in_order(b)).collect();
-    if steps.is_empty() {
+    // 정보를 훔치는 악성코드를 찾은 작업 뒤 — 키가 저장되는 위치. 치료했으면 저절로 나오고, 언제든 끝줄로 다시 본다.
+    let keys = key_screen::on().then(|| steps.len() + 1);
+    if keys.is_some() {
+        if rows.is_empty() {
+            rows.push(term::Row::Text(lang.t("다음 할 일", "Next").to_string()));
+        }
+        rows.extend(key_screen::rows(lang));
+        if key_screen::by_itself(flow, code) {
+            term::enter(key_screen::before(lang));
+            key_screen::show();
+            outln!();
+            outln!("{}", d.rule());
+        }
+    }
+    if steps.is_empty() && keys.is_none() {
         for r in &rows {
             if let term::Row::Text(t) | term::Row::Group(t) = r {
                 outln!("{t}");
@@ -467,30 +481,31 @@ pub(super) fn back_to_menu(flow: Flow, code: Code, treats: bool, blocks: &[Block
         if !rows.is_empty() {
             outln!();
         }
-        screen_err!(
-            "{}",
-            lang.t(
-                "Enter 를 누르면 메뉴로 돌아갑니다. ",
-                "Press Enter to go back to the menu. "
-            )
-        );
-        use std::io::Write;
-        std::io::stderr().flush().ok();
-        let mut line = String::new();
-        let _ = std::io::stdin().read_line(&mut line);
+        term::enter(lang.t(
+            "Enter 를 누르면 메뉴로 돌아갑니다. ",
+            "Press Enter to go back to the menu. ",
+        ));
         return After::Menu;
     }
-    match term::choose_back(
-        &rows,
-        lang.t("메뉴로 돌아가기 (Enter)", "Back to the menu (Enter)"),
-    ) {
-        term::Answer::Num(0) | term::Answer::Invalid => After::Menu,
-        term::Answer::End => After::End,
-        term::Answer::Num(n) => {
-            if let Some(s) = steps.get(n - 1) {
-                guided::queue(s.go.clone());
+    loop {
+        match term::choose_back(
+            &rows,
+            lang.t("메뉴로 돌아가기 (Enter)", "Back to the menu (Enter)"),
+        ) {
+            term::Answer::Num(0) | term::Answer::Invalid => return After::Menu,
+            term::Answer::End => return After::End,
+            // 보고 나면 같은 다음 할 일로 돌아온다 — 고르지 않은 일을 잃지 않게.
+            term::Answer::Num(n) if Some(n) == keys => {
+                key_screen::show();
+                outln!();
+                outln!("{}", d.rule());
             }
-            After::Menu
+            term::Answer::Num(n) => {
+                if let Some(s) = steps.get(n - 1) {
+                    guided::queue(s.go.clone());
+                }
+                return After::Menu;
+            }
         }
     }
 }

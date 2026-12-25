@@ -309,6 +309,7 @@ pub fn assemble(
                 missing_roots: obs.missing_roots,
                 unreadable_roots: obs.unreadable_roots,
                 unreadable_records: obs.unreadable_records,
+                unseen_accounts: scope.unseen_accounts.clone(),
             },
             security_products: obs.security_products,
             blobs: obs.blobs,

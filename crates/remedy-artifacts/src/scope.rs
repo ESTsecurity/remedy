@@ -67,6 +67,9 @@ pub struct Scope {
     /// 읽는다** — `/proc/<pid>/maps` 읽기는 싸고, 컨테이너에서 들여다보지 못한 프로세스를 관측 불완전으로 세는
     /// 것(목표 결정 23)이 그 읽기에 걸려 있다.
     pub process_modules: bool,
+    /// `%ALLUSERPROFILES%` 가 넣지 못한 계정(코어 1.40.0) — 스냅샷에 그대로 옮긴다
+    /// ([`remedy_sdk::artifact::Observation::unseen_accounts`]).
+    pub unseen_accounts: Vec<String>,
 }
 
 /// `hash_large` 로 흘려 읽는 상한 — 공식 `node.exe` 가 83.0 MiB(22.23.4) · 89.6 MiB(24.22.1)다(2026-11-09
@@ -98,6 +101,8 @@ impl Scope {
             disk_roots: Vec::new(),
             // 진단 모드는 프로세스를 모으지 않는다(`subjects` 가 파일 · 지속성 둘이다).
             process_modules: false,
+            // 받은 뿌리만 본다 — 사용자 폴더를 펴지 않는다.
+            unseen_accounts: Vec::new(),
         }
     }
 

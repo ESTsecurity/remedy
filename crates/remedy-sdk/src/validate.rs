@@ -9,7 +9,7 @@
 //! 완전히 다른 정보다. 앞의 것은 기다리면 되고 뒤의 것은 설계를 바꿔야 한다.
 //! 구분해 주지 않으면 작성자가 우회로를 만들기 시작한다.
 
-use crate::catalog::{Phase, Subject};
+use crate::catalog::{Phase, Platform, Subject};
 use crate::i18n::{Lang, Text};
 use crate::manifest::PluginManifest;
 use crate::{IMPLEMENTED_THROUGH, SCHEMA_VERSION};
@@ -127,6 +127,7 @@ pub fn validate(m: &PluginManifest) -> Vec<SchemaIssue> {
     check_terms(m, &mut issues);
     // 꼭 할 일은 룰의 종류와 무관한 최상위 칸이다 — 데이터 · 네트워크 룰의 갈래가 일찍 끝나도 줄 · 폭 · 요구 판을 본다.
     check_must_do(m, &mut issues);
+    check_key_places(m, &mut issues);
 
     // 동반 프로그램의 이름은 룰이 쓰지 못한다 — 본체는 그 이름으로 서명된 폴더의 실행 파일을 띄운다
     // (설계-04 §1 *동반 모듈*). 룰에 그 이름의 서명이 생기는 길을 문법에서 닫는다.
@@ -812,6 +813,65 @@ fn must_do_shape() -> Text {
              {MUST_DO_MAX_WIDTH} columns"
         ),
     )
+}
+
+/// `key_places` — 키가 저장되는 위치를 보여 준다 (코어 1.40.0).
+///
+/// - **위협을 찾는 룰에만.** 점검 룰(`kind: check`)이 찾는 것은 취약한 상태라 키가 빠져나갔다는 근거가 아니고, 데이터 ·
+///   네트워크 룰은 이 PC 에서 찾는 것이 없다. 켜 두면 켠 줄 알지만 나오지 않는다.
+/// - **Windows 룰에만.** 위치 표가 Windows 의 자리뿐이다.
+/// - **`min_core` 는 1.40.0 이상.** 낮은 코어는 이 칸을 모른다(매니페스트를 읽다 멈춘다).
+fn check_key_places(m: &PluginManifest, issues: &mut Vec<SchemaIssue>) {
+    const GUIDE: &str = "docs/plugin-guide/10-manifest.md";
+    if !m.key_places {
+        return;
+    }
+    if m.kind.is_some() || m.network.is_some() {
+        issues.push(SchemaIssue::new(
+            "key_places",
+            Text::new(
+                "위협을 찾는 룰에만 켠다 — 점검 · 데이터 · 네트워크 룰은 키를 훔친 악성코드를 찾는 룰이 아니라 \
+                 화면이 나오지 않는다",
+                "Turn this on only in a rule that finds a threat — a check, data or network rule does not find \
+                 malware that steals keys, so the screen never appears",
+            ),
+            GUIDE,
+        ));
+    }
+    if m.platforms != [Platform::Windows] {
+        issues.push(
+            SchemaIssue::new(
+                "key_places",
+                Text::new(
+                    "Windows 룰에만 켠다 — 엔진의 위치 표가 Windows 의 자리뿐이다",
+                    "Turn this on only in a Windows rule — the engine's list of places covers Windows only",
+                ),
+                GUIDE,
+            )
+            .with_valid(Text::same("platforms: [windows]")),
+        );
+    }
+    const SINCE: (u64, u64, u64) = (1, 40, 0);
+    if semver3(&m.min_core).is_some_and(|v| v < SINCE) {
+        issues.push(
+            SchemaIssue::new(
+                "min_core",
+                Text::new(
+                    format!(
+                        "key_places 는 코어 1.40.0 부터 있다 — min_core '{}' 로는 낮은 코어가 이 룰을 읽다 멈춘다",
+                        m.min_core
+                    ),
+                    format!(
+                        "key_places is available from core 1.40.0 — with min_core '{}', an older core \
+                         stops while reading this rule",
+                        m.min_core
+                    ),
+                ),
+                "설계-02 §10",
+            )
+            .with_valid(min_core_at_least("1.40.0")),
+        );
+    }
 }
 
 /// 화면 폭(칸) — **ASCII 는 1칸, 그 밖은 2칸**으로 센다. 메뉴 화면이 줄을 재는 셈(`remedy-cli` 의 `term::width`)과

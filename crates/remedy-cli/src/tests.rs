@@ -3006,6 +3006,13 @@ fn the_end_of_a_scan_names_the_first_field_not_seen() {
     );
     one(
         Observation {
+            unseen_accounts: vec![r"D:\homes\u65".into()],
+            ..Default::default()
+        },
+        "unseen_accounts",
+    );
+    one(
+        Observation {
             unevaluated_rules: vec!["rules/a.yar:r".into()],
             ..Default::default()
         },

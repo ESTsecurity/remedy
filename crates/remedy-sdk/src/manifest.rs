@@ -312,6 +312,14 @@ pub struct PluginManifest {
     /// 그 줄을 내지 않는다. 줄 수 · 폭 · 두 언어는 `validate` 가 본다.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub must_do: Vec<LocalizedText>,
+
+    /// **API 키 · 토큰 · SSH 키가 저장되는 위치를 보여 준다**(코어 1.40.0) — 로그인 정보를 훔치는 악성코드의 룰에 켠다.
+    ///
+    /// 이 룰이 위협을 찾은 메뉴 작업 뒤에 한 화면으로 나온다. 위치 표는 엔진에 한 벌이고(`remedy-core` 의 `key_places`)
+    /// 룰은 켜기만 한다 — 룰이 경로를 적으면 `scan_roots` 가 읽기의 상한이라는 규칙과 부딪친다. 키 파일은 열지 않고,
+    /// 결과 파일 · 회차 로그 · 명령줄 출력에는 나오지 않는다. 켤 수 있는 룰은 `validate` 가 본다.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub key_places: bool,
 }
 
 /// 디스크 전체를 뜻하는 뿌리 낱말(코어 1.11.0) — 플랫폼이 고정 디스크 전부로 편다.
