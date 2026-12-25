@@ -11,9 +11,9 @@
 | Apache HTTP/2 점검 (CVE-2026-119618) | 찾기만 합니다 | `apache-http2-check-windows` 0.1.2 | `apache-http2-check-linux` 0.1.3 | [httpd.apache.org](https://httpd.apache.org/security/vulnerabilities_24.html) |
 | EvilAI(Locust) 제거 | 찾아서 치료합니다 (복원할 수 있습니다) | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell 점검 (CVE-2026-114938) | 찾기만 합니다 | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
-| LeaderboardCoup 점검 (탐지만 · skills.sh 악성 스킬) | 찾기만 합니다 | `leaderboardcoup-1-check-windows` 0.1.1 | `leaderboardcoup-1-check-linux` 0.1.0 | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
-| LeaderboardCoup 백도어 제거 | 찾아서 치료합니다 (복원할 수 있습니다) | `leaderboardcoup-2-clean-windows` 0.1.1 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
-| LeaderboardCoup 악성코드 · 악성 스킬 제거 | 찾아서 치료합니다 (복원할 수 있습니다) | `leaderboardcoup-3-clean-windows` 0.1.1 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup 점검 (탐지만 · skills.sh 악성 스킬) | 찾기만 합니다 | `leaderboardcoup-1-check-windows` 0.1.2 | `leaderboardcoup-1-check-linux` 0.1.0 | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup 백도어 제거 | 찾아서 치료합니다 (복원할 수 있습니다) | `leaderboardcoup-2-clean-windows` 0.1.2 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
+| LeaderboardCoup 악성코드 · 악성 스킬 제거 | 찾아서 치료합니다 (복원할 수 있습니다) | `leaderboardcoup-3-clean-windows` 0.1.2 | — | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
 | Log4j 점검 (CVE-2021-44228 등) | 찾기만 합니다 | `log4j-check` 0.2.2 | `log4j-check` 0.2.2 | [logging.apache.org](https://logging.apache.org/security.html) |
 | NemesIIS 점검 (CVE-2026-142748 · CVE-2026-105519) | 찾기만 합니다 | `nemesiis-check` 0.1.0 | — | [msrc.microsoft.com](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) |
 | NemesIIS 침해 흔적 점검 (탐지만 · CVE-2026-142748 · CVE-2026-105519) | 찾기만 합니다 | `nemesiis-compromise-1-check` 0.2.0 | — | [www.microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) |
