@@ -13,8 +13,8 @@
 # - 스킬 폴더째 삭제(설명서 · 그림 등은 남는다) · 작업 폴더 안의 스킬 · 로그온하지 않은 사용자의 레지스트리 값 · 자격 증명 교체
 schema_version: 1
 id: leaderboardcoup-3-clean-windows
-version: 0.1.1
-min_core: "1.35.0"  # must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
+version: 0.1.2
+min_core: "1.40.0"  # key_places(키가 저장되는 위치)는 1.40.0 · must_do(꼭 할 일)는 1.35.0 · collect_extra glob 의 폴더 토큰은 1.27.0 · added 는 1.25.0 · file_names 는 1.11.0
 platforms: [windows]
 added: "2026-12-24"
 name:
@@ -33,6 +33,9 @@ must_do:
   - { ko: "치료했으면 악성 스킬을 폴더째 지우고 다시 시작해 재검사하십시오.", en: "If treated, delete malicious skill folders, restart and rescan." }
   - { ko: "다른 기기로 암호, 지갑, 모든 API 키를 바꾸고 다 로그아웃하십시오.", en: "Another device: new passwords, all API keys, wallet; sign out all." }
   - { ko: "백신으로 전체 검사하고, 백도어가 나왔으면 재설치를 검토하십시오.", en: "Run a full antivirus scan; consider a reinstall if backdoored." }
+
+# 정보 탈취 악성코드라 바꿀 키가 어디에 저장되는지 보여 준다 — 위치 표는 엔진에 있고 룰은 켜기만 한다(10-manifest.md).
+key_places: true
 
 # ── 권한 상한 ──────────────────────────────────────────────
 # 1-check 의 사용자 폴더 · 레지스트리 자리와 같다(자리마다의 근거는 그쪽 주석).
