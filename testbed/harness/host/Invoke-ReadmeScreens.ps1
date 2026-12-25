@@ -77,148 +77,8 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $outRoot = (Resolve-Path -LiteralPath $Out).Path
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
-# 가상 콘솔 — `Invoke-MenuKeysVerify.ps1` 의 RemedyPty 와 같은 길이되, 정해진 시간이 아니라 **화면을 기다려** 키를 넣는다.
-# 빠른 검사의 시간은 러너마다 다르고, 시간을 넉넉히 잡으면 회차가 길어지기만 한다.
-$ptySource = @'
-using System;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Threading;
-using Microsoft.Win32.SafeHandles;
-
-public sealed class ReadmePty {
-    [StructLayout(LayoutKind.Sequential)] public struct COORD { public short X; public short Y; }
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct STARTUPINFO {
-        public int cb; public string lpReserved; public string lpDesktop; public string lpTitle;
-        public int dwX; public int dwY; public int dwXSize; public int dwYSize; public int dwXCountChars;
-        public int dwYCountChars; public int dwFillAttribute; public int dwFlags; public short wShowWindow;
-        public short cbReserved2; public IntPtr lpReserved2; public IntPtr hStdInput; public IntPtr hStdOutput;
-        public IntPtr hStdError;
-    }
-    [StructLayout(LayoutKind.Sequential)] public struct STARTUPINFOEX { public STARTUPINFO StartupInfo; public IntPtr lpAttributeList; }
-    [StructLayout(LayoutKind.Sequential)] public struct PROCESS_INFORMATION { public IntPtr hProcess; public IntPtr hThread; public int dwProcessId; public int dwThreadId; }
-
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CreatePipe(out SafeFileHandle r, out SafeFileHandle w, IntPtr sa, int size);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern int CreatePseudoConsole(COORD size, SafeFileHandle input, SafeFileHandle output, uint flags, out IntPtr pc);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern void ClosePseudoConsole(IntPtr pc);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attr, IntPtr value, IntPtr size, IntPtr prev, IntPtr ret);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern void DeleteProcThreadAttributeList(IntPtr list);
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref STARTUPINFOEX si, out PROCESS_INFORMATION pi);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern uint WaitForSingleObject(IntPtr h, uint ms);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr h, uint code);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr h);
-
-    const uint ExtendedStartupInfoPresent = 0x00080000;
-    static readonly IntPtr PseudoConsoleAttribute = (IntPtr)0x00020016;
-    static readonly string E = ((char)27).ToString();
-    static readonly string B = ((char)7).ToString();
-    // CSI · OSC · 두 글자 이스케이프를 걷어 낸 글자에서 표지를 찾는다.
-    static readonly Regex Escapes = new Regex(E + @"\[[0-9;?]*[ -/]*[@-~]|" + E + @"\][^" + B + E + @"]*(?:" + B + "|" + E + @"\\)|" + E + @"[@-Z\\-_]");
-
-    IntPtr pc, hProcess, hThread, list;
-    FileStream input;
-    readonly MemoryStream screen = new MemoryStream();
-    Thread reader;
-    long lastTicks = DateTime.UtcNow.Ticks;
-
-    public static ReadmePty Start(string exe, string cwd, short cols, short rows) {
-        ReadmePty p = new ReadmePty();
-        SafeFileHandle inRead, inWrite, outRead, outWrite;
-        if (!CreatePipe(out inRead, out inWrite, IntPtr.Zero, 0)) throw new Exception("CreatePipe(in) " + Marshal.GetLastWin32Error());
-        if (!CreatePipe(out outRead, out outWrite, IntPtr.Zero, 0)) throw new Exception("CreatePipe(out) " + Marshal.GetLastWin32Error());
-        COORD size = new COORD(); size.X = cols; size.Y = rows;
-        int hr = CreatePseudoConsole(size, inRead, outWrite, 0, out p.pc);
-        if (hr != 0) throw new Exception("CreatePseudoConsole 0x" + hr.ToString("X8"));
-        IntPtr listSize = IntPtr.Zero;
-        InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref listSize);
-        p.list = Marshal.AllocHGlobal(listSize);
-        if (!InitializeProcThreadAttributeList(p.list, 1, 0, ref listSize)) throw new Exception("InitializeProcThreadAttributeList " + Marshal.GetLastWin32Error());
-        if (!UpdateProcThreadAttribute(p.list, 0, PseudoConsoleAttribute, p.pc, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) throw new Exception("UpdateProcThreadAttribute " + Marshal.GetLastWin32Error());
-        STARTUPINFOEX si = new STARTUPINFOEX();
-        si.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-        // 표준 핸들을 비운 채 STARTF_USESTDHANDLES — 부모의 파이프를 물려받지 않게(Invoke-MenuKeysVerify.ps1 의 2026-12-02 첫 회차).
-        si.StartupInfo.dwFlags = 0x00000100;
-        si.lpAttributeList = p.list;
-        PROCESS_INFORMATION pi;
-        StringBuilder cmd = new StringBuilder("\"" + exe + "\"");
-        if (!CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent, IntPtr.Zero, cwd, ref si, out pi)) {
-            throw new Exception("CreateProcess " + Marshal.GetLastWin32Error());
-        }
-        p.hProcess = pi.hProcess;
-        p.hThread = pi.hThread;
-        inRead.Dispose();
-        outWrite.Dispose();
-        // 화면을 쉬지 않고 읽는다 — 읽지 않으면 가상 콘솔이 쓰기에서 멈춘다. 마지막으로 바이트가 온 때를 적는다(화면이 멈췄는가).
-        p.reader = new Thread(delegate () {
-            FileStream fs = new FileStream(outRead, FileAccess.Read);
-            byte[] b = new byte[4096];
-            try {
-                int n;
-                while ((n = fs.Read(b, 0, b.Length)) > 0) {
-                    lock (p.screen) { p.screen.Write(b, 0, n); p.lastTicks = DateTime.UtcNow.Ticks; }
-                }
-            } catch (IOException) { }
-        });
-        p.reader.IsBackground = true;
-        p.reader.Start();
-        p.input = new FileStream(inWrite, FileAccess.Write);
-        return p;
-    }
-
-    public long Length { get { lock (screen) { return screen.Length; } } }
-    public byte[] Bytes() { lock (screen) { return screen.ToArray(); } }
-    public bool Exited { get { return WaitForSingleObject(hProcess, 0) == 0; } }
-
-    public string Plain(long since) {
-        byte[] b = Bytes();
-        int from = (int)Math.Min(Math.Max(since, 0), b.Length);
-        return Escapes.Replace(Encoding.UTF8.GetString(b, from, b.Length - from), "");
-    }
-
-    double QuietMs() { lock (screen) { return (DateTime.UtcNow.Ticks - lastTicks) / 10000.0; } }
-
-    // since 뒤의 글자에 pattern 이 서고, 그 뒤 quietMs 동안 화면이 멈추면 참.
-    public bool WaitFor(string pattern, long since, int quietMs, int timeoutMs) {
-        Regex re = new Regex(pattern);
-        DateTime end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        bool seen = false;
-        while (DateTime.UtcNow < end) {
-            if (!seen) { seen = re.IsMatch(Plain(since)); }
-            if (seen && QuietMs() >= quietMs) { return true; }
-            if (!seen && Exited) { Thread.Sleep(500); return re.IsMatch(Plain(since)); }
-            Thread.Sleep(200);
-        }
-        return false;
-    }
-
-    public void Send(string keys) {
-        byte[] k = Encoding.UTF8.GetBytes(keys);
-        input.Write(k, 0, k.Length);
-        input.Flush();
-    }
-
-    public int Finish(int timeoutMs) {
-        if (WaitForSingleObject(hProcess, (uint)timeoutMs) != 0) { TerminateProcess(hProcess, 99); }
-        uint code;
-        GetExitCodeProcess(hProcess, out code);
-        Thread.Sleep(500);
-        ClosePseudoConsole(pc);
-        reader.Join(5000);
-        input.Dispose();
-        CloseHandle(hThread);
-        CloseHandle(hProcess);
-        DeleteProcThreadAttributeList(list);
-        Marshal.FreeHGlobal(list);
-        return (int)code;
-    }
-}
-'@
+# 가상 콘솔 — 도우미는 guest/ScreenPty.cs 다(다른 화면 하네스와 함께 쓴다 · 그 파일의 머리말).
+$ptySource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\guest\ScreenPty.cs'))
 
 # 랩 계정의 세션 안에서 도는 한 언어의 회차. 받은 바이트 · 찍은 자리 · 걸음 기록을 OutDir 에 쓴다.
 $inner = {
@@ -238,7 +98,7 @@ $inner = {
     $reBack = '메뉴로 돌아가기 \(Enter\)|Back to the menu \(Enter\)|메뉴로 돌아갑니다|go back to the menu'
     $reAsk = '진행하려면 y|to proceed'
     $script:from = 0L
-    $pty = [ReadmePty]::Start($Exe, $Work, [int16] $ConCols, [int16] $ConRows)
+    $pty = [ScreenPty]::Start($Exe, $Work, [int16] $ConCols, [int16] $ConRows)
     function Send-Keys([string] $Keys) { $script:from = $pty.Length; $pty.Send($Keys) }
     function Wait-Screen([string] $Name, [string] $Pattern, [int] $QuietMs, [int] $Limit) {
         $t0 = Get-Date

@@ -1895,6 +1895,21 @@ fn gate_manifest(id: &str, version: &str) -> PluginManifest {
     .expect("매니페스트")
 }
 
+/// 'API 키가 저장되는 위치' 화면은 **그 칸을 켠 룰**이 찾은 작업에서만 선다(코어 1.40.0). 새 작업을 시작하면 앞 작업의
+/// 표지는 지워진다.
+#[test]
+fn only_a_rule_that_turned_key_places_on_brings_the_screen() {
+    let mut m = gate_manifest("keys", "1.0.0");
+    key_screen::begin();
+    key_screen::found(&m);
+    assert!(!key_screen::on(), "켜지 않은 룰이 찾은 것은 세지 않는다");
+    m.key_places = true;
+    key_screen::found(&m);
+    assert!(key_screen::on());
+    key_screen::begin();
+    assert!(!key_screen::on(), "앞 작업의 표지가 남지 않는다");
+}
+
 fn gate_args(state: &std::path::Path, pk: Option<&std::path::Path>) -> Args {
     let mut v = vec!["--state-dir".to_string(), state.display().to_string()];
     if let Some(pk) = pk {

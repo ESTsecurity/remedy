@@ -1154,24 +1154,28 @@ mod tests {
     }
 
     /// **넣지 못한 계정은 스냅샷까지 간다**(코어 1.40.0) — 토큰을 편 자리마다 같은 계정이 나와도 한 번이고, 좁힌 자리
-    /// 에서만 나온 계정도 센다. 평가가 되읽는 범위에도 남는다.
+    /// 나 글로 읽을 폴더에서만 나온 계정도 센다. 평가가 되읽는 범위에도 남는다.
     #[test]
     fn accounts_left_out_of_the_token_reach_the_snapshot_once() {
         let mut m = manifest_with_roots(&["%ALLUSERPROFILES%", "%ALLUSERPROFILES%\\AppData"]);
         m.subject_roots
             .insert(Subject::File, vec!["%ALLUSERPROFILES%\\Temp".into()]);
+        m.text_config_dirs = vec!["%ALLUSERPROFILES%\\conf.d".into()];
         let expand = |s: &str| remedy_platform::read::RootExpansion {
             roots: vec![s.replace("%ALLUSERPROFILES%", r"C:\Users\alice")],
-            unseen_accounts: if s.ends_with("Temp") {
-                vec!["S-1-99-1".into()]
-            } else {
-                vec![r"D:\homes\u65".into()]
-            },
+            unseen_accounts: vec![match s.rsplit('\\').next() {
+                Some("Temp") => "S-1-99-1".into(),
+                Some("conf.d") => "S-1-99-2".into(),
+                _ => r"D:\homes\u65".into(),
+            }],
             ..Default::default()
         };
         let (scope, notes) = scope_from_manifest(&m, Platform::Windows, expand).expect("펼쳐졌다");
         assert!(notes.is_empty(), "{notes:?}");
-        assert_eq!(scope.unseen_accounts, [r"D:\homes\u65", "S-1-99-1"]);
+        assert_eq!(
+            scope.unseen_accounts,
+            [r"D:\homes\u65", "S-1-99-1", "S-1-99-2"]
+        );
         let meta = RunMeta::now();
         let env = remedy_artifacts::assemble(
             meta.run_id.clone(),
