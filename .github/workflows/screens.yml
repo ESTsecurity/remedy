@@ -26,6 +26,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/screens.yml
+      - testbed/harness/guest/ScreenPty.cs
       - testbed/harness/host/Invoke-ReadmeScreens.ps1
 
 permissions:
