@@ -87,8 +87,9 @@ crates/remedy-rpmdb/src/sqlite.rs	read	2	출력아님	RpmDbError 글 — 사람�
 crates/remedy-rpmdb/src/untrusted.rs	read_untrusted	1	출력아님	'파일이 상한' 대조 열쇠 — remedy-net why 가 짝 글(64 MiB 크기 제한)로 바꾼다 · 사람에게 안 나간다
 crates/remedy-sdk/src/artifact.rs	ExitCode::meaning	8	기록	생성 문서(catalog.json · REFERENCE.md)와 xtask guide 검사 글에만 쓰인다 — 화면은 meaning_in 의 En 갈래를 낸다
 crates/remedy-sdk/src/artifact.rs	ExitCode::meaning_in	8	짝	같은 함수의 (코드, Lang::En) 갈래가 영어 짝이다 — help · main 결과 줄 · tee 가 lang 을 넘겨 부른다
-crates/remedy-sdk/src/artifact.rs	Observation::reasons_with	12	짝	사유 줄마다 match lang 의 Lang::En 갈래가 영어 짝이다 — reasons_in · reasons_for_check_in 이 lang 을 넘긴다
+crates/remedy-sdk/src/artifact.rs	Observation::reasons_with	11	짝	사유 줄마다 match lang 의 Lang::En 갈래가 영어 짝이다 — reasons_in · reasons_for_check_in 이 lang 을 넘긴다
 crates/remedy-sdk/src/artifact.rs	const BINARY_TAIL_OVER_CAP	1	기록	artifacts.json 레코드 값의 이진 표기 꼬리다 — 화면이 되풀이할 땐 binary_placeholder_en 이 옮긴다(eval · report · 사유 줄)
+crates/remedy-sdk/src/artifact.rs	sample	1	짝	match lang 의 Lang::En 갈래(and N more)가 영어 짝이다 — reasons_with 가 lang 을 넘긴다
 crates/remedy-sdk/src/catalog.rs	DefaultValue::display	1	기록	생성 문서 REFERENCE.md 의 restore_default 표에만 쓰인다 — 제품(remedy-apply · lint)은 이 표기를 부르지 않는다
 crates/remedy-sdk/src/catalog.rs	Subject::info	24	기록	summary 칸은 생성 문서(subjects.json · REFERENCE.md)만 읽는다 — 제품은 info() 의 플랫폼 · Phase 칸만 쓴다
 crates/remedy-sdk/src/catalog.rs	const DESIGNATED_TOKENS	4	기록	expands_to 는 생성 문서(catalog.json · REFERENCE.md)만 읽는다 — lint 는 token 칸만 쓴다
@@ -129,6 +130,7 @@ crates/remedy-sdk/src/validate.rs	check_added	1	짝	SchemaIssue 의 근거 앵�
 crates/remedy-sdk/src/validate.rs	check_data	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_glob_tokens	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_hash_large	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
+crates/remedy-sdk/src/validate.rs	check_key_places	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_labels	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_min_core	2	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다
 crates/remedy-sdk/src/validate.rs	check_must_do	1	짝	SchemaIssue 의 근거 앵커다 — discover 가 render(lang) 로 내고 doc_anchor 가 design-02 로 옮긴다

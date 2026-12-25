@@ -415,6 +415,7 @@ mod tests {
             RootExpansion {
                 roots: vec![format!("{root}!")],
                 notes: vec!["note".into()],
+                ..Default::default()
             }
         }
     }

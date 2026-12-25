@@ -53,6 +53,8 @@ mod help;
 use help::*;
 mod after_task;
 use after_task::*;
+/// 정보 탈취 악성코드를 찾은 뒤의 'API 키가 저장되는 위치' 화면(코어 1.40.0).
+mod key_screen;
 use all::*;
 
 /// 화면 전체에 걸리는 설정. 시작할 때 한 번 정하고 어디서든 읽는다.
@@ -397,6 +399,7 @@ fn main() -> ExitCode {
                 );
                 if !ends_here {
                     term::task_begin(changes_system(&picked));
+                    key_screen::begin();
                 }
                 let flow = flow_of(&picked);
                 // 회차를 고른 작업 — 그 회차는 메뉴를 연 룰의 것이 아닐 수 있다(`for_a_run`).
@@ -517,13 +520,17 @@ fn main() -> ExitCode {
                     }),
                     // **찾은 것 모두 치료하기** — `run` 과 같은 두 문(관리자 · 자기무결성)을 한 번 지나고,
                     // 룰마다 *검사하고 치료하기* 와 같은 길을 지난다(`treat_all`).
-                    guided::Outcome::TreatAll(treat, other) => admin_gate()
-                        .and_then(|()| integrity_gate(&integrity))
-                        .map(|()| {
-                            let done = treat_all(&treat, &other, &integrity);
-                            blocks = Some(done.blocks);
-                            done.code
-                        }),
+                    guided::Outcome::TreatAll(treat, other) => {
+                        // 치료로 넘어가지 못하고 멈춰도 찾은 것은 찾은 것이다.
+                        key_screen::found_by_paths(treat.iter().chain(&other));
+                        admin_gate()
+                            .and_then(|()| integrity_gate(&integrity))
+                            .map(|()| {
+                                let done = treat_all(&treat, &other, &integrity);
+                                blocks = Some(done.blocks);
+                                done.code
+                            })
+                    }
                     // **묶음 A — 같은 자리로 보낸다.** 위 `Some("selftest")` 갈래와
                     // 똑같은 호출이다. 메뉴가 자기 화면이나 자기 가드를 갖지 않는
                     // 이유는 `RunWith` 와 같다 — 두 벌이 되면 갈라지고, 갈라지면
@@ -2042,6 +2049,10 @@ fn scan_one(
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
         remedy_core::pipeline::scan_with_rules(m, &meta, &rules, memo)
     })?;
+    // 계획을 세우다 멈춰도 찾은 것은 찾은 것이다 — `prepare_run` 과 같은 자리다.
+    if !scan.body.verdicts.is_empty() {
+        key_screen::found(m);
+    }
     warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     let allow = load_allowed(
         |k| a.get(k.trim_start_matches("--")).map(str::to_string),
@@ -2731,6 +2742,7 @@ fn cmd_apply(
     }
     status::note_run(&plan.run_id);
     tee::rename(&plan.run_id);
+    key_screen::found_by_plan(&plan);
     let mut gate = Gate::new(&a)?;
     // 읽기 상한의 차례 — `--plugin` 룰(주면 늘 연다) → 계획에 실린 값 → 없음(상한을 대야 하는 동작은 5).
     gate.ceiling = match rule_ceiling(&a)? {
@@ -2906,6 +2918,10 @@ fn prepare_run(raw: &[String], own_log: bool) -> Result<Prepared, Failure> {
     let (artifacts, scan, unresolved) = tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
         remedy_core::pipeline::scan_with_rules(m, &meta, &rules, None)
     })?;
+    // 계획을 세우다 멈춰도(상한 · 허용 목록 오류) 찾은 것은 찾은 것이다 — 그 앞에서 표지를 세운다.
+    if !scan.body.verdicts.is_empty() {
+        key_screen::found(m);
+    }
     warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
     let allow = load_allowed(
         |k| a.get(k.trim_start_matches("--")).map(str::to_string),
@@ -3097,6 +3113,7 @@ fn execute(
         .map(std::path::PathBuf::from)
         .unwrap_or_else(remedy_core::restore::default_state_dir);
 
+    key_screen::treated();
     gate.admit(plan)?;
     // 승인 **뒤에** 잠근다. 사람이 화면을 보는 동안 다른 인스턴스를 막아 둘
     // 이유가 없고, 승인을 기다리는 사이 잠금을 쥐고 있으면 무인 배포가 막힌다.
@@ -4104,6 +4121,7 @@ fn unseen_first(obs: &Observation, kind: Option<PluginKind>) -> Option<&'static 
         (!obs.uncollected_subjects.is_empty(), "uncollected_subjects"),
         (!check && obs.all_roots_missing(), "missing_roots"),
         (!obs.unreadable_roots.is_empty(), "unreadable_roots"),
+        (!obs.unseen_accounts.is_empty(), "unseen_accounts"),
         (!obs.unevaluated_rules.is_empty(), "unevaluated_rules"),
         (!obs.unreadable_versions.is_empty(), "unreadable_versions"),
         (!obs.unconfirmed.is_empty(), "unconfirmed"),

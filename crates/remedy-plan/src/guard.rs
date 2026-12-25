@@ -863,18 +863,23 @@ fn check_totals(actions: &[Action], l: &Limits) -> Vec<Violation> {
 
     // 서로 다른 최상위 디렉터리 수 — 확산 탐지용이다. 감염이 한 폴더에 머물지
     // 않고 퍼졌다면 룰이 과광범위할 가능성이 먼저다.
-    let tops: std::collections::BTreeSet<String> = actions
+    // Windows 의 경로 · 레지스트리는 대소문자를 가리지 않는다 — `SOFTWARE` 와 `Software` 는 한 곳이다. 화면에는 적힌 그대로 낸다.
+    let tops: std::collections::BTreeMap<String, String> = actions
         .iter()
         .filter_map(|a| a.target.as_deref())
         .filter_map(top_dir)
+        .map(|t| match t.starts_with('/') {
+            true => (t.clone(), t),
+            false => (t.to_ascii_lowercase(), t),
+        })
         .collect();
-    if tops.len() > l.distinct_top_dirs as usize {
+    let n = tops.len();
+    if n > l.distinct_top_dirs as usize {
         out.push(Violation {
             gate: "G5",
             seq: None,
             message: {
-                let list = tops.iter().cloned().collect::<Vec<_>>().join(" · ");
-                let n = tops.len();
+                let list = tops.into_values().collect::<Vec<_>>().join(" · ");
                 ko_en(
                     format!(
                         "서로 다른 최상위 디렉터리 {n}개에 걸쳐 있습니다. 상한은 {}개입니다 ({list})",
@@ -914,9 +919,20 @@ fn check_groups(cx: &Context) -> Option<Violation> {
 }
 
 /// `C:\a\b\c` -> `C:\a`, `/a/b/c` -> `/a`. 최상위 디렉터리를 뽑는다.
+///
+/// **다른 사용자의 레지스트리 자리는 `HKCU` 의 그 자리와 한 곳으로 센다**(코어 1.40.0) — `HKU\<사람 SID>\SOFTWARE\…` 는
+/// `HKCU\SOFTWARE` 다. 사용자 폴더는 몇이든 `C:\Users` 한 곳인데 레지스트리만 사용자 수만큼 늘어, 세 사람이 함께 감염된
+/// PC 의 치료가 상한(5)에 걸려 아무것도 하지 않고 끝났다(2026-12-25 실측 · EvilAI). 이 셈이 재는 것은 룰이 **몇 종류의
+/// 자리로** 퍼졌는가이고, 사용자 수가 아니다. 시스템 계정의 하이브(`HKU\S-1-5-18`)는 전처럼 따로 센다.
 fn top_dir(path: &str) -> Option<String> {
     let unix = path.starts_with('/');
-    let parts: Vec<&str> = path.split(['\\', '/']).filter(|s| !s.is_empty()).collect();
+    let mut parts: Vec<&str> = path.split(['\\', '/']).filter(|s| !s.is_empty()).collect();
+    if let [hive, sid, _, ..] = parts[..] {
+        let users = hive.eq_ignore_ascii_case("HKU") || hive.eq_ignore_ascii_case("HKEY_USERS");
+        if !unix && users && remedy_sdk::sid::is_person_sid(sid) {
+            parts.splice(..2, ["HKCU"]);
+        }
+    }
     match parts.len() {
         0 => None,
         1 => Some(parts[0].to_string()),
@@ -1544,6 +1560,61 @@ mod tests {
         assert_eq!(top_dir("C:\\a\\b\\c"), Some("C:\\a".into()));
         assert_eq!(top_dir("/a/b/c"), Some("/a".into()));
         assert_eq!(top_dir(""), None);
+        // 사용자마다 있는 같은 자리는 한 곳이다 — 자리가 다르면 다른 곳이다.
+        let run = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Updater";
+        for hive in [
+            "HKCU",
+            r"HKU\S-1-5-21-1-2-3-1002",
+            r"HKEY_USERS\S-1-5-21-1-2-3-1003",
+            r"HKU\S-1-12-1-1-2-3-4",
+        ] {
+            assert_eq!(
+                top_dir(&format!(r"{hive}\{run}")).as_deref(),
+                Some(r"HKCU\SOFTWARE"),
+                "{hive}"
+            );
+        }
+        for (path, top) in [
+            (
+                r"HKU\S-1-5-21-1-2-3-1002\Environment\X",
+                r"HKCU\Environment",
+            ),
+            (r"HKU\S-1-5-18\SOFTWARE\X", r"HKU\S-1-5-18"),
+            (r"HKU\S-1-5-21-1-2-3-1002", r"HKU\S-1-5-21-1-2-3-1002"),
+            ("/HKU/S-1-5-21-1-2-3-1002/x", "/HKU"),
+        ] {
+            assert_eq!(top_dir(path).as_deref(), Some(top), "{path}");
+        }
+    }
+
+    /// **여러 사람이 함께 감염된 PC 도 치료한다**(코어 1.40.0) — 사람 수만으로는 상한에 걸리지 않고, 자리의 종류가 늘면
+    /// 전처럼 걸린다.
+    #[test]
+    fn g5_counts_the_same_registry_place_of_many_users_once() {
+        let f = Fixture::new();
+        let run = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Updater";
+        let mut acts: Vec<Action> = (0..20)
+            .map(|i| {
+                let hive = format!(r"HKU\S-1-5-21-1-2-3-{}", 1001 + i);
+                action(i, Op::RegistryDeleteValue, &format!(r"{hive}\{run}"))
+            })
+            .collect();
+        let spread = |acts: &[Action]| {
+            let want = remedy_sdk::i18n::t("최상위 디렉터리", "top-level directories");
+            check(acts, &f.cx(&[], 1))
+                .iter()
+                .any(|x| x.message.contains(want))
+        };
+        // 수집기는 `SOFTWARE`, 룰은 `Software` 로 적는다 — 같은 키다.
+        let hive = r"HKU\S-1-5-21-1-2-3-1001";
+        let same = format!(r"{hive}\Software\Microsoft\EventSystem\X");
+        acts.push(action(90, Op::RegistryDeleteValue, &same));
+        for i in 0..4 {
+            acts.push(action(91 + i, Op::FileDelete, &format!(r"C:\dir{i}\sub\f")));
+        }
+        assert!(!spread(&acts), "사용자 20명의 같은 자리와 다른 자리 넷");
+        acts.push(action(95, Op::FileDelete, r"C:\dir4\sub\f"));
+        assert!(spread(&acts), "자리의 종류가 여섯이면 전처럼 걸린다");
     }
 
     // ── G6 의 상한은 대상의 모양마다 다르다 ───────────────────

@@ -107,6 +107,9 @@ fn verify_once(raw: &[String]) -> Result<End, Failure> {
         tee::with_heartbeat(ui().verbose, tee::Beat::Scan, || {
             remedy_core::pipeline::verify(m, &meta, &rules, &baseline)
         })?;
+    if !scan.body.verdicts.is_empty() {
+        key_screen::found(m);
+    }
     // `scan` · `run` 과 같은 자리에서 말한다 — 재검사가 6 이면 **왜 못 봤는지**(본문
     // 상한 등)가 이 블록에 있다. 재부팅 회차에는 회차 로그가 유일한 화면이다.
     warn_unresolved_extra(&unresolved, m, Some(&scan.body.observation));
@@ -384,6 +387,7 @@ pub(super) fn cmd_resume(
                 format!("Resuming: {run}  ({} action(s))", plan.body.actions.len())
             )
         );
+        key_screen::found_by_plan(&plan);
         // 저장된 계획이 **이 회차의 것**이어야 한다 — 다시 검사가 이름을 견준다.
         gate.expect_run = Some(run.clone());
         // 읽기 상한의 차례 — 저장된 계획의 값 → `--plugin` 룰 → 없음(상한을 대야 하는 동작은 5). `apply` 와 달리

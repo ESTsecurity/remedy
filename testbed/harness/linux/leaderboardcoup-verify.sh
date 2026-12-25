@@ -498,7 +498,8 @@ check M2-users-paths "$([ "$got" = "/home/bob/$T /root/$T " ] && echo 1 || echo 
 last=u79 # 이름순 70번째 홈
 run_scan M3-over-64 "$DEBIAN" "i=10; while [ \$i -lt 80 ]; do mkdir -p /home/u\$i; i=\$((i + 1)); done; /b/put loader /home/$last/$T && /b/put loader /root/$T"
 grep -q '홈 71개 중 64개까지만 봅니다' "$OUT/cases/M3-over-64/screen.txt" 2>/dev/null && a=1 || a=0
-check M3-over-64 "$([ "$RC" = 0 ] && [ "$a" = 1 ] && echo 1 || echo 0)" "홈 71개 — 이름순 64개 뒤의 홈과 root 는 보지 않고 화면이 그 사실을 말한다 · 종료 $RC"
+grep -q '사용자 계정 7개의 폴더는 검사하지 못했습니다' "$OUT/cases/M3-over-64/screen.txt" 2>/dev/null && b=1 || b=0
+check M3-over-64 "$([ "$RC" = 6 ] && [ "$a$b" = 11 ] && echo 1 || echo 0)" "홈 71개 — 이름순 64개 뒤의 홈과 root 를 보지 못해 확인 필요(6)이고 화면이 몇 개인지 말한다 · 종료 $RC"
 
 echo "── U. 일반 사용자 ──"
 for c in U1-user:js U2-user-infected:loader; do

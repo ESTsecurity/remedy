@@ -370,6 +370,6 @@ Op 이 아직 오지 않았거나 가드에 걸리면 그 항목은 `deferred` �
 
 **계획이 걸친 서로 다른 최상위 디렉터리가 상한(기본 5 · `crates/remedy-plan/src/limits.rs` 의
 `distinct_top_dirs`)을 넘으면 계획 전체가 거부된다.** `process.kill` 을 뺀 모든 대상(`restore` 도)을
-`/etc` · `C:\Users` · `HKLM\SOFTWARE` 꼴로 잘라 센다. 검사 · `--dry-run` 도 찾은 줄 없이, 치료는 승인을
+`/etc` · `C:\Users` · `HKLM\SOFTWARE` 꼴로 잘라 센다(다른 사용자의 `HKU\<SID>` 는 `HKCU` 로). 검사 · `--dry-run` 도 찾은 줄 없이, 치료는 승인을
 묻기 전에 종료 5 로 멈춘다. 웜처럼 기계마다 퍼진 정도가 다르면 하네스는 지나도 더 퍼진 기계에서
 걸린다 — 룰이 넓은지부터 보고 좁히거나 나눈다.

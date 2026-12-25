@@ -444,11 +444,13 @@ fn observation_completeness_and_reasons() {
         unreadable_roots: vec!["\\\\host\\share".into()],
         // 형식을 읽지 못한 기록(2026-12-02)도 이유 한 줄이다 — 잘림과 따로.
         unreadable_records: vec!["/var/lib/rpm/rpmdb.sqlite".into()],
+        // 넣지 못한 사용자 계정(1.40.0)도 이유 한 줄이다.
+        unseen_accounts: vec![r"D:\homes\u65".into(), r"D:\homes\u66".into()],
         // 룰이 선언한 확인 필요(2026-11-09)도 이유 한 줄이다.
         unconfirmed: vec![note("공급사 판을 확인하십시오", "check the vendor build")],
     };
     assert!(!all.is_complete());
-    assert_eq!(all.reasons().len(), 10);
+    assert_eq!(all.reasons().len(), 11);
 
     // **YARA 를 재지 못한 것만으로도 불완전하다** (결정 2026-10-26). 이것이
     // 빠지면 판정이 없을 때 종료 코드 0 "위협 없음" 이 나간다.
@@ -471,6 +473,22 @@ fn observation_completeness_and_reasons() {
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(
         r[0].contains("형식") && r[0].contains("rpmdb.sqlite") && !r[0].contains("상한"),
+        "{r:?}"
+    );
+
+    // **보지 못한 사용자 계정도 같다** (1.40.0). 상한을 넘은 계정과 모르는 종류의 계정을 두고 0 으로 끝나던 자리다 —
+    // 몇 개인지와 할 일을 적고, 점검에서도 불완전이다. 많으면 표본과 나머지 수만 적는다.
+    let accounts = Observation {
+        unseen_accounts: (65..=71).map(|i| format!("/srv/u{i}")).collect(),
+        ..Default::default()
+    };
+    assert!(!accounts.is_complete() && !accounts.is_complete_for_check());
+    let r = accounts.reasons_in(Lang::Ko);
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert!(
+        r[0].contains("계정 7개")
+            && r[0].contains("/srv/u69 · 외 2개")
+            && r[0].contains("따로 검사"),
         "{r:?}"
     );
 
@@ -584,11 +602,12 @@ fn every_reason_speaks_both_languages() {
         unreadable_versions: vec!["8.2.29-1ubuntu1".into()],
         unreadable_roots: vec!["\\\\host\\share".into()],
         unreadable_records: vec!["/var/lib/rpm/rpmdb.sqlite".into()],
+        unseen_accounts: vec![r"D:\homes\u65".into(), r"D:\homes\u66".into()],
         unconfirmed: vec![note("공급사 판을 확인하십시오", "check the vendor build")],
     };
     let ko = all.reasons_in(Lang::Ko);
     let en = all.reasons_in(Lang::En);
-    assert_eq!(ko.len(), 10, "{ko:?}");
+    assert_eq!(ko.len(), 11, "{ko:?}");
     assert_eq!(
         en.len(),
         ko.len(),

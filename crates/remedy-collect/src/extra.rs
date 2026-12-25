@@ -586,6 +586,7 @@ mod tests {
         RootExpansion {
             roots: vec![s.to_string()],
             notes: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -877,6 +878,7 @@ collect_extra:
                         .map(|h| format!("{h}{}", &s[TOKEN.len()..]))
                         .collect(),
                     notes: vec![format!("{s}: /root could not be opened (permission)")],
+                    ..Default::default()
                 },
                 _ => one_to_one(s),
             }
@@ -1048,6 +1050,7 @@ collect_extra:
                 RootExpansion {
                     roots: vec![root.to_string()],
                     notes: Vec::new(),
+                    ..Default::default()
                 }
             } else {
                 one_to_one(s)

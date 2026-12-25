@@ -172,6 +172,14 @@ pub fn companion(running: bool) {
     COMPANION.store(running, Ordering::SeqCst);
 }
 
+/// 한 줄을 적고 Enter 를 기다린다 — 사람이 앞에 있는 메뉴 세션에서만 부른다. 입력이 닫혔으면 곧바로 돌아온다.
+pub(crate) fn enter(prompt: &str) {
+    screen_err!("{prompt}");
+    std::io::stderr().flush().ok();
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+}
+
 /// 사람이 앞에 있는 메뉴 세션인가 — 신호 처리기를 건 세션이 곧 그것이다([`arm`]).
 /// 인자를 준 명령줄 호출에서는 늘 거짓이다.
 pub fn in_session() -> bool {

@@ -22,6 +22,7 @@ pub mod normalize;
 pub mod pkgver;
 pub mod quarantine;
 pub mod rules_version;
+pub mod sid;
 pub mod utc;
 pub mod validate;
 

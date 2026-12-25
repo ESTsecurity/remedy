@@ -17,6 +17,7 @@
 
 mod admit;
 pub mod config;
+pub mod key_places;
 pub mod lock;
 pub mod pipeline;
 pub mod restore;

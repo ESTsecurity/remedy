@@ -534,6 +534,45 @@ pub trait RegistryRead {
     fn key_exists(&self, key: &str) -> bool;
 }
 
+/// **내용은 읽지 않고 이름만** 묻는 읽기(코어 1.40.0) — *API 키가 저장되는 위치* 화면이 쓴다.
+///
+/// 키 파일은 열지 않는다. 폴더 목록에 그 이름이 있는지만 보고, 레지스트리 값은 이름만 돌려준다. 다른 읽기 능력과
+/// 떼어 둔 것은 이 화면이 내용을 읽을 수 있는 능력을 갖지 않게 하려는 것이다.
+pub trait NamesRead {
+    /// `dir` **바로 아래**의 이름 목록. 링크를 따라가지 않으므로 링크는 [`NameKind::Link`] 로 온다.
+    fn names_in(&self, dir: &str) -> Names;
+
+    /// 레지스트리 키가 가진 값의 **이름만**. 값은 돌려주지 않는다. 없는 키는 빈 목록이다.
+    fn value_names(&self, key: &str) -> Result<Vec<String>, PlatformError>;
+}
+
+/// [`NamesRead::names_in`] 의 답.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Names {
+    Found(Vec<NameItem>),
+    /// 그 폴더가 없다(또는 폴더가 아니다).
+    Absent,
+    /// 있는지 모르거나 열리지 않는다 — '없다' 로 읽으면 안 된다.
+    Unreadable,
+}
+
+/// 폴더 목록의 한 줄.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameItem {
+    pub name: String,
+    pub kind: NameKind,
+    /// 크기가 0 인 파일인가. 폴더 · 링크는 거짓이다.
+    pub empty: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameKind {
+    File,
+    Dir,
+    /// 심볼릭 링크 · 접합점 — 가리키는 곳을 묻지 않았다.
+    Link,
+}
+
 /// 돌고 있는 프로세스 하나. OS 중립이다.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RawProcess {
@@ -610,23 +649,7 @@ pub trait EnvRead {
     }
 }
 
-/// Windows 의 SID 가 **사람 계정**의 것인가 — 로컬 · 회사 도메인 계정(`S-1-5-21-`)과 Microsoft Entra ID(옛 Azure AD)
-/// 계정(`S-1-12-1-`).
-///
-/// 프로필 폴더(`%ALLUSERPROFILES%`) · 다른 사용자의 Run 값 · 작업 계정의 변수가 **이 하나로** 가른다. 자리마다 따로
-/// 적던 1.39.2 까지는 셋 다 `S-1-5-21-` 만 봐서, Entra ID 계정의 사용자 폴더가 범위에서 빠졌다 — 로컬 계정의 폴더가
-/// 하나라도 함께 있으면 빠졌다는 메모도 없었다.
-///
-/// 시스템 · 서비스 · 앱 풀 · 가상 계정(`S-1-5-18/19/20` · `-80-` · `-82-` · `-83-` · `-90-` · `-96-`)은 사람이 아니다 —
-/// 그 프로필까지 열면 `C:\Windows\system32\config\systemprofile` 같은 자리가 사용자 폴더로 들어온다.
-pub fn is_person_sid(sid: &str) -> bool {
-    sid.starts_with("S-1-5-21-") || is_entra_sid(sid)
-}
-
-/// 사람 계정 가운데 **Microsoft Entra ID 계정**(`S-1-12-1-`)인가.
-pub fn is_entra_sid(sid: &str) -> bool {
-    sid.starts_with("S-1-12-1-")
-}
+pub use remedy_sdk::sid::{is_entra_sid, is_person_sid, is_system_sid};
 
 /// `scan_root` 하나를 편 결과.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -635,6 +658,10 @@ pub struct RootExpansion {
     /// 펼치는 동안 알게 된 사실. **조용히 사라지면 안 된다** — 토큰이 아무것도
     /// 되지 못한 실행은 그 범위를 0건으로 보고하고, 그것은 "없다" 로 읽힌다.
     pub notes: Vec<String>,
+    /// `%ALLUSERPROFILES%` 가 **넣지 못한 계정** — 상한을 넘은 것은 그 폴더, 모르는 종류의 계정은 `폴더 (SID)`(폴더를
+    /// 읽지 못했으면 SID)다. 하나라도 있으면 그 룰은 *위협 없음* 을 말할 수 없다(코어 1.40.0 ·
+    /// [`remedy_sdk::artifact::Observation::unseen_accounts`]).
+    pub unseen_accounts: Vec<String>,
 }
 
 /// 지정 확장 토큰을 실제 경로들로 편다 (설계-02 §4).
@@ -680,6 +707,15 @@ mod no_backend {
             match *self {}
         }
         fn look(&self, _path: &str) -> Seen {
+            match *self {}
+        }
+    }
+
+    impl NamesRead for Infallible {
+        fn names_in(&self, _dir: &str) -> Names {
+            match *self {}
+        }
+        fn value_names(&self, _key: &str) -> Result<Vec<String>, PlatformError> {
             match *self {}
         }
     }
@@ -1056,39 +1092,5 @@ mod elevation_tests {
         // "Uid:" 로 시작하는 줄만 본다. `Umask:` 같은 이웃에 걸리지 않는다.
         let s = "Umask:\t0022\nUid:\t0\t0\t0\t0\n";
         assert_eq!(euid_is_root(s), Some(true));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{is_entra_sid, is_person_sid};
-
-    #[test]
-    fn person_sids_are_local_domain_and_entra_accounts_only() {
-        for (sid, entra) in [
-            ("S-1-5-21-1-2-3-500", false),
-            ("S-1-5-21-1111111111-2222222222-3333333333-1001", false),
-            ("S-1-12-1-1111111111-2222222222-3333333333-4444444444", true),
-        ] {
-            assert!(is_person_sid(sid), "{sid}");
-            assert_eq!(is_entra_sid(sid), entra, "{sid}");
-        }
-        for sid in [
-            "S-1-5-18",
-            "S-1-5-19",
-            "S-1-5-20",
-            "S-1-5-32-544",
-            "S-1-5-80-1-2-3-4-5",
-            "S-1-5-82-1-2-3-4-5",
-            "S-1-5-83-1-2-3-4",
-            "S-1-5-90-0-1",
-            "S-1-5-96-0-1",
-            "S-1-5-210-1",
-            "S-1-12-10-1",
-            ".DEFAULT",
-            "",
-        ] {
-            assert!(!is_person_sid(sid) && !is_entra_sid(sid), "{sid:?}");
-        }
     }
 }

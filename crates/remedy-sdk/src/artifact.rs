@@ -197,6 +197,15 @@ pub struct Observation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreadable_records: Vec<String>,
 
+    /// `%ALLUSERPROFILES%` 가 **넣지 못한 계정**(코어 1.40.0) — 상한(64개)을 넘은 계정은 그 폴더, 사람 계정도 시스템
+    /// 계정도 아닌 모르는 종류의 계정은 `폴더 (SID)` 다. 정렬 · 중복 없음.
+    ///
+    /// 1.39.3 까지는 그 계정의 폴더를 보지 않고도 *위협 없음*(0)으로 끝났다 — 상한은 주의 줄에만 남았고, 모르는 종류는 그
+    /// 줄도 없었다(Entra ID 계정이 그렇게 빠졌다). 하나라도 있으면 *"없다"* 를 말할 수 없다. **점검 플러그인도 면제가
+    /// 아니다** — 자리가 없는 것이 아니라 보지 않은 것이다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen_accounts: Vec<String>,
+
     /// **평가하지 못한** YARA 규칙 — `rules/<파일>.yar:<룰 이름>`. 정렬 · 중복 없음.
     /// 룰 참조가 틀린 술어는 그 원문을, 참조가 없는 술어는 `<필드>: <값>`
     /// (`data: null`)을 적는다.
@@ -308,6 +317,24 @@ fn clip(s: &str, max: usize) -> String {
     format!("{head}…")
 }
 
+/// 사유 줄에 적는 표본 — 앞의 [`UNREADABLE_SHOWN`] 개와 *"외 N개"*. 줄 하나가 화면을 먹으면 바로 아래 결론 줄이 밀린다.
+fn sample(items: &[String], lang: crate::i18n::Lang) -> String {
+    let shown = items.len().min(UNREADABLE_SHOWN);
+    let mut list = items[..shown]
+        .iter()
+        .map(|v| clip(v, UNREADABLE_VALUE_CHARS))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if items.len() > shown {
+        let rest = items.len() - shown;
+        list.push_str(&match lang {
+            crate::i18n::Lang::Ko => format!(" · 외 {rest}개"),
+            crate::i18n::Lang::En => format!(" · and {rest} more"),
+        });
+    }
+    list
+}
+
 /// 거부된 자리 하나가 **이 기계의 Windows 로컬 폴더**인가 — 점검이 건너뛰는 유일한 꼴이다(K2 ·
 /// [`Observation::check_skips_denied`]).
 ///
@@ -361,6 +388,7 @@ impl Observation {
             && !self.all_roots_missing()
             && self.unreadable_roots.is_empty()
             && self.unreadable_records.is_empty()
+            && self.unseen_accounts.is_empty()
             && self.unevaluated_rules.is_empty()
             && self.unreadable_versions.is_empty()
             && self.unconfirmed.is_empty()
@@ -418,6 +446,7 @@ impl Observation {
             && self.uncollected_subjects.is_empty()
             && self.unreadable_roots.is_empty()
             && self.unreadable_records.is_empty()
+            && self.unseen_accounts.is_empty()
             && self.unevaluated_rules.is_empty()
             && self.unreadable_versions.is_empty()
             && self.unconfirmed.is_empty()
@@ -508,20 +537,7 @@ impl Observation {
         if !self.unreadable_records.is_empty() {
             // **상한과 가른다**(2026-12-02 · #166 의 남은 것) — 형식을 읽지 못한 기록에 상한의 말을 쓰면 읽는 사람이
             // 상한을 올릴 방법을 찾는다. 자리를 적는다(표본 · `unreadable_roots` 와 같은 상한).
-            let n = self.unreadable_records.len();
-            let shown = n.min(UNREADABLE_SHOWN);
-            let mut list = self.unreadable_records[..shown]
-                .iter()
-                .map(|v| clip(v, UNREADABLE_VALUE_CHARS))
-                .collect::<Vec<_>>()
-                .join(" · ");
-            if n > shown {
-                let rest = n - shown;
-                list.push_str(&match lang {
-                    Lang::Ko => format!(" · 외 {rest}개"),
-                    Lang::En => format!(" · and {rest} more"),
-                });
-            }
+            let list = sample(&self.unreadable_records, lang);
             out.push(match lang {
                 Lang::Ko => format!("기록 파일의 형식을 읽지 못했습니다: {list}"),
                 Lang::En => format!("could not read the format of a record file: {list}"),
@@ -639,25 +655,26 @@ impl Observation {
             // 올라간다** — 무인 배포가 읽는 것이 그 줄이다. 상한과 *"외 N개"*
             // 는 버전 쪽(`unreadable_versions`)과 같은 모양으로 둔다.
             let n = self.unreadable_roots.len();
-            let shown = n.min(UNREADABLE_SHOWN);
-            let mut list = self.unreadable_roots[..shown]
-                .iter()
-                .map(|v| clip(v, UNREADABLE_VALUE_CHARS))
-                .collect::<Vec<_>>()
-                .join(" · ");
-            if n > shown {
-                let rest = n - shown;
-                list.push_str(&match lang {
-                    Lang::Ko => format!(" · 외 {rest}개"),
-                    Lang::En => format!(" · and {rest} more"),
-                });
-            }
+            let list = sample(&self.unreadable_roots, lang);
             out.push(match lang {
                 Lang::Ko => {
                     format!("선언한 자리 {n}곳이 있는지조차 확인하지 못했습니다: {list}")
                 }
                 Lang::En => format!(
                     "{n} declared root{} could not even be checked for existence: {list}",
+                    if n == 1 { "" } else { "s" }
+                ),
+            });
+        }
+        if !self.unseen_accounts.is_empty() {
+            let n = self.unseen_accounts.len();
+            let list = sample(&self.unseen_accounts, lang);
+            out.push(match lang {
+                Lang::Ko => format!(
+                    "사용자 계정 {n}개의 폴더는 검사하지 못했습니다. 그 폴더는 따로 검사하십시오: {list}"
+                ),
+                Lang::En => format!(
+                    "the folders of {n} user account{} could not be checked. Check them separately: {list}",
                     if n == 1 { "" } else { "s" }
                 ),
             });
@@ -766,6 +783,7 @@ impl ArtifactsBody {
             missing_roots: self.scope.missing_roots.clone(),
             unreadable_roots: self.scope.unreadable_roots.clone(),
             unreadable_records: self.scope.unreadable_records.clone(),
+            unseen_accounts: self.scope.unseen_accounts.clone(),
             // 평가 전이라 알 수 없다 — 평가기가 셋 다 채운다.
             unevaluated_rules: Vec::new(),
             unreadable_versions: Vec::new(),
@@ -915,6 +933,9 @@ pub struct CollectScope {
     /// 2026-12-02). 비었으면 실리지 않는다 — 그런 기록이 없는 회차의 결과 파일은 전과 같은 바이트다.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreadable_records: Vec<String>,
+    /// `%ALLUSERPROFILES%` 가 넣지 못한 계정([`Observation::unseen_accounts`] · 코어 1.40.0). 비었으면 실리지 않는다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen_accounts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

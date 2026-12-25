@@ -52,7 +52,7 @@ pub(super) fn scan_all(
     }
     let mut done: Vec<ScanAllRow> = Vec::new();
     let mut treat_found: Vec<(String, std::path::PathBuf)> = Vec::new();
-    let mut other_found: Vec<String> = Vec::new();
+    let mut other_found: Vec<guided::Named> = Vec::new();
     // 이 고리 동안만 같은 걷기를 한 번만 한다 — 같은 뿌리를 걷는 룰이 여럿이면 그 걷기가 룰 수만큼 되풀이됐다(합성
     // 200개의 따뜻한 회차에서 룰 시간 합의 68 ~ 71% · 2026-12-12). 고리가 끝나면 버려져, 치료(treat_all)와 그 뒤의
     // 다시 검사는 늘 새로 읽는다.
@@ -112,7 +112,7 @@ pub(super) fn scan_all(
             if guided::treats(path) {
                 treat_found.push((label.clone(), path.clone()));
             } else {
-                other_found.push(label.clone());
+                other_found.push((label.clone(), path.clone()));
             }
         }
         done.push(ScanAllRow {
@@ -330,8 +330,8 @@ pub(super) struct ScanAllDone {
     pub(super) code: Code,
     /// 치료하는 룰 가운데 무언가를 찾은 것 — (이름, 경로). 비어 있지 않으면 *찾은 것 모두 치료하기* 가 선다.
     pub(super) treat: Vec<(String, std::path::PathBuf)>,
-    /// 찾기만 하는 룰 · 점검 룰 가운데 찾은 것의 이름 — 바꾸지 않고 할 일만 적는다.
-    pub(super) other: Vec<String>,
+    /// 찾기만 하는 룰 · 점검 룰 가운데 찾은 것 — 바꾸지 않고 할 일만 적는다.
+    pub(super) other: Vec<guided::Named>,
 }
 
 /// 메뉴가 룰 하나를 부를 때의 인자 — 결과 폴더는 부를 때마다 새로(`menu_out`), 상태 폴더는 메뉴의 것.
@@ -386,8 +386,8 @@ pub(super) struct TreatAllDone {
 /// 복사한다(신고 묶음이 그 자리를 '사람이 본 화면' 으로 담는다). 다시 검사는 [`cmd_scan`] 이라 룰마다
 /// 자기 로그를 연다 — *모두 검사만* 과 같다.
 pub(super) fn treat_all(
-    treat: &[(String, std::path::PathBuf)],
-    other: &[String],
+    treat: &[guided::Named],
+    other: &[guided::Named],
     integrity: &remedy_core::integrity::SelfIntegrity,
 ) -> TreatAllDone {
     let lang = ui().lang;
@@ -570,7 +570,7 @@ pub(super) fn treat_all(
                 "These items only detect — nothing was changed:"
             )
         );
-        for l in other {
+        for (l, _) in other {
             outln!("    {l}");
         }
     }

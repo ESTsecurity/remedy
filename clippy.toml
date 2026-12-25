@@ -7,4 +7,6 @@ too-many-arguments-threshold = 6
 # 쓴다. 사람이 인자를 주는 개발 도구(xtask · 진단 예제)는 크레이트 머리에서 허용한다.
 disallowed-methods = [
     { path = "std::env::args", reason = "UTF-8 이 아닌 인자에서 패닉한다 — remedy_sdk::cmdline::utf8_args() 나 std::env::args_os() 를 쓴다" },
+    # `winreg` 는 Windows 에만 있다 — 다른 OS 에서는 이 줄이 가리키는 것이 없어도 된다.
+    { path = "winreg::RegKey::enum_values", reason = "이름 칸이 OS 의 상한(16,383글자)보다 작다 — remedy_winmods::registry_values() 를 쓴다", allow-invalid = true },
 ]

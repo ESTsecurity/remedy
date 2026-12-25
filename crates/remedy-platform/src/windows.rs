@@ -14,8 +14,8 @@
 //! 곧 스냅샷의 경로여야 한다.
 
 use crate::read::{
-    is_entra_sid, is_person_sid, EnvRead, ExpandRoots, FsRead, ProcessRead, RawProcess, RegValue,
-    RegistryRead, RootExpansion, WalkResult,
+    is_entra_sid, is_person_sid, is_system_sid, EnvRead, ExpandRoots, FsRead, NamesRead,
+    ProcessRead, RawProcess, RegValue, RegistryRead, RootExpansion, WalkResult,
 };
 use crate::write::{PlatformWrite, DEFENDER_EXCLUSIONS, DEFENDER_EXCLUSION_ROOT};
 use crate::PlatformError;
@@ -355,6 +355,33 @@ impl EnvRead for Live {
     }
 }
 
+impl NamesRead for Live {
+    fn names_in(&self, dir: &str) -> crate::read::Names {
+        crate::local::names_in(self, dir)
+    }
+
+    /// 이름만 묻는다 — 값의 내용은 OS 에서 받지도 않는다.
+    fn value_names(&self, key: &str) -> Result<Vec<String>, PlatformError> {
+        let (root, sub) = split_hive(key)?;
+        let io = |source| PlatformError::Io {
+            path: key.to_string(),
+            source,
+        };
+        let k = match root.open_subkey(sub) {
+            Ok(k) => k,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(io(e)),
+        };
+        let mut names = remedy_winmods::registry_values(k.raw_handle(), false)
+            .into_iter()
+            .map(|v| v.map(|v| v.name))
+            .collect::<Result<Vec<_>, u32>>()
+            .map_err(|e| io(os_error(e)))?;
+        names.sort();
+        Ok(names)
+    }
+}
+
 impl RegistryRead for Live {
     fn value(&self, key: &str, name: &str) -> Result<Option<RegValue>, PlatformError> {
         let (root, sub) = split_hive(key)?;
@@ -445,7 +472,7 @@ impl RegistryRead for Live {
             }
         };
         let mut out = Vec::new();
-        for v in k.enum_values() {
+        for v in enum_values(&k) {
             let (name, v) = v.map_err(|e| PlatformError::Io {
                 path: key.to_string(),
                 source: e,
@@ -464,6 +491,32 @@ impl RegistryRead for Live {
             Err(_) => false,
         }
     }
+}
+
+fn os_error(code: u32) -> std::io::Error {
+    std::io::Error::from_raw_os_error(code as i32)
+}
+
+/// 키의 값 전부. **`winreg` 의 `enum_values` 는 쓰지 않는다** — 이름 칸이 OS 의 상한보다 작다. 모르는 종류의 값은 `winreg` 처럼
+/// 그 값의 오류다.
+fn enum_values(
+    k: &winreg::RegKey,
+) -> impl Iterator<Item = std::io::Result<(String, winreg::RegValue)>> {
+    use winreg::enums::RegType::*;
+    const ERROR_BAD_FILE_TYPE: u32 = 222;
+    remedy_winmods::registry_values(k.raw_handle(), true)
+        .into_iter()
+        .map(|v| {
+            let v = v.map_err(os_error)?;
+            let vtype = match v.kind {
+                8 => REG_RESOURCE_LIST,
+                9 => REG_FULL_RESOURCE_DESCRIPTOR,
+                10 => REG_RESOURCE_REQUIREMENTS_LIST,
+                n => reg_type(n).map_err(|_| os_error(ERROR_BAD_FILE_TYPE))?,
+            };
+            let bytes = v.data;
+            Ok((v.name, winreg::RegValue { bytes, vtype }))
+        })
 }
 
 /// `winreg` 의 값 하나를 우리 표현으로 옮긴다.
@@ -614,7 +667,7 @@ fn dump_key(
 
     // 값 순서를 고정한다. 열거 순서는 보장되지 않고, 그러면 같은 키를 두 번
     // 담을 때 컨테이너 바이트가 달라져 결정성 검사가 흔들린다.
-    let mut values: Vec<(String, winreg::RegValue)> = k.enum_values().flatten().collect();
+    let mut values: Vec<(String, winreg::RegValue)> = enum_values(&k).flatten().collect();
     values.sort_by(|a, b| a.0.cmp(&b.0));
     for (name, v) in values {
         index.values.push(crate::write::RegValueEntry {
@@ -1636,10 +1689,13 @@ impl PlatformWrite for Live {
             let Ok(k) = root.open_subkey(rest) else {
                 continue;
             };
-            for name in k.enum_values().filter_map(|v| v.ok()).map(|(n, _)| n) {
+            for v in remedy_winmods::registry_values(k.raw_handle(), false)
+                .into_iter()
+                .flatten()
+            {
                 out.push(crate::write::AvExclusion {
                     kind: kind.to_string(),
-                    value: name,
+                    value: v.name,
                 });
             }
         }
@@ -1973,16 +2029,22 @@ fn profile_in(
     hits.next().is_none().then_some(first)
 }
 
-/// `%ALLUSERPROFILES%` 를 편다 — `root` 는 원문(메모에 적는다), `rest` 는 토큰 뒤, `sids` · `dir_of` 는 [`profile_in`] 과 같다.
+/// `%ALLUSERPROFILES%` 를 편다 — `root` 는 원문(메모에 적는다), `rest` 는 토큰 뒤, `sids` · `dir_of` 는 [`profile_in`] 과 같고
+/// `gone` 은 그 폴더가 **없는 것이 확실한가**다.
 ///
 /// **사람 계정만**([`is_person_sid`]). 시스템 프로필까지 열면 `C:\Windows\system32\config\systemprofile` 이 사용자 폴더로
 /// 들어와 범위가 크게 넓어진다. 상한을 넘으면 로컬 · 회사 도메인 계정의 폴더부터 남긴다 — 이름순으로만 자르면 Entra ID
 /// 계정이 많은 PC 에서 1.39.2 까지 보던 폴더가 밀려난다.
+///
+/// 넣지 못한 계정은 [`RootExpansion::unseen_accounts`] 로 낸다 — 상한을 넘은 폴더와, 사람도 시스템도 아닌 **모르는 종류**의
+/// 계정이다. 모르는 종류라도 이미 넣은 폴더를 가리키면 본 것이다. 폴더가 지워지고 목록에만 남은 항목은 볼 것이 없으므로
+/// 세지 않는다 — 여럿이 쓰는 PC 에서 흔하고, 세면 있는 폴더를 다 보고도 '확인 필요' 가 된다.
 fn expand_profiles(
     root: &str,
     rest: &str,
     sids: Vec<String>,
     dir_of: impl Fn(&str) -> Option<String>,
+    gone: impl Fn(&str) -> bool,
 ) -> RootExpansion {
     let mut out = RootExpansion::default();
     let dirs_of = |entra: bool| -> Vec<String> {
@@ -2000,12 +2062,25 @@ fn expand_profiles(
     entra.retain(|d| !dirs.contains(d));
     dirs.append(&mut entra);
     if dirs.len() > MAX_PROFILES {
+        dirs.retain(|d| !gone(d));
+    }
+    if dirs.len() > MAX_PROFILES {
         let n = dirs.len();
         out.notes.push(remedy_sdk::i18n::current().pick(
             format!("{root}: 프로필 {n}개 중 {MAX_PROFILES}개까지만 봅니다"),
             format!("{root}: looking at only {MAX_PROFILES} of {n} profiles"),
         ));
-        dirs.truncate(MAX_PROFILES);
+        out.unseen_accounts = dirs.split_off(MAX_PROFILES);
+    }
+    for sid in sids
+        .iter()
+        .filter(|sid| !is_person_sid(sid) && !is_system_sid(sid))
+    {
+        match dir_of(sid) {
+            Some(d) if dirs.contains(&d) || gone(&d) => {}
+            Some(d) => out.unseen_accounts.push(format!("{d} ({sid})")),
+            None => out.unseen_accounts.push(sid.clone()),
+        }
     }
     if dirs.is_empty() {
         out.notes.push(remedy_sdk::i18n::current().pick(
@@ -2044,7 +2119,13 @@ impl ExpandRoots for Live {
                         format!("{root}: 하이브 {n}개 중 {MAX_PROFILES}개까지만 봅니다"),
                         format!("{root}: looking at only {MAX_PROFILES} of {n} hives"),
                     ));
-                    sids.truncate(MAX_PROFILES);
+                    // 잘린 것 가운데 사람 계정만 낸다 — 뒤쪽은 거의 서비스 · 앱 풀의 하이브다.
+                    out.unseen_accounts = sids
+                        .split_off(MAX_PROFILES)
+                        .into_iter()
+                        .filter(|s| is_person_sid(s))
+                        .map(|s| self.profile_dir(&s).unwrap_or(s))
+                        .collect();
                 }
                 if sids.is_empty() {
                     out.notes.push(remedy_sdk::i18n::current().pick(
@@ -2062,7 +2143,13 @@ impl ExpandRoots for Live {
 
         // `%ALLUSERPROFILES%` — 모든 사용자 프로필 디렉터리.
         if let Some(rest) = crate::local::strip_token(root, "%ALLUSERPROFILES%") {
-            return expand_profiles(root, rest, self.profile_sids(), |sid| self.profile_dir(sid));
+            return expand_profiles(
+                root,
+                rest,
+                self.profile_sids(),
+                |sid| self.profile_dir(sid),
+                |dir| crate::local::look(self, dir) == crate::read::Seen::Absent,
+            );
         }
 
         // `%FIXED_DISKS%` — 고정 드라이브 전부(코어 1.11.0). `sysinfo` 는 고정 · 이동식 볼륨만 내고 네트워크 ·
@@ -2545,7 +2632,17 @@ mod tests {
         }
         fn expand(&self, rest: &str) -> RootExpansion {
             let root = format!("%ALLUSERPROFILES%{rest}");
-            expand_profiles(&root, rest, self.sids(), |sid| self.dir_of(sid))
+            self.expand_without(&root, rest, &[])
+        }
+        /// `gone` 의 폴더는 지워지고 목록에만 남았다.
+        fn expand_without(&self, root: &str, rest: &str, gone: &[&str]) -> RootExpansion {
+            expand_profiles(
+                root,
+                rest,
+                self.sids(),
+                |sid| self.dir_of(sid),
+                |dir| gone.contains(&dir),
+            )
         }
         fn of(&self, principal: &str) -> Option<String> {
             profile_in(principal, |sid| self.dir_of(sid), || self.sids())
@@ -2613,6 +2710,7 @@ mod tests {
         let e = with_locals(&locals, MAX_PROFILES - 2);
         assert_eq!(e.roots.len(), MAX_PROFILES);
         assert!(e.notes.is_empty(), "딱 맞으면 말이 없다: {:?}", e.notes);
+        assert!(e.unseen_accounts.is_empty(), "{:?}", e.unseen_accounts);
 
         let e = with_locals(&locals, MAX_PROFILES);
         assert_eq!(e.roots.len(), MAX_PROFILES);
@@ -2630,6 +2728,155 @@ mod tests {
             e.notes,
             ["%ALLUSERPROFILES%: looking at only 64 of 66 profiles"]
         );
+        assert_eq!(
+            e.unseen_accounts,
+            [r"D:\Profiles\a063", r"D:\Profiles\a064"],
+            "넣지 못한 폴더를 낸다 — 토큰 뒤의 자리는 붙이지 않는다"
+        );
+    }
+
+    /// **모르는 종류의 계정은 보지 않았다고 낸다**(코어 1.40.0) — 메모도 없이 0 으로 끝나던 자리다. 어느 Windows 에나
+    /// 있는 시스템 · 서비스 계정은 세지 않는다 — 세면 정상 PC 가 모두 6 이 된다.
+    #[test]
+    fn an_account_of_an_unknown_kind_is_reported_as_unseen() {
+        let e = Profiles::new(&[
+            (LOCAL, r"C:\Users\bob"),
+            ("S-1-5-80-1-2-3-4-5", r"D:\homes\MSSQLSERVER"),
+            ("S-1-5-82-1-2-3-4-5", r"D:\homes\DefaultAppPool"),
+        ])
+        .expand(r"\AppData");
+        assert_eq!(e.roots, [r"C:\Users\bob\AppData"]);
+        assert!(e.unseen_accounts.is_empty(), "{:?}", e.unseen_accounts);
+
+        let e = Profiles::new(&[
+            (LOCAL, r"C:\Users\bob"),
+            ("S-1-5-93-2-1", r"D:\homes\ContainerAdministrator"),
+            ("S-1-99-1", r"C:\Users\bob"),
+        ])
+        .expand(r"\AppData");
+        assert_eq!(
+            e.roots,
+            [r"C:\Users\bob\AppData"],
+            "그 폴더를 열지는 않는다"
+        );
+        assert_eq!(
+            e.unseen_accounts,
+            [r"D:\homes\ContainerAdministrator (S-1-5-93-2-1)"],
+            "이미 보는 폴더를 가리키는 항목은 세지 않는다"
+        );
+
+        // 폴더를 읽지 못한 항목은 SID 로 낸다.
+        let sids = vec![LOCAL.to_string(), "S-1-99-1".to_string()];
+        let dir_of = |sid: &str| (sid == LOCAL).then(|| r"C:\Users\bob".to_string());
+        let e = expand_profiles("%ALLUSERPROFILES%", "", sids, dir_of, |_| false);
+        assert_eq!(e.unseen_accounts, ["S-1-99-1"]);
+    }
+
+    /// **폴더가 지워지고 목록에만 남은 항목은 못 본 계정이 아니다**(코어 1.40.0) — 있는 폴더를 다 봤으면 0 이어야 한다.
+    /// 앞쪽에 남은 항목이 상한의 칸을 차지하지도 않는다.
+    #[test]
+    fn a_profile_whose_folder_is_gone_is_not_unseen() {
+        let people: Vec<(String, String)> = (1..=MAX_PROFILES + 6)
+            .map(|i| (format!("S-1-5-21-1-2-3-{i}"), format!(r"D:\homes\u{i:03}")))
+            .collect();
+        let people: Vec<(&str, &str)> = people
+            .iter()
+            .map(|(sid, dir)| (sid.as_str(), dir.as_str()))
+            .collect();
+        let list = Profiles::new(&people);
+        let expand = |gone: &[&str]| list.expand_without("%ALLUSERPROFILES%", "", gone);
+        let front: Vec<&str> = people[..6].iter().map(|(_, dir)| *dir).collect();
+
+        let e = expand(&front);
+        assert_eq!(e.roots.len(), MAX_PROFILES);
+        assert_eq!(e.roots[0], r"D:\homes\u007", "있는 폴더가 밀려나지 않는다");
+        assert!(e.unseen_accounts.is_empty(), "{:?}", e.unseen_accounts);
+        assert!(e.notes.is_empty(), "{:?}", e.notes);
+
+        // 지워진 것을 빼고도 넘으면 있는 폴더만 센다.
+        let e = expand(&front[..5]);
+        assert_eq!(e.unseen_accounts, [r"D:\homes\u070"]);
+        assert_eq!(
+            e.notes,
+            ["%ALLUSERPROFILES%: looking at only 64 of 65 profiles"]
+        );
+
+        // 모르는 종류의 계정도 폴더가 없으면 볼 것이 없다.
+        let left = r"D:\homes\ContainerAdministrator";
+        let list = Profiles::new(&[(LOCAL, r"C:\Users\bob"), ("S-1-5-93-2-1", left)]);
+        let e = list.expand_without("%ALLUSERPROFILES%", "", &[left]);
+        assert!(e.unseen_accounts.is_empty(), "{:?}", e.unseen_accounts);
+    }
+
+    /// 이 시험이 만들고 끝에 지우는 키.
+    struct TestKey(String);
+
+    impl TestKey {
+        fn new(name: &str) -> (Self, winreg::RegKey) {
+            let sub = format!(r"Software\remedy-test-{}-{name}", std::process::id());
+            let (k, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+                .create_subkey(&sub)
+                .expect("시험 키를 만든다");
+            (Self(sub), k)
+        }
+        fn path(&self) -> String {
+            format!(r"HKCU\{}", self.0)
+        }
+    }
+
+    impl Drop for TestKey {
+        fn drop(&mut self) {
+            let _ =
+                winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(&self.0);
+        }
+    }
+
+    /// 값의 이름은 OS 의 상한(16,383글자)까지, 내용은 처음 칸보다 커도 그대로 읽는다. 이름만 물으면 이름만 온다.
+    #[test]
+    fn registry_values_are_read_up_to_the_os_limits() {
+        let live = Live::new();
+        let (key, k) = TestKey::new("values");
+        let long = "n".repeat(16_383);
+        k.set_value(&long, &"x").expect("이름이 가장 긴 값");
+        k.set_value("m".repeat(3_000), &"y").expect("이름이 긴 값");
+        k.set_value("big", &"b".repeat(5_000))
+            .expect("내용이 큰 값");
+        k.set_value("", &"기본값").expect("기본값");
+        k.set_value("n", &7u32).expect("숫자");
+        let odd = winreg::RegValue {
+            bytes: vec![1, 2, 3],
+            vtype: winreg::enums::RegType::REG_RESOURCE_LIST,
+        };
+        k.set_raw_value("odd", &odd).expect("드문 종류");
+
+        let got = live.values(&key.path()).expect("읽는다");
+        let str = |s: &str| RegValue::Str(s.to_string());
+        let m = "m".repeat(3_000);
+        assert_eq!(
+            got,
+            [
+                (String::new(), str("기본값")),
+                ("big".into(), str(&"b".repeat(5_000))),
+                (m.clone(), str("y")),
+                ("n".into(), RegValue::Dword(7)),
+                (long.clone(), str("x")),
+                ("odd".into(), RegValue::Other),
+            ]
+        );
+        assert_eq!(
+            live.value_names(&key.path()).expect("이름만"),
+            ["", "big", &m, "n", &long, "odd"]
+        );
+        let raw = remedy_winmods::registry_values(k.raw_handle(), false);
+        assert!(
+            raw.iter().flatten().all(|v| v.data.is_empty()),
+            "이름만 물었으면 내용이 오지 않는다"
+        );
+        // 읽을 수 없는 핸들은 오류 하나로 끝난다 — 빈 목록이 아니다.
+        assert!(matches!(
+            remedy_winmods::registry_values(0, true)[..],
+            [Err(_)]
+        ));
     }
 
     /// 작업 계정의 변수는 **그 계정의** 폴더로 편다 — Entra ID 계정은 SID 로도 `AzureAD\이름` 으로도 적힌다.
@@ -2703,6 +2950,8 @@ mod tests {
             "뿌리 {}곳에 자기 폴더가 없다",
             e.roots.len()
         );
+        // 개발 PC · CI 러너는 정상 PC 다 — 여기서 하나라도 나오면 정상 PC 의 0 이 6 으로 바뀐다.
+        assert!(e.unseen_accounts.is_empty(), "{:?}", e.unseen_accounts);
     }
 
     #[test]
