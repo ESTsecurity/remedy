@@ -227,12 +227,11 @@ ESTsecurity 전용백신 1.40.0 (remedy)
 ########## A5. 심장박동의 형태 (루트 여럿 · 없는 루트 하나)
 
 만든 것: r1 100000개 · r2 100000개 · 없는 자리 하나
-검사 중 · 파일 검사 · 폴더 1개 · 항목 100000개 · 처리 79243/99999개 · 루트 1/2 · 경과 1초 · /tmp/console-capture/beat/r1/faaenfu
-검사 중 · 파일 검사 · 폴더 2개 · 항목 200000개 · 처리 78587/99999개 · 루트 2/2 · 경과 2초 · /tmp/console-capture/beat/r2/gaaemgn
-검사 중 · 평가 · 폴더 2개 · 항목 200000개 · 처리 200000개 · 경과 3초
+검사 중 · 파일 검사 · 폴더 2개 · 항목 116966개 · 처리 0개 · 루트 2/2 · 경과 1초 · /tmp/console-capture/beat/r2
+검사 중 · 평가 · 폴더 2개 · 항목 200000개 · 처리 200000개 · 경과 2초
 (영어)
-Scanning · files · 2 folders · 100000 entries · 0 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2
-Scanning · files · 2 folders · 200000 entries · 200000 processed · 2s elapsed · /tmp/console-capture/beat/r2/gaafryd
+Scanning · files · 2 folders · 164478 entries · 0 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2
+Scanning · evaluating · 2 folders · 200000 entries · 200000 processed · 2s elapsed
 
 ########## B. 감염 픽스처
 
@@ -245,8 +244,8 @@ Scanning · files · 2 folders · 200000 entries · 200000 processed · 2s elaps
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 --------------------------------------------------------
- 시작 시각  : 2026-12-25 07:28:25 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/o1  (artifacts.json | scan.json | plan.json)
@@ -271,8 +270,8 @@ Scanning · files · 2 folders · 200000 entries · 200000 processed · 2s elaps
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:25 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/o2  (artifacts.json · scan.json · plan.json)
@@ -297,8 +296,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-25 07:28:25 UTC
- Machine    : bca4cedc2996 (linux)
+ Started    : 2026-12-25 13:02:01 UTC
+ Machine    : 5449a50d6001 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o3  (artifacts.json · scan.json · plan.json)
@@ -324,8 +323,8 @@ Threat found, not treated.
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 --------------------------------------------------------
- 시작 시각  : 2026-12-25 07:28:26 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/o-ascii  (artifacts.json | scan.json | plan.json)
@@ -349,8 +348,8 @@ Threat found, not treated.
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:26 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 시간 0.1초 · 걷기 0.0초 · 읽기 0.0초 (127 KB · 9개) · 해시 0.0초 · 서명 0.0초 (0개) · 큰 파일 건너뜀 0개 · 그 밖 0.1초
@@ -382,8 +381,8 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:26 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 5건 · 위협 1건
@@ -409,8 +408,8 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:26 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 5건 · 위협 1건
@@ -436,8 +435,8 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:26 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:01 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 
 4건을 수행합니다:
@@ -460,8 +459,8 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
  ESTsecurity 전용백신 1.40.0
  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:31 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:06 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 5건 · 위협 1건
@@ -485,14 +484,14 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (4건 수행 완료)
  소요 시간  : 1초 미만
- 격리소     : /tmp/console-capture/s/quarantine/run-1798183711-01b7-119caf0f.rq
- 저널       : /tmp/console-capture/s/journal/run-1798183711-01b7-119caf0f.jsonl
- 되돌리려면 : remedy restore --run run-1798183711-01b7-119caf0f --state-dir /tmp/console-capture/s
- 오탐 신고  : remedy support-bundle --run run-1798183711-01b7-119caf0f --state-dir /tmp/console-capture/s
+ 격리소     : /tmp/console-capture/s/quarantine/run-1798203726-099a-32a6fcda.rq
+ 저널       : /tmp/console-capture/s/journal/run-1798203726-099a-32a6fcda.jsonl
+ 되돌리려면 : remedy restore --run run-1798203726-099a-32a6fcda --state-dir /tmp/console-capture/s
+ 오탐 신고  : remedy support-bundle --run run-1798203726-099a-32a6fcda --state-dir /tmp/console-capture/s
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
-[run_id=run-1798183711-01b7-119caf0f]
+[run_id=run-1798203726-099a-32a6fcda]
 
 ########## E1. verify — 한국어
 
@@ -500,12 +499,12 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:31 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:07 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 0건 · 위협 0건
-재평가 기록 -> /tmp/console-capture/s/verify/run-1798183711-01b7-119caf0f.jsonl
+재평가 기록 -> /tmp/console-capture/s/verify/run-1798203726-099a-32a6fcda.jsonl
 
 치료 성공. 같은 검사에서 위협이 다시 나오지 않았습니다.
 [exit=0]
@@ -516,12 +515,12 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-25 07:28:31 UTC
- Machine    : bca4cedc2996 (linux)
+ Started    : 2026-12-25 13:02:07 UTC
+ Machine    : 5449a50d6001 (linux)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
-Re-evaluation record -> /tmp/console-capture/s/verify/run-1798183711-01b7-119caf0f.jsonl
+Re-evaluation record -> /tmp/console-capture/s/verify/run-1798203726-099a-32a6fcda.jsonl
 
 Treatment succeeded. The same check no longer finds the threat.
 [exit=0]
@@ -532,15 +531,15 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:31 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:07 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 격리소 : /tmp/console-capture/s/quarantine
 
 되돌릴 수 있는 회차 1건
-  2026-12-25 07:28:31 UTC  run-1798183711-01b7-119caf0f · 98334 바이트
+  2026-12-25 13:02:06 UTC  run-1798203726-099a-32a6fcda · 98334 바이트
 
-되돌리려면 : remedy restore --run run-1798183711-01b7-119caf0f --state-dir /tmp/console-capture/s
+되돌리려면 : remedy restore --run run-1798203726-099a-32a6fcda --state-dir /tmp/console-capture/s
 [exit=0]
 
 ########## F1. restore — 계획만
@@ -549,13 +548,13 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:31 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:07 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
-격리소     : /tmp/console-capture/s/quarantine/run-1798183711-01b7-119caf0f.rq
-실행 번호  : run-1798183711-01b7-119caf0f
-만든 시각  : 2026-12-25 07:28:31 UTC
-키         : local(8cc10464)
+격리소     : /tmp/console-capture/s/quarantine/run-1798203726-099a-32a6fcda.rq
+실행 번호  : run-1798203726-099a-32a6fcda
+만든 시각  : 2026-12-25 13:02:06 UTC
+키         : local(e2c977c5)
   주의: 이 격리물은 이 기계의 키로만 열립니다. 이 기계를 재설치하면 열 수 없으므로, 복원이 필요하면 그 전에 하십시오.
 검사 항목  : ldso-preload
 
@@ -571,7 +570,7 @@ Treatment succeeded. The same check no longer finds the threat.
   [e3] /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
         복원 불가  btime: 이 운영체제에서는 이 값을 바꿀 수 없습니다
-  볼륨 /  필요 95829 · 여유 902302531584 바이트
+  볼륨 /  필요 95829 · 여유 900911214592 바이트
 
 아무것도 하지 않았습니다. 위 목록을 확인하고 --yes 를 붙여 다시 부르십시오.
 [exit=2]
@@ -582,13 +581,13 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:31 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:07 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
-격리소     : /tmp/console-capture/s/quarantine/run-1798183711-01b7-119caf0f.rq
-실행 번호  : run-1798183711-01b7-119caf0f
-만든 시각  : 2026-12-25 07:28:31 UTC
-키         : local(8cc10464)
+격리소     : /tmp/console-capture/s/quarantine/run-1798203726-099a-32a6fcda.rq
+실행 번호  : run-1798203726-099a-32a6fcda
+만든 시각  : 2026-12-25 13:02:06 UTC
+키         : local(e2c977c5)
   주의: 이 격리물은 이 기계의 키로만 열립니다. 이 기계를 재설치하면 열 수 없으므로, 복원이 필요하면 그 전에 하십시오.
 검사 항목  : ldso-preload
 
@@ -604,7 +603,7 @@ Treatment succeeded. The same check no longer finds the threat.
   [e3] /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
         복원 불가  btime: 이 운영체제에서는 이 값을 바꿀 수 없습니다
-  볼륨 /  필요 95829 · 여유 902302527488 바이트
+  볼륨 /  필요 95829 · 여유 900911210496 바이트
 
   복원 [e0] /etc/ld.so.conf.d/libc.conf  (/etc/ld.so.conf.d/libc.conf:3)
   복원 [e1] /usr/share/applications/org.example.Editor.desktop  (content · mtime · readonly · owner · mode)
@@ -623,8 +622,8 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:31 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:07 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 
 4건을 수행합니다:
@@ -648,10 +647,10 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (4건 수행 완료)
  소요 시간  : 2초
- 격리소     : /tmp/console-capture/s-beat/quarantine/run-1798183706-01ae-d9a175d.rq
- 저널       : /tmp/console-capture/s-beat/journal/run-1798183706-01ae-d9a175d.jsonl
- 되돌리려면 : remedy restore --run run-1798183706-01ae-d9a175d --state-dir /tmp/console-capture/s-beat
- 오탐 신고  : remedy support-bundle --run run-1798183706-01ae-d9a175d --state-dir /tmp/console-capture/s-beat
+ 격리소     : /tmp/console-capture/s-beat/quarantine/run-1798203721-0991-2ef978cd.rq
+ 저널       : /tmp/console-capture/s-beat/journal/run-1798203721-0991-2ef978cd.jsonl
+ 되돌리려면 : remedy restore --run run-1798203721-0991-2ef978cd --state-dir /tmp/console-capture/s-beat
+ 오탐 신고  : remedy support-bundle --run run-1798203721-0991-2ef978cd --state-dir /tmp/console-capture/s-beat
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -659,17 +658,17 @@ Treatment succeeded. The same check no longer finds the threat.
 ########## G. support-bundle
 
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
-지원 번들 폴더 : /tmp/console-capture/bundle/remedy-support-run-1798183711-01b7-119caf0f
+지원 번들 폴더 : /tmp/console-capture/bundle/remedy-support-run-1798203726-099a-32a6fcda
 
 담긴 것
   plan.json               2201 바이트  승인한 치료 계획 전문
   journal.jsonl           1394 바이트  수행 기록 (감사 로그)
   verify.jsonl             308 바이트  치료가 유지됐는지 다시 본 기록
-  run.log                 6303 바이트  화면에 보인 내용 (계획 · 경고 · 실패 · 마무리, 줄마다 시각)
+  run.log                 6306 바이트  화면에 보인 내용 (계획 · 경고 · 실패 · 마무리, 줄마다 시각)
   environment.json         482 바이트  프로그램 버전 · OS · 자기 무결성 · 엔진 상태
 
 일부러 담지 않은 것
-  /tmp/console-capture/s/quarantine/run-1798183711-01b7-119caf0f.rq
+  /tmp/console-capture/s/quarantine/run-1798203726-099a-32a6fcda.rq
     격리 컨테이너: 검체와 사용자 파일 내용이 들어 있습니다. 오탐 복구는 보내지 않고 이 기계에서 `remedy restore --run <id>` 로 합니다
   /tmp/console-capture/s/machine.key
     격리 컨테이너를 여는 봉인 키. 보내면 그 컨테이너를 누구나 열 수 있습니다. 어떤 경우에도 첨부하지 마십시오
@@ -693,8 +692,8 @@ Treatment succeeded. The same check no longer finds the threat.
  ESTsecurity 전용백신 1.40.0
  C2 비컨 자동 시작 항목 제거  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:09 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 시간 0.1초 · 걷기 0.0초 · 읽기 0.0초 (75 KB · 4개) · 해시 0.0초 · 서명 0.0초 (0개) · 큰 파일 건너뜀 0개 · 그 밖 0.1초
@@ -719,8 +718,8 @@ Treatment succeeded. The same check no longer finds the threat.
  ESTsecurity 전용백신 1.40.0
  C2 비컨 자동 시작 항목 제거  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:09 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 4건 · 위협 1건
@@ -741,10 +740,10 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (3건 수행 완료)
  소요 시간  : 1초 미만
- 격리소     : /tmp/console-capture/sq/quarantine/run-1798183714-01e1-222bd335.rq
- 저널       : /tmp/console-capture/sq/journal/run-1798183714-01e1-222bd335.jsonl
- 되돌리려면 : remedy restore --run run-1798183714-01e1-222bd335 --state-dir /tmp/console-capture/sq
- 오탐 신고  : remedy support-bundle --run run-1798183714-01e1-222bd335 --state-dir /tmp/console-capture/sq
+ 격리소     : /tmp/console-capture/sq/quarantine/run-1798203729-09c4-37d94c01.rq
+ 저널       : /tmp/console-capture/sq/journal/run-1798203729-09c4-37d94c01.jsonl
+ 되돌리려면 : remedy restore --run run-1798203729-09c4-37d94c01 --state-dir /tmp/console-capture/sq
+ 오탐 신고  : remedy support-bundle --run run-1798203729-09c4-37d94c01 --state-dir /tmp/console-capture/sq
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -814,7 +813,7 @@ Treatment succeeded. The same check no longer finds the threat.
         "path": "/opt/.cache-9f2/agent.bin",
         "size": 51200,
         "mtime": "2026-09-01T03:12:40Z",
-        "ctime": "2026-12-25T07:28:34Z",
+        "ctime": "2026-12-25T13:02:09Z",
         "sha256": "fec8aa606ec99721bd2a5153d2973816484c18b755e23fd508b1146d954195c7"
       },
       "captures": {},
@@ -839,7 +838,7 @@ Treatment succeeded. The same check no longer finds the threat.
         "path": "/opt/.cache-9f2/helper.so",
         "size": 24576,
         "mtime": "2026-09-01T03:12:40Z",
-        "ctime": "2026-12-25T07:28:34Z",
+        "ctime": "2026-12-25T13:02:09Z",
         "sha256": "384670229c221ff5384c8b7691d711efe8763a41c48490f184727d334e95f5fe"
       },
       "captures": {},
@@ -864,8 +863,8 @@ Treatment succeeded. The same check no longer finds the threat.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 실패: --plan 옵션이 필요합니다
   (종료 코드 4: 사용법·입력 오류)
@@ -874,8 +873,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-25 07:28:34 UTC
- Machine    : bca4cedc2996 (linux)
+ Started    : 2026-12-25 13:02:10 UTC
+ Machine    : 5449a50d6001 (linux)
 
 Error: --plan is required
   (exit code 4: usage or input error)
@@ -930,40 +929,40 @@ selftest OK
 
 ########## K. 회차 로그 (심장박동 줄 제외)
 
-restore-run-1798183711-01b7-119caf0f.log
-run-1798183705-01a1-30510592.log
-run-1798183705-01a3-34368895.log
-run-1798183705-01a5-37f99221.log
-run-1798183706-01a7-3f728e.log
-run-1798183706-01a9-4d1eae2.log
-run-1798183706-01ac-9a69441.log
-run-1798183706-01ae-d9a175d.log
-run-1798183711-01b7-119caf0f.log
+restore-run-1798203726-099a-32a6fcda.log
+run-1798203721-0984-19b6c3a2.log
+run-1798203721-0986-1d35397f.log
+run-1798203721-0988-20bbdf53.log
+run-1798203721-098a-243f17a2.log
+run-1798203721-098c-27c87f04.log
+run-1798203721-098f-2b73266d.log
+run-1798203721-0991-2ef978cd.log
+run-1798203726-099a-32a6fcda.log
 --- 치료 회차 로그의 머리부터 치료 시작까지 ---
-2026-12-25T07:28:31Z # remedy 1.40.0 pid 439 · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
-2026-12-25T07:28:31Z | ────────────────────────────────────────────────────────
-2026-12-25T07:28:31Z |  ESTsecurity 전용백신 1.40.0
-2026-12-25T07:28:31Z |  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
-2026-12-25T07:28:31Z | ────────────────────────────────────────────────────────
-2026-12-25T07:28:31Z |  시작 시각  : 2026-12-25 07:28:31 UTC
-2026-12-25T07:28:31Z |  실행 기계  : bca4cedc2996 (linux)
-2026-12-25T07:28:31Z | 
-2026-12-25T07:28:31Z # run_id run-1798183711-01b7-119caf0f
-2026-12-25T07:28:31Z | 검사를 시작합니다.
-2026-12-25T07:28:31Z # 검사 시간 0.1초 · 걷기 0.0초 · 읽기 0.0초 (127 KB · 9개) · 해시 0.0초 · 서명 0.0초 (0개) · 큰 파일 건너뜀 0개 · 그 밖 0.1초
-2026-12-25T07:28:31Z | 검사 완료 : 흔적 5건 · 위협 1건
-2026-12-25T07:28:31Z | 
-2026-12-25T07:28:31Z | 4건을 수행합니다:
-2026-12-25T07:28:31Z |    1. 파일에서 줄 제거  /etc/ld.so.conf.d/libc.conf
-2026-12-25T07:28:31Z |       그 파일에서 덧붙은 줄만 뺍니다. 파일은 지우지 않습니다
-2026-12-25T07:28:31Z |    2. 바로가기 인자 제거  /usr/share/applications/org.example.Editor.desktop
-2026-12-25T07:28:31Z |       바로가기에 덧붙은 인자만 뗍니다. 바로가기는 그대로 씁니다
-2026-12-25T07:28:31Z |    3. 파일 격리  /usr/local/lib/.crypt-9d41/.seed
-2026-12-25T07:28:31Z |       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
-2026-12-25T07:28:31Z |    4. 파일 격리  /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
-2026-12-25T07:28:31Z |       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
-2026-12-25T07:28:31Z | 
-2026-12-25T07:28:31Z | 치료를 시작합니다.
+2026-12-25T13:02:06Z # remedy 1.40.0 pid 2458 · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
+2026-12-25T13:02:06Z | ────────────────────────────────────────────────────────
+2026-12-25T13:02:06Z |  ESTsecurity 전용백신 1.40.0
+2026-12-25T13:02:06Z |  라이브러리 경로 로더 제거  (ldso-preload 1.0.0)
+2026-12-25T13:02:06Z | ────────────────────────────────────────────────────────
+2026-12-25T13:02:06Z |  시작 시각  : 2026-12-25 13:02:06 UTC
+2026-12-25T13:02:06Z |  실행 기계  : 5449a50d6001 (linux)
+2026-12-25T13:02:06Z | 
+2026-12-25T13:02:06Z # run_id run-1798203726-099a-32a6fcda
+2026-12-25T13:02:06Z | 검사를 시작합니다.
+2026-12-25T13:02:06Z # 검사 시간 0.1초 · 걷기 0.0초 · 읽기 0.0초 (127 KB · 9개) · 해시 0.0초 · 서명 0.0초 (0개) · 큰 파일 건너뜀 0개 · 그 밖 0.1초
+2026-12-25T13:02:06Z | 검사 완료 : 흔적 5건 · 위협 1건
+2026-12-25T13:02:06Z | 
+2026-12-25T13:02:06Z | 4건을 수행합니다:
+2026-12-25T13:02:06Z |    1. 파일에서 줄 제거  /etc/ld.so.conf.d/libc.conf
+2026-12-25T13:02:06Z |       그 파일에서 덧붙은 줄만 뺍니다. 파일은 지우지 않습니다
+2026-12-25T13:02:06Z |    2. 바로가기 인자 제거  /usr/share/applications/org.example.Editor.desktop
+2026-12-25T13:02:06Z |       바로가기에 덧붙은 인자만 뗍니다. 바로가기는 그대로 씁니다
+2026-12-25T13:02:06Z |    3. 파일 격리  /usr/local/lib/.crypt-9d41/.seed
+2026-12-25T13:02:06Z |       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
+2026-12-25T13:02:06Z |    4. 파일 격리  /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
+2026-12-25T13:02:06Z |       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
+2026-12-25T13:02:06Z | 
+2026-12-25T13:02:06Z | 치료를 시작합니다.
 
 ########## L. 관측 불완전 (6) — 선언한 자리가 하나도 없다
 
@@ -972,8 +971,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  없는 자리 검사  (force-incomplete 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/o6  (artifacts.json · scan.json · plan.json)
@@ -991,8 +990,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  점검 — 없는 자리  (force-check-absent 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/ochk  (artifacts.json · scan.json · plan.json)
@@ -1010,8 +1009,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  점검 — 노출된 설정  (force-check-found 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/ochk2  (artifacts.json · scan.json · plan.json)
@@ -1045,8 +1044,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  점검 — 취약 버전  (force-check-version 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/ochk3  (artifacts.json · scan.json · plan.json)
@@ -1065,8 +1064,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  물어보지 못한 자리  (force-unreadable-root 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:34 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 결과 폴더 : /tmp/console-capture/o6b  (artifacts.json · scan.json · plan.json)
@@ -1084,8 +1083,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  읽기 전용 자리  (force-partial 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:35 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 2건 · 위협 1건
@@ -1105,10 +1104,10 @@ run-1798183711-01b7-119caf0f.log
 ────────────────────────────────────────────────────────
  결과       : 치료하지 못했습니다 (바꾼 것 없음)
  소요 시간  : 1초 미만
- 격리소     : /tmp/console-capture/s7/quarantine/run-1798183715-020f-2453ff7.rq
- 저널       : /tmp/console-capture/s7/journal/run-1798183715-020f-2453ff7.jsonl
- 되돌리려면 : remedy restore --run run-1798183715-020f-2453ff7 --state-dir /tmp/console-capture/s7
- 오탐 신고  : remedy support-bundle --run run-1798183715-020f-2453ff7 --state-dir /tmp/console-capture/s7
+ 격리소     : /tmp/console-capture/s7/quarantine/run-1798203730-09f2-19d6b266.rq
+ 저널       : /tmp/console-capture/s7/journal/run-1798203730-09f2-19d6b266.jsonl
+ 되돌리려면 : remedy restore --run run-1798203730-09f2-19d6b266 --state-dir /tmp/console-capture/s7
+ 오탐 신고  : remedy support-bundle --run run-1798203730-09f2-19d6b266 --state-dir /tmp/console-capture/s7
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=3]
@@ -1120,8 +1119,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  상한 초과 시험  (force-guard 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:35 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 실패: 계획 실패: 안전 가드가 계획을 거부했습니다 (1):
@@ -1136,8 +1135,8 @@ run-1798183711-01b7-119caf0f.log
  ESTsecurity 전용백신 1.40.0
  상한 초과 시험  (force-tamper 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:35 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 1건 · 위협 1건
@@ -1152,18 +1151,18 @@ run-1798183711-01b7-119caf0f.log
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (1건 수행 완료)
  소요 시간  : 1초 미만
- 격리소     : /tmp/console-capture/s9/quarantine/run-1798183715-021a-cbcac7a.rq
- 저널       : /tmp/console-capture/s9/journal/run-1798183715-021a-cbcac7a.jsonl
- 되돌리려면 : remedy restore --run run-1798183715-021a-cbcac7a --state-dir /tmp/console-capture/s9
- 오탐 신고  : remedy support-bundle --run run-1798183715-021a-cbcac7a --state-dir /tmp/console-capture/s9
+ 격리소     : /tmp/console-capture/s9/quarantine/run-1798203730-09fd-23c79616.rq
+ 저널       : /tmp/console-capture/s9/journal/run-1798203730-09fd-23c79616.jsonl
+ 되돌리려면 : remedy restore --run run-1798203730-09fd-23c79616 --state-dir /tmp/console-capture/s9
+ 오탐 신고  : remedy support-bundle --run run-1798203730-09fd-23c79616 --state-dir /tmp/console-capture/s9
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:35 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:10 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 
 1건을 수행합니다:
@@ -1171,7 +1170,7 @@ run-1798183711-01b7-119caf0f.log
       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
 
 치료를 시작합니다.
-실패: 저널에 남은 계획과 다른 계획입니다. 이어받지 않습니다. 새로 계획하십시오 (run run-1798183715-021a-cbcac7a)
+실패: 저널에 남은 계획과 다른 계획입니다. 이어받지 않습니다. 새로 계획하십시오 (run run-1798203730-09fd-23c79616)
   (종료 코드 5: 안전 가드에 의한 중단 (상한 초과·보호 경로·서명 검증 실패))
 [exit=5]
 --- 무고한 파일은 그대로인가 ---
@@ -1183,25 +1182,25 @@ x.evil
 
 실패: 내부 오류 — 도구 자체가 멈췄습니다. 기계는 이 시점까지의 저널 상태 그대로입니다
   crates/remedy-cli/src/tee.rs:259:9: REMEDY_PANIC_TEST: 개발 빌드 전용 패닉 시험
-  기록: /tmp/console-capture/sP/logs/crash-2026-12-25T07-28-35Z-545.txt
+  기록: /tmp/console-capture/sP/logs/crash-2026-12-25T13-02-10Z-2564.txt
   (종료 코드 7: 내부 오류 — 도구 자체가 멈췄습니다 (logs/crash-*.txt 를 신고에 붙이십시오))
 [exit=7]
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
   crates/remedy-cli/src/tee.rs:259:9: REMEDY_PANIC_TEST: panic test (development builds only)
-  Record: /tmp/console-capture/sP/logs/crash-2026-12-25T07-28-35Z-546.txt
+  Record: /tmp/console-capture/sP/logs/crash-2026-12-25T13-02-10Z-2565.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
 --- 크래시 기록의 머리 ---
-==> /tmp/console-capture/sP/logs/crash-2026-12-25T07-28-35Z-545.txt <==
+==> /tmp/console-capture/sP/logs/crash-2026-12-25T13-02-10Z-2564.txt <==
 remedy 1.40.0 · internal error (panic)
-at    : 2026-12-25T07:28:35Z
+at    : 2026-12-25T13:02:10Z
 where : crates/remedy-cli/src/tee.rs:259:9
 
-==> /tmp/console-capture/sP/logs/crash-2026-12-25T07-28-35Z-546.txt <==
+==> /tmp/console-capture/sP/logs/crash-2026-12-25T13-02-10Z-2565.txt <==
 remedy 1.40.0 · internal error (panic)
-at    : 2026-12-25T07:28:35Z
+at    : 2026-12-25T13:02:10Z
 
 ########## R. 조직 복구 키 — apply 가 싣고 restore 가 연다
 
@@ -1211,8 +1210,8 @@ org 키쌍 생성 OK — 공개키 32 바이트
  ESTsecurity 전용백신 1.40.0
  조직 복구 키 시험  (force-org 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:49 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:22 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 2건 · 위협 1건
@@ -1230,10 +1229,10 @@ org 키쌍 생성 OK — 공개키 32 바이트
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (2건 수행 완료)
  소요 시간  : 1초 미만
- 격리소     : /tmp/console-capture/sR/quarantine/run-1798183729-0233-1b6af78a.rq
- 저널       : /tmp/console-capture/sR/journal/run-1798183729-0233-1b6af78a.jsonl
- 되돌리려면 : remedy restore --run run-1798183729-0233-1b6af78a --state-dir /tmp/console-capture/sR
- 오탐 신고  : remedy support-bundle --run run-1798183729-0233-1b6af78a --state-dir /tmp/console-capture/sR
+ 격리소     : /tmp/console-capture/sR/quarantine/run-1798203742-0df3-1db45545.rq
+ 저널       : /tmp/console-capture/sR/journal/run-1798203742-0df3-1db45545.jsonl
+ 되돌리려면 : remedy restore --run run-1798203742-0df3-1db45545 --state-dir /tmp/console-capture/sR
+ 오탐 신고  : remedy support-bundle --run run-1798203742-0df3-1db45545 --state-dir /tmp/console-capture/sR
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -1243,13 +1242,13 @@ org 키쌍 생성 OK — 공개키 32 바이트
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:49 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:02:22 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
-격리소     : /tmp/console-capture/sR/quarantine/run-1798183729-0233-1b6af78a.rq
-실행 번호  : run-1798183729-0233-1b6af78a
-만든 시각  : 2026-12-25 07:28:49 UTC
-키         : local(07cd3ac7) · org(c5cc7cee)
+격리소     : /tmp/console-capture/sR/quarantine/run-1798203742-0df3-1db45545.rq
+실행 번호  : run-1798203742-0df3-1db45545
+만든 시각  : 2026-12-25 13:02:22 UTC
+키         : local(e02d2fcb) · org(9d14890b)
 검사 항목  : force-org
 꺼내기 모드입니다. 원본 자리가 아니라 /tmp/console-capture/orgout 로 꺼냅니다.
   제자리 복원은 원래 머신에서만 보장됩니다.
@@ -1261,7 +1260,7 @@ org 키쌍 생성 OK — 공개키 32 바이트
   [e1] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g2.evil
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
         복원 불가  btime: 이 운영체제에서는 이 값을 바꿀 수 없습니다
-  볼륨 /  필요 20 · 여유 902301560832 바이트
+  볼륨 /  필요 20 · 여유 900771635200 바이트
 
   복원 [e0] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g1.evil  (content · mtime · readonly · mode)
   복원 [e1] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g2.evil  (content · mtime · readonly · mode)
@@ -1279,7 +1278,7 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 root 권한으로 실행 중입니다.
 알림: 리눅스는 코드서명 확인이 없습니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -1356,7 +1355,7 @@ root 권한으로 실행 중입니다.
 [6/15] EDK II PXE 점검 — 서버 펌웨어 · 가상 머신 펌웨어 OVMF (CVE-2026-97631)
 
 검사를 시작합니다.
-결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T073644Z  (artifacts.json · scan.json · plan.json)
+결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T130801Z  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 0건 · 취약 0건
   주의: 아래 까닭으로 '취약하지 않다' 고 판단할 수 없습니다:
      - 이 기계의 펌웨어(BIOS · UEFI)를 읽지 못했습니다(컨테이너 · WSL · 펌웨어 정보를 내지 않는 기계) — 컨테이너면 그 호스트에서 점검하십시오. 그 밖에는 서버 제조사의 CVE-2026-97631 공지로 펌웨어를 확인하고, 고칠 때까지 쓰지 않는 네트워크 부팅(PXE)을 펌웨어 설정에서 끄십시오
@@ -1366,14 +1365,13 @@ root 권한으로 실행 중입니다.
 [7/15] Java4Shell 점검 (CVE-2026-114938)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 2347개 · 항목 16876개 · 처리 0개 · 루트 2/2 · 경과 5초 · …ates.io-1949cf8c6b5b557f/aws-lc-sys-0.47.0/aws-lc/pkgconfig
-검사 중 · 파일 검사 · 폴더 4235개 · 항목 30651개 · 처리 0개 · 루트 2/2 · 경과 10초 · …rates.io-1949cf8c6b5b557f/hyper-util-0.1.20/src/client/pool
-검사 중 · 파일 검사 · 폴더 6205개 · 항목 43800개 · 처리 0개 · 루트 2/2 · 경과 15초 · …9cf8c6b5b557f/plotters-0.3.7/src/coord/ranged1d/combinators
-검사 중 · 파일 검사 · 폴더 7882개 · 항목 55085개 · 처리 0개 · 루트 2/2 · 경과 20초 · …ndex.crates.io-1949cf8c6b5b557f/tempfile-3.27.0/src/dir/imp
-검사 중 · 파일 검사 · 폴더 9349개 · 항목 69948개 · 처리 0개 · 루트 2/2 · 경과 25초 · ….57.0/src/Windows/Devices/Bluetooth/GenericAttributeProfile
-검사 중 · 파일 검사 · 폴더 10489개 · 항목 72472개 · 처리 0개 · 루트 2/2 · 경과 30초 · …-0.61.3/src/Windows/Win32/Storage/FileServerResourceManager
-검사 중 · 파일 검사 · 폴더 11673개 · 항목 75294개 · 처리 0개 · 루트 2/2 · 경과 35초 · …ows-sys-0.48.0/src/Windows/Win32/Devices/BiometricFramework
-검사 중 · 파일 검사 · 폴더 12913개 · 항목 79190개 · 처리 0개 · 루트 2/2 · 경과 40초 · …ex.crates.io-1949cf8c6b5b557f/yara-x-1.22.1/src/modules/crx
+검사 중 · 파일 검사 · 폴더 2397개 · 항목 17459개 · 처리 0개 · 루트 2/2 · 경과 5초 · …0/aws-lc/third_party/s2n-bignum/s2n-bignum-imported/x86_att
+검사 중 · 파일 검사 · 폴더 4301개 · 항목 31008개 · 처리 0개 · 루트 2/2 · 경과 10초 · …ex.crates.io-1949cf8c6b5b557f/icu_locale_core-2.2.0/benches
+검사 중 · 파일 검사 · 폴더 6029개 · 항목 42538개 · 처리 0개 · 루트 2/2 · 경과 15초 · …crates.io-1949cf8c6b5b557f/pem-rfc7468-1.0.0/tests/examples
+검사 중 · 파일 검사 · 폴더 7922개 · 항목 55438개 · 처리 0개 · 루트 2/2 · 경과 20초 · …/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/tests/ui
+검사 중 · 파일 검사 · 폴더 9692개 · 항목 70717개 · 처리 0개 · 루트 2/2 · 경과 25초 · …cf8c6b5b557f/windows-0.57.0/src/Windows/Win32/Graphics/Dxgi
+검사 중 · 파일 검사 · 폴더 11192개 · 항목 73962개 · 처리 0개 · 루트 2/2 · 경과 30초 · …b5b557f/windows-0.62.2/src/Windows/Win32/System/AddressBook
+검사 중 · 파일 검사 · 폴더 12643개 · 항목 77224개 · 처리 0개 · 루트 2/2 · 경과 35초 · …ndows-sys-0.61.2/src/Windows/Win32/System/UserAccessLogging
 검사 완료 : 흔적 0건 · 취약 0건
 
 취약한 곳을 찾지 못했습니다.
@@ -1448,7 +1446,7 @@ root 권한으로 실행 중입니다.
   0. 메뉴로 돌아가기 (Enter)
 
 번호를 고르십시오 (0-1): 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 root 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 18개)
@@ -1487,8 +1485,8 @@ root 권한으로 실행 중입니다.
  ESTsecurity 전용백신 1.40.0
  PHP2Shell · Apache HTTP/2 원격 점검 (웹서버 응답 헤더)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:37:30 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:08:40 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 
 이 점검은 네트워크를 씁니다 — 적어 주시는 주소로 요청을 보냅니다.
@@ -1513,7 +1511,7 @@ root 권한으로 실행 중입니다.
 응답 헤더가 알리는 정보는 실제 설치 상태와 다를 수 있습니다.
 URL 점검은 '양호' 를 내지 않습니다 — 그 서버에서 remedy 의 PHP2Shell · PHP 세션 · Apache HTTP/2 점검으로 확인하십시오.
 확인이 필요합니다. 위에 적은 항목은 '취약하지 않다' 를 가릴 근거가 없습니다.
-결과 파일: /tmp/console-capture/scan-all/net-out/remedy-net-url-20261225T073730Z-5bc5a4597414d7c9.json
+결과 파일: /tmp/console-capture/scan-all/net-out/remedy-net-url-20261225T130840Z-50e6ca3b47997e45.json
 [exit=6]
 --- 서명 파일(MANIFEST.minisig)을 지운 remedy-net ---
 알림: 이 OS 에는 코드서명 확인이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
@@ -1521,8 +1519,8 @@ URL 점검은 '양호' 를 내지 않습니다 — 그 서버에서 remedy 의 P
  ESTsecurity 전용백신 1.40.0
  PHP2Shell · Apache HTTP/2 원격 점검 (웹서버 응답 헤더)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:37:30 UTC
- 실행 기계  : bca4cedc2996 (linux)
+ 시작 시각  : 2026-12-25 13:08:40 UTC
+ 실행 기계  : 5449a50d6001 (linux)
 
 실패: remedy-net 에 서명이 없어 실행하지 않았습니다 — 배포처에서 받은 것이 맞는지 확인하십시오.
   (종료 코드 5: 안전 가드에 의한 중단 (상한 초과·보호 경로·서명 검증 실패))
@@ -1534,7 +1532,7 @@ URL 점검은 '양호' 를 내지 않습니다 — 그 서버에서 remedy 의 P
 
 [exit=1]
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 root 권한으로 실행 중입니다.
 알림: 리눅스는 코드서명 확인이 없습니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -1577,7 +1575,7 @@ root 권한으로 실행 중입니다.
 [2/15] CWPdoor 점검 (탐지만)
 
 검사를 시작합니다.
-결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T073731Z  (artifacts.json · scan.json · plan.json)
+결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T130840Z  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 2건 · 위협 1건
    1. /usr/local/cwpsrv/bin/cwpsrv
 
@@ -1586,7 +1584,7 @@ root 권한으로 실행 중입니다.
 [3/15] CWPdoor 제거
 
 검사를 시작합니다.
-결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T073731Z-2  (artifacts.json · scan.json · plan.json)
+결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T130840Z-2  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 3건 · 위협 1건
 치료하면 4건을 수행합니다 (지금은 바꾸지 않습니다):
    1. 서비스 중지  /lib/systemd/system/cwpsrv.service
@@ -1619,7 +1617,7 @@ root 권한으로 실행 중입니다.
 [6/15] EDK II PXE 점검 — 서버 펌웨어 · 가상 머신 펌웨어 OVMF (CVE-2026-97631)
 
 검사를 시작합니다.
-결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T073735Z  (artifacts.json · scan.json · plan.json)
+결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T130841Z  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 0건 · 취약 0건
   주의: 아래 까닭으로 '취약하지 않다' 고 판단할 수 없습니다:
      - 이 기계의 펌웨어(BIOS · UEFI)를 읽지 못했습니다(컨테이너 · WSL · 펌웨어 정보를 내지 않는 기계) — 컨테이너면 그 호스트에서 점검하십시오. 그 밖에는 서버 제조사의 CVE-2026-97631 공지로 펌웨어를 확인하고, 고칠 때까지 쓰지 않는 네트워크 부팅(PXE)을 펌웨어 설정에서 끄십시오
@@ -1629,16 +1627,12 @@ root 권한으로 실행 중입니다.
 [7/15] Java4Shell 점검 (CVE-2026-114938)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 621개 · 항목 7812개 · 처리 0개 · 루트 2/2 · 경과 5초 · …egistry/index/index.crates.io-1949cf8c6b5b557f/.cache/ae/ad
-검사 중 · 파일 검사 · 폴더 717개 · 항목 8053개 · 처리 0개 · 루트 2/2 · 경과 10초 · …o/registry/index/index.crates.io-1949cf8c6b5b557f/.cache/ce
-검사 중 · 파일 검사 · 폴더 1998개 · 항목 14014개 · 처리 0개 · 루트 2/2 · 경과 15초 · …57f/aws-lc-sys-0.41.0/aws-lc/crypto/fipsmodule/rand/entropy
-검사 중 · 파일 검사 · 폴더 3421개 · 항목 24615개 · 처리 0개 · 루트 2/2 · 경과 20초 · …index.crates.io-1949cf8c6b5b557f/der-parser-10.0.0/examples
-검사 중 · 파일 검사 · 폴더 4948개 · 항목 34209개 · 처리 0개 · 루트 2/2 · 경과 25초 · …index.crates.io-1949cf8c6b5b557f/libc-0.2.189/src/new/redox
-검사 중 · 파일 검사 · 폴더 6548개 · 항목 46032개 · 처리 0개 · 루트 2/2 · 경과 30초 · …ry/src/index.crates.io-1949cf8c6b5b557f/r-efi-5.3.0/.github
-검사 중 · 파일 검사 · 폴더 8502개 · 항목 59771개 · 처리 0개 · 루트 2/2 · 경과 35초 · …c/index.crates.io-1949cf8c6b5b557f/unicode-ident-1.0.27/src
-검사 중 · 파일 검사 · 폴더 10293개 · 항목 72071개 · 처리 0개 · 루트 2/2 · 경과 40초 · …o-1949cf8c6b5b557f/windows-0.61.3/src/Windows/UI/WebUI/Core
-검사 중 · 파일 검사 · 폴더 11557개 · 항목 75096개 · 처리 0개 · 루트 2/2 · 경과 45초 · …49cf8c6b5b557f/windows-sys-0.101.0/src/Windows/Win32/System
-검사 중 · 파일 검사 · 폴더 12833개 · 항목 78197개 · 처리 0개 · 루트 2/2 · 경과 50초 · …istry/src/index.crates.io-1949cf8c6b5b557f/x11rb-0.13.2/src
+검사 중 · 파일 검사 · 폴더 2652개 · 항목 19301개 · 처리 0개 · 루트 2/2 · 경과 5초 · …istry/src/index.crates.io-1949cf8c6b5b557f/bytes-1.12.0/src
+검사 중 · 파일 검사 · 폴더 4834개 · 항목 33832개 · 처리 0개 · 루트 2/2 · 경과 10초 · …557f/libc-0.2.186/src/unix/linux_like/linux/musl/b64/wasm32
+검사 중 · 파일 검사 · 폴더 6917개 · 항목 48994개 · 처리 0개 · 루트 2/2 · 경과 15초 · …ry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.40.1/src
+검사 중 · 파일 검사 · 폴더 9134개 · 항목 63895개 · 처리 0개 · 루트 2/2 · 경과 20초 · …57f/wayland-protocols-0.32.13/protocols/unstable/xdg-output
+검사 중 · 파일 검사 · 폴더 10823개 · 항목 73163개 · 처리 0개 · 루트 2/2 · 경과 25초 · …s.io-1949cf8c6b5b557f/windows-0.62.2/src/Windows/Management
+검사 중 · 파일 검사 · 폴더 12559개 · 항목 77067개 · 처리 0개 · 루트 2/2 · 경과 30초 · …557f/windows-sys-0.61.2/src/Windows/Win32/Storage/IscsiDisc
 검사 완료 : 흔적 0건 · 취약 0건
 
 취약한 곳을 찾지 못했습니다.
@@ -1723,7 +1717,7 @@ root 권한으로 실행 중입니다.
   0. 메뉴로 돌아가기 (Enter)
 
 번호를 고르십시오 (0-2): 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 root 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 18개)
@@ -1793,7 +1787,7 @@ CWPdoor 제거
 
   주의: 선언한 것 1건이 해소되지 않았습니다:
      - '/usr/local/cwpsrv/bin/cwpsrv' 가 없습니다
-결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T073828Z-2  (artifacts.json · scan.json · plan.json)
+결과 폴더 : /tmp/console-capture/scan-all/pkg/out/20261225T130914Z-2  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 0건 · 위협 0건
 
 위협이 발견되지 않았습니다.
@@ -1818,7 +1812,7 @@ CWPdoor 제거
   0. 메뉴로 돌아가기 (Enter)
 
 번호를 고르십시오 (0-3): 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 root 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 18개)

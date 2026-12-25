@@ -1,10 +1,10 @@
 
-########## 0. 바이너리 배포 · 잔재 정리   [208초]
+########## 0. 바이너리 배포 · 잔재 정리   [181초]
 
 보안 제품 예외 : 랩 경로 2건으로 고정
 배포·정리 완료 · 22198272 bytes
 
-########## A1. 사용법 — 기본 언어   [215초]
+########## A1. 사용법 — 기본 언어   [187초]
 
 ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
@@ -30,7 +30,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## A2. 사용법 — 한국어   [216초]
+########## A2. 사용법 — 한국어   [188초]
 
 ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
@@ -56,13 +56,13 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## A3. 버전   [217초]
+########## A3. 버전   [188초]
 
 ESTsecurity 전용백신 1.40.0 (remedy)
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## A6. 안내 모드 — 꾸러미 옆에서 인자 없이 부르면   [217초]
+########## A6. 안내 모드 — 꾸러미 옆에서 인자 없이 부르면   [188초]
 
 꾸러미: remedy.exe · plugins\demo\{plugin.yaml, rules\d.yar} — 서명 없음
 
@@ -98,7 +98,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## A0. 인자 없이 부르면 창을 붙잡는가 (진짜 콘솔)   [218초]
+########## A0. 인자 없이 부르면 창을 붙잡는가 (진짜 콘솔)   [189초]
 
 인자 없이 (더블클릭과 같은 조건)
   Enter 전에 기다렸는가   True
@@ -109,7 +109,7 @@ Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
   프롬프트가 나왔는가      False
 판정: True
 
-########## A7. 권한이 없을 때 (비관리자)   [222초]
+########## A7. 권한이 없을 때 (비관리자)   [193초]
 
 --- 한국어 ---
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
@@ -132,7 +132,7 @@ Error: Administrator rights are required: scheduled tasks, the registry and othe
 --- 문 앞에서 섰는가 (산출·상태 폴더가 없어야 한다) ---
   없다
 
-########## A8. 안내 모드 — 서명된 꾸러미 (비관리자 · 관리자)   [223초]
+########## A8. 안내 모드 — 서명된 꾸러미 (비관리자 · 관리자)   [194초]
 
 꾸러미: remedy.exe · plugins\evilai-locust — 임시 키로 서명, 그 앵커를 박은 빌드
 
@@ -155,34 +155,28 @@ EvilAI(Locust) 제거를 검사합니다.
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:28:29 UTC
+ 시작 시각  : 2026-12-25 13:40:09 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 621/7949개 · 루트 1/3 · 경과 5초 · …extensions\markdown-language-features\notebook-out\index.js
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 1546/7949개 · 루트 1/3 · 경과 10초 · …ode\sandbox-runtime\node_modules\zod\v4\classic\parse.d.cts
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 2403/7949개 · 루트 1/3 · 경과 15초 · …rograms\Microsoft VS Code\110a328ea5\tools\inno_updater.exe
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 2709/7949개 · 루트 1/3 · 경과 20초 · …l\Programs\Python\Python312\Doc\html\library\constants.html
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 3687/7949개 · 루트 1/3 · 경과 25초 · …rograms\Python\Python312\Lib\lib2to3\fixes\fix_funcattrs.py
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 4803/7949개 · 루트 1/3 · 경과 30초 · …\Programs\Python\Python312\Lib\test\cjkencodings\gb2312.txt
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 6040/7949개 · 루트 1/3 · 경과 35초 · …test\test_tomllib\data\valid\dates-and-times\datetimes.toml
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 7110/7949개 · 루트 1/3 · 경과 40초 · …rograms\Python\Python312\tcl\tcl8.6\tzdata\America\Shiprock
-검사 중 · 자동실행·서비스·작업 · 폴더 1283개 · 항목 9474개 · 처리 7950개 · 경과 45초
+검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 691/7949개 · 루트 1/3 · 경과 5초 · …pp\extensions\microsoft-authentication\dist\msalruntime.dll
+검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 2411/7949개 · 루트 1/3 · 경과 10초 · …sers\test\AppData\Local\Programs\Microsoft VS Code\Code.exe
+검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 5915/7949개 · 루트 1/3 · 경과 15초 · …s\Python\Python312\Lib\test\test_sqlite3\test_regression.py
 검사 완료 : 흔적 0건 · 위협 0건
 
 수행할 항목이 없습니다.
 ────────────────────────────────────────────────────────
  결과       : 위협이 발견되지 않았습니다.
- 소요 시간  : 46초
+ 소요 시간  : 18초
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=0]
 
-########## A10. 작업 메뉴 — 진짜 콘솔에서 무엇을 할지 묻는다 (그만두기로 끝낸다)   [629초]
+########## A10. 작업 메뉴 — 진짜 콘솔에서 무엇을 할지 묻는다 (그만두기로 끝낸다)   [470초]
 
 === 0. 인자 없이 띄웠다 — 메뉴 (그만두기로 끝냈다) ===
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 검사 항목: EvilAI(Locust) 제거
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
@@ -200,7 +194,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 
 === 0-1. 더 보기 — 기록 · 프로그램 · 룰 작성자 · 운영자 (돌아와 그만두기) ===
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 검사 항목: EvilAI(Locust) 제거
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
@@ -238,7 +232,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
   15. 폐기 목록 반입 — 실행 파일 옆에 서명된 목록(*.signed)이 없습니다
   0. 메뉴로 돌아가기
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 검사 항목: EvilAI(Locust) 제거
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
@@ -256,11 +250,11 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 번호를 고르십시오 (0-15): 
 번호를 고르십시오 (0-3):
 
-########## A11. 모두 검사만 — 항목이 셋인 꾸러미 · 빠른 검사 (진짜 콘솔)   [638초]
+########## A11. 모두 검사만 — 항목이 셋인 꾸러미 · 빠른 검사 (진짜 콘솔)   [475초]
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -276,7 +270,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 [1/2] EvilAI(Locust) 제거
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 2413/7949개 · 루트 1/3 · 경과 5초 · …ppData\Local\Programs\Microsoft VS Code\bin\code-tunnel.exe
+검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 4555/7949개 · 루트 1/3 · 경과 5초 · …thon\Python312\Lib\site-packages\pip\_vendor\rich\errors.py
 검사 완료 : 흔적 0건 · 위협 0건
 
 위협이 발견되지 않았습니다.
@@ -284,7 +278,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 [2/2] EvilAI(Locust) 점검 (실험 · 탐지만)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 2438개 · 항목 18578개 · 처리 5535/7949개 · 루트 1/3 · 경과 5초 · …a\Local\Programs\Python\Python312\Lib\test\test_graphlib.py
+검사 중 · 파일 검사 · 폴더 2438개 · 항목 18578개 · 처리 6748/7949개 · 루트 1/3 · 경과 5초 · …l\Programs\Python\Python312\tcl\tcl8.6\encoding\jis0201.enc
 검사 완료 : 흔적 0건 · 위협 0건
 
 위협이 발견되지 않았습니다.
@@ -301,7 +295,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
   1. 정밀 검사 (디스크 전체까지 · 오래 걸릴 수 있습니다)
   0. 메뉴로 돌아가기 (Enter)
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 관리자 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 3개)
@@ -319,7 +313,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 
 === 탐지만 메뉴 — 고르는 화면 4 번 (EvilAI(Locust) 점검 (실험 · 탐지만)) ===
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -337,7 +331,7 @@ EvilAI(Locust) 점검 (실험 · 탐지만) — 무엇을 할까요?
   2. 더 보기 (기록 · 프로그램 · 운영자 · 룰 작성자)
   0. 뒤로 (검사 항목 고르기)
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 관리자 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 3개)
@@ -353,7 +347,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 번호를 고르십시오 (0-2): 
 번호를 고르십시오 (0-5):
 
-########## A4. 사용법이 어느 스트림으로 나가는가   [671초]
+########## A4. 사용법이 어느 스트림으로 나가는가   [502초]
 
 일부러 부른 사용법 — stdout 만 남긴다 (여러 줄이어야 한다)
   --help          stdout 16줄
@@ -363,7 +357,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
   없는 명령        stdout 0줄
   없는 명령        stderr 18줄
 
-########## A9. --help-all 본문 — 낱말까지 대조한다   [673초]
+########## A9. --help-all 본문 — 낱말까지 대조한다   [503초]
 
 ESTsecurity 전용백신 1.40.0 (remedy)
 
@@ -456,15 +450,15 @@ ESTsecurity 전용백신 1.40.0 (remedy)
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## B. 감염   [673초]
+########## B. 감염   [503초]
 
 감염 완료 · 페이로드 254 B
 
-########## B1. 모두 검사만 — 감염 뒤 · 빠른 검사 (진짜 콘솔 · 검사 뒤 한 화면)   [686초]
+########## B1. 모두 검사만 — 감염 뒤 · 빠른 검사 (진짜 콘솔 · 검사 뒤 한 화면)   [509초]
 
 === 모두 검사 — 고르는 화면 1 번 (빠른 검사) ===
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 관리자 권한으로 실행 중입니다.
 알림: 코드서명이 없는 버전입니다. 받은 파일은 체크섬으로 확인하십시오.
 
@@ -480,12 +474,8 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 [1/2] EvilAI(Locust) 제거
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 1106/7950개 · 루트 1/3 · 경과 5초 · …p\extensions\theme-modern-icons\fileicons\images\kotlin.svg
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 2312/7950개 · 루트 1/3 · 경과 10초 · …al\common\scripts\psreadline\Microsoft.PowerShell.Pager.dll
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 3219/7950개 · 루트 1/3 · 경과 15초 · …rograms\Python\Python312\Lib\ctypes\macholib\fetch_macholib
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 5591/7950개 · 루트 1/3 · 경과 20초 · …on\Python312\Lib\test\test_importlib\builtin\test_loader.py
-검사 중 · 평가 · 폴더 1284개 · 항목 9477개 · 처리 7951개 · 경과 25초
-결과 폴더 : C:\remedy-lab\pkg-signed\out\20261225T073029Z  (artifacts.json · scan.json · plan.json)
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 3031/7950개 · 루트 1/3 · 경과 5초 · …\Local\Programs\Python\Python312\Doc\html\whatsnew\3.8.html
+결과 폴더 : C:\remedy-lab\pkg-signed\out\20261225T134115Z  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 6건 · 위협 1건
 이 치료의 부작용:
   ! [1] node.exe 가 종료됩니다 — 저장하지 않은 작업이 있으면 사라집니다
@@ -513,8 +503,8 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 [2/2] EvilAI(Locust) 점검 (실험 · 탐지만)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 2440개 · 항목 18583개 · 처리 5308/7950개 · 루트 1/3 · 경과 5초 · …Programs\Python\Python312\Lib\test\test_ctypes\test_libc.py
-결과 폴더 : C:\remedy-lab\pkg-signed\out\20261225T073054Z  (artifacts.json · scan.json · plan.json)
+검사 중 · 파일 검사 · 폴더 2440개 · 항목 18583개 · 처리 7947/7950개 · 루트 1/3 · 경과 5초 · …ppData\Local\Programs\Python\Python312\tcl\tk8.6\xmfbox.tcl
+결과 폴더 : C:\remedy-lab\pkg-signed\out\20261225T134125Z  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 6건 · 위협 1건
    1. C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
    2. C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12\preload.js
@@ -544,7 +534,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
   2. 정밀 검사 (디스크 전체까지 · 오래 걸릴 수 있습니다)
   0. 메뉴로 돌아가기 (Enter)
 
-ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
+ESTsecurity 전용백신 1.40.0 · 룰 2026.12.25
 관리자 권한으로 실행 중입니다.
 
 무엇을 검사할까요? (검사 항목 3개)
@@ -561,7 +551,7 @@ ESTsecurity 전용백신 1.40.0 · 룰 2026.12.24.3
 번호를 고르십시오 (0-2): 
 번호를 고르십시오 (0-6):
 
-########## B2. 안내 모드 — 감염된 기계에서 서명된 꾸러미로   [740초]
+########## B2. 안내 모드 — 감염된 기계에서 서명된 꾸러미로   [537초]
 
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 
@@ -570,11 +560,11 @@ EvilAI(Locust) 제거를 검사합니다.
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:31:07 UTC
+ 시작 시각  : 2026-12-25 13:41:35 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 3210/7950개 · 루트 1/3 · 경과 5초 · …n\Python312\Lib\ctypes\__pycache__\__init__.cpython-312.pyc
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 4408/7950개 · 루트 1/3 · 경과 5초 · …ages\pip\_vendor\requests\__pycache__\utils.cpython-312.pyc
 검사 완료 : 흔적 6건 · 위협 1건
 
 이 치료의 부작용:
@@ -602,17 +592,17 @@ EvilAI(Locust) 제거를 검사합니다.
      무인 배포에서는 --yes 를 명시하십시오. 아무것도 하지 않았습니다.
 [exit=2]
 
-########## C1. scan — 한국어   [748초]
+########## C1. scan — 한국어   [545초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:31:15 UTC
+ 시작 시각  : 2026-12-25 13:41:42 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 3314/7950개 · 루트 1/3 · 경과 5초 · …ata\Local\Programs\Python\Python312\Lib\encodings\cp1257.py
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 4627/7950개 · 루트 1/3 · 경과 5초 · …es\pip\_vendor\urllib3\__pycache__\filepost.cpython-312.pyc
 결과 폴더 : C:\remedy-lab\out-console-scan  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 6건 · 위협 1건
 이 치료의 부작용:
@@ -640,17 +630,17 @@ EvilAI(Locust) 제거를 검사합니다.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=2]
 
-########## C2. scan — 영어   [756초]
+########## C2. scan — 영어   [552초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
  EvilAI (Locust) Removal  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-25 07:31:23 UTC
+ Started    : 2026-12-25 13:41:49 UTC
  Machine    : DESKTOP-2GQIRP1 (windows)
 
 Starting scan.
-Scanning · files · 1156 folders · 9106 entries · 4136/7950 processed · root 1/3 · 5s elapsed · …on\Python312\Lib\site-packages\pip\_internal\utils\retry.py
+Scanning · files · 1156 folders · 9106 entries · 5656/7950 processed · root 1/3 · 5s elapsed · …ib\test\test_importlib\resources\test_compatibilty_files.py
 Output    : C:\remedy-lab\out-console-scan-en  (artifacts.json · scan.json · plan.json)
 Scan done : 6 trace(s) · 1 threat(s)
 Side effects of this treatment:
@@ -678,18 +668,18 @@ Threat found, not treated.
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=2]
 
-########## C3. scan — 플래그로 준 --ascii · --verbose · --lang   [763초]
+########## C3. scan — 플래그로 준 --ascii · --verbose · --lang   [558초]
 
 --ascii — 장식이 ASCII 로 (C1 과 견준다)
 --------------------------------------------------------
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 --------------------------------------------------------
- 시작 시각  : 2026-12-25 07:31:30 UTC
+ 시작 시각  : 2026-12-25 13:41:56 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 | 파일 검사 | 폴더 1156개 | 항목 9106개 | 처리 3975/7950개 | 루트 1/3 | 경과 5초 | ...rnal\metadata\importlib\__pycache__\_compat.cpython-312.pyc
+검사 중 | 파일 검사 | 폴더 1156개 | 항목 9106개 | 처리 5962/7950개 | 루트 1/3 | 경과 5초 | ...ocal\Programs\Python\Python312\Lib\test\test_tkinter\README
 결과 폴더 : C:\remedy-lab\out-console-ascii  (artifacts.json | scan.json | plan.json)
 검사 완료 : 흔적 6건 | 위협 1건
 이 치료의 부작용:
@@ -721,12 +711,12 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:31:38 UTC
+ 시작 시각  : 2026-12-25 13:42:03 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 3778/7950개 · 루트 1/3 · 경과 5초 · …ms\Python\Python312\Lib\multiprocessing\resource_tracker.py
-검사 시간 7.4초 · 걷기 0.3초 · 읽기 3.5초 (670.3 MB · 7947개) · 해시 0.6초 · 서명 2.2초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.8초
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 5514/7950개 · 루트 1/3 · 경과 5초 · …AppData\Local\Programs\Python\Python312\Lib\test\test_gc.py
+검사 시간 6.4초 · 걷기 0.3초 · 읽기 2.8초 (670.3 MB · 7947개) · 해시 0.6초 · 서명 2.0초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.7초
 결과 폴더 : C:\remedy-lab\out-console-verbose  (artifacts.json · scan.json · plan.json)
 검사 완료 : 흔적 6건 · 위협 1건
   자세히: evidence 6 · groups 1 · verdicts 1
@@ -759,17 +749,17 @@ ESTsecurity Dedicated Cleaner 1.40.0 (remedy)
 Notice: unsigned, so this binary cannot verify that it is the official release. Check the downloaded file's checksum
 [exit=0]
 
-########## D1. run — 승인할 사람이 없다   [779초]
+########## D1. run — 승인할 사람이 없다   [572초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:31:46 UTC
+ 시작 시각  : 2026-12-25 13:42:09 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 5531/7950개 · 루트 1/3 · 경과 5초 · …ta\Local\Programs\Python\Python312\Lib\test\test_getpath.py
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 5987/7950개 · 루트 1/3 · 경과 5초 · …ib\test\test_tomllib\data\invalid\array\unclosed-empty.toml
 검사 완료 : 흔적 6건 · 위협 1건
 
 이 치료의 부작용:
@@ -798,17 +788,17 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
      무인 배포에서는 --yes 를 명시하십시오. 아무것도 하지 않았습니다.
 [exit=2]
 
-########## D2. run --dry-run   [786초]
+########## D2. run --dry-run   [579초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:31:53 UTC
+ 시작 시각  : 2026-12-25 13:42:16 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 4003/7950개 · 루트 1/3 · 경과 5초 · …2\Lib\site-packages\pip\_internal\models\selection_prefs.py
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 4372/7950개 · 루트 1/3 · 경과 5초 · …thon312\Lib\site-packages\pip\_vendor\pygments\sphinxext.py
 검사 완료 : 흔적 6건 · 위협 1건
 
 이 치료의 부작용:
@@ -836,17 +826,17 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=2]
 
-########## D3. run --yes — 치료   [793초]
+########## D3. run --yes — 치료   [586초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:00 UTC
+ 시작 시각  : 2026-12-25 13:42:23 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 5150/7950개 · 루트 1/3 · 경과 5초 · …hon\Python312\Lib\test\test_asyncio\test_selector_events.py
+검사 중 · 파일 검사 · 폴더 1156개 · 항목 9106개 · 처리 3020/7950개 · 루트 1/3 · 경과 5초 · …\Local\Programs\Python\Python312\Doc\html\whatsnew\3.0.html
 검사 완료 : 흔적 6건 · 위협 1건
 
 이 치료의 부작용:
@@ -884,68 +874,68 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (7건 수행 완료)
- 소요 시간  : 12초
- 격리소     : C:\remedy-lab\state-console\quarantine\run-1798183920-2a0c-2e8410d8.rq
- 저널       : C:\remedy-lab\state-console\journal\run-1798183920-2a0c-2e8410d8.jsonl
- 되돌리려면 : remedy restore --run run-1798183920-2a0c-2e8410d8 --state-dir C:\remedy-lab\state-console
- 오탐 신고  : remedy support-bundle --run run-1798183920-2a0c-2e8410d8 --state-dir C:\remedy-lab\state-console
+ 소요 시간  : 13초
+ 격리소     : C:\remedy-lab\state-console\quarantine\run-1798206143-09e4-3446f198.rq
+ 저널       : C:\remedy-lab\state-console\journal\run-1798206143-09e4-3446f198.jsonl
+ 되돌리려면 : remedy restore --run run-1798206143-09e4-3446f198 --state-dir C:\remedy-lab\state-console
+ 오탐 신고  : remedy support-bundle --run run-1798206143-09e4-3446f198 --state-dir C:\remedy-lab\state-console
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=1]
-[run_id=run-1798183920-2a0c-2e8410d8]
+[run_id=run-1798206143-09e4-3446f198]
 
-########## E. 예약된 재평가 명령 (RunOnce)   [806초]
+########## E. 예약된 재평가 명령 (RunOnce)   [599초]
 
-"C:\remedy-lab\bin\remedy.exe" verify --run run-1798183920-2a0c-2e8410d8 --plugin "C:\remedy-lab\plugins\evilai-locust\plugin.yaml" --lang ko --state-dir "C:\remedy-lab\state-console"
+"C:\remedy-lab\bin\remedy.exe" verify --run run-1798206143-09e4-3446f198 --plugin "C:\remedy-lab\plugins\evilai-locust\plugin.yaml" --lang ko --state-dir "C:\remedy-lab\state-console"
 
-########## F. verify   [806초]
+########## F. verify   [599초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:13 UTC
+ 시작 시각  : 2026-12-25 13:42:37 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 2411/7949개 · 루트 1/3 · 경과 5초 · …sers\test\AppData\Local\Programs\Microsoft VS Code\Code.exe
-검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 7813/7949개 · 루트 1/3 · 경과 10초 · …Programs\Python\Python312\tcl\tk8.6\demos\images\gray25.xbm
+검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 2388/7949개 · 루트 1/3 · 경과 5초 · …ft VS Code\110a328ea5\resources\app\resources\win32\php.ico
+검사 중 · 파일 검사 · 폴더 1155개 · 항목 9104개 · 처리 7145/7949개 · 루트 1/3 · 경과 10초 · …cal\Programs\Python\Python312\tcl\tcl8.6\tzdata\Asia\Almaty
 검사 완료 : 흔적 0건 · 위협 0건
-재평가 기록 -> C:\remedy-lab\state-console\verify\run-1798183920-2a0c-2e8410d8.jsonl
+재평가 기록 -> C:\remedy-lab\state-console\verify\run-1798206143-09e4-3446f198.jsonl
 
 치료 성공. 같은 검사에서 위협이 다시 나오지 않았습니다.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## G0. restore --list — 창을 닫아도 회차를 찾는다   [817초]
+########## G0. restore --list — 창을 닫아도 회차를 찾는다   [611초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:24 UTC
+ 시작 시각  : 2026-12-25 13:42:48 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 격리소 : C:\remedy-lab\state-console\quarantine
 
 되돌릴 수 있는 회차 1건
-  2026-12-25 07:32:00 UTC  run-1798183920-2a0c-2e8410d8 · 11397 바이트
+  2026-12-25 13:42:23 UTC  run-1798206143-09e4-3446f198 · 11397 바이트
 
-되돌리려면 : remedy restore --run run-1798183920-2a0c-2e8410d8 --state-dir C:\remedy-lab\state-console
+되돌리려면 : remedy restore --run run-1798206143-09e4-3446f198 --state-dir C:\remedy-lab\state-console
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## G1. restore — 계획만   [817초]
+########## G1. restore — 계획만   [611초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:24 UTC
+ 시작 시각  : 2026-12-25 13:42:49 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
-격리소     : C:\remedy-lab\state-console\quarantine\run-1798183920-2a0c-2e8410d8.rq
-실행 번호  : run-1798183920-2a0c-2e8410d8
-만든 시각  : 2026-12-25 07:32:00 UTC
-키         : local(8b3c0a0e)
+격리소     : C:\remedy-lab\state-console\quarantine\run-1798206143-09e4-3446f198.rq
+실행 번호  : run-1798206143-09e4-3446f198
+만든 시각  : 2026-12-25 13:42:23 UTC
+키         : local(1dee1a05)
 검사 항목  : evilai-locust
 
 복원할 항목 6건 · 7442 바이트
@@ -958,25 +948,25 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
         복원 불가  btime: 격리할 때 생성 시각을 담지 않았습니다
   [e5] av_exclusions
-  볼륨 C:  필요 508 · 여유 21974695936 바이트
+  볼륨 C:  필요 508 · 여유 21991874560 바이트
 
 아무것도 하지 않았습니다. 위 목록을 확인하고 --yes 를 붙여 다시 부르십시오.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
   주의: 이 격리물은 이 기계의 키로만 열립니다. 이 기계를 재설치하면 열 수 없으므로, 복원이 필요하면 그 전에 하십시오.
 [exit=2]
 
-########## G2. restore --yes   [817초]
+########## G2. restore --yes   [611초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:24 UTC
+ 시작 시각  : 2026-12-25 13:42:49 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
-격리소     : C:\remedy-lab\state-console\quarantine\run-1798183920-2a0c-2e8410d8.rq
-실행 번호  : run-1798183920-2a0c-2e8410d8
-만든 시각  : 2026-12-25 07:32:00 UTC
-키         : local(8b3c0a0e)
+격리소     : C:\remedy-lab\state-console\quarantine\run-1798206143-09e4-3446f198.rq
+실행 번호  : run-1798206143-09e4-3446f198
+만든 시각  : 2026-12-25 13:42:23 UTC
+키         : local(1dee1a05)
 검사 항목  : evilai-locust
 
 복원할 항목 6건 · 7442 바이트
@@ -989,7 +979,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
         복원 불가  btime: 격리할 때 생성 시각을 담지 않았습니다
   [e5] av_exclusions
-  볼륨 C:  필요 508 · 여유 21974106112 바이트
+  볼륨 C:  필요 508 · 여유 21990957056 바이트
 
   복원 [e0] \Microsoft\Windows\Locust
   복원 [e1] \Microsoft\Windows\Locust
@@ -1006,12 +996,12 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
   주의: 이 격리물은 이 기계의 키로만 열립니다. 이 기계를 재설치하면 열 수 없으므로, 복원이 필요하면 그 전에 하십시오.
 [exit=0]
 
-########## D5. 치료 심장박동 — 도구가 도는 중   [820초]
+########## D5. 치료 심장박동 — 도구가 도는 중   [615초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:27 UTC
+ 시작 시각  : 2026-12-25 13:42:52 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 
@@ -1038,7 +1028,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
     치료가 끝나면 직접 부를 명령을 알려 드립니다.
 
 치료를 시작합니다.
-치료 중 · 도구 powershell.exe -NoProfile 1초 · 경과 1초
+치료 중 · 도구 powershell.exe -NoProfile 0초 · 경과 1초
 치료 중 · 도구 powershell.exe -NoProfile 2초 · 경과 2초
 치료 중 · 도구 powershell.exe -NoProfile 0초 · 경과 3초
 치료 중 · 도구 powershell.exe -NoProfile 1초 · 경과 4초
@@ -1053,21 +1043,21 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (7건 수행 완료)
  소요 시간  : 4초
- 격리소     : C:\remedy-lab\state-console-beat\quarantine\run-1798183913-2854-f61d528.rq
- 저널       : C:\remedy-lab\state-console-beat\journal\run-1798183913-2854-f61d528.jsonl
- 되돌리려면 : remedy restore --run run-1798183913-2854-f61d528 --state-dir C:\remedy-lab\state-console-beat
- 오탐 신고  : remedy support-bundle --run run-1798183913-2854-f61d528 --state-dir C:\remedy-lab\state-console-beat
+ 격리소     : C:\remedy-lab\state-console-beat\quarantine\run-1798206136-2418-227f4dac.rq
+ 저널       : C:\remedy-lab\state-console-beat\journal\run-1798206136-2418-227f4dac.jsonl
+ 되돌리려면 : remedy restore --run run-1798206136-2418-227f4dac --state-dir C:\remedy-lab\state-console-beat
+ 오탐 신고  : remedy support-bundle --run run-1798206136-2418-227f4dac --state-dir C:\remedy-lab\state-console-beat
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 
-주의: 재평가를 예약하지 못했습니다 (이 명령은 플러그인 경로를 모릅니다. `remedy run --plugin ...` 은 압니다). 재부팅 뒤 `remedy verify --run run-1798183913-2854-f61d528 --plugin <plugin.yaml>` 를 직접 부르십시오
+주의: 재평가를 예약하지 못했습니다 (이 명령은 플러그인 경로를 모릅니다. `remedy run --plugin ...` 은 압니다). 재부팅 뒤 `remedy verify --run run-1798206136-2418-227f4dac --plugin <plugin.yaml>` 를 직접 부르십시오
 [exit=1]
 [도구 칸이 붙은 심장박동을 받았다]
 
-########## H. support-bundle   [825초]
+########## H. support-bundle   [620초]
 
-지원 번들 폴더 : C:\remedy-lab\bundle-console\remedy-support-run-1798183920-2a0c-2e8410d8
+지원 번들 폴더 : C:\remedy-lab\bundle-console\remedy-support-run-1798206143-09e4-3446f198
 
 담긴 것
   plan.json               3399 바이트  승인한 치료 계획 전문
@@ -1077,7 +1067,7 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
   environment.json         411 바이트  프로그램 버전 · OS · 자기 무결성 · 엔진 상태
 
 일부러 담지 않은 것
-  C:\remedy-lab\state-console\quarantine\run-1798183920-2a0c-2e8410d8.rq
+  C:\remedy-lab\state-console\quarantine\run-1798206143-09e4-3446f198.rq
     격리 컨테이너: 검체와 사용자 파일 내용이 들어 있습니다. 오탐 복구는 보내지 않고 이 기계에서 `remedy restore --run <id>` 로 합니다
   C:\remedy-lab\state-console\machine.key
     격리 컨테이너를 여는 봉인 키. 보내면 그 컨테이너를 누구나 열 수 있습니다. 어떤 경우에도 첨부하지 마십시오
@@ -1091,12 +1081,12 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## I1. 오류 — 인자 빠짐   [826초]
+########## I1. 오류 — 인자 빠짐   [620초]
 
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:33 UTC
+ 시작 시각  : 2026-12-25 13:42:58 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
@@ -1104,14 +1094,14 @@ Notice: unsigned, so this binary cannot verify that it is the official release. 
   (종료 코드 4: 사용법·입력 오류)
 [exit=4]
 
-########## I2. 오류 — 모르는 하위 명령   [826초]
+########## I2. 오류 — 모르는 하위 명령   [621초]
 
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 알 수 없는 하위 명령: plugin 없는것
 쓸 수 있는 것: lint · verify
 [exit=4]
 
-########## J. selftest   [826초]
+########## J. selftest   [621초]
 
 링크된 크레이트 12종
   remedy-sdk
@@ -1132,57 +1122,57 @@ selftest OK
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
 [exit=0]
 
-########## K. 회차 로그 (심장박동 줄 제외)   [827초]
+########## K. 회차 로그 (심장박동 줄 제외)   [621초]
 
-restore-run-1798183920-2a0c-2e8410d8.log  5872 bytes
-run-1798183875-299c-e9f86f8.log  3632 bytes
-run-1798183883-0a74-4b12624.log  3258 bytes
-run-1798183890-1f2c-21ec0240.log  3396 bytes
-run-1798183898-1a0c-21e3afc8.log  3720 bytes
-run-1798183906-28c0-1a4f3fd4.log  3698 bytes
-run-1798183913-2854-f61d528.log  3620 bytes
-run-1798183920-2a0c-2e8410d8.log  7552 bytes
---- run-1798183920-2a0c-2e8410d8.log 의 머리부터 치료 시작까지 ---
-2026-12-25T07:32:00Z # remedy 1.40.0 pid 10764 · run --plugin C:\remedy-lab\plugins\evilai-locust\plugin.yaml --out-dir C:\remedy-lab\out-console-run --yes --state-dir C:\remedy-lab\state-console
-2026-12-25T07:32:00Z | ────────────────────────────────────────────────────────
-2026-12-25T07:32:00Z |  ESTsecurity 전용백신 1.40.0
-2026-12-25T07:32:00Z |  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
-2026-12-25T07:32:00Z | ────────────────────────────────────────────────────────
-2026-12-25T07:32:00Z |  시작 시각  : 2026-12-25 07:32:00 UTC
-2026-12-25T07:32:00Z |  실행 기계  : DESKTOP-2GQIRP1 (windows)
-2026-12-25T07:32:00Z | 
-2026-12-25T07:32:00Z # run_id run-1798183920-2a0c-2e8410d8
-2026-12-25T07:32:00Z | 검사를 시작합니다.
-2026-12-25T07:32:07Z # 검사 시간 6.7초 · 걷기 0.3초 · 읽기 3.2초 (670.3 MB · 7947개) · 해시 0.7초 · 서명 1.9초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.7초
-2026-12-25T07:32:07Z | 검사 완료 : 흔적 6건 · 위협 1건
-2026-12-25T07:32:07Z | 
-2026-12-25T07:32:07Z | 이 치료의 부작용:
-2026-12-25T07:32:07Z |   ! [1] node.exe 가 종료됩니다 — 저장하지 않은 작업이 있으면 사라집니다
-2026-12-25T07:32:07Z | 
-2026-12-25T07:32:07Z | 7건을 수행합니다:
-2026-12-25T07:32:07Z |    1. 프로세스 종료  (실행 중인 것을 찾아서)
-2026-12-25T07:32:07Z |       지금 돌고 있는 그 프로그램을 멈춥니다
-2026-12-25T07:32:07Z |    2. 자동 실행 등록 비활성화  \Microsoft\Windows\Locust
-2026-12-25T07:32:07Z |       지우기 전에 먼저 꺼서 그 사이에 다시 실행되지 않게 합니다
-2026-12-25T07:32:07Z |    3. 자동 실행 등록 삭제  \Microsoft\Windows\Locust
-2026-12-25T07:32:07Z |       예약 실행 등록을 없앱니다. 정해진 때에 자동으로 실행되지 않게 됩니다
-2026-12-25T07:32:07Z |    4. 시작 프로그램 항목 제거  HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater
-2026-12-25T07:32:07Z |       로그온할 때 자동으로 실행되지 않게 됩니다
-2026-12-25T07:32:07Z |    5. 파일 격리  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12\preload.js
-2026-12-25T07:32:07Z |       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
-2026-12-25T07:32:07Z |    6. 폴더 삭제  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
-2026-12-25T07:32:07Z |       폴더와 그 안의 것을 통째로 지웁니다 — 격리소에 담아 두어 되돌릴 수 있습니다
-2026-12-25T07:32:07Z |    7. 보안 제품 예외 목록 원복  HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
-2026-12-25T07:32:07Z |       검사에서 빠져 있던 자리를 다시 검사 대상으로 되돌립니다
-2026-12-25T07:32:07Z | 
-2026-12-25T07:32:07Z |   * 치료를 마친 뒤 이 PC 를 재시작하면 자동으로 한 번 더 검사합니다(관리자 계정으로 로그온했을 때).
-2026-12-25T07:32:07Z | 
-2026-12-25T07:32:07Z | 치료를 시작합니다.
+restore-run-1798206143-09e4-3446f198.log  5874 bytes
+run-1798206102-2004-38529da0.log  3631 bytes
+run-1798206109-19a4-3181a778.log  3258 bytes
+run-1798206116-28d8-1e2d5140.log  3397 bytes
+run-1798206123-17d4-b23838.log  3720 bytes
+run-1798206129-0dec-38158dfc.log  3697 bytes
+run-1798206136-2418-227f4dac.log  3620 bytes
+run-1798206143-09e4-3446f198.log  7552 bytes
+--- run-1798206143-09e4-3446f198.log 의 머리부터 치료 시작까지 ---
+2026-12-25T13:42:23Z # remedy 1.40.0 pid 2532 · run --plugin C:\remedy-lab\plugins\evilai-locust\plugin.yaml --out-dir C:\remedy-lab\out-console-run --yes --state-dir C:\remedy-lab\state-console
+2026-12-25T13:42:23Z | ────────────────────────────────────────────────────────
+2026-12-25T13:42:23Z |  ESTsecurity 전용백신 1.40.0
+2026-12-25T13:42:23Z |  EvilAI(Locust) 제거  (evilai-locust 0.2.1)
+2026-12-25T13:42:23Z | ────────────────────────────────────────────────────────
+2026-12-25T13:42:23Z |  시작 시각  : 2026-12-25 13:42:23 UTC
+2026-12-25T13:42:23Z |  실행 기계  : DESKTOP-2GQIRP1 (windows)
+2026-12-25T13:42:23Z | 
+2026-12-25T13:42:23Z # run_id run-1798206143-09e4-3446f198
+2026-12-25T13:42:23Z | 검사를 시작합니다.
+2026-12-25T13:42:31Z # 검사 시간 7.6초 · 걷기 0.2초 · 읽기 3.0초 (670.3 MB · 7947개) · 해시 0.6초 · 서명 2.9초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.8초
+2026-12-25T13:42:31Z | 검사 완료 : 흔적 6건 · 위협 1건
+2026-12-25T13:42:31Z | 
+2026-12-25T13:42:31Z | 이 치료의 부작용:
+2026-12-25T13:42:31Z |   ! [1] node.exe 가 종료됩니다 — 저장하지 않은 작업이 있으면 사라집니다
+2026-12-25T13:42:31Z | 
+2026-12-25T13:42:31Z | 7건을 수행합니다:
+2026-12-25T13:42:31Z |    1. 프로세스 종료  (실행 중인 것을 찾아서)
+2026-12-25T13:42:31Z |       지금 돌고 있는 그 프로그램을 멈춥니다
+2026-12-25T13:42:31Z |    2. 자동 실행 등록 비활성화  \Microsoft\Windows\Locust
+2026-12-25T13:42:31Z |       지우기 전에 먼저 꺼서 그 사이에 다시 실행되지 않게 합니다
+2026-12-25T13:42:31Z |    3. 자동 실행 등록 삭제  \Microsoft\Windows\Locust
+2026-12-25T13:42:31Z |       예약 실행 등록을 없앱니다. 정해진 때에 자동으로 실행되지 않게 됩니다
+2026-12-25T13:42:31Z |    4. 시작 프로그램 항목 제거  HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SystemSoftwareUpdater
+2026-12-25T13:42:31Z |       로그온할 때 자동으로 실행되지 않게 됩니다
+2026-12-25T13:42:31Z |    5. 파일 격리  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12\preload.js
+2026-12-25T13:42:31Z |       파일을 격리소로 옮깁니다. 지우는 것이 아니라 되돌릴 수 있습니다
+2026-12-25T13:42:31Z |    6. 폴더 삭제  C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
+2026-12-25T13:42:31Z |       폴더와 그 안의 것을 통째로 지웁니다 — 격리소에 담아 두어 되돌릴 수 있습니다
+2026-12-25T13:42:31Z |    7. 보안 제품 예외 목록 원복  HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\Users\test\AppData\Local\Programs\MicrosoftResourcesAgentV12
+2026-12-25T13:42:31Z |       검사에서 빠져 있던 자리를 다시 검사 대상으로 되돌립니다
+2026-12-25T13:42:31Z | 
+2026-12-25T13:42:31Z |   * 치료를 마친 뒤 이 PC 를 재시작하면 자동으로 한 번 더 검사합니다(관리자 계정으로 로그온했을 때).
+2026-12-25T13:42:31Z | 
+2026-12-25T13:42:31Z | 치료를 시작합니다.
 --- 검사 시간 줄 ---
-2026-12-25T07:32:07Z # 검사 시간 6.7초 · 걷기 0.3초 · 읽기 3.2초 (670.3 MB · 7947개) · 해시 0.7초 · 서명 1.9초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.7초
-2026-12-25T07:32:24Z # 검사 시간 10.6초 · 걷기 0.3초 · 읽기 6.7초 (670.3 MB · 7946개) · 해시 0.6초 · 서명 2.3초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.7초
+2026-12-25T13:42:31Z # 검사 시간 7.6초 · 걷기 0.2초 · 읽기 3.0초 (670.3 MB · 7947개) · 해시 0.6초 · 서명 2.9초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.8초
+2026-12-25T13:42:48Z # 검사 시간 11.2초 · 걷기 0.2초 · 읽기 6.4초 (670.3 MB · 7946개) · 해시 0.6초 · 서명 3.3초 (90개) · 큰 파일 건너뜀 4개 · 그 밖 0.7초
 
-########## M. 조직 복구 키 — apply 가 싣고 restore 가 연다   [827초]
+########## M. 조직 복구 키 — apply 가 싣고 restore 가 연다   [621초]
 
 org 키쌍 생성 OK — 공개키 32 바이트
 검체 2개 · 룰 생성 완료
@@ -1190,7 +1180,7 @@ org 키쌍 생성 OK — 공개키 32 바이트
  ESTsecurity 전용백신 1.40.0
  조직 복구 키 시험  (force-orgwrap 1.0.0)
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:36 UTC
+ 시작 시각  : 2026-12-25 13:43:02 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
 검사를 시작합니다.
@@ -1209,10 +1199,10 @@ org 키쌍 생성 OK — 공개키 32 바이트
 ────────────────────────────────────────────────────────
  결과       : 위협 발견, 치료 완료 (2건 수행 완료)
  소요 시간  : 1초 미만
- 격리소     : C:\remedy-lab\state-org\quarantine\run-1798183956-0b44-2c9fa2c8.rq
- 저널       : C:\remedy-lab\state-org\journal\run-1798183956-0b44-2c9fa2c8.jsonl
- 되돌리려면 : remedy restore --run run-1798183956-0b44-2c9fa2c8 --state-dir C:\remedy-lab\state-org
- 오탐 신고  : remedy support-bundle --run run-1798183956-0b44-2c9fa2c8 --state-dir C:\remedy-lab\state-org
+ 격리소     : C:\remedy-lab\state-org\quarantine\run-1798206182-23ec-b2e4f90.rq
+ 저널       : C:\remedy-lab\state-org\journal\run-1798206182-23ec-b2e4f90.jsonl
+ 되돌리려면 : remedy restore --run run-1798206182-23ec-b2e4f90 --state-dir C:\remedy-lab\state-org
+ 오탐 신고  : remedy support-bundle --run run-1798206182-23ec-b2e4f90 --state-dir C:\remedy-lab\state-org
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 알림: 코드서명이 없어 공식 배포본인지 스스로 확인하지 못합니다. 받은 파일은 체크섬으로 확인하십시오
@@ -1221,13 +1211,13 @@ org 키쌍 생성 OK — 공개키 32 바이트
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-25 07:32:37 UTC
+ 시작 시각  : 2026-12-25 13:43:02 UTC
  실행 기계  : DESKTOP-2GQIRP1 (windows)
 
-격리소     : C:\remedy-lab\state-org\quarantine\run-1798183956-0b44-2c9fa2c8.rq
-실행 번호  : run-1798183956-0b44-2c9fa2c8
-만든 시각  : 2026-12-25 07:32:36 UTC
-키         : local(404c2964) · org(96627ba1)
+격리소     : C:\remedy-lab\state-org\quarantine\run-1798206182-23ec-b2e4f90.rq
+실행 번호  : run-1798206182-23ec-b2e4f90
+만든 시각  : 2026-12-25 13:43:02 UTC
+키         : local(e61542d0) · org(29746ffc)
 검사 항목  : force-orgwrap
 꺼내기 모드입니다. 원본 자리가 아니라 C:\remedy-lab\orgout 로 꺼냅니다.
   제자리 복원은 원래 머신에서만 보장됩니다.
@@ -1237,7 +1227,7 @@ org 키쌍 생성 OK — 공개키 32 바이트
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
   [e1] C:\remedy-lab\orgout\C__remedy-lab_orgsrc_g2.evil
         복원 불가  ctime: 운영체제가 관리하는 값이라 복원할 수 없습니다
-  볼륨 C:  필요 28 · 여유 21974781952 바이트
+  볼륨 C:  필요 28 · 여유 21991530496 바이트
 
   복원 [e0] C:\remedy-lab\orgout\C__remedy-lab_orgsrc_g1.evil  (content · mtime · btime · readonly · sddl)
   복원 [e1] C:\remedy-lab\orgout\C__remedy-lab_orgsrc_g2.evil  (content · mtime · btime · readonly · sddl)
@@ -1252,10 +1242,10 @@ org 키쌍 생성 OK — 공개키 32 바이트
 C__remedy-lab_orgsrc_g1.evil
 C__remedy-lab_orgsrc_g2.evil
 
-########## L. 정리   [830초]
+########## L. 정리   [625초]
 
 예외 복원 완료
 정리 완료
 
-########## 끝   [836초]
+########## 끝   [630초]
 
