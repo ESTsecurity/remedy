@@ -1,0 +1,155 @@
+# CatDV Server 점검 — 리눅스 (CVE-2026-156441 · CVE-2026-156442)
+#
+# Quantum CatDV Server(옛 이름 Square Box CatDV)의 결함 둘이다. 로그인하지 않은 공격자가 관리자 계정을 만들 수 있고
+# (156441), 로그인한 사용자가 서버의 데이터를 읽고 바꿀 수 있다(156442). 2026년 12월에 실제 공격에 쓰였다(CISA KEV 등재
+# 2026-12-23). 공지의 영향 버전은 모든 버전이고 고친 버전은 10.8.1 이다. **고치지 않는다** — 올리는 것은 설치한 사람의 일이다.
+#
+# # 어떻게 버전을 읽나
+#
+# 제조사의 리눅스판은 패키지가 아니라 묶음 파일이고, 설치 스크립트가 `/usr/local/catdvServer` 에 그대로 복사한다. 그 폴더의
+# `Release Notes.html` 이 그 설치본의 버전을 첫 줄에 적는다(`rules/catdv.yar`). 설치본인지는 서버 본체 `lib/server.jar` 로 본다.
+#
+# # 판정
+#
+# | 무엇 | 결과 |
+# |---|---|
+# | `/usr/local/catdvServer` 의 버전이 10.8.1 미만 | 취약(2) |
+# | 그 폴더에 서버는 있는데 `Release Notes.html` 이 없거나 버전을 읽지 못했다 | 확인 필요(6) |
+# | 위에서 취약이 아닌데 다른 폴더의 CatDV Server 가 돌거나 서비스로 등록됐다 | 확인 필요(6) — 그 버전은 보지 않았다 |
+# | CatDV Server 가 도는데 `/usr/local/catdvServer` 가 없다(컨테이너 안에서 도는 것 포함) | 확인 필요(6) |
+# | 10.8.1 이상 · CatDV Server 없음 | 0 |
+#
+# # 이 룰이 보지 않는 것
+#
+# - 설치 폴더의 복사본 — 제조사 매뉴얼은 올리기 전에 설치 폴더를 복사해 두라고 적는다. 돌지 않는 복사본은 취약으로 세지 않는다
+# - 컨테이너 안의 파일 · macOS 의 CatDV Server(`/Library/CatDVServer`)
+# - 따로 설치한 Tomcat 에 올린 CatDV 웹 파일(`catdv.war`)의 버전
+# - `lib/server.jar` 만 손으로 바꾼 설치본 — `Release Notes.html` 이 옛 버전 그대로면 취약으로 답한다
+# - 셸로 감싼 ExecStart 나 init.d 스크립트로 등록한 다른 폴더의 서버 — 돌고 있을 때만 알린다
+# - 올린 뒤 다시 시작했는지 · 이미 만들어진 관리자 계정 같은 침해 흔적
+schema_version: 1
+id: catdv-check-linux
+version: 0.1.0
+min_core: "1.35.0"  # must_do 는 1.35.0 · added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0 · file_names 는 1.11.0
+platforms: [linux]
+added: "2026-12-28"
+
+kind: check
+product: CatDV Server
+
+name:
+  ko: "CatDV Server 점검 (CVE-2026-156441 · CVE-2026-156442)"
+  en: "CatDV Server check (CVE-2026-156441, CVE-2026-156442)"
+
+# 첫 칸은 릴리스 본문 · 위협 표의 참고 링크가 된다 — 절대 주소를 앞에 둔다.
+references:
+  - "https://www.quantum.com/en/service-support/security-bulletins/december-2026-zero-day-catdv-vulnerability"
+  - "https://www.squarebox.com/download/ServerReleaseNotes.html"
+  - "CVE-2026-156441"
+  - "CVE-2026-156442"
+
+must_do:
+  - { ko: "올릴 때까지 CatDV Server 를 끄고, 올리기 전에 백업하십시오.", en: "Keep CatDV Server off until upgraded; back up before upgrading." }
+  - { ko: "인터넷에서 이 서버에 바로 접속할 수 없게 하십시오.", en: "Do not let the internet reach this server directly." }
+  - { ko: "모르는 관리자 계정과 실행 파일, 서버 로그를 확인하십시오.", en: "Check for unknown admin accounts or programs and odd server logs." }
+
+# 설치 폴더 하나만 읽는다. 이름이 맞는 파일만 기록한다 — 설정(`catdv.properties` — 데이터베이스 비밀번호가 들어 있다) · 로그 ·
+# 색인은 읽지 않는다. 옆에 둔 복사본(`catdvServer.bak` 등)은 이 자리 밖이고, 이 폴더 안에 둔 복사본은 아래 경로 조건이 뺀다.
+scan_roots:
+  - "/usr/local/catdvServer"
+file_names: ["server.jar", "Release Notes.html"]
+subjects: [file, process, service]
+
+detect:
+  # ── 설치본 — 서버 본체 ─────────────────────────────────────────────────────────
+  - id: install
+    subject: file
+    where:
+      - { field: path, op: equals, value: "/usr/local/catdvServer/lib/server.jar" }
+    label:
+      ko: "CatDV Server 설치본입니다"
+      en: "a CatDV Server installation"
+
+  # ── 버전 — `Release Notes.html` 의 첫 버전 줄 ─────────────────────────────────────
+  - id: notes
+    subject: file
+    where:
+      - { field: path, op: equals, value: "/usr/local/catdvServer/Release Notes.html" }
+    label:
+      ko: "이 설치본의 버전이 적힌 파일입니다"
+      en: "the file that records this installation's version"
+  - id: affected
+    subject: file
+    where:
+      all:
+        - { field: path, op: equals, value: "/usr/local/catdvServer/Release Notes.html" }
+        - { yara: "rules/catdv.yar:catdv_version_affected" }
+    label:
+      ko: "CVE-2026-156441 · CVE-2026-156442 의 영향을 받는 버전입니다 — 10.8.1 이상으로 올리고 CatDV Server 를 다시 시작하십시오"
+      en: "a version affected by CVE-2026-156441 and CVE-2026-156442 - upgrade to 10.8.1 or later and restart CatDV Server"
+  # YARA 를 재지 못하면 빼지 못해 이 규칙이 선다(확인 필요 쪽).
+  - id: unknown
+    subject: file
+    where:
+      - { field: path, op: equals, value: "/usr/local/catdvServer/Release Notes.html" }
+    exclude:
+      - { yara: "rules/catdv.yar:catdv_version_readable" }
+    label:
+      ko: "이 파일에서 CatDV Server 의 버전을 읽지 못했습니다"
+      en: "no CatDV Server version could be read from this file"
+
+  # ── 설치 폴더 밖 — 서비스 · 실행 중 ─────────────────────────────────────────────────
+  #
+  # 제조사의 서비스는 `<설치 폴더>/catdvserver-ctrl.sh start` 이고, 그 스크립트가 `/bin/bash <설치 폴더>/launchServer` 를 띄운다.
+  - id: outside_service
+    subject: service
+    where:
+      - { field: image_path, op: matches, value: '(?i)(/catdvserver-ctrl\.sh|catdv[^ ]*/launchServer)' }
+    exclude:
+      - { field: image_path, op: matches, value: '(^|[ "=])/usr/local/catdvServer/(catdvserver-ctrl\.sh|launchServer)' }
+    label:
+      ko: "/usr/local/catdvServer 밖의 CatDV Server 를 띄우는 서비스입니다"
+      en: "a service that starts a CatDV Server outside /usr/local/catdvServer"
+  - id: outside_process
+    subject: process
+    where:
+      - { field: cmdline, op: matches, value: '(?i)^([^ ]*/)?(ba|da)?sh (-[a-z]+ )*[^ ]*catdv[^ ]*/launchServer( |$)' }
+    exclude:
+      - { field: cmdline, op: matches, value: ' /usr/local/catdvServer/launchServer( |$)' }
+    label:
+      ko: "/usr/local/catdvServer 밖에서 도는 CatDV Server 입니다"
+      en: "a CatDV Server running outside /usr/local/catdvServer"
+
+  # 서버 본체는 설치 폴더로 옮겨 간 뒤 상대 경로로 뜬다(`java -cp lib/server.jar:… squarebox.catdv.server.CatDVServer`) — 명령줄에
+  # 설치 폴더가 없으므로 도는지만 본다. 컨테이너 안에서 도는 서버도 호스트의 프로세스 목록에 이 꼴로 보인다.
+  - id: running
+    subject: process
+    where:
+      - { field: cmdline, op: matches, value: '^[^ ]*java (.* )?squarebox\.catdv\.server\.CatDVServer( |$)' }
+    label:
+      ko: "CatDV Server 가 돌고 있습니다"
+      en: "CatDV Server is running"
+
+verdict:
+  require: "install and affected"
+  unconfirmed:
+    - when: "install and unknown"
+      why:
+        ko: "/usr/local/catdvServer 의 Release Notes.html 에서 버전을 읽지 못했습니다 — CatDV Server 의 버전을 직접 확인하십시오. 10.8.1 미만이면 CVE-2026-156441 · CVE-2026-156442 의 영향을 받습니다"
+        en: "the version could not be read from Release Notes.html in /usr/local/catdvServer - check the CatDV Server version yourself; below 10.8.1 is affected by CVE-2026-156441 and CVE-2026-156442"
+    - when: "install and not notes"
+      why:
+        ko: "/usr/local/catdvServer 에 버전이 적힌 Release Notes.html 이 없습니다 — CatDV Server 의 버전을 직접 확인하십시오. 10.8.1 미만이면 CVE-2026-156441 · CVE-2026-156442 의 영향을 받습니다"
+        en: "/usr/local/catdvServer has no Release Notes.html recording the version - check the CatDV Server version yourself; below 10.8.1 is affected by CVE-2026-156441 and CVE-2026-156442"
+    - when: "outside_service or outside_process"
+      why:
+        ko: "/usr/local/catdvServer 밖의 CatDV Server(위 경로)가 돌고 있거나 서비스로 등록돼 그 버전을 보지 않았습니다 — 그 폴더의 Release Notes.html 에서 Version History 바로 아래의 버전을 확인하십시오. 10.8.1 미만이면 영향을 받습니다"
+        en: "a CatDV Server outside /usr/local/catdvServer (path above) is running or registered as a service, so its version was not checked - see the first version under Version History in that folder's Release Notes.html; below 10.8.1 is affected"
+    - when: "running and not install"
+      why:
+        ko: "CatDV Server 가 돌고 있는데 /usr/local/catdvServer 에 설치본이 없습니다 — 다른 폴더나 컨테이너 안의 서버이므로 그곳에서 버전을 확인하십시오. 10.8.1 미만이면 영향을 받습니다"
+        en: "CatDV Server is running but there is no installation in /usr/local/catdvServer - it runs from another folder or inside a container, so check the version there; below 10.8.1 is affected"
+
+# 버전을 읽을 바이트는 수집할 때 담겨 있어야 한다. `Release Notes.html` 은 51 ~ 153 KB 다(실측 — 7.4.3 ~ 10.8.1).
+collect_extra:
+  - { ref: notes, content: true }
