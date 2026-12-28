@@ -51,7 +51,7 @@
 #      Oracle 9 · AlmaLinux 9 · AlmaLinux 10.3 의 8.3.37 이상) · CentOS Stream 9 의 php-cli 가 8.0 이고 공급사가 CentOS 다 ·
 #      Alpine 3.22 는 php83 칸이 있다(b04 가 그 판 줄을 채울 자리 — 깐 판은 기록만 한다) · rpmbuild 이미지에 rpmbuild 가 있고 PHP
 #      패키지는 없다(0.1.4 — 빈 rpm 을 짓는 자리)
-#   B  패키지 27 — 깐 그대로: Debian 12(스냅숏) 2 · Ubuntu 24.04 0 · Rocky 9 0 · Ubuntu 22.04 6 · 26.04 6(0.2.0 — 고침을 확인하지
+#   B  패키지 27 — 깐 그대로: Debian 12(스냅숏) 2 · Ubuntu 24.04 0 · Rocky 9 0 · Ubuntu 22.04 0(0.3.0) · 26.04 6(0.2.0 — 고침을 확인하지
 #      못한 CVE 가 남은 고친 판) · Rocky 8 php:7.4 0 · Oracle 9 0 · AlmaLinux 9 0 · CentOS Stream 9 6(고친 판을 모르는 곳) ·
 #      Alpine 판 줄 8.3.36-r0 2 · Debian 의 8.2.36 꼴 0 · 8.1 꼴(지원 끝) 2 · Alpine 8.3.37-r0
 #      0 · 8.3.36-r1 2 · 한 자리 이름 `php8` 8.0.30-r0(지원 끝 · Alpine 3.16 의 이름 꼴 · 0.1.1) 2 · epoch 붙은 판 줄(0.1.4 —
@@ -61,7 +61,7 @@
 #      /usr/sbin/php-fpm 의 /usr/bin 사본) 둘 다 0 · AlmaLinux 10 의 저장소 php-cli(EL10 의 패키지 DB — 헤더마다 SOURCERPM 이
 #      두 번 든다) 10.3 AppStream 0 · 10.2 vault 8.3.36-1.el10_2 2 · 한 기계의 두 패키지(0.2.0) — 고친 RHEL 8.0 + Remi 8.1 6 ·
 #      고치지 않은 RHEL 8.0 + Remi 8.1 2
-#   D  dpkg 50(0.2.0) — 고친 첫 판과 바로 앞 판: Ubuntu 14.04 ~ 26.10(ESM 포함) · Debian 9 ~ 13 · unstable(9 ~ 11 은 연장 지원
+#   D  dpkg 51(0.2.0) — 고친 첫 판과 바로 앞 판: Ubuntu 14.04 ~ 26.10(ESM 포함) · Debian 9 ~ 13 · unstable(9 ~ 11 은 연장 지원
 #      ELTS) · 지원이 끝난 중간 릴리스 2 · 다시 지은 꼬리(`build1` · `+b1`) · 고친 판을 모르는 곳(deb.sury.org ·
 #      PPA · Freexian 의 PHP LTS)의 8.1 이하 6
 #   E  apk 10(0.2.0) — 고친 첫 판과 바로 앞 판: php82 · php84 · php85 · edge 의 php81 · 고친 판이 없는 가지의 php81 · php7 2
@@ -84,7 +84,7 @@
 #   F  결과 파일 1 — EL10 패키지 DB 를 끝까지 읽었다(PHP 없는 AlmaLinux 바탕의 0 은 DB 를 못 찾아도 0 이다 — 그 바탕에서 소유
 #      대조가 맞은 파일이 있고, b18 · b19 의 /usr/bin/php 가 php-cli 의 것이며 기록과 같다)
 #
-# 합 258칸.
+# 합 259칸.
 #
 # 준비 셸이 실패하면(판 줄을 바꾸지 못함 등) 그 경우의 종료 코드를 97 로 적는다 — 기대와 달라 실패로 센다. 판 줄을 바꾸는
 # 셸은 바꾼 뒤 그 판이 실제로 읽히는지 확인한다(sed 는 맞는 줄이 없어도 0 이다).
@@ -126,7 +126,8 @@ check() { # 이름 · 1|0 · 메모
 }
 
 # ── 이미지 — 배포판의 PHP 를 깐다(망이 필요한 것은 여기뿐) ─────────────────────────────────────────
-# 꼬리표에 바탕 다이제스트의 앞자리를 붙인다 — 바탕을 바꾸면 새로 짓고, 고친 판이 나오기 전에 지어 둔 옛 이미지를 쓰지 않는다.
+# 꼬리표에 바탕 다이제스트의 앞자리를 붙인다 — 바탕을 바꾸면 새로 짓는다. 바탕이 그대로인데 고친 첫 판(A 의 문턱)만 오르면
+# 꼬리표에 그 판도 넣어, 그 판이 나오기 전에 지어 둔 옛 이미지를 쓰지 않는다(Ubuntu 22.04 — u2.31).
 IMG=remedy-harness/php2611
 JOBS=4
 tag_of() { # 이름 · 바탕 — 다이제스트가 없는 바탕은 받아 둔 이미지의 ID 를 쓴다
@@ -171,7 +172,7 @@ DEB_SNAP="rm -f /etc/apt/sources.list.d/debian.sources && printf '%s\n' \
 ALMA_VAULT=https://vault.almalinux.org/10.2/AppStream/x86_64/os/
 ALMA_KEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
 DEB12=$(tag_of "debian12-snap${SNAP%%T*}" "$DEBIAN12")
-UB2204=$(tag_of ubuntu2204 "$UBUNTU2204")
+UB2204=$(tag_of ubuntu2204-u2.31 "$UBUNTU2204")
 UB2404=$(tag_of ubuntu2404 "$UBUNTU2404")
 UB2604=$(tag_of ubuntu2604 "$UBUNTU2604")
 RK8=$(tag_of rocky8-php74 "$ROCKY8")
@@ -238,8 +239,8 @@ printf '%s\n' "$v" >"$OUT/installed-alma10-php8336.txt"
 [ "$v" = 'php-cli-8.3.36-1.el10_2|AlmaLinux' ] && a=1 || a=0
 check "A7 AlmaLinux 10.2 vault 의 php-cli 가 8.3.36-1.el10_2" "$a" "$v"
 V_UB2204=$(deb_ver "$UB2204" php8.1-cli); printf '%s\n' "$V_UB2204" >"$OUT/installed-ubuntu2204.txt"
-deb_is "$UB2204" "$V_UB2204" ge 8.1.2-1ubuntu2.29 && a=1 || a=0
-check "A8 Ubuntu 22.04 의 php8.1 이 공지의 판 이상" "$a" "$V_UB2204 ≥ 8.1.2-1ubuntu2.29"
+deb_is "$UB2204" "$V_UB2204" ge 8.1.2-1ubuntu2.31 && a=1 || a=0
+check "A8 Ubuntu 22.04 의 php8.1 이 공지의 판 이상" "$a" "$V_UB2204 ≥ 8.1.2-1ubuntu2.31"
 V_UB2604=$(deb_ver "$UB2604" php8.5-cli); printf '%s\n' "$V_UB2604" >"$OUT/installed-ubuntu2604.txt"
 deb_is "$UB2604" "$V_UB2604" ge 8.5.4-0ubuntu1.8 && a=1 || a=0
 check "A9 Ubuntu 26.04 의 php8.5 가 공지의 판 이상" "$a" "$V_UB2604 ≥ 8.5.4-0ubuntu1.8"
@@ -390,7 +391,7 @@ run_case b17-rpm-sbin-record-echo "$RPMB" 0 \
 run_case b18-alma10-default "$ALMA10_ID" 0 ":" \
     "AlmaLinux 10.3 의 AppStream php-cli(ALSA-2026:102300 · 8.3.37-1.el10_3 이상) — EL10 패키지 DB 의 소유 대조"
 run_case b19-alma10-8336 "$ALMA10_ID-php8336" 2 ":" "AlmaLinux 10.2 vault 의 php-cli 8.3.36-1.el10_2"
-run_case b20-u2204-default "$UB2204" 6 ":" "깐 그대로 — $V_UB2204(0.1.4 는 2 였다)"
+run_case b20-u2204-default "$UB2204" 0 ":" "깐 그대로 — $V_UB2204(0.1.4 는 2 · 0.2.0 은 6 이었다)"
 run_case b21-u2604-default "$UB2604" 6 ":" "깐 그대로 — $V_UB2604(0.1.4 는 2 였다)"
 run_case b22-rocky8-default "$RK8" 0 ":" "깐 그대로 — ${V_RK8%%|*}(0.1.4 는 2 였다)"
 run_case b23-oracle9-default "$ORA9" 0 ":" "깐 그대로 — ${V_ORA9%%|*}(0.1.4 는 2 였다)"
@@ -419,8 +420,8 @@ d09-u2404-first|2|php8.3-cli|8.3.6-0maysync1|Ubuntu 24.04 의 첫 판
 d10-u2410-last|2|php8.3-cli|8.3.11-0ubuntu0.24.10.5|Ubuntu 24.10 의 마지막 판 — 지원 끝 · 24.04 의 고친 판보다 높게 견줘진다
 d11-u2510-last|2|php8.4-cli|8.4.11-1ubuntu1.2|Ubuntu 25.10 의 마지막 판 — 지원 끝
 d12-u2204-prev|2|php8.1-cli|8.1.2-1ubuntu2.28|Ubuntu 22.04 · USN-9185-1 바로 앞
-d13-u2204-notice|6|php8.1-cli|8.1.2-1ubuntu2.29|Ubuntu 22.04 · USN-9185-1 — 한 건의 고침을 확인하지 못함
-d14-u2204-transitional|6|libapache2-mod-php7.4|8.1.2-1ubuntu2.30|Ubuntu 22.04 의 전환용 빈 패키지 — 이름은 7.4 인데 판은 8.1
+d13-u2204-notice|2|php8.1-cli|8.1.2-1ubuntu2.29|Ubuntu 22.04 · USN-9185-1 — 한 건(CVE-2026-129289)이 남은 판
+d14-u2204-transitional|2|libapache2-mod-php7.4|8.1.2-1ubuntu2.30|Ubuntu 22.04 의 전환용 빈 패키지 — 이름은 7.4 인데 판은 8.1 · USN-9924-1 바로 앞
 d15-u2304-last|2|php8.1-fpm|8.1.12-1ubuntu4.3|Ubuntu 23.04 의 마지막 판 — 지원 끝 · 22.04 의 판보다 높게 견줘진다
 d16-u2004-public|2|php7.4-cli|7.4.3-4ubuntu2.29|Ubuntu 20.04 — 공개 저장소의 마지막 판(ESM 없음)
 d17-u2004-esm-prev|2|php7.4-cli|7.4.3-4ubuntu2.29+esm5|Ubuntu 20.04 ESM · USN-9185-1 바로 앞
@@ -455,8 +456,9 @@ d45-sury-83-fixed|0|php8.3-cli|8.3.38-1+debsuryorg12.1+1|deb.sury.org 의 8.3 �
 d46-ppa-74|6|php7.4-cli|1:7.4.33-37+ubuntu22.04.1+deb.sury.org+1|배포판 밖 저장소(PPA)의 7.4 — 고친 판을 모른다
 d47-freexian-lts|6|php7.4-cli|1:7.4.30-1+freexian11.1+php+1|Freexian 의 PHP LTS — 고친 판을 모른다(구독 저장소)
 d48-u2110-build1|2|php8.0-cli|8.0.8-1build1|Ubuntu 21.10 이 처음 낸 판 — 지원 끝 · Ubuntu 자신의 다시 지은 꼴(build1)
-d49-u2204-esm-shape|6|php8.1-cli|8.1.2-1ubuntu2.31+esm1|Ubuntu 22.04 가 ESM 으로 넘어간 뒤의 꼴 — 아직 나온 적 없는 판(꼴만 본다)
+d49-u2204-esm-shape|0|php8.1-cli|8.1.2-1ubuntu2.31+esm1|Ubuntu 22.04 가 ESM 으로 넘어간 뒤의 꼴 — 아직 나온 적 없는 판(꼴만 본다)
 d50-deb11-elts-rebuild|0|php7.4-fpm|7.4.33-1+deb11u15+b1|Debian 11 ELTS 의 고친 판을 다시 지은 꼴(+b1) — 아직 나온 적 없는 판(꼴만 본다)
+d51-u2204-fixed|0|php8.1-fpm|8.1.2-1ubuntu2.31|Ubuntu 22.04 · USN-9924-1 — 남은 한 건까지 고친 판
 ROWS
 cat >"$W/b/deb-loop.sh" <<'LOOP'
 st=/var/lib/dpkg/status
@@ -752,20 +754,21 @@ check "S5 확인 필요 까닭 — 판 붙은 이름 · epoch · /usr/bin/php-fp
 # 배포판이 고침을 냈지만 남은 CVE 가 있는 것(0.2.0) — 까닭이 그 CVE 와 확인할 곳을 적는다.
 screen_of() { cat "$OUT"/cases/$1/screen.txt 2>/dev/null; } # 경우 이름(글롭)
 screen_of b21-u2604-default | grep -q 'CVE-2026-48841(.*Ubuntu 의 보안 공지에서' \
-    && screen_of b20-u2204-default | grep -q 'CVE-2026-129289(.*22.04 는 Ubuntu 의 보안 추적기가 아직 고쳐야' \
+    && screen_of d18-u2004-esm | grep -q 'CVE-2026-129289(.*Ubuntu Pro(ESM)의 패키지 소스가 공개되지 않아' \
     && screen_of 'r*-rhel94-fixed' | grep -q 'CVE-2026-127960 의 상태가 없어' && a=1 || a=0
-check "S6 확인 필요 까닭 — Ubuntu 와 RHEL 연장 지원의 남은 CVE" "$a" "b21 · b20 · rhel94-fixed 화면"
+check "S6 확인 필요 까닭 — Ubuntu 와 RHEL 연장 지원의 남은 CVE" "$a" "b21 · d18 · rhel94-fixed 화면"
 why='이 패키지를 낸 곳이 고친 버전을 이 점검이 알지 못합니다 — 그곳의 보안 공지나 패키지 변경 기록'
 n=$(screen_of d42-sury-74-epoch | grep -c '견주지 못하는 번호(epoch' || true)
 screen_of d42-sury-74-epoch | grep -q "$why" && screen_of b25-stream9-default | grep -q "$why" \
     && screen_of 'r*-remi-81' | grep -q "$why" && [ "$n" = 0 ] && a=1 || a=0
 check "S7 고친 버전을 모르는 곳의 까닭" "$a" "d42 · b25 · remi-81 화면 · d42 의 epoch 까닭 $n 줄"
 screen_of d07-u2404-prev | grep -q '24.04 는 8.3.6-0ubuntu0.24.04.14' \
+    && screen_of d13-u2204-notice | grep -q '22.04 는 8.1.2-1ubuntu2.31' \
     && screen_of 'r*-rhel99-prev' | grep -q '9.9 는 8.0.30-8.el9_9.2' \
     && screen_of 'r*-rocky8-72' | grep -q '지원되는 계열(8.2 이상)의 고친 버전으로 옮기십시오' \
     && screen_of 'r*-rhel7-partial' | grep -q '7 의 연장 지원은 5.4.16-48.el7_9.3' \
     && ! screen_of 'r*-rhel7-partial' | grep -q '지원이 끝났거나 고친 패키지가 없는' && a=1 || a=0
-check "S8 취약 줄의 할 일 — 배포판의 고친 버전 · 지원 끝" "$a" "d07 · rhel99-prev · rocky8-72 · rhel7-partial 화면(한 줄만 선다)"
+check "S8 취약 줄의 할 일 — 배포판의 고친 버전 · 지원 끝" "$a" "d07 · d13 · rhel99-prev · rocky8-72 · rhel7-partial 화면(한 줄만 선다)"
 
 echo "── F. 결과 파일 ──"
 # EL10 패키지 DB 를 끝까지 읽었다 — 읽기 실패 · 상한은 잘림(6)이지만 DB 를 아예 찾지 못하면 잘림도 소유도 없어, PHP 없는
@@ -785,7 +788,7 @@ check "F1 EL10 패키지 DB 를 끝까지 읽었다(소유 대조)" "$a" \
     "n03 의 same ${n:-0}개 · b18 /usr/bin/php 의 php-cli · same $r18 · b19 $r19"
 
 # 칸 수까지 본다 — 줄 표가 잘리거나 기록이 안 써지면 남은 칸이 조용히 사라지고 '실패 0' 이 남는다.
-EXPECTED=258 # A 13 · B 27 · D 50 · E 10 · R 123 · O 3 · X 17 · P 3 · N 3 · S 8 · F 1
+EXPECTED=259 # A 13 · B 27 · D 51 · E 10 · R 123 · O 3 · X 17 · P 3 · N 3 · S 8 · F 1
 pass=$(awk -F'\t' '$2 == 1' "$OUT/checks.tsv" | wc -l)
 total=$(wc -l <"$OUT/checks.tsv")
 [ "$total" = "$EXPECTED" ] || echo "칸 수 $total — 기대 $EXPECTED 와 다르다(경우를 짓다 멈췄거나, 칸을 더하고 EXPECTED 를 고치지 않았다)"

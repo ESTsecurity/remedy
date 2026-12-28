@@ -11,7 +11,7 @@
 # |---|---|
 # | 배포판 · 저장소 패키지(dpkg · apk · rpm)의 판이 그 배포판의 고친 첫 판 아래 · 배포판의 고친 판이 따로 없으면 상류 판이 그 갈래의 고친 판 아래 · 고친 패키지가 없는 8.1 이하 | 취약(2) |
 # | 패키지 밖 PHP(공식 이미지 · 직접 빌드)의 판(실행 파일의 `X-Powered-By: PHP/<판>`)이 같은 범위 | 취약(2) |
-# | 배포판이 고침을 냈지만 18건 가운데 고침을 확인하지 못한 것이 남은 패키지(0.2.0 — Ubuntu 26.04 · 26.10 · 22.04 이하 · RHEL 연장 지원 다섯) · 고친 판을 이 룰이 모르는 곳의 8.1 이하(0.2.0 — deb.sury.org · Remi · CentOS Stream 9 · 모르는 재빌드) | 확인 필요(6) |
+# | 배포판이 고침을 냈지만 18건 가운데 고침을 확인하지 못한 것이 남은 패키지(0.2.0 — Ubuntu 26.04 · 26.10 · 20.04 이하 · RHEL 연장 지원 다섯. Ubuntu 22.04 는 0.3.0 부터 뺀다 — 8.1.2-1ubuntu2.31 이 남은 한 건까지 고쳤다) · 고친 판을 이 룰이 모르는 곳의 8.1 이하(0.2.0 — deb.sury.org · Remi · CentOS Stream 9 · 모르는 재빌드) | 확인 필요(6) |
 # | 패키지 밖 PHP 의 판을 읽지 못했다 · 이 룰이 보는 자리 밖에서 돌거나 서비스 · Apache 설정이 싣는 PHP · 고친 뒤 다시 시작하지 않은 PHP · 패키지가 깐 실행 파일이 기록과 다르다 · RPM 자리에 패키지 없는 PHP | 확인 필요(6) |
 # | 고친 판 이상 · 8.6 · PHP 없음 | 0 |
 #
@@ -32,7 +32,7 @@
 # - 컨테이너 안 · Windows(`php-2026-11-check-windows` — 다음 차수)
 schema_version: 1
 id: php-2026-11-check-linux
-version: 0.2.0
+version: 0.3.0
 min_core: "1.25.0"  # added 는 1.25.0 · product 는 1.21.0 · 시작 스크립트의 서비스는 1.10.0 · package_match 는 1.7.0
 platforms: [linux]
 
@@ -158,10 +158,13 @@ detect:
             - all:
                 - { field: version, op: matches, value: '^8\.5\.9-0ubuntu([2-9]|[1-9][0-9]+)(\.[0-9]+)*$' }
                 - { field: version, op: pkg_version_lt, value: "8.5.9-0ubuntu2.4" }
+            - all:
+                - { field: version, op: matches, value: '^8\.1\.2-1ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "8.1.2-1ubuntu2.31" }
     label:
-      ko: "Ubuntu 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Ubuntu 가 고친 버전(24.04 는 8.3.6-0ubuntu0.24.04.14 · 26.04 는 8.5.4-0ubuntu1.8 · 26.10 은 8.5.9-0ubuntu2.4)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(26.04 · 26.10 은 올린 뒤에도 결함 하나의 고침을 확인하지 못해 확인 필요로 나옵니다)"
-      en: "an Ubuntu PHP package affected by the PHP November security update - older than the version Ubuntu fixed (8.3.6-0ubuntu0.24.04.14 on 24.04, 8.5.4-0ubuntu1.8 on 26.04, 8.5.9-0ubuntu2.4 on 26.10); upgrade with the distribution's security updates (26.04 and 26.10 are still reported as review needed after that, because the fix for one flaw could not be confirmed)"
-  # Ubuntu 22.04 와 그 아래(ESM) — 20.04 부터 아래의 고친 패키지는 Ubuntu Pro(ESM)에만 있다.
+      ko: "Ubuntu 의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Ubuntu 가 고친 버전(22.04 는 8.1.2-1ubuntu2.31 · 24.04 는 8.3.6-0ubuntu0.24.04.14 · 26.04 는 8.5.4-0ubuntu1.8 · 26.10 은 8.5.9-0ubuntu2.4)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(26.04 · 26.10 은 올린 뒤에도 결함 하나의 고침을 확인하지 못해 확인 필요로 나옵니다)"
+      en: "an Ubuntu PHP package affected by the PHP November security update - older than the version Ubuntu fixed (8.1.2-1ubuntu2.31 on 22.04, 8.3.6-0ubuntu0.24.04.14 on 24.04, 8.5.4-0ubuntu1.8 on 26.04, 8.5.9-0ubuntu2.4 on 26.10); upgrade with the distribution's security updates (26.04 and 26.10 are still reported as review needed after that, because the fix for one flaw could not be confirmed)"
+  # Ubuntu 20.04 와 그 아래 — 고친 패키지는 Ubuntu Pro(ESM)에만 있다.
   - id: deb_vuln_ubuntu_old
     subject: package
     where:
@@ -169,9 +172,6 @@ detect:
         - { field: manager, op: equals, value: dpkg }
         - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
         - any:
-            - all:
-                - { field: version, op: matches, value: '^8\.1\.2-1ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
-                - { field: version, op: pkg_version_lt, value: "8.1.2-1ubuntu2.29" }
             - all:
                 - { field: version, op: matches, value: '^7\.4\.3-4ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.4.3-4ubuntu2.29+esm6" }
@@ -185,8 +185,8 @@ detect:
                 - { field: version, op: matches, value: '^5\.5\.9\+dfsg-1ubuntu4(\.[0-9]+)*(\+esm[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "5.5.9+dfsg-1ubuntu4.29+esm19" }
     label:
-      ko: "Ubuntu 22.04 이하의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Ubuntu 가 고침을 낸 버전(22.04 는 8.1.2-1ubuntu2.29 · 20.04 이하는 Ubuntu Pro 의 ESM 패키지)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(20.04 이하에서 Ubuntu Pro 를 쓰지 않으면 지원되는 Ubuntu 로 옮기십시오 · 올린 뒤에도 결함 하나의 고침을 확인하지 못해 확인 필요로 나옵니다)"
-      en: "a PHP package of Ubuntu 22.04 or older affected by the PHP November security update - older than the version in which Ubuntu released fixes (8.1.2-1ubuntu2.29 on 22.04, the ESM package of Ubuntu Pro on 20.04 and older); upgrade with the distribution's security updates (on 20.04 or older without Ubuntu Pro, move to a supported Ubuntu release; it is still reported as review needed after the upgrade, because the fix for one flaw could not be confirmed)"
+      ko: "Ubuntu 20.04 이하의 PHP 패키지 — PHP 11월 보안 업데이트의 영향을 받는 버전이고 Ubuntu 가 고침을 낸 버전(Ubuntu Pro 의 ESM 패키지)보다 낮습니다 · 배포판의 보안 업데이트로 올리십시오(Ubuntu Pro 를 쓰지 않으면 지원되는 Ubuntu 로 옮기십시오 · 올린 뒤에도 결함 하나의 고침을 확인하지 못해 확인 필요로 나옵니다)"
+      en: "a PHP package of Ubuntu 20.04 or older affected by the PHP November security update - older than the version in which Ubuntu released fixes (the ESM package of Ubuntu Pro); upgrade with the distribution's security updates (without Ubuntu Pro, move to a supported Ubuntu release; it is still reported as review needed after the upgrade, because the fix for one flaw could not be confirmed)"
   # Debian 9 · 10 · 11 — 공개 저장소의 지원이 끝나 고친 패키지는 Freexian 의 연장 지원(ELTS)에만 있다.
   - id: deb_vuln_elts
     subject: package
@@ -266,14 +266,13 @@ detect:
         - { field: manager, op: equals, value: dpkg }
         - { field: name, op: matches, value: '^(php[0-9.]+-(cli|cgi|fpm)|libapache2-mod-php[0-9.]+|php5|libapache2-mod-php5)$' }
         - any:
-            - { field: version, op: matches, value: '^8\.1\.2-1ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
             - { field: version, op: matches, value: '^7\.4\.3-4ubuntu2(\.[0-9]+)*(\+esm[0-9]+)?$' }
             - { field: version, op: matches, value: '^7\.2\.24-0ubuntu0\.18\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
             - { field: version, op: matches, value: '^7\.0\.33-0ubuntu0\.16\.04(\.[0-9]+)*(\+esm[0-9]+)?$' }
             - { field: version, op: matches, value: '^5\.5\.9\+dfsg-1ubuntu4(\.[0-9]+)*(\+esm[0-9]+)?$' }
     label:
-      ko: "Ubuntu 22.04 이하의 PHP 패키지입니다"
-      en: "a PHP package of Ubuntu 22.04 or older"
+      ko: "Ubuntu 20.04 이하의 PHP 패키지입니다"
+      en: "a PHP package of Ubuntu 20.04 or older"
   # >>> 제품 php-linux pkg-epoch
   # PHP 런타임 패키지의 판에 epoch 가 붙었다 — dpkg 는 `1:` 같은 앞자리(적어 둔 `0:` 도), RPM 은 1 이상(`0:` 은 RPM 줄의 계열 꼴
   # `^(?:0:)?` 이 이미 받는다). dpkg · RPM 모두 epoch 를 먼저 견주므로 `1:8.2.35` 가 epoch 없는 고친 판보다 높게 나오고, 상류 판의
@@ -745,8 +744,8 @@ verdict:
         en: "this is the Ubuntu php8.5 package in which Ubuntu announced fixes for 17 of the 18 flaws in the November security update - the remaining one, CVE-2026-48841 (in the uriparser library bundled with the URI extension), is in neither Ubuntu's notices nor its security tracker, so whether it is fixed could not be confirmed; check Ubuntu's security notices for this CVE and upgrade when a fixed package is released"
     - when: "deb_ubuntu_fpm and not deb_vuln_ubuntu_old"
       why:
-        ko: "이 Ubuntu 의 PHP 패키지는 Ubuntu 가 11월 보안 업데이트의 고침을 냈다고 알린 버전입니다 — 다만 그 가운데 CVE-2026-129289(PHP-FPM · LSAPI 의 결함)는, 22.04 는 Ubuntu 의 보안 추적기가 아직 고쳐야 하는 것으로 적고 있고 20.04 이하(Ubuntu Pro 의 ESM)는 패키지 소스가 공개되지 않아 고침을 확인하지 못했습니다. 새 PHP 패키지가 나오면 올리고 다시 점검하십시오"
-        en: "this is the PHP package in which Ubuntu announced fixes for the November security update - but for one of them, CVE-2026-129289 (a flaw in PHP-FPM and LSAPI), Ubuntu's security tracker still lists 22.04 as needing a fix, and on 20.04 and older (the ESM packages of Ubuntu Pro) the fix could not be confirmed because the package source is not public; upgrade when a new PHP package is released and check again"
+        ko: "이 Ubuntu 의 PHP 패키지는 Ubuntu 가 11월 보안 업데이트의 고침을 냈다고 알린 버전입니다 — 다만 그 가운데 CVE-2026-129289(PHP-FPM · LSAPI 의 결함)는 Ubuntu Pro(ESM)의 패키지 소스가 공개되지 않아 고침을 확인하지 못했습니다. 새 PHP 패키지가 나오면 올리고 다시 점검하십시오"
+        en: "this is the PHP package in which Ubuntu announced fixes for the November security update - but for one of them, CVE-2026-129289 (a flaw in PHP-FPM and LSAPI), the fix could not be confirmed because the package source of Ubuntu Pro (ESM) is not public; upgrade when a new PHP package is released and check again"
     - when: "rpm_rhel_eus and not rpm_vuln_rhel"
       why:
         ko: "이 RHEL 연장 지원 버전의 PHP 패키지는 Red Hat 이 11월 보안 업데이트의 고침을 낸 버전입니다 — 다만 그 공지와 보안 추적기에 CVE-2026-127960 의 상태가 없어 이 결함까지 고쳤는지 확인하지 못했습니다. Red Hat 의 CVE 페이지에서 이 CVE 를 확인하고, 상태가 아직 없으면 새 PHP 패키지가 나올 때 올리십시오"
