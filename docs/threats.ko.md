@@ -9,6 +9,7 @@
 | 룰 | 하는 일 | Windows | Linux | 참고 |
 |---|---|---|---|---|
 | Apache HTTP/2 점검 (CVE-2026-119618) | 찾기만 합니다 | `apache-http2-check-windows` 0.1.2 | `apache-http2-check-linux` 0.1.3 | [httpd.apache.org](https://httpd.apache.org/security/vulnerabilities_24.html) |
+| CatDV Server 점검 (CVE-2026-156441 · CVE-2026-156442) | 찾기만 합니다 | `catdv-check-windows` 0.1.0 | `catdv-check-linux` 0.1.0 | [www.quantum.com](https://www.quantum.com/en/service-support/security-bulletins/december-2026-zero-day-catdv-vulnerability) |
 | EvilAI(Locust) 제거 | 찾아서 치료합니다 (복원할 수 있습니다) | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell 점검 (CVE-2026-114938) | 찾기만 합니다 | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
 | LeaderboardCoup 점검 (탐지만 · skills.sh 악성 스킬) | 찾기만 합니다 | `leaderboardcoup-1-check-windows` 0.1.2 | `leaderboardcoup-1-check-linux` 0.1.1 | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
@@ -58,6 +59,7 @@
 | EDK II PXE — 서버 · 가상 머신 펌웨어 | Linux | [점검 결과 읽기](위협별-안내.md#edk2-pxe) |
 | 양자 내성 암호(PQC) — TLS · SSH 키 교환 | Linux | [점검 결과 읽기](위협별-안내.md#pqc-kex) |
 | NemesIIS — IIS · ASP.NET 12월 보안 업데이트 | Windows | [점검 결과 읽기](위협별-안내.md#nemesiis) |
+| CatDV Server — 12월 긴급 보안 업데이트 | Windows · Linux | [점검 결과 읽기](위협별-안내.md#catdv) |
 | 원격 점검 — 웹서버 응답 헤더 | Windows · Linux | [쓰는 법 · 한계](위협별-안내.md#url-check) |
 | 원격 점검 — 서버 키 교환(PQC) | Windows · Linux | [쓰는 법 · 한계](위협별-안내.md#pqc-kex-remote) |
 | 이미지 파일 · 컨테이너 | Windows · Linux | [쓰는 법](위협별-안내.md#image-container) |
