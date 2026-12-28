@@ -236,11 +236,9 @@ Exit codes:
 ########## A5. 심장박동의 형태 (루트 여럿 · 없는 루트 하나)
 
 만든 것: r1 100000개 · r2 100000개 · 없는 자리 하나
-Scanning · files · 2 folders · 106376 entries · 0 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2
-Scanning · evaluating · 2 folders · 200000 entries · 200000 processed · 2s elapsed
+Scanning · files · 2 folders · 199168 entries · 0 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2
 (영어)
-Scanning · files · 2 folders · 103630 entries · 0 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2
-Scanning · evaluating · 2 folders · 200000 entries · 200000 processed · 2s elapsed
+Scanning · files · 2 folders · 200000 entries · 12809/99999 processed · root 2/2 · 1s elapsed · /tmp/console-capture/beat/r2/gaaasyq
 
 ########## B. 감염 픽스처
 
@@ -253,8 +251,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 --------------------------------------------------------
- Started    : 2026-12-28 05:58:44 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:31 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o1  (artifacts.json | scan.json | plan.json)
@@ -279,8 +277,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:44 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o2  (artifacts.json · scan.json · plan.json)
@@ -305,8 +303,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:44 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o3  (artifacts.json · scan.json · plan.json)
@@ -332,8 +330,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 --------------------------------------------------------
- Started    : 2026-12-28 05:58:44 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o-ascii  (artifacts.json | scan.json | plan.json)
@@ -357,8 +355,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:45 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 scan time 0.1s · walk 0.0s · read 0.0s (127 KB · 9 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
@@ -390,8 +388,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:45 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 5 trace(s) · 1 threat(s)
@@ -417,8 +415,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:45 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 5 trace(s) · 1 threat(s)
@@ -444,8 +442,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:45 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:32 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 
 4 action(s) will run:
@@ -468,8 +466,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  Library path loader removal  (ldso-preload 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:50 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:37 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 5 trace(s) · 1 threat(s)
@@ -493,14 +491,14 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (4 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/s/quarantine/run-1798437530-01b8-bca28c0.rq
- Journal    : /tmp/console-capture/s/journal/run-1798437530-01b8-bca28c0.jsonl
- To undo    : remedy restore --run run-1798437530-01b8-bca28c0 --state-dir /tmp/console-capture/s
- Report FP  : remedy support-bundle --run run-1798437530-01b8-bca28c0 --state-dir /tmp/console-capture/s
+ Quarantine : /tmp/console-capture/s/quarantine/run-1798464757-01b7-17f2e011.rq
+ Journal    : /tmp/console-capture/s/journal/run-1798464757-01b7-17f2e011.jsonl
+ To undo    : remedy restore --run run-1798464757-01b7-17f2e011 --state-dir /tmp/console-capture/s
+ Report FP  : remedy support-bundle --run run-1798464757-01b7-17f2e011 --state-dir /tmp/console-capture/s
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
-[run_id=run-1798437530-01b8-bca28c0]
+[run_id=run-1798464757-01b7-17f2e011]
 
 ########## E1. verify — 한국어
 
@@ -508,12 +506,12 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-28 05:58:50 UTC
- 실행 기계  : 09e6ab9206ca (linux)
+ 시작 시각  : 2026-12-28 13:32:37 UTC
+ 실행 기계  : ebb14a6338c2 (linux)
 
 검사를 시작합니다.
 검사 완료 : 흔적 0건 · 위협 0건
-재평가 기록 -> /tmp/console-capture/s/verify/run-1798437530-01b8-bca28c0.jsonl
+재평가 기록 -> /tmp/console-capture/s/verify/run-1798464757-01b7-17f2e011.jsonl
 
 치료 성공. 같은 검사에서 위협이 다시 나오지 않았습니다.
 [exit=0]
@@ -524,12 +522,12 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:50 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:37 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
-Re-evaluation record -> /tmp/console-capture/s/verify/run-1798437530-01b8-bca28c0.jsonl
+Re-evaluation record -> /tmp/console-capture/s/verify/run-1798464757-01b7-17f2e011.jsonl
 
 Treatment succeeded. The same check no longer finds the threat.
 [exit=0]
@@ -540,15 +538,15 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:50 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:37 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Quarantine : /tmp/console-capture/s/quarantine
 
 1 run(s) can be undone
-  2026-12-28 05:58:50 UTC  run-1798437530-01b8-bca28c0 · 98333 bytes
+  2026-12-28 13:32:37 UTC  run-1798464757-01b7-17f2e011 · 98334 bytes
 
-To undo : remedy restore --run run-1798437530-01b8-bca28c0 --state-dir /tmp/console-capture/s
+To undo : remedy restore --run run-1798464757-01b7-17f2e011 --state-dir /tmp/console-capture/s
 [exit=0]
 
 ########## F1. restore — 계획만
@@ -557,13 +555,13 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:50 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:37 UTC
+ Machine    : ebb14a6338c2 (linux)
 
-Quarantine : /tmp/console-capture/s/quarantine/run-1798437530-01b8-bca28c0.rq
-Run id     : run-1798437530-01b8-bca28c0
-Created    : 2026-12-28 05:58:50 UTC
-Keys       : local(b96a2a50)
+Quarantine : /tmp/console-capture/s/quarantine/run-1798464757-01b7-17f2e011.rq
+Run id     : run-1798464757-01b7-17f2e011
+Created    : 2026-12-28 13:32:37 UTC
+Keys       : local(d711b70d)
   Note: this quarantine opens only with this machine's key. Reinstalling this machine makes it unopenable, so if it needs restoring, do it before that.
 Check item : ldso-preload
 
@@ -579,7 +577,7 @@ Check item : ldso-preload
   [e3] /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: this operating system cannot set this value
-  Volume /  needs 95829 · free 900462071808 bytes
+  Volume /  needs 95829 · free 900772442112 bytes
 
 Nothing was done. Check the list above and run again with --yes.
 [exit=2]
@@ -590,13 +588,13 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:50 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:37 UTC
+ Machine    : ebb14a6338c2 (linux)
 
-Quarantine : /tmp/console-capture/s/quarantine/run-1798437530-01b8-bca28c0.rq
-Run id     : run-1798437530-01b8-bca28c0
-Created    : 2026-12-28 05:58:50 UTC
-Keys       : local(b96a2a50)
+Quarantine : /tmp/console-capture/s/quarantine/run-1798464757-01b7-17f2e011.rq
+Run id     : run-1798464757-01b7-17f2e011
+Created    : 2026-12-28 13:32:37 UTC
+Keys       : local(d711b70d)
   Note: this quarantine opens only with this machine's key. Reinstalling this machine makes it unopenable, so if it needs restoring, do it before that.
 Check item : ldso-preload
 
@@ -612,7 +610,7 @@ Check item : ldso-preload
   [e3] /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: this operating system cannot set this value
-  Volume /  needs 95829 · free 900462071808 bytes
+  Volume /  needs 95829 · free 900772442112 bytes
 
   restored [e0] /etc/ld.so.conf.d/libc.conf  (/etc/ld.so.conf.d/libc.conf:3)
   restored [e1] /usr/share/applications/org.example.Editor.desktop  (content · mtime · readonly · owner · mode)
@@ -631,8 +629,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:50 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:37 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 
 4 action(s) will run:
@@ -656,10 +654,10 @@ Treating · 2s elapsed
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (4 action(s) done)
  Elapsed    : 2s
- Quarantine : /tmp/console-capture/s-beat/quarantine/run-1798437525-01af-816c6a1.rq
- Journal    : /tmp/console-capture/s-beat/journal/run-1798437525-01af-816c6a1.jsonl
- To undo    : remedy restore --run run-1798437525-01af-816c6a1 --state-dir /tmp/console-capture/s-beat
- Report FP  : remedy support-bundle --run run-1798437525-01af-816c6a1 --state-dir /tmp/console-capture/s-beat
+ Quarantine : /tmp/console-capture/s-beat/quarantine/run-1798464752-01ae-1432e040.rq
+ Journal    : /tmp/console-capture/s-beat/journal/run-1798464752-01ae-1432e040.jsonl
+ To undo    : remedy restore --run run-1798464752-01ae-1432e040 --state-dir /tmp/console-capture/s-beat
+ Report FP  : remedy support-bundle --run run-1798464752-01ae-1432e040 --state-dir /tmp/console-capture/s-beat
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -667,17 +665,17 @@ Treating · 2s elapsed
 ########## G. support-bundle
 
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
-Support bundle folder : /tmp/console-capture/bundle/remedy-support-run-1798437530-01b8-bca28c0
+Support bundle folder : /tmp/console-capture/bundle/remedy-support-run-1798464757-01b7-17f2e011
 
 Included
-  plan.json               2200 bytes  the approved treatment plan in full
-  journal.jsonl           1392 bytes  what was done (audit log)
-  verify.jsonl             306 bytes  whether the treatment held (re-check record)
-  run.log                 6097 bytes  what was on screen (plan, warnings, failures, closing, each line timed)
-  environment.json         457 bytes  program version, OS, self-integrity, engine state
+  plan.json               2201 bytes  the approved treatment plan in full
+  journal.jsonl           1394 bytes  what was done (audit log)
+  verify.jsonl             308 bytes  whether the treatment held (re-check record)
+  run.log                 6106 bytes  what was on screen (plan, warnings, failures, closing, each line timed)
+  environment.json         458 bytes  program version, OS, self-integrity, engine state
 
 Deliberately left out
-  /tmp/console-capture/s/quarantine/run-1798437530-01b8-bca28c0.rq
+  /tmp/console-capture/s/quarantine/run-1798464757-01b7-17f2e011.rq
     quarantine container: holds the sample and user file contents. Do not send it; a false-positive is undone on this machine with `remedy restore --run <id>`
   /tmp/console-capture/s/machine.key
     the sealing key that opens the quarantine container. Sending it lets anyone open the container. Never attach it
@@ -701,8 +699,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  C2 beacon autostart removal  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 scan time 0.1s · walk 0.0s · read 0.0s (75 KB · 4 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
@@ -727,8 +725,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  C2 beacon autostart removal  (c2-beacon 1.0.1)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 4 trace(s) · 1 threat(s)
@@ -749,10 +747,10 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (3 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/sq/quarantine/run-1798437533-01e2-12071934.rq
- Journal    : /tmp/console-capture/sq/journal/run-1798437533-01e2-12071934.jsonl
- To undo    : remedy restore --run run-1798437533-01e2-12071934 --state-dir /tmp/console-capture/sq
- Report FP  : remedy support-bundle --run run-1798437533-01e2-12071934 --state-dir /tmp/console-capture/sq
+ Quarantine : /tmp/console-capture/sq/quarantine/run-1798464760-01e1-1ce1ce54.rq
+ Journal    : /tmp/console-capture/sq/journal/run-1798464760-01e1-1ce1ce54.jsonl
+ To undo    : remedy restore --run run-1798464760-01e1-1ce1ce54 --state-dir /tmp/console-capture/sq
+ Report FP  : remedy support-bundle --run run-1798464760-01e1-1ce1ce54 --state-dir /tmp/console-capture/sq
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -822,7 +820,7 @@ Starting treatment.
         "path": "/opt/.cache-9f2/agent.bin",
         "size": 51200,
         "mtime": "2026-09-01T03:12:40Z",
-        "ctime": "2026-12-28T05:58:53Z",
+        "ctime": "2026-12-28T13:32:40Z",
         "sha256": "fec8aa606ec99721bd2a5153d2973816484c18b755e23fd508b1146d954195c7"
       },
       "captures": {},
@@ -847,7 +845,7 @@ Starting treatment.
         "path": "/opt/.cache-9f2/helper.so",
         "size": 24576,
         "mtime": "2026-09-01T03:12:40Z",
-        "ctime": "2026-12-28T05:58:53Z",
+        "ctime": "2026-12-28T13:32:40Z",
         "sha256": "384670229c221ff5384c8b7691d711efe8763a41c48490f184727d334e95f5fe"
       },
       "captures": {},
@@ -872,8 +870,8 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  ESTsecurity 전용백신 1.40.0
 ────────────────────────────────────────────────────────
- 시작 시각  : 2026-12-28 05:58:53 UTC
- 실행 기계  : 09e6ab9206ca (linux)
+ 시작 시각  : 2026-12-28 13:32:40 UTC
+ 실행 기계  : ebb14a6338c2 (linux)
 
 실패: --plan 옵션이 필요합니다
   (종료 코드 4: 사용법·입력 오류)
@@ -882,8 +880,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Error: --plan is required
   (exit code 4: usage or input error)
@@ -938,40 +936,40 @@ selftest OK
 
 ########## K. 회차 로그 (심장박동 줄 제외)
 
-restore-run-1798437530-01b8-bca28c0.log
-run-1798437524-01a2-2e4b34b6.log
-run-1798437524-01a4-31d8a834.log
-run-1798437524-01a6-3569ee71.log
-run-1798437524-01a8-38f20523.log
-run-1798437525-01aa-df2eff.log
-run-1798437525-01ad-4813972.log
-run-1798437525-01af-816c6a1.log
-run-1798437530-01b8-bca28c0.log
+restore-run-1798464757-01b7-17f2e011.log
+run-1798464751-01a1-3a922f09.log
+run-1798464752-01a3-27ea985.log
+run-1798464752-01a5-6012abd.log
+run-1798464752-01a7-9809e1c.log
+run-1798464752-01a9-d0f2389.log
+run-1798464752-01ac-10aac09a.log
+run-1798464752-01ae-1432e040.log
+run-1798464757-01b7-17f2e011.log
 --- 치료 회차 로그의 머리부터 치료 시작까지 ---
-2026-12-28T05:58:50Z # remedy 1.40.0 pid 440 · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
-2026-12-28T05:58:50Z | ────────────────────────────────────────────────────────
-2026-12-28T05:58:50Z |  ESTsecurity Dedicated Cleaner 1.40.0
-2026-12-28T05:58:50Z |  Library path loader removal  (ldso-preload 1.0.0)
-2026-12-28T05:58:50Z | ────────────────────────────────────────────────────────
-2026-12-28T05:58:50Z |  Started    : 2026-12-28 05:58:50 UTC
-2026-12-28T05:58:50Z |  Machine    : 09e6ab9206ca (linux)
-2026-12-28T05:58:50Z | 
-2026-12-28T05:58:50Z # run_id run-1798437530-01b8-bca28c0
-2026-12-28T05:58:50Z | Starting scan.
-2026-12-28T05:58:50Z # scan time 0.1s · walk 0.0s · read 0.0s (127 KB · 9 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
-2026-12-28T05:58:50Z | Scan done : 5 trace(s) · 1 threat(s)
-2026-12-28T05:58:50Z | 
-2026-12-28T05:58:50Z | 4 action(s) will run:
-2026-12-28T05:58:50Z |    1. Remove line from file  /etc/ld.so.conf.d/libc.conf
-2026-12-28T05:58:50Z |       removes only the added line from that file; the file itself is kept
-2026-12-28T05:58:50Z |    2. Strip shortcut arguments  /usr/share/applications/org.example.Editor.desktop
-2026-12-28T05:58:50Z |       strips the added arguments; the shortcut still works
-2026-12-28T05:58:50Z |    3. Quarantine file  /usr/local/lib/.crypt-9d41/.seed
-2026-12-28T05:58:50Z |       moves the file into quarantine — not deleted, and reversible
-2026-12-28T05:58:50Z |    4. Quarantine file  /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
-2026-12-28T05:58:50Z |       moves the file into quarantine — not deleted, and reversible
-2026-12-28T05:58:50Z | 
-2026-12-28T05:58:50Z | Starting treatment.
+2026-12-28T13:32:37Z # remedy 1.40.0 pid 439 · run --plugin /repo/testbed/ai-exam/threats/ldso-preload/reference-plugin/plugin.yaml --out-dir /tmp/console-capture/run --yes --state-dir /tmp/console-capture/s
+2026-12-28T13:32:37Z | ────────────────────────────────────────────────────────
+2026-12-28T13:32:37Z |  ESTsecurity Dedicated Cleaner 1.40.0
+2026-12-28T13:32:37Z |  Library path loader removal  (ldso-preload 1.0.0)
+2026-12-28T13:32:37Z | ────────────────────────────────────────────────────────
+2026-12-28T13:32:37Z |  Started    : 2026-12-28 13:32:37 UTC
+2026-12-28T13:32:37Z |  Machine    : ebb14a6338c2 (linux)
+2026-12-28T13:32:37Z | 
+2026-12-28T13:32:37Z # run_id run-1798464757-01b7-17f2e011
+2026-12-28T13:32:37Z | Starting scan.
+2026-12-28T13:32:37Z # scan time 0.1s · walk 0.0s · read 0.0s (127 KB · 9 files) · hash 0.0s · signatures 0.0s (0 files) · 0 too big to hash · other 0.1s
+2026-12-28T13:32:37Z | Scan done : 5 trace(s) · 1 threat(s)
+2026-12-28T13:32:37Z | 
+2026-12-28T13:32:37Z | 4 action(s) will run:
+2026-12-28T13:32:37Z |    1. Remove line from file  /etc/ld.so.conf.d/libc.conf
+2026-12-28T13:32:37Z |       removes only the added line from that file; the file itself is kept
+2026-12-28T13:32:37Z |    2. Strip shortcut arguments  /usr/share/applications/org.example.Editor.desktop
+2026-12-28T13:32:37Z |       strips the added arguments; the shortcut still works
+2026-12-28T13:32:37Z |    3. Quarantine file  /usr/local/lib/.crypt-9d41/.seed
+2026-12-28T13:32:37Z |       moves the file into quarantine — not deleted, and reversible
+2026-12-28T13:32:37Z |    4. Quarantine file  /usr/local/lib/.crypt-9d41/libnsl_compat.so.2
+2026-12-28T13:32:37Z |       moves the file into quarantine — not deleted, and reversible
+2026-12-28T13:32:37Z | 
+2026-12-28T13:32:37Z | Starting treatment.
 
 ########## L. 관측 불완전 (6) — 선언한 자리가 하나도 없다
 
@@ -980,8 +978,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  missing roots  (force-incomplete 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o6  (artifacts.json · scan.json · plan.json)
@@ -999,8 +997,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  check - missing roots  (force-check-absent 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/ochk  (artifacts.json · scan.json · plan.json)
@@ -1018,8 +1016,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  check - exposed setting  (force-check-found 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/ochk2  (artifacts.json · scan.json · plan.json)
@@ -1053,8 +1051,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  check - vulnerable version  (force-check-version 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/ochk3  (artifacts.json · scan.json · plan.json)
@@ -1073,8 +1071,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  unreadable root  (force-unreadable-root 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Output    : /tmp/console-capture/o6b  (artifacts.json · scan.json · plan.json)
@@ -1092,8 +1090,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  read-only place  (force-partial 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:40 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 2 trace(s) · 1 threat(s)
@@ -1113,10 +1111,10 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Treatment failed (nothing was changed)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/s7/quarantine/run-1798437533-0210-2be2b873.rq
- Journal    : /tmp/console-capture/s7/journal/run-1798437533-0210-2be2b873.jsonl
- To undo    : remedy restore --run run-1798437533-0210-2be2b873 --state-dir /tmp/console-capture/s7
- Report FP  : remedy support-bundle --run run-1798437533-0210-2be2b873 --state-dir /tmp/console-capture/s7
+ Quarantine : /tmp/console-capture/s7/quarantine/run-1798464760-020f-359b30a1.rq
+ Journal    : /tmp/console-capture/s7/journal/run-1798464760-020f-359b30a1.jsonl
+ To undo    : remedy restore --run run-1798464760-020f-359b30a1 --state-dir /tmp/console-capture/s7
+ Report FP  : remedy support-bundle --run run-1798464760-020f-359b30a1 --state-dir /tmp/console-capture/s7
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=3]
@@ -1128,8 +1126,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  limit exceeded test  (force-guard 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:41 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Error: planning failed: the safety guard rejected the plan (1):
@@ -1144,8 +1142,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  limit exceeded test  (force-tamper 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:53 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:41 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 1 trace(s) · 1 threat(s)
@@ -1160,18 +1158,18 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (1 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/s9/quarantine/run-1798437533-021b-38e1543a.rq
- Journal    : /tmp/console-capture/s9/journal/run-1798437533-021b-38e1543a.jsonl
- To undo    : remedy restore --run run-1798437533-021b-38e1543a --state-dir /tmp/console-capture/s9
- Report FP  : remedy support-bundle --run run-1798437533-021b-38e1543a --state-dir /tmp/console-capture/s9
+ Quarantine : /tmp/console-capture/s9/quarantine/run-1798464761-021a-3ccd49b.rq
+ Journal    : /tmp/console-capture/s9/journal/run-1798464761-021a-3ccd49b.jsonl
+ To undo    : remedy restore --run run-1798464761-021a-3ccd49b --state-dir /tmp/console-capture/s9
+ Report FP  : remedy support-bundle --run run-1798464761-021a-3ccd49b --state-dir /tmp/console-capture/s9
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:58:54 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:41 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 
 1 action(s) will run:
@@ -1179,7 +1177,7 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
       moves the file into quarantine — not deleted, and reversible
 
 Starting treatment.
-Error: this plan differs from the one in the journal. Not resuming; plan again (run run-1798437533-021b-38e1543a)
+Error: this plan differs from the one in the journal. Not resuming; plan again (run run-1798464761-021a-3ccd49b)
   (exit code 5: stopped by a safety guard (limit, protected path, signature))
 [exit=5]
 --- 무고한 파일은 그대로인가 ---
@@ -1191,25 +1189,25 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
   crates/remedy-cli/src/tee.rs:259:9: REMEDY_PANIC_TEST: panic test (development builds only)
-  Record: /tmp/console-capture/sP/logs/crash-2026-12-28T05-58-54Z-546.txt
+  Record: /tmp/console-capture/sP/logs/crash-2026-12-28T13-32-41Z-545.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
 
 Error: internal error: the tool itself crashed. The machine is as the journal recorded up to this point
   crates/remedy-cli/src/tee.rs:259:9: REMEDY_PANIC_TEST: panic test (development builds only)
-  Record: /tmp/console-capture/sP/logs/crash-2026-12-28T05-58-54Z-547.txt
+  Record: /tmp/console-capture/sP/logs/crash-2026-12-28T13-32-41Z-546.txt
   (exit code 7: internal error: the tool itself crashed (attach logs/crash-*.txt to the report))
 [exit=7]
 --- 크래시 기록의 머리 ---
-==> /tmp/console-capture/sP/logs/crash-2026-12-28T05-58-54Z-546.txt <==
+==> /tmp/console-capture/sP/logs/crash-2026-12-28T13-32-41Z-545.txt <==
 remedy 1.40.0 · internal error (panic)
-at    : 2026-12-28T05:58:54Z
+at    : 2026-12-28T13:32:41Z
 where : crates/remedy-cli/src/tee.rs:259:9
 
-==> /tmp/console-capture/sP/logs/crash-2026-12-28T05-58-54Z-547.txt <==
+==> /tmp/console-capture/sP/logs/crash-2026-12-28T13-32-41Z-546.txt <==
 remedy 1.40.0 · internal error (panic)
-at    : 2026-12-28T05:58:54Z
+at    : 2026-12-28T13:32:41Z
 
 ########## R. 조직 복구 키 — apply 가 싣고 restore 가 연다
 
@@ -1219,8 +1217,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  org recovery key test  (force-org 1.0.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:59:00 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:46 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Starting scan.
 Scan done : 2 trace(s) · 1 threat(s)
@@ -1238,10 +1236,10 @@ Starting treatment.
 ────────────────────────────────────────────────────────
  Result     : Threat found, treated (2 action(s) done)
  Elapsed    : under 1s
- Quarantine : /tmp/console-capture/sR/quarantine/run-1798437540-0234-2a833e27.rq
- Journal    : /tmp/console-capture/sR/journal/run-1798437540-0234-2a833e27.jsonl
- To undo    : remedy restore --run run-1798437540-0234-2a833e27 --state-dir /tmp/console-capture/sR
- Report FP  : remedy support-bundle --run run-1798437540-0234-2a833e27 --state-dir /tmp/console-capture/sR
+ Quarantine : /tmp/console-capture/sR/quarantine/run-1798464766-0233-34abb38.rq
+ Journal    : /tmp/console-capture/sR/journal/run-1798464766-0233-34abb38.jsonl
+ To undo    : remedy restore --run run-1798464766-0233-34abb38 --state-dir /tmp/console-capture/sR
+ Report FP  : remedy support-bundle --run run-1798464766-0233-34abb38 --state-dir /tmp/console-capture/sR
 ────────────────────────────────────────────────────────
  Copyright © 2026 ESTsecurity Corp. All Rights Reserved.
 [exit=1]
@@ -1251,13 +1249,13 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
 ────────────────────────────────────────────────────────
  ESTsecurity Dedicated Cleaner 1.40.0
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 05:59:00 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:32:46 UTC
+ Machine    : ebb14a6338c2 (linux)
 
-Quarantine : /tmp/console-capture/sR/quarantine/run-1798437540-0234-2a833e27.rq
-Run id     : run-1798437540-0234-2a833e27
-Created    : 2026-12-28 05:59:00 UTC
-Keys       : local(3d29ccc8) · org(22ef5ceb)
+Quarantine : /tmp/console-capture/sR/quarantine/run-1798464766-0233-34abb38.rq
+Run id     : run-1798464766-0233-34abb38
+Created    : 2026-12-28 13:32:46 UTC
+Keys       : local(d4daeedf) · org(3b2e9d5c)
 Check item : force-org
 Extract mode: items go to /tmp/console-capture/orgout, not to their original place.
   In-place restore is only guaranteed on the original machine.
@@ -1269,7 +1267,7 @@ Extract mode: items go to /tmp/console-capture/orgout, not to their original pla
   [e1] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g2.evil
         not restorable  ctime: the operating system owns this value; it cannot be restored
         not restorable  btime: this operating system cannot set this value
-  Volume /  needs 20 · free 900461105152 bytes
+  Volume /  needs 20 · free 900771475456 bytes
 
   restored [e0] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g1.evil  (content · mtime · readonly · mode)
   restored [e1] /tmp/console-capture/orgout/_tmp_console-capture_orgsrc_g2.evil  (content · mtime · readonly · mode)
@@ -1287,56 +1285,50 @@ _tmp_console-capture_orgsrc_g2.evil
 
 [exit=6]
 
-ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28
+ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28.2
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
-What would you like to check? (18 items)
-  1. Quick scan (recommended · 15 items · changes nothing)
-  2. Full scan (16 items · whole disks too · can take a long time)
+What would you like to check? (19 items)
+  1. Quick scan (recommended · 16 items · changes nothing)
+  2. Full scan (17 items · whole disks too · can take a long time)
 
 Recently added
-  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
+  3. CatDV Server check (CVE-2026-156441, CVE-2026-156442) [added Dec 28]
 
 Other items
   4. CWPdoor check (detect only)
   5. CWPdoor Removal
   6. Ebury check (detect only)
-  7. Apache HTTP/2 check (CVE-2026-119618)
-  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  9. Java4Shell check (CVE-2026-114938)
-  10. Log4j check (CVE-2021-44228 and related)
-  11. NFS2ROOT check (CVE-2026-99362)
-  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  13. Node2Shell check (CVE-2026-111497)
-  14. OpenSSH check (CVE-2026-123158, Alpine)
-  15. PHP November security update check (CVE-2026-129474 and 17 more)
-  16. PHP session upload progress setting check (CVE-2026-115560)
-  17. PHP2Shell check (CVE-2026-109618, 109619)
-  18. Post-quantum (PQC) key exchange check (TLS, SSH)
-  19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
-  20. Post-quantum (PQC) key exchange remote check [uses the network]
+  7. LeaderboardCoup check (detect only, malicious AI skills)
+  8. Apache HTTP/2 check (CVE-2026-119618)
+  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  10. Java4Shell check (CVE-2026-114938)
+  11. Log4j check (CVE-2021-44228 and related)
+  12. NFS2ROOT check (CVE-2026-99362)
+  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  14. Node2Shell check (CVE-2026-111497)
+  15. OpenSSH check (CVE-2026-123158, Alpine)
+  16. PHP November security update check (CVE-2026-129474 and 17 more)
+  17. PHP session upload progress setting check (CVE-2026-115560)
+  18. PHP2Shell check (CVE-2026-109618, 109619)
+  19. Post-quantum (PQC) key exchange check (TLS, SSH)
+  20. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  21. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-20): Quick scan — 15 items. Nothing is changed.
+Choose a number (0-21): Quick scan — 16 items. Nothing is changed.
 
-[1/15] LeaderboardCoup check (detect only, malicious AI skills)
-
-Starting scan.
-Scan done : 0 trace(s) · 0 threat(s)
-
-No threat was found.
-
-[2/15] CWPdoor check (detect only)
+[1/16] CatDV Server check (CVE-2026-156441, CVE-2026-156442)
 
 Starting scan.
-Scan done : 0 trace(s) · 0 threat(s)
-  Note: 'no threat' cannot be concluded, for these reasons:
-     - all 1 paths to scan are missing on this machine, so nothing was opened at all: /usr/local/cwpsrv/bin
+Scan done : 0 trace(s) · 0 vulnerable
+  Info: the subject of this check is not on this machine - all 1 declared roots are absent: /usr/local/catdvServer
+        Please also confirm the paths are not simply wrong.
 
-Observation incomplete: cannot declare 'no threat'.
+No vulnerability was found.
 
-[3/15] CWPdoor Removal
+[2/16] CWPdoor check (detect only)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
@@ -1345,14 +1337,30 @@ Scan done : 0 trace(s) · 0 threat(s)
 
 Observation incomplete: cannot declare 'no threat'.
 
-[4/15] Ebury check (detect only)
+[3/16] CWPdoor Removal
+
+Starting scan.
+Scan done : 0 trace(s) · 0 threat(s)
+  Note: 'no threat' cannot be concluded, for these reasons:
+     - all 1 paths to scan are missing on this machine, so nothing was opened at all: /usr/local/cwpsrv/bin
+
+Observation incomplete: cannot declare 'no threat'.
+
+[4/16] Ebury check (detect only)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
 
 No threat was found.
 
-[5/15] Apache HTTP/2 check (CVE-2026-119618)
+[5/16] LeaderboardCoup check (detect only, malicious AI skills)
+
+Starting scan.
+Scan done : 0 trace(s) · 0 threat(s)
+
+No threat was found.
+
+[6/16] Apache HTTP/2 check (CVE-2026-119618)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
@@ -1361,80 +1369,77 @@ Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[6/15] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+[7/16] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261228T060507Z  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261228T133734Z  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 vulnerable
   Note: 'not vulnerable' cannot be concluded, for these reasons:
      - this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings
 
 Review needed: there is no basis to call the items listed above not vulnerable.
 
-[7/15] Java4Shell check (CVE-2026-114938)
+[8/16] Java4Shell check (CVE-2026-114938)
 
 Starting scan.
-Scanning · files · 2284 folders · 16549 entries · 0 processed · root 2/2 · 5s elapsed · …-lc-sys-0.47.0/aws-lc/generated-src/ios-aarch64/crypto/test
-Scanning · files · 3864 folders · 27674 entries · 0 processed · root 2/2 · 10s elapsed · …try/src/index.crates.io-1949cf8c6b5b557f/gdk-pixbuf-0.22.11
-Scanning · files · 5472 folders · 36895 entries · 0 processed · root 2/2 · 15s elapsed · …c/index.crates.io-1949cf8c6b5b557f/matrixmultiply-0.3.10/ci
-Scanning · files · 7486 folders · 52595 entries · 0 processed · root 2/2 · 20s elapsed · …49cf8c6b5b557f/serde_json_path_core-0.2.2/src/spec/selector
-Scanning · files · 9428 folders · 70043 entries · 0 processed · root 2/2 · 25s elapsed · …49cf8c6b5b557f/windows-0.57.0/src/Windows/Management/Update
-Scanning · files · 10472 folders · 72366 entries · 0 processed · root 2/2 · 30s elapsed · …9cf8c6b5b557f/windows-0.61.3/src/Windows/Win32/Security/Tpm
-Scanning · files · 11863 folders · 75592 entries · 0 processed · root 2/2 · 35s elapsed · …c6b5b557f/windows-sys-0.48.0/src/Windows/Win32/System/Power
+Scanning · files · 3381 folders · 24295 entries · 0 processed · root 2/2 · 5s elapsed · …ex.crates.io-1949cf8c6b5b557f/darling_core-0.24.1/src/error
+Scanning · files · 6084 folders · 42862 entries · 0 processed · root 2/2 · 10s elapsed · …stry/src/index.crates.io-1949cf8c6b5b557f/phf_macros-0.14.0
+Scanning · files · 8856 folders · 62345 entries · 0 processed · root 2/2 · 15s elapsed · …dex.crates.io-1949cf8c6b5b557f/wasmtime-48.0.12/src/compile
+Scanning · files · 11041 folders · 73614 entries · 0 processed · root 2/2 · 20s elapsed · …8c6b5b557f/windows-0.62.2/src/Windows/Win32/Devices/Display
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[8/15] NFS2ROOT check (CVE-2026-99362)
+[9/16] NFS2ROOT check (CVE-2026-99362)
 
 Starting scan.
 Scan done : 1 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[9/15] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+[10/16] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[10/15] Node2Shell check (CVE-2026-111497)
+[11/16] Node2Shell check (CVE-2026-111497)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[11/15] OpenSSH check (CVE-2026-123158, Alpine)
+[12/16] OpenSSH check (CVE-2026-123158, Alpine)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[12/15] PHP November security update check (CVE-2026-129474 and 17 more)
+[13/16] PHP November security update check (CVE-2026-129474 and 17 more)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[13/15] PHP session upload progress setting check (CVE-2026-115560)
+[14/16] PHP session upload progress setting check (CVE-2026-115560)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[14/15] PHP2Shell check (CVE-2026-109618, 109619)
+[15/16] PHP2Shell check (CVE-2026-109618, 109619)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[15/15] Post-quantum (PQC) key exchange check (TLS, SSH)
+[16/16] Post-quantum (PQC) key exchange check (TLS, SSH)
 
 Starting scan.
 Scan done : 1 trace(s) · 0 not applied
@@ -1442,9 +1447,9 @@ Scan done : 1 trace(s) · 0 not applied
 No unapplied item was found.
 
 ────────────────────────────────────────────────────────
-Quick scan results — 15 items · found 0 · needs review 1 · no changes
+Quick scan results — 16 items · found 0 · needs review 1 · no changes
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
-  The other 14 — nothing found 12 · not applicable 2
+  The other 15 — nothing found 13 · not applicable 2
   1 item(s) left out — full scan only (it reads whole disks)
   2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)
 
@@ -1455,37 +1460,38 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-1): 
-ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28
+ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28.2
 Running with root rights.
 
-What would you like to check? (18 items)
-  1. Quick scan (recommended · 15 items · changes nothing)
-  2. Full scan (16 items · whole disks too · can take a long time)
+What would you like to check? (19 items)
+  1. Quick scan (recommended · 16 items · changes nothing)
+  2. Full scan (17 items · whole disks too · can take a long time)
 
 Recently added
-  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
+  3. CatDV Server check (CVE-2026-156441, CVE-2026-156442) [added Dec 28]
 
 Other items
   4. CWPdoor check (detect only)
   5. CWPdoor Removal
   6. Ebury check (detect only)
-  7. Apache HTTP/2 check (CVE-2026-119618)
-  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  9. Java4Shell check (CVE-2026-114938)
-  10. Log4j check (CVE-2021-44228 and related)
-  11. NFS2ROOT check (CVE-2026-99362)
-  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  13. Node2Shell check (CVE-2026-111497)
-  14. OpenSSH check (CVE-2026-123158, Alpine)
-  15. PHP November security update check (CVE-2026-129474 and 17 more)
-  16. PHP session upload progress setting check (CVE-2026-115560)
-  17. PHP2Shell check (CVE-2026-109618, 109619)
-  18. Post-quantum (PQC) key exchange check (TLS, SSH)
-  19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
-  20. Post-quantum (PQC) key exchange remote check [uses the network]
+  7. LeaderboardCoup check (detect only, malicious AI skills)
+  8. Apache HTTP/2 check (CVE-2026-119618)
+  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  10. Java4Shell check (CVE-2026-114938)
+  11. Log4j check (CVE-2021-44228 and related)
+  12. NFS2ROOT check (CVE-2026-99362)
+  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  14. Node2Shell check (CVE-2026-111497)
+  15. OpenSSH check (CVE-2026-123158, Alpine)
+  16. PHP November security update check (CVE-2026-129474 and 17 more)
+  17. PHP session upload progress setting check (CVE-2026-115560)
+  18. PHP2Shell check (CVE-2026-109618, 109619)
+  19. Post-quantum (PQC) key exchange check (TLS, SSH)
+  20. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  21. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-20): Exiting.
+Choose a number (0-21): Exiting.
 
 ########## A12. 원격 점검 — 서명을 확인한 remedy-net 을 띄운다 (닫힌 포트) · 서명이 없으면 띄우지 않는다
 
@@ -1494,8 +1500,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  PHP2Shell · Apache HTTP/2 remote check (web server headers)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 06:05:48 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:38:01 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 
 This check uses the network — it sends requests to the addresses you give.
@@ -1520,7 +1526,7 @@ Checking 1 URL(s) — requests are 2 seconds apart, up to 10 seconds per URL.
 What the headers say may differ from what is installed.
 URL checks never say "clear" — confirm on that server with remedy's PHP2Shell, PHP session and Apache HTTP/2 checks.
 Review needed: there is no basis to call the items listed above not vulnerable.
-Report: /tmp/console-capture/scan-all/net-out/remedy-net-url-20261228T060548Z-450d2dce0f6d7724.json
+Report: /tmp/console-capture/scan-all/net-out/remedy-net-url-20261228T133801Z-5f2202457ea8fa4d.json
 [exit=6]
 --- 서명 파일(MANIFEST.minisig)을 지운 remedy-net ---
 Notice: no code-signing check on this OS: cannot verify this is the official release. Check the file's checksum
@@ -1528,8 +1534,8 @@ Notice: no code-signing check on this OS: cannot verify this is the official rel
  ESTsecurity Dedicated Cleaner 1.40.0
  PHP2Shell · Apache HTTP/2 remote check (web server headers)  (php2shell-url-check 0.2.0)
 ────────────────────────────────────────────────────────
- Started    : 2026-12-28 06:05:48 UTC
- Machine    : 09e6ab9206ca (linux)
+ Started    : 2026-12-28 13:38:01 UTC
+ Machine    : ebb14a6338c2 (linux)
 
 Error: remedy-net is not signed, so it was not started — check that it came from the vendor.
   (exit code 5: stopped by a safety guard (limit, protected path, signature))
@@ -1541,59 +1547,62 @@ Error: remedy-net is not signed, so it was not started — check that it came fr
 
 [exit=1]
 
-ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28
+ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28.2
 Running with root rights.
 Notice: no code-signing check on Linux. Check the downloaded file's checksum.
 
-What would you like to check? (18 items)
-  1. Quick scan (recommended · 15 items · changes nothing)
-  2. Full scan (16 items · whole disks too · can take a long time)
+What would you like to check? (19 items)
+  1. Quick scan (recommended · 16 items · changes nothing)
+  2. Full scan (17 items · whole disks too · can take a long time)
 
 Recently added
-  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
+  3. CatDV Server check (CVE-2026-156441, CVE-2026-156442) [added Dec 28]
 
 Other items
   4. CWPdoor check (detect only)
   5. CWPdoor Removal
   6. Ebury check (detect only)
-  7. Apache HTTP/2 check (CVE-2026-119618)
-  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  9. Java4Shell check (CVE-2026-114938)
-  10. Log4j check (CVE-2021-44228 and related)
-  11. NFS2ROOT check (CVE-2026-99362)
-  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  13. Node2Shell check (CVE-2026-111497)
-  14. OpenSSH check (CVE-2026-123158, Alpine)
-  15. PHP November security update check (CVE-2026-129474 and 17 more)
-  16. PHP session upload progress setting check (CVE-2026-115560)
-  17. PHP2Shell check (CVE-2026-109618, 109619)
-  18. Post-quantum (PQC) key exchange check (TLS, SSH)
-  19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
-  20. Post-quantum (PQC) key exchange remote check [uses the network]
+  7. LeaderboardCoup check (detect only, malicious AI skills)
+  8. Apache HTTP/2 check (CVE-2026-119618)
+  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  10. Java4Shell check (CVE-2026-114938)
+  11. Log4j check (CVE-2021-44228 and related)
+  12. NFS2ROOT check (CVE-2026-99362)
+  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  14. Node2Shell check (CVE-2026-111497)
+  15. OpenSSH check (CVE-2026-123158, Alpine)
+  16. PHP November security update check (CVE-2026-129474 and 17 more)
+  17. PHP session upload progress setting check (CVE-2026-115560)
+  18. PHP2Shell check (CVE-2026-109618, 109619)
+  19. Post-quantum (PQC) key exchange check (TLS, SSH)
+  20. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  21. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-20): Quick scan — 15 items. Nothing is changed.
+Choose a number (0-21): Quick scan — 16 items. Nothing is changed.
 
-[1/15] LeaderboardCoup check (detect only, malicious AI skills)
-
-Starting scan.
-Scan done : 0 trace(s) · 0 threat(s)
-
-No threat was found.
-
-[2/15] CWPdoor check (detect only)
+[1/16] CatDV Server check (CVE-2026-156441, CVE-2026-156442)
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261228T060548Z  (artifacts.json · scan.json · plan.json)
+Scan done : 0 trace(s) · 0 vulnerable
+  Info: the subject of this check is not on this machine - all 1 declared roots are absent: /usr/local/catdvServer
+        Please also confirm the paths are not simply wrong.
+
+No vulnerability was found.
+
+[2/16] CWPdoor check (detect only)
+
+Starting scan.
+Output    : /tmp/console-capture/scan-all/pkg/out/20261228T133801Z  (artifacts.json · scan.json · plan.json)
 Scan done : 2 trace(s) · 1 threat(s)
    1. /usr/local/cwpsrv/bin/cwpsrv
 
 Threat found, not treated.
 
-[3/15] CWPdoor Removal
+[3/16] CWPdoor Removal
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261228T060548Z-2  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261228T133801Z-2  (artifacts.json · scan.json · plan.json)
 Scan done : 3 trace(s) · 1 threat(s)
 If treated, 4 action(s) will run (nothing is changed now):
    1. Stop service  /lib/systemd/system/cwpsrv.service
@@ -1607,14 +1616,21 @@ If treated, 4 action(s) will run (nothing is changed now):
 
 Threat found, not treated.
 
-[4/15] Ebury check (detect only)
+[4/16] Ebury check (detect only)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 threat(s)
 
 No threat was found.
 
-[5/15] Apache HTTP/2 check (CVE-2026-119618)
+[5/16] LeaderboardCoup check (detect only, malicious AI skills)
+
+Starting scan.
+Scan done : 0 trace(s) · 0 threat(s)
+
+No threat was found.
+
+[6/16] Apache HTTP/2 check (CVE-2026-119618)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
@@ -1623,80 +1639,78 @@ Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[6/15] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+[7/16] EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
 
 Starting scan.
-Output    : /tmp/console-capture/scan-all/pkg/out/20261228T060549Z  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261228T133802Z  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 vulnerable
   Note: 'not vulnerable' cannot be concluded, for these reasons:
      - this machine's firmware (BIOS/UEFI) could not be read (a container, WSL, or a machine that does not expose firmware information) - in a container, check on its host. Otherwise check the server vendor's CVE-2026-97631 advisory for the firmware, and until it is fixed turn off unused network boot (PXE) in the firmware settings
 
 Review needed: there is no basis to call the items listed above not vulnerable.
 
-[7/15] Java4Shell check (CVE-2026-114938)
+[8/16] Java4Shell check (CVE-2026-114938)
 
 Starting scan.
-Scanning · files · 2254 folders · 16315 entries · 0 processed · root 2/2 · 5s elapsed · …es.io-1949cf8c6b5b557f/aws-lc-sys-0.47.0/aws-lc/crypto/hrss
-Scanning · files · 4400 folders · 31834 entries · 0 processed · root 2/2 · 10s elapsed · …dex.crates.io-1949cf8c6b5b557f/image-0.25.10/src/codecs/bmp
-Scanning · files · 6219 folders · 43835 entries · 0 processed · root 2/2 · 15s elapsed · …try/src/index.crates.io-1949cf8c6b5b557f/png-0.18.1/benches
-Scanning · files · 8259 folders · 58467 entries · 0 processed · root 2/2 · 20s elapsed · ….io-1949cf8c6b5b557f/toml_parser-1.1.7+spec-1.1.0/src/lexer
-Scanning · files · 9914 folders · 71220 entries · 0 processed · root 2/2 · 25s elapsed · …b557f/windows-0.57.0/src/Windows/Win32/System/WinRT/Display
-Scanning · files · 11164 folders · 73790 entries · 0 processed · root 2/2 · 30s elapsed · …dows-0.62.2/src/Windows/Win32/Storage/DistributedFileSystem
-Scanning · files · 12579 folders · 77071 entries · 0 processed · root 2/2 · 35s elapsed · …windows-sys-0.61.2/src/Windows/Win32/System/Diagnostics/Etw
+Scanning · files · 3418 folders · 24540 entries · 0 processed · root 2/2 · 5s elapsed · …1949cf8c6b5b557f/defmt-macros-1.1.0/src/function_like/write
+Scanning · files · 6318 folders · 44410 entries · 0 processed · root 2/2 · 10s elapsed · …dex.crates.io-1949cf8c6b5b557f/prettyplease-0.2.37/examples
+Scanning · files · 9110 folders · 63882 entries · 0 processed · root 2/2 · 15s elapsed · …ayland-protocols-0.32.13/protocols/staging/ext-data-control
+Scanning · files · 11138 folders · 73798 entries · 0 processed · root 2/2 · 20s elapsed · …rc/Windows/Win32/NetworkManagement/WindowsConnectionManager
+Scanning · evaluating · 13387 folders · 83561 entries · 5317 processed · 25s elapsed
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[8/15] NFS2ROOT check (CVE-2026-99362)
+[9/16] NFS2ROOT check (CVE-2026-99362)
 
 Starting scan.
 Scan done : 1 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[9/15] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+[10/16] nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[10/15] Node2Shell check (CVE-2026-111497)
+[11/16] Node2Shell check (CVE-2026-111497)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[11/15] OpenSSH check (CVE-2026-123158, Alpine)
+[12/16] OpenSSH check (CVE-2026-123158, Alpine)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[12/15] PHP November security update check (CVE-2026-129474 and 17 more)
+[13/16] PHP November security update check (CVE-2026-129474 and 17 more)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[13/15] PHP session upload progress setting check (CVE-2026-115560)
+[14/16] PHP session upload progress setting check (CVE-2026-115560)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[14/15] PHP2Shell check (CVE-2026-109618, 109619)
+[15/16] PHP2Shell check (CVE-2026-109618, 109619)
 
 Starting scan.
 Scan done : 0 trace(s) · 0 vulnerable
 
 No vulnerability was found.
 
-[15/15] Post-quantum (PQC) key exchange check (TLS, SSH)
+[16/16] Post-quantum (PQC) key exchange check (TLS, SSH)
 
 Starting scan.
 Scan done : 1 trace(s) · 0 not applied
@@ -1704,7 +1718,7 @@ Scan done : 1 trace(s) · 0 not applied
 No unapplied item was found.
 
 ────────────────────────────────────────────────────────
-Quick scan results — 15 items · found 2 · needs review 1 · no changes
+Quick scan results — 16 items · found 2 · needs review 1 · no changes
   CWPdoor check (detect only) — Threat found, not treated.
     Must do: Treat it with CWPdoor Removal.
              Reinstall the latest CWP panel from the vendor and start it.
@@ -1714,7 +1728,7 @@ Quick scan results — 15 items · found 2 · needs review 1 · no changes
              Change all panel credentials.
              Then check that ss -axp | grep integrity prints nothing.
   EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631) — Review needed: there is no basis to call the items listed above not vulnerable.
-  The other 12 — nothing found 12 · not applicable 0
+  The other 13 — nothing found 13 · not applicable 0
   1 item(s) left out — full scan only (it reads whole disks)
   2 item(s) left out — not run (a remote check runs only when you pick that item and enter the addresses)
 
@@ -1727,38 +1741,39 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-2): 
-ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28
+ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28.2
 Running with root rights.
 
-What would you like to check? (18 items)
-  1. Quick scan (recommended · 15 items · changes nothing)
-  2. Full scan (16 items · whole disks too · can take a long time)
+What would you like to check? (19 items)
+  1. Quick scan (recommended · 16 items · changes nothing)
+  2. Full scan (17 items · whole disks too · can take a long time)
 
 Recently added
-  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
+  3. CatDV Server check (CVE-2026-156441, CVE-2026-156442) [added Dec 28]
 
 Other items
   4. CWPdoor check (detect only)
   5. CWPdoor Removal
   6. Ebury check (detect only)
-  7. Apache HTTP/2 check (CVE-2026-119618)
-  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  9. Java4Shell check (CVE-2026-114938)
-  10. Log4j check (CVE-2021-44228 and related)
-  11. NFS2ROOT check (CVE-2026-99362)
-  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  13. Node2Shell check (CVE-2026-111497)
-  14. OpenSSH check (CVE-2026-123158, Alpine)
-  15. PHP November security update check (CVE-2026-129474 and 17 more)
-  16. PHP session upload progress setting check (CVE-2026-115560)
-  17. PHP2Shell check (CVE-2026-109618, 109619)
-  18. Post-quantum (PQC) key exchange check (TLS, SSH)
-  19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
-  20. Post-quantum (PQC) key exchange remote check [uses the network]
-  21. Treat everything found (1 item(s) · shows the changes first)
+  7. LeaderboardCoup check (detect only, malicious AI skills)
+  8. Apache HTTP/2 check (CVE-2026-119618)
+  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  10. Java4Shell check (CVE-2026-114938)
+  11. Log4j check (CVE-2021-44228 and related)
+  12. NFS2ROOT check (CVE-2026-99362)
+  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  14. Node2Shell check (CVE-2026-111497)
+  15. OpenSSH check (CVE-2026-123158, Alpine)
+  16. PHP November security update check (CVE-2026-129474 and 17 more)
+  17. PHP session upload progress setting check (CVE-2026-115560)
+  18. PHP2Shell check (CVE-2026-109618, 109619)
+  19. Post-quantum (PQC) key exchange check (TLS, SSH)
+  20. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  21. Post-quantum (PQC) key exchange remote check [uses the network]
+  22. Treat everything found (1 item(s) · shows the changes first)
   0. Quit
 
-Choose a number (0-21): Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.
+Choose a number (0-22): Treat everything found — 1 item(s) are scanned again and every change is shown; one 'yes' then treats them all.
 
 [1/1] CWPdoor Removal
 
@@ -1797,7 +1812,7 @@ Starting scan.
 
   Note: 1 declared item(s) could not be resolved:
      - '/usr/local/cwpsrv/bin/cwpsrv' does not exist
-Output    : /tmp/console-capture/scan-all/pkg/out/20261228T060628Z  (artifacts.json · scan.json · plan.json)
+Output    : /tmp/console-capture/scan-all/pkg/out/20261228T133828Z-2  (artifacts.json · scan.json · plan.json)
 Scan done : 0 trace(s) · 0 threat(s)
 
 No threat was found.
@@ -1822,37 +1837,38 @@ If needed
   0. Back to the menu (Enter)
 
 Choose a number (0-3): 
-ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28
+ESTsecurity Dedicated Cleaner 1.40.0 · rules 2026.12.28.2
 Running with root rights.
 
-What would you like to check? (18 items)
-  1. Quick scan (recommended · 15 items · changes nothing)
-  2. Full scan (16 items · whole disks too · can take a long time)
+What would you like to check? (19 items)
+  1. Quick scan (recommended · 16 items · changes nothing)
+  2. Full scan (17 items · whole disks too · can take a long time)
 
 Recently added
-  3. LeaderboardCoup check (detect only, malicious AI skills) [added Dec 24]
+  3. CatDV Server check (CVE-2026-156441, CVE-2026-156442) [added Dec 28]
 
 Other items
   4. CWPdoor check (detect only)
   5. CWPdoor Removal
   6. Ebury check (detect only)
-  7. Apache HTTP/2 check (CVE-2026-119618)
-  8. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
-  9. Java4Shell check (CVE-2026-114938)
-  10. Log4j check (CVE-2021-44228 and related)
-  11. NFS2ROOT check (CVE-2026-99362)
-  12. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
-  13. Node2Shell check (CVE-2026-111497)
-  14. OpenSSH check (CVE-2026-123158, Alpine)
-  15. PHP November security update check (CVE-2026-129474 and 17 more)
-  16. PHP session upload progress setting check (CVE-2026-115560)
-  17. PHP2Shell check (CVE-2026-109618, 109619)
-  18. Post-quantum (PQC) key exchange check (TLS, SSH)
-  19. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
-  20. Post-quantum (PQC) key exchange remote check [uses the network]
+  7. LeaderboardCoup check (detect only, malicious AI skills)
+  8. Apache HTTP/2 check (CVE-2026-119618)
+  9. EDK II PXE check - server firmware and OVMF VM firmware (CVE-2026-97631)
+  10. Java4Shell check (CVE-2026-114938)
+  11. Log4j check (CVE-2021-44228 and related)
+  12. NFS2ROOT check (CVE-2026-99362)
+  13. nginx2root check (CVE-2026-123007, CVE-2026-123634, CVE-2026-123633, CVE-2026-121810, CVE-2026-113425)
+  14. Node2Shell check (CVE-2026-111497)
+  15. OpenSSH check (CVE-2026-123158, Alpine)
+  16. PHP November security update check (CVE-2026-129474 and 17 more)
+  17. PHP session upload progress setting check (CVE-2026-115560)
+  18. PHP2Shell check (CVE-2026-109618, 109619)
+  19. Post-quantum (PQC) key exchange check (TLS, SSH)
+  20. PHP2Shell · Apache HTTP/2 remote check (web server headers) [uses the network]
+  21. Post-quantum (PQC) key exchange remote check [uses the network]
   0. Quit
 
-Choose a number (0-20): Exiting.
+Choose a number (0-21): Exiting.
 
 ########## 끝
 
