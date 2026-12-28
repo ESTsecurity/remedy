@@ -2,10 +2,10 @@
 # 룰: nfs2root-check — 묶어 낸 출시(ci/batch.sh)가 바뀐 룰의 필수 점검 ① 로 이 하네스를 찾는다(--bin · --plugins · --out)
 # 이미지: debian:13 debian:12 ubuntu:24.04 fedora:44 almalinux:9 alpine:3.22
 # rc 묶음: nfs2root
-# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 354칸 — 지금 도는 커널과 이은 커널 패키지의 판 · 배포판마다의 고친 첫 판과 바로 앞 판(표 길 216칸) · NFS 서버 패키지 · 배포판 갈래
+# 하네스 표: WSL · docker(경우마다 네트워크 없는 컨테이너) · python3 | NFS2ROOT 점검의 판정 575칸 — 지금 도는 커널과 이은 커널 패키지의 판 · 배포판마다의 고친 첫 판과 바로 앞 판(표 길 437칸) · NFS 서버 패키지 · 배포판 갈래
 # NFS2ROOT 점검 룰(nfs2root-check)을 배포판 컨테이너에서 잰다(2026-11-26 · 0.1.0 — 이 룰의 첫 하네스 · 0.2.0 에서 stretch ·
 # Ubuntu 24.04 HWE · RHEL 8.10 칸을 더했다 · 0.3.0 에서 지금 도는 커널로 판정하는 룰을 두 길로 잰다 · 0.4.0 에서 배포판마다의
-# 고친 첫 버전과 바로 앞 버전을 재는 표 길을 더했다).
+# 고친 첫 버전과 바로 앞 버전을 재는 표 길을 더했다 · 0.5.0 에서 Ubuntu 14.04 ~ 24.04 의 지원 중인 갈래를 표에 더했다).
 #
 # 호스트(WSL · 러너)에서, 저장소 루트:
 #
@@ -39,7 +39,7 @@
 # - **(나) evaluate 주입 길** — 컨테이너에서 `remedy collect` → 호스트에서 `python3 -I -X utf8` 로 결과 파일의 `kernel` 배열만
 #   갈아 끼움 → 호스트에서 `remedy evaluate`. 룰 머리 주석의 판정 표 행마다 칸을 둔다. 칸 id 는 0.2.0 그대로이고, 두 판이 함께
 #   깔린 칸은 a(영향 판으로 돎) · b(고친 판으로 돎)로 나눴다.
-# - **(다) 표 길 `표-*`** — 배포판마다의 고친 첫 버전(0)과 바로 앞 버전(2)을 잰다(0.4.0). 고친 버전의
+# - **(다) 표 길 `표-*`** — 배포판마다의 고친 첫 버전(0)과 바로 앞 버전(2), 고친 버전이 아직 없거나 가르지 못하는 갈래(6)를 잰다(0.4.0). 고친 버전의
 #   근거는 룰 폴더의 RELEASE.md 표이고, 앞 버전과 그 밖의 버전은 배포판 저장소에 실제로 있던 것이다(PTF 칸의 끝 번호만 꾸몄다).
 #   배포판마다 컨테이너 하나에 표의 커널 기록을 모두 더해 collect 를 한 번 하고, 줄마다 지금 도는 커널만 갈아 끼워 evaluate
 #   한다 — 다른 버전 수십 개가 함께 깔려 있어도 지금 도는 커널 하나로 판정하는지도 함께 잰다.
@@ -63,14 +63,14 @@
 #   가   scan 실물 42 — 문이 닫힘 D6 · R2 0 · 대상 없음 N1 0(화면에 '점검 대상이 이 기계에 없습니다') · 문이 열린 0.2.0 칸
 #        D1 ~ D11(D6 밖) · U1 ~ U7 · F1 ~ F5 · R1 · R3 ~ R8 · A1 · A2 모두 6 · 자리 채우기 TD2 2 · TD1 6 · TU1 6 · TU2 6 ·
 #        TU3 ~ TU6(지원이 끝난 Ubuntu 계열)은 호스트 커널의 이름이 Ubuntu 의 갈래면 2(러너의 `-azure`) · 아니면 6(WSL)
-#   나   주입 87 — 판정 표의 행마다(번호는 아래 `나` 의 묶음 번호이고, 룰 머리 표의 행 차례가 아니다. 1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D4 · D8 · D10 · D11 · D13 · U3 · U4 · U6 ·
-#        U7a · F2 · F3a · F5a · F7b · R1 · R3 · R6 · R7 · R8a · R9 · R12b · L2 · L4 · L5 / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 ·
-#        R5 · R8b · R10 · R11 · R12a · F7a · L9a · L9b · L9c / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 · B7 · B7e / 6 D9a · D12 · D14 · U1 · U5 · U7b · U8 · F4 · C1 · C2 ·
+#   나   주입 87 — 판정 표의 행마다(번호는 아래 `나` 의 묶음 번호이고, 룰 머리 표의 행 차례가 아니다. 1 D6 · R2 · D6b · L3c / 2 K3 · K4 / 3 D2 · D3a · D4 · D8 · D10 · D11 · D13 · U1 · U3 · U4 · U5 · U6 ·
+#        U7a · U7b · F2 · F3a · F5a · F7b · R1 · R3 · R6 · R7 · R8a · R9 · R12b · L2 · L4 · L5 / 4 D1 · D3b · D5 · D9b · U2 · F1 · F3b · F5b · F6 · R4 ·
+#        R5 · R8b · R10 · R11 · R12a · F7a · L9a · L9b · L9c / 5a B2 / 5b B1 · B3 · B4 · B5 · B6 · B7 · B7e / 6 D9a · D12 · D14 · U8 · F4 · C1 · C2 ·
 #        C3 · C4 / 7 L3a · L3b / 8 A2 · A3 / 9 A1 · A4 / 10 A5 · A6 · A7 · A8 · D7 · K1 · K2 · K5 · L6 · L7 · L8)
 #        D6b · L3c 는 문이 닫힌 기계에서 넷째 · 셋째 확인 필요 줄이 서지 않는지, B5 · B6 은 빌드 대조의 끝 글자(` (` · `-`)가
 #        앞자리가 같은 판을 맞다고 보지 않는지, B7 · B7e 는 판으로만 이은 dpkg 커널(B7e 는 epoch 가 붙은 판)도 넷째 줄을 받는지,
 #        A7 · A8 은 apk 커널 없이 Alpine 꼴 커널로 돌 때 잇지 못함 줄이 서는지 본다
-#   다   표 216 — Debian · Ubuntu(26.04 와 26.10 · 24.04) · RHEL · AlmaLinux · Rocky · Oracle · Amazon · SUSE 상자 아홉
+#   다   표 437 — Debian · Ubuntu(26.04 와 26.10 · 24.04 · 22.04 · 20.04 · 18.04 · 16.04 · 14.04) · RHEL · AlmaLinux · Rocky · Oracle · Amazon · SUSE 상자 열넷
 #   S    화면 · 결과 3 — S1 2 칸의 감지 줄 아래 '지금 도는' 영향 판 문구(Debian 가-TD2 · 상류 F2 · 지원 끝 U4 · Ubuntu
 #        표-u26.04-앞 · RHEL R3 · 다시 짓는 배포판 R1 · Amazon L2 · SUSE L5 · Alpine A2) · S2 확인 필요 까닭 넷(결과 파일 — 잇지 못함 까닭은 완화 문장까지 · 이은 칸에는 잇지 못함 까닭이
 #        없다) · S3 대상이 있는 0 칸의 화면에 '점검 대상이 이 기계에 없습니다' 가 없다
@@ -139,7 +139,7 @@ skip() {
     done
 }
 # 칸 수까지 본다 — 경우를 짓다 멈추면 남은 경우가 조용히 사라지고 "실패 0" 이 남는다.
-EXPECTED=354 # P 5 · 가 42 · 나 87 · 다 216 · S 3 · V 1
+EXPECTED=575 # P 5 · 가 42 · 나 87 · 다 437 · S 3 · V 1
 verdict() {
     local pass fail
     pass=$(awk -F"$TAB" '$2 == 1' "$OUT/checks.tsv" | wc -l)
@@ -650,6 +650,12 @@ na_case U4 ubuntu2404-nfs 2 "$HWE614" "$(k_ub 6.14.0-37-generic 6.14.0-37.37~24.
 na_case U6 ubuntu2404-nfs 2 "$UB617" "$(k_ub 6.17.0-41-generic 6.17.0-41.41 6.17.8)" "nfs_server ubuntu_eol run_ub_sig_ok" "25.10 의 6.17.0-41.41 로 돎 — 지원 끝"
 na_case U7a ubuntu2404-nfs 2 "$HWE617 && $HWE70" "$K_HWE617" "nfs_server ubuntu_eol run_ub_sig_ok" \
     "HWE 6.17 과 7.0 이 함께 · 6.17 로 돎"
+na_case U7b ubuntu2404-nfs 2 "$HWE617 && $HWE70" "$K_HWE70" "nfs_server ubuntu_known ubuntu_vulnerable run_ub_sig_ok !ubuntu_eol" \
+    "HWE 6.17 과 7.0 이 함께 · 고친 버전보다 낮은 7.0 으로 돎"
+na_case U1 ubuntu2404-nfs 2 "$UB68" "$(k_ub 6.8.0-151-generic 6.8.0-151.151 6.8.12)" "nfs_server ubuntu_known ubuntu_vulnerable run_ub_sig_ok" \
+    "Ubuntu 24.04 · 6.8.0-151.151 로 돎 — 고친 버전 6.8.0-163.163 아래"
+na_case U5 ubuntu2404-nfs 2 "$HWE70" "$K_HWE70" "nfs_server ubuntu_known ubuntu_vulnerable run_ub_sig_ok" \
+    "24.04 HWE 7.0 · 7.0.0-44.44~24.04.1 로 돎 — 고친 버전 7.0.0-56.56~24.04.1 아래"
 na_case F2 fedora44-nfs 2 "$F_EOL && sh /b/rpm-add.sh kernel-modules 7.2.15 200.fc43" "$(k_rpm 7.2.15-200.fc43.x86_64)" \
     "nfs_server run_linked upstream_vulnerable" "Fedora 7.2.15(kernel-core · kernel-modules)로 돎"
 na_case F3a fedora44-nfs 2 "$F_OLD && $F_FIX" "$(k_rpm 7.3.1-300.fc45.x86_64)" "nfs_server upstream_vulnerable !upstream_fixed" \
@@ -739,11 +745,8 @@ na_case D14 debian12-nfs 6 "sh /b/deb-add.sh linux-image-6.1.0-rpi9-rpi-v8 1:6.1
     "nfs_server debian_unknown !debian_fixed" "Raspberry Pi 꼴 1:6.1.192-3+rpt1 — 개정을 따로 매겨 Debian 의 고침이 들었는지 모른다"
 na_case D9a debian13-nfs 6 "$PMX" "$(k_raw 6.14.8-2-pve '#1 SMP PREEMPT_DYNAMIC PMX 6.14.8-2 (2026-11-20)')" \
     "nfs_server run_linked proxmox_kernel !debian_fixed" "Proxmox 커널 6.14.8-2-pve 로 돎 · Debian 고친 판이 함께"
-na_case U1 ubuntu2404-nfs 6 "$UB68" "$(k_ub 6.8.0-151-generic 6.8.0-151.151 6.8.12)" "nfs_server dpkg_backport run_ub_sig_ok !ubuntu_known" "Ubuntu 24.04 · 6.8.0-151.151 로 돎"
-na_case U5 ubuntu2404-nfs 6 "$HWE70" "$K_HWE70" "nfs_server dpkg_backport !ubuntu_known" "24.04 HWE 7.0 · 7.0.0-44.44~24.04.1 로 돎 — 26.04 의 같은 번호와 갈라야 한다"
 na_case U8 ubuntu2404-nfs 6 "sh /b/deb-add.sh linux-image-6.14.0-1015-nvidia 6.14.0-1015.15 linux-signed-nvidia-6.14" \
     "$(k_ub 6.14.0-1015-nvidia 6.14.0-1015.15 6.14.11)" "nfs_server dpkg_backport !ubuntu_eol" "24.04 의 nvidia-6.14 — Ubuntu 의 추적기에 줄이 없다"
-na_case U7b ubuntu2404-nfs 6 "$HWE617 && $HWE70" "$K_HWE70" "nfs_server dpkg_backport !ubuntu_eol" "HWE 6.17 과 7.0 이 함께 · 7.0 으로 돎"
 na_case F4 fedora44-nfs 6 "$F_RC0" "$(k_rpm 7.4.0-0.rc0.20261020git1a2b3c4.1.fc46.x86_64)" "nfs_server fedora_rc0" "rawhide 병합 창 7.4.0-0.rc0 으로 돎"
 # RHEL 의 꼬리(`.el9_9`)가 아닌 것은 번호 체계가 다르다 — 고치지 않은 765.el9 · 284.el10 이 RHEL 의 고친 번호보다 높다.
 na_case C1 alma9-nfs 6 "$CENT9" "$(k_rpm 5.14.0-765.el9.x86_64)" "nfs_server run_linked rpm_backport !rebuild_known !rhel_known" "CentOS Stream 9 · 5.14.0-765.el9 로 돎"
@@ -848,6 +851,12 @@ tbl ubuntu26 ubuntu2404-nfs ubuntu : <<'ROWS'
 표-u26.10-oracle-앞|2|ub|linux-image-7.3.0-1005-oracle|7.3.0-1005.5||7.3.0-1005-oracle||
 표-u26.10-gcp-고침|0|ub|linux-image-7.3.0-1008-gcp|7.3.0-1008.8||7.3.0-1008-gcp||추적기
 표-u26.10-gcp-앞|2|ub|linux-image-7.3.0-1005-gcp|7.3.0-1005.5||7.3.0-1005-gcp||
+표-u26.04-oracle-고침|0|ub|linux-image-7.0.0-1021-oracle|7.0.0-1021.25||7.0.0-1021-oracle||USN-9897-1
+표-u26.04-oracle-앞|2|ub|linux-image-7.0.0-1017-oracle|7.0.0-1017.21||7.0.0-1017-oracle||
+표-u26.10-raspi-고침|0|ub|linux-image-7.3.0-1009-raspi|7.3.0-1009.9||7.3.0-1009-raspi||USN-9894-1
+표-u26.10-raspi-앞|2|ub|linux-image-7.3.0-1004-raspi|7.3.0-1004.4||7.3.0-1004-raspi||
+표-u26.04-vmware-고침|0|ub|linux-image-7.0.0-1011-vmware|7.0.0-1011.11||7.0.0-1011-vmware||USN-9897-1
+표-u26.04-vmware-앞|2|ub|linux-image-7.0.0-1007-vmware|7.0.0-1007.7||7.0.0-1007-vmware||
 ROWS
 tbl ubuntu24 ubuntu2404-nfs ubuntu : <<'ROWS'
 표-u24.04-aws-7.0-고침|0|ub|linux-image-7.0.0-1021-aws|7.0.0-1021.22~24.04.1||7.0.0-1021-aws||USN-9766-1
@@ -865,6 +874,231 @@ tbl ubuntu24 ubuntu2404-nfs ubuntu : <<'ROWS'
 표-tuxedo-6.5|6|ub|linux-image-6.5.0-10043-tuxedo|6.5.0-10043.47||6.5.0-10043-tuxedo|dpkg_backport !ubuntu_eol|같은 번호 꼴로 Ubuntu 가 아닌 곳이 지은 커널
 표-u22.04-lowlatency-64k|2|ub|linux-image-6.5.0-45-lowlatency-64k|6.5.0-45.45.1~22.04.1||6.5.0-45-lowlatency-64k|ubuntu_eol !ubuntu_vulnerable|지원이 끝난 계열
 표-tuxedo-6.17|6|ub|linux-image-6.17.0-124040-tuxedo|6.17.0-124040.40~24.04.1tux1||6.17.0-124040-tuxedo|dpkg_backport !ubuntu_eol|Ubuntu 가 아닌 곳이 다시 지은 커널
+표-u24.04-고침|0|ub|linux-image-6.8.0-163-generic|6.8.0-163.163||6.8.0-163-generic||USN-9900-1
+표-u24.04-앞|2|ub|linux-image-6.8.0-155-generic|6.8.0-155.155||6.8.0-155-generic||
+표-u24.04-hwe-7.0-고침|0|ub|linux-image-7.0.0-56-generic|7.0.0-56.56~24.04.1||7.0.0-56-generic||USN-9898-1
+표-u24.04-hwe-7.0-앞|2|ub|linux-image-7.0.0-44-generic|7.0.0-44.44~24.04.1||7.0.0-44-generic||
+표-u24.04-aws-고침|0|ub|linux-image-6.8.0-1076-aws|6.8.0-1076.82||6.8.0-1076-aws||USN-9900-1
+표-u24.04-aws-앞|2|ub|linux-image-6.8.0-1073-aws|6.8.0-1073.79||6.8.0-1073-aws||
+표-u24.04-azure-고침|0|ub|linux-image-6.8.0-1078-azure|6.8.0-1078.87||6.8.0-1078-azure||USN-9900-1
+표-u24.04-azure-앞|2|ub|linux-image-6.8.0-1077-azure|6.8.0-1077.86||6.8.0-1077-azure||
+표-u24.04-azure-7.0-고침|0|ub|linux-image-7.0.0-1027-azure|7.0.0-1027.28~24.04.1||7.0.0-1027-azure||USN-9899-1
+표-u24.04-azure-7.0-앞|2|ub|linux-image-7.0.0-1020-azure|7.0.0-1020.21~24.04.2||7.0.0-1020-azure||
+표-u24.04-azure-fde-고침|0|ub|linux-image-6.8.0-1076-azure-fde|6.8.0-1076.83||6.8.0-1076-azure-fde||USN-9900-1
+표-u24.04-azure-fde-앞|2|ub|linux-image-6.8.0-1075-azure-fde|6.8.0-1075.82||6.8.0-1075-azure-fde||
+표-u24.04-fips-고침|0|ub|linux-image-6.8.0-163-fips|6.8.0-163.163+fips1||6.8.0-163-fips||USN-9901-1 · Pro(공지대로)
+표-u24.04-fips-앞|2|ub|linux-image-6.8.0-155-fips|6.8.0-155.155+fips1||6.8.0-155-fips||
+표-u24.04-aws-fips-고침|0|ub|linux-image-6.8.0-1076-aws-fips|6.8.0-1076.82+fips1||6.8.0-1076-aws-fips||USN-9901-1 · Pro(공지대로)
+표-u24.04-aws-fips-앞|2|ub|linux-image-6.8.0-1073-aws-fips|6.8.0-1073.79+fips1||6.8.0-1073-aws-fips||
+표-u24.04-azure-fips-고침|0|ub|linux-image-6.8.0-1078-azure-fips|6.8.0-1078.87+fips1||6.8.0-1078-azure-fips||USN-9900-1 · Pro(공지대로)
+표-u24.04-azure-fips-앞|2|ub|linux-image-6.8.0-1077-azure-fips|6.8.0-1077.86+fips1||6.8.0-1077-azure-fips||
+표-u24.04-gcp-fips-고침|0|ub|linux-image-6.8.0-1081-gcp-fips|6.8.0-1081.88+fips1||6.8.0-1081-gcp-fips||USN-9900-1 · Pro(공지대로)
+표-u24.04-gcp-fips-앞|2|ub|linux-image-6.8.0-1077-gcp-fips|6.8.0-1077.85+fips1||6.8.0-1077-gcp-fips||
+표-u24.04-gcp-고침|0|ub|linux-image-6.8.0-1081-gcp|6.8.0-1081.88||6.8.0-1081-gcp||USN-9900-1
+표-u24.04-gcp-앞|2|ub|linux-image-6.8.0-1077-gcp|6.8.0-1077.85||6.8.0-1077-gcp||
+표-u24.04-gke-고침|0|ub|linux-image-6.8.0-1075-gke|6.8.0-1075.85||6.8.0-1075-gke||USN-9900-1
+표-u24.04-gke-앞|2|ub|linux-image-6.8.0-1072-gke|6.8.0-1072.82||6.8.0-1072-gke||
+표-u24.04-gkeop-고침|0|ub|linux-image-6.8.0-1060-gkeop|6.8.0-1060.64||6.8.0-1060-gkeop||USN-9900-1
+표-u24.04-gkeop-앞|2|ub|linux-image-6.8.0-1057-gkeop|6.8.0-1057.61||6.8.0-1057-gkeop||
+표-u24.04-ibm-고침|0|ub|linux-image-6.8.0-1076-ibm|6.8.0-1076.77||6.8.0-1076-ibm||USN-9901-1
+표-u24.04-ibm-앞|2|ub|linux-image-6.8.0-1073-ibm|6.8.0-1073.74||6.8.0-1073-ibm||
+표-u24.04-lowlatency-고침|0|ub|linux-image-6.8.0-163-lowlatency|6.8.0-163.163.1||6.8.0-163-lowlatency||USN-9900-1
+표-u24.04-lowlatency-앞|2|ub|linux-image-6.8.0-155-lowlatency|6.8.0-155.155.1||6.8.0-155-lowlatency||
+표-u24.04-nvidia-고침|0|ub|linux-image-6.8.0-1073-nvidia|6.8.0-1073.78||6.8.0-1073-nvidia||USN-9900-1
+표-u24.04-nvidia-앞|2|ub|linux-image-6.8.0-1070-nvidia|6.8.0-1070.74||6.8.0-1070-nvidia||
+표-u24.04-nvidia-lowlatency-고침|0|ub|linux-image-6.8.0-1073-nvidia-lowlatency|6.8.0-1073.78.1||6.8.0-1073-nvidia-lowlatency||USN-9900-1
+표-u24.04-nvidia-lowlatency-앞|2|ub|linux-image-6.8.0-1070-nvidia-lowlatency|6.8.0-1070.74.1||6.8.0-1070-nvidia-lowlatency||
+표-u24.04-nvidia-tegra-고침|0|ub|linux-image-6.8.0-1043-nvidia-tegra|6.8.0-1043.44||6.8.0-1043-nvidia-tegra||USN-9922-1
+표-u24.04-nvidia-tegra-앞|2|ub|linux-image-6.8.0-1042-nvidia-tegra|6.8.0-1042.43||6.8.0-1042-nvidia-tegra||
+표-u24.04-oracle-고침|0|ub|linux-image-6.8.0-1074-oracle|6.8.0-1074.78||6.8.0-1074-oracle||USN-9901-1
+표-u24.04-oracle-앞|2|ub|linux-image-6.8.0-1071-oracle|6.8.0-1071.75||6.8.0-1071-oracle||
+표-u24.04-realtime-고침|0|ub|linux-image-6.8.1-1069-realtime|6.8.1-1069.70||6.8.1-1069-realtime||USN-9903-1 · Pro(공지대로)
+표-u24.04-realtime-앞|2|ub|linux-image-6.8.1-1065-realtime|6.8.1-1065.66||6.8.1-1065-realtime||
+표-u24.04-vmware-고침|0|ub|linux-image-6.8.0-1015-vmware|6.8.0-1015.15||6.8.0-1015-vmware||USN-9904-1
+표-u24.04-vmware-앞|2|ub|linux-image-6.8.0-1011-vmware|6.8.0-1011.11||6.8.0-1011-vmware||
+표-u24.04-xilinx-고침|0|ub|linux-image-6.8.0-1047-xilinx|6.8.0-1047.48||6.8.0-1047-xilinx||USN-9905-1
+표-u24.04-xilinx-앞|2|ub|linux-image-6.8.0-1036-xilinx|6.8.0-1036.37||6.8.0-1036-xilinx||
+표-u24.04-raspi|6|ub|linux-image-6.8.0-1068-raspi|6.8.0-1068.72||6.8.0-1068-raspi|dpkg_backport !ubuntu_known|고친 버전이 아직 없는 갈래
+표-u24.04-raspi-realtime|6|ub|linux-image-6.8.0-2056-raspi-realtime|6.8.0-2056.58||6.8.0-2056-raspi-realtime|dpkg_backport !ubuntu_known|고친 버전이 아직 없는 갈래 — realtime 의 번호로 견주지 않는다
+표-u24.04-azure-nvidia|6|ub|linux-image-6.8.0-1039-azure-nvidia|6.8.0-1039.42||6.8.0-1039-azure-nvidia|dpkg_backport !ubuntu_known|고친 버전이 아직 없는 갈래 — nvidia 의 번호로 견주지 않는다
+표-u24.04-riscv|6|ub|linux-image-6.8.0-60-generic|6.8.0-60.63.1||6.8.0-60-generic|dpkg_backport !ubuntu_known|riscv — generic 과 이름이 같고 버전의 꼴이 다르다
+표-u24.04-riscv-7.0|6|ub|linux-image-7.0.0-43-generic|7.0.0-43.43.1~24.04.2||7.0.0-43-generic|dpkg_backport !ubuntu_known|riscv — HWE 7.0 과 이름이 같고 버전의 꼴이 다르다
+ROWS
+tbl ubuntu22 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u22.04-고침|0|ub|linux-image-5.15.0-217-generic|5.15.0-217.227||5.15.0-217-generic||USN-9907-1
+표-u22.04-앞|2|ub|linux-image-5.15.0-208-generic|5.15.0-208.218||5.15.0-208-generic||
+표-u22.04-hwe-6.8-고침|0|ub|linux-image-6.8.0-163-generic|6.8.0-163.163~22.04.1||6.8.0-163-generic||USN-9902-1
+표-u22.04-hwe-6.8-앞|2|ub|linux-image-6.8.0-149-generic|6.8.0-149.149~22.04.1||6.8.0-149-generic||
+표-u22.04-aws-6.8-고침|0|ub|linux-image-6.8.0-1076-aws|6.8.0-1076.82~22.04.1||6.8.0-1076-aws||USN-9901-1
+표-u22.04-aws-6.8-앞|2|ub|linux-image-6.8.0-1073-aws|6.8.0-1073.79~22.04.1||6.8.0-1073-aws||
+표-u22.04-azure-고침|0|ub|linux-image-5.15.0-1133-azure|5.15.0-1133.142||5.15.0-1133-azure||USN-9907-1
+표-u22.04-azure-앞|2|ub|linux-image-5.15.0-1130-azure|5.15.0-1130.139||5.15.0-1130-azure||
+표-u22.04-azure-6.8-고침|0|ub|linux-image-6.8.0-1078-azure|6.8.0-1078.87~22.04.1||6.8.0-1078-azure||USN-9900-1
+표-u22.04-azure-6.8-앞|2|ub|linux-image-6.8.0-1077-azure|6.8.0-1077.86~22.04.1||6.8.0-1077-azure||
+표-u22.04-azure-fde-고침|0|ub|linux-image-5.15.0-1130-azure-fde|5.15.0-1130.139||5.15.0-1130-azure-fde||추적기
+표-u22.04-azure-fde-앞|2|ub|linux-image-5.15.0-1129-azure-fde|5.15.0-1129.138||5.15.0-1129-azure-fde||
+표-u22.04-azure-fde-6.8-고침|0|ub|linux-image-6.8.0-1076-azure-fde|6.8.0-1076.83~22.04.1||6.8.0-1076-azure-fde||USN-9900-1
+표-u22.04-azure-fde-6.8-앞|2|ub|linux-image-6.8.0-1075-azure-fde|6.8.0-1075.82~22.04.1||6.8.0-1075-azure-fde||
+표-u22.04-fips-고침|0|ub|linux-image-5.15.0-217-fips|5.15.0-217.227+fips1||5.15.0-217-fips||USN-9907-1 · Pro(공지대로)
+표-u22.04-fips-앞|2|ub|linux-image-5.15.0-208-fips|5.15.0-208.218+fips1||5.15.0-208-fips||
+표-u22.04-aws-fips-고침|0|ub|linux-image-5.15.0-1127-aws-fips|5.15.0-1127.134+fips1||5.15.0-1127-aws-fips||USN-9907-1 · Pro(공지대로)
+표-u22.04-aws-fips-앞|2|ub|linux-image-5.15.0-1124-aws-fips|5.15.0-1124.131+fips1||5.15.0-1124-aws-fips||
+표-u22.04-azure-fips-고침|0|ub|linux-image-5.15.0-1133-azure-fips|5.15.0-1133.142+fips1||5.15.0-1133-azure-fips||USN-9907-1 · Pro(공지대로)
+표-u22.04-azure-fips-앞|2|ub|linux-image-5.15.0-1130-azure-fips|5.15.0-1130.139+fips1||5.15.0-1130-azure-fips||
+표-u22.04-gcp-fips-고침|0|ub|linux-image-5.15.0-1128-gcp-fips|5.15.0-1128.138+fips1||5.15.0-1128-gcp-fips||USN-9907-1 · Pro(공지대로)
+표-u22.04-gcp-fips-앞|2|ub|linux-image-5.15.0-1125-gcp-fips|5.15.0-1125.135+fips1||5.15.0-1125-gcp-fips||
+표-u22.04-gcp-고침|0|ub|linux-image-5.15.0-1128-gcp|5.15.0-1128.138||5.15.0-1128-gcp||USN-9907-1
+표-u22.04-gcp-앞|2|ub|linux-image-5.15.0-1125-gcp|5.15.0-1125.135||5.15.0-1125-gcp||
+표-u22.04-gcp-6.8-고침|0|ub|linux-image-6.8.0-1081-gcp|6.8.0-1081.88~22.04.1||6.8.0-1081-gcp||USN-9900-1
+표-u22.04-gcp-6.8-앞|2|ub|linux-image-6.8.0-1077-gcp|6.8.0-1077.85~22.04.1||6.8.0-1077-gcp||
+표-u22.04-gke-고침|0|ub|linux-image-5.15.0-1123-gke|5.15.0-1123.129||5.15.0-1123-gke||추적기
+표-u22.04-gke-앞|2|ub|linux-image-5.15.0-1120-gke|5.15.0-1120.126||5.15.0-1120-gke||
+표-u22.04-gkeop-고침|0|ub|linux-image-5.15.0-1112-gkeop|5.15.0-1112.120||5.15.0-1112-gkeop||USN-9907-1
+표-u22.04-gkeop-앞|2|ub|linux-image-5.15.0-1107-gkeop|5.15.0-1107.115||5.15.0-1107-gkeop||
+표-u22.04-ibm-고침|0|ub|linux-image-5.15.0-1121-ibm|5.15.0-1121.125||5.15.0-1121-ibm||USN-9907-1
+표-u22.04-ibm-앞|2|ub|linux-image-5.15.0-1118-ibm|5.15.0-1118.122||5.15.0-1118-ibm||
+표-u22.04-ibm-6.8-고침|0|ub|linux-image-6.8.0-1076-ibm|6.8.0-1076.77~22.04.1||6.8.0-1076-ibm||USN-9901-1
+표-u22.04-ibm-6.8-앞|2|ub|linux-image-6.8.0-1073-ibm|6.8.0-1073.74~22.04.1||6.8.0-1073-ibm||
+표-u22.04-intel-iot-realtime-고침|0|ub|linux-image-5.15.0-1117-intel-iot-realtime|5.15.0-1117.121||5.15.0-1117-intel-iot-realtime||USN-9909-1 · Pro(공지대로)
+표-u22.04-intel-iot-realtime-앞|2|ub|linux-image-5.15.0-1113-intel-iot-realtime|5.15.0-1113.117||5.15.0-1113-intel-iot-realtime||
+표-u22.04-lowlatency-hwe-6.8-고침|0|ub|linux-image-6.8.0-163-lowlatency|6.8.0-163.163.1~22.04.1||6.8.0-163-lowlatency||USN-9902-1
+표-u22.04-lowlatency-hwe-6.8-앞|2|ub|linux-image-6.8.0-149-lowlatency|6.8.0-149.149.1~22.04.1||6.8.0-149-lowlatency||
+표-u22.04-nvidia-고침|0|ub|linux-image-5.15.0-1121-nvidia|5.15.0-1121.122||5.15.0-1121-nvidia||USN-9907-1
+표-u22.04-nvidia-앞|2|ub|linux-image-5.15.0-1118-nvidia|5.15.0-1118.119||5.15.0-1118-nvidia||
+표-u22.04-nvidia-6.8-고침|0|ub|linux-image-6.8.0-1073-nvidia|6.8.0-1073.77~22.04.1||6.8.0-1073-nvidia||USN-9906-1
+표-u22.04-nvidia-6.8-앞|2|ub|linux-image-6.8.0-1070-nvidia|6.8.0-1070.74~22.04.1||6.8.0-1070-nvidia||
+표-u22.04-nvidia-tegra-고침|0|ub|linux-image-5.15.0-1079-nvidia-tegra|5.15.0-1079.81||5.15.0-1079-nvidia-tegra||USN-9910-1
+표-u22.04-nvidia-tegra-앞|2|ub|linux-image-5.15.0-1076-nvidia-tegra|5.15.0-1076.78||5.15.0-1076-nvidia-tegra||
+표-u22.04-nvidia-tegra-igx-고침|0|ub|linux-image-5.15.0-1067-nvidia-tegra-igx|5.15.0-1067.67||5.15.0-1067-nvidia-tegra-igx||USN-9911-1
+표-u22.04-nvidia-tegra-igx-앞|2|ub|linux-image-5.15.0-1064-nvidia-tegra-igx|5.15.0-1064.64||5.15.0-1064-nvidia-tegra-igx||
+표-u22.04-oracle-고침|0|ub|linux-image-5.15.0-1126-oracle|5.15.0-1126.132||5.15.0-1126-oracle||USN-9907-1
+표-u22.04-oracle-앞|2|ub|linux-image-5.15.0-1121-oracle|5.15.0-1121.127||5.15.0-1121-oracle||
+표-u22.04-oracle-6.8-고침|0|ub|linux-image-6.8.0-1074-oracle|6.8.0-1074.78~22.04.1||6.8.0-1074-oracle||USN-9900-1
+표-u22.04-oracle-6.8-앞|2|ub|linux-image-6.8.0-1071-oracle|6.8.0-1071.75~22.04.1||6.8.0-1071-oracle||
+표-u22.04-realtime-고침|0|ub|linux-image-5.15.0-1125-realtime|5.15.0-1125.134||5.15.0-1125-realtime||USN-9909-1 · Pro(공지대로)
+표-u22.04-realtime-앞|2|ub|linux-image-5.15.0-1120-realtime|5.15.0-1120.129||5.15.0-1120-realtime||
+표-u22.04-realtime-6.8-고침|0|ub|linux-image-6.8.1-1069-realtime|6.8.1-1069.70~22.04.1||6.8.1-1069-realtime||USN-9904-1 · Pro(공지대로)
+표-u22.04-realtime-6.8-앞|2|ub|linux-image-6.8.1-1065-realtime|6.8.1-1065.66~22.04.1||6.8.1-1065-realtime||
+표-u22.04-xilinx-zynqmp-고침|0|ub|linux-image-5.15.0-1087-xilinx-zynqmp|5.15.0-1087.91||5.15.0-1087-xilinx-zynqmp||USN-9912-1
+표-u22.04-xilinx-zynqmp-앞|2|ub|linux-image-5.15.0-1080-xilinx-zynqmp|5.15.0-1080.84||5.15.0-1080-xilinx-zynqmp||
+표-u22.04-aws|6|ub|linux-image-5.15.0-1127-aws|5.15.0-1127.134||5.15.0-1127-aws|dpkg_backport !ubuntu_known|고친 커널이 저장소에 있지만 추적기가 아직 needed 인 갈래
+표-u22.04-lowlatency|6|ub|linux-image-5.15.0-205-lowlatency|5.15.0-205.215||5.15.0-205-lowlatency|dpkg_backport !ubuntu_known|고친 커널이 저장소에 있지만 추적기가 아직 needed 인 갈래
+표-u22.04-riscv|6|ub|linux-image-5.15.0-1028-generic|5.15.0-1028.32||5.15.0-1028-generic|dpkg_backport !ubuntu_known|riscv — generic 과 이름이 같고 번호가 네 자리다
+표-u22.04-azure-fde-옛꼴|2|ub|linux-image-5.15.0-1037-azure-fde|5.15.0-1037.44.1||5.15.0-1037-azure-fde||숫자가 하나 더 붙던 옛 버전의 꼴
+ROWS
+tbl ubuntu20 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u20.04-고침|0|ub|linux-image-5.4.0-259-generic|5.4.0-259.279||5.4.0-259-generic||USN-9914-1 · Pro(공지대로)
+표-u20.04-앞|2|ub|linux-image-5.4.0-249-generic|5.4.0-249.269||5.4.0-249-generic||
+표-u20.04-hwe-5.15-고침|0|ub|linux-image-5.15.0-217-generic|5.15.0-217.227~20.04.1||5.15.0-217-generic||추적기 · Pro(공지대로)
+표-u20.04-hwe-5.15-앞|2|ub|linux-image-5.15.0-208-generic|5.15.0-208.218~20.04.1||5.15.0-208-generic||
+표-u20.04-kvm-고침|0|ub|linux-image-5.4.0-1161-kvm|5.4.0-1161.170||5.4.0-1161-kvm||USN-9915-1 · Pro(공지대로)
+표-u20.04-kvm-앞|2|ub|linux-image-5.4.0-1158-kvm|5.4.0-1158.167||5.4.0-1158-kvm||
+표-u20.04-aws-고침|0|ub|linux-image-5.4.0-1174-aws|5.4.0-1174.185||5.4.0-1174-aws||USN-9915-1 · Pro(공지대로)
+표-u20.04-aws-앞|2|ub|linux-image-5.4.0-1171-aws|5.4.0-1171.182||5.4.0-1171-aws||
+표-u20.04-azure-고침|0|ub|linux-image-5.4.0-1179-azure|5.4.0-1179.185||5.4.0-1179-azure||USN-9915-1 · Pro(공지대로)
+표-u20.04-azure-앞|2|ub|linux-image-5.4.0-1176-azure|5.4.0-1176.182||5.4.0-1176-azure||
+표-u20.04-azure-5.15-고침|0|ub|linux-image-5.15.0-1133-azure|5.15.0-1133.142~20.04.1||5.15.0-1133-azure||USN-9907-1 · Pro(공지대로)
+표-u20.04-azure-5.15-앞|2|ub|linux-image-5.15.0-1130-azure|5.15.0-1130.139~20.04.1||5.15.0-1130-azure||
+표-u20.04-azure-fde-5.15-고침|0|ub|linux-image-5.15.0-1130-azure-fde|5.15.0-1130.139~20.04.1||5.15.0-1130-azure-fde||USN-9909-1 · Pro(공지대로)
+표-u20.04-azure-fde-5.15-앞|2|ub|linux-image-5.15.0-1126-azure-fde|5.15.0-1126.135~20.04.1||5.15.0-1126-azure-fde||
+표-u20.04-bluefield-고침|0|ub|linux-image-5.4.0-1133-bluefield|5.4.0-1133.140||5.4.0-1133-bluefield||USN-9914-1 · Pro(공지대로)
+표-u20.04-bluefield-앞|2|ub|linux-image-5.4.0-1130-bluefield|5.4.0-1130.137||5.4.0-1130-bluefield||
+표-u20.04-fips-고침|0|ub|linux-image-5.4.0-1147-fips|5.4.0-1147.157||5.4.0-1147-fips||USN-9915-1 · Pro(공지대로)
+표-u20.04-fips-앞|2|ub|linux-image-5.4.0-1145-fips|5.4.0-1145.155||5.4.0-1145-fips||
+표-u20.04-aws-fips-고침|0|ub|linux-image-5.4.0-1174-aws-fips|5.4.0-1174.185+fips1||5.4.0-1174-aws-fips||USN-9914-1 · Pro(공지대로)
+표-u20.04-aws-fips-앞|2|ub|linux-image-5.4.0-1171-aws-fips|5.4.0-1171.182+fips1||5.4.0-1171-aws-fips||
+표-u20.04-gcp-fips-고침|0|ub|linux-image-5.4.0-1177-gcp-fips|5.4.0-1177.187+fips1||5.4.0-1177-gcp-fips||USN-9914-1 · Pro(공지대로)
+표-u20.04-gcp-fips-앞|2|ub|linux-image-5.4.0-1174-gcp-fips|5.4.0-1174.184+fips1||5.4.0-1174-gcp-fips||
+표-u20.04-gcp-고침|0|ub|linux-image-5.4.0-1177-gcp|5.4.0-1177.187||5.4.0-1177-gcp||USN-9914-1 · Pro(공지대로)
+표-u20.04-gcp-앞|2|ub|linux-image-5.4.0-1174-gcp|5.4.0-1174.184||5.4.0-1174-gcp||
+표-u20.04-gcp-5.15-고침|0|ub|linux-image-5.15.0-1128-gcp|5.15.0-1128.138~20.04.1||5.15.0-1128-gcp||추적기 · Pro(공지대로)
+표-u20.04-gcp-5.15-앞|2|ub|linux-image-5.15.0-1125-gcp|5.15.0-1125.135~20.04.1||5.15.0-1125-gcp||
+표-u20.04-ibm-고침|0|ub|linux-image-5.4.0-1120-ibm|5.4.0-1120.125||5.4.0-1120-ibm||USN-9915-1 · Pro(공지대로)
+표-u20.04-ibm-앞|2|ub|linux-image-5.4.0-1117-ibm|5.4.0-1117.122||5.4.0-1117-ibm||
+표-u20.04-ibm-5.15-고침|0|ub|linux-image-5.15.0-1121-ibm|5.15.0-1121.125~20.04.1||5.15.0-1121-ibm||USN-9907-1 · Pro(공지대로)
+표-u20.04-ibm-5.15-앞|2|ub|linux-image-5.15.0-1118-ibm|5.15.0-1118.122~20.04.1||5.15.0-1118-ibm||
+표-u20.04-iot-고침|0|ub|linux-image-5.4.0-1078-iot|5.4.0-1078.81||5.4.0-1078-iot||USN-9914-1 · Pro(공지대로)
+표-u20.04-iot-앞|2|ub|linux-image-5.4.0-1075-iot|5.4.0-1075.78||5.4.0-1075-iot||
+표-u20.04-lowlatency-hwe-5.15-고침|0|ub|linux-image-5.15.0-205-lowlatency|5.15.0-205.215~20.04.1||5.15.0-205-lowlatency||USN-9907-1 · Pro(공지대로)
+표-u20.04-lowlatency-hwe-5.15-앞|2|ub|linux-image-5.15.0-202-lowlatency|5.15.0-202.212~20.04.1||5.15.0-202-lowlatency||
+표-u20.04-nvidia-tegra-5.15-고침|0|ub|linux-image-5.15.0-1079-nvidia-tegra|5.15.0-1079.81~20.04.1||5.15.0-1079-nvidia-tegra||USN-9910-1 · Pro(공지대로)
+표-u20.04-nvidia-tegra-5.15-앞|2|ub|linux-image-5.15.0-1076-nvidia-tegra|5.15.0-1076.78~20.04.1||5.15.0-1076-nvidia-tegra||
+표-u20.04-oracle-고침|0|ub|linux-image-5.4.0-1172-oracle|5.4.0-1172.182||5.4.0-1172-oracle||USN-9915-1 · Pro(공지대로)
+표-u20.04-oracle-앞|2|ub|linux-image-5.4.0-1169-oracle|5.4.0-1169.179||5.4.0-1169-oracle||
+표-u20.04-oracle-5.15-고침|0|ub|linux-image-5.15.0-1126-oracle|5.15.0-1126.132~20.04.1||5.15.0-1126-oracle||USN-9907-1 · Pro(공지대로)
+표-u20.04-oracle-5.15-앞|2|ub|linux-image-5.15.0-1121-oracle|5.15.0-1121.127~20.04.1||5.15.0-1121-oracle||
+표-u20.04-raspi-고침|0|ub|linux-image-5.4.0-1156-raspi|5.4.0-1156.169||5.4.0-1156-raspi||USN-9915-1 · Pro(공지대로)
+표-u20.04-raspi-앞|2|ub|linux-image-5.4.0-1153-raspi|5.4.0-1153.166||5.4.0-1153-raspi||
+표-u20.04-xilinx-zynqmp-고침|0|ub|linux-image-5.4.0-1092-xilinx-zynqmp|5.4.0-1092.96||5.4.0-1092-xilinx-zynqmp||USN-9914-1 · Pro(공지대로)
+표-u20.04-xilinx-zynqmp-앞|2|ub|linux-image-5.4.0-1089-xilinx-zynqmp|5.4.0-1089.93||5.4.0-1089-xilinx-zynqmp||
+표-u20.04-aws-5.15|6|ub|linux-image-5.15.0-1127-aws|5.15.0-1127.134~20.04.1||5.15.0-1127-aws|dpkg_backport !ubuntu_known|고친 커널이 저장소에 있지만 추적기가 아직 needed 인 갈래
+표-u20.04-azure-fips|6|ub|linux-image-5.4.0-1176-azure-fips|5.4.0-1176.182+fips1||5.4.0-1176-azure-fips|dpkg_backport !ubuntu_known|고친 버전이 아직 없는 갈래
+표-u20.04-azure-fde-옛꼴|2|ub|linux-image-5.15.0-1111-azure-fde|5.15.0-1111.120~20.04.1.1||5.15.0-1111-azure-fde||숫자가 하나 더 붙던 옛 버전의 꼴
+ROWS
+tbl ubuntu18 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u18.04-고침|0|ub|linux-image-4.15.0-275-generic|4.15.0-275.287||4.15.0-275-generic||USN-9917-1 · Pro(공지대로)
+표-u18.04-앞|2|ub|linux-image-4.15.0-265-generic|4.15.0-265.277||4.15.0-265-generic||
+표-u18.04-hwe-5.4-고침|0|ub|linux-image-5.4.0-259-generic|5.4.0-259.279~18.04.1||5.4.0-259-generic||USN-9915-1 · Pro(공지대로)
+표-u18.04-hwe-5.4-앞|2|ub|linux-image-5.4.0-249-generic|5.4.0-249.269~18.04.1||5.4.0-249-generic||
+표-u18.04-kvm-고침|0|ub|linux-image-4.15.0-1187-kvm|4.15.0-1187.193||4.15.0-1187-kvm||USN-9917-1 · Pro(공지대로)
+표-u18.04-kvm-앞|2|ub|linux-image-4.15.0-1184-kvm|4.15.0-1184.189||4.15.0-1184-kvm||
+표-u18.04-aws-고침|0|ub|linux-image-4.15.0-1203-aws|4.15.0-1203.216||4.15.0-1203-aws||USN-9917-1 · Pro(공지대로)
+표-u18.04-aws-앞|2|ub|linux-image-4.15.0-1202-aws|4.15.0-1202.215||4.15.0-1202-aws||
+표-u18.04-aws-5.4-고침|0|ub|linux-image-5.4.0-1174-aws|5.4.0-1174.185~18.04.1||5.4.0-1174-aws||USN-9914-1 · Pro(공지대로)
+표-u18.04-aws-5.4-앞|2|ub|linux-image-5.4.0-1171-aws|5.4.0-1171.182~18.04.1||5.4.0-1171-aws||
+표-u18.04-azure-4.15-고침|0|ub|linux-image-4.15.0-1216-azure|4.15.0-1216.231||4.15.0-1216-azure||USN-9917-1 · Pro(공지대로)
+표-u18.04-azure-4.15-앞|2|ub|linux-image-4.15.0-1212-azure|4.15.0-1212.227||4.15.0-1212-azure||
+표-u18.04-azure-5.4-고침|0|ub|linux-image-5.4.0-1179-azure|5.4.0-1179.185~18.04.1||5.4.0-1179-azure||USN-9914-1 · Pro(공지대로)
+표-u18.04-azure-5.4-앞|2|ub|linux-image-5.4.0-1176-azure|5.4.0-1176.182~18.04.1||5.4.0-1176-azure||
+표-u18.04-fips-고침|0|ub|linux-image-4.15.0-1161-fips|4.15.0-1161.173||4.15.0-1161-fips||USN-9917-1 · Pro(공지대로)
+표-u18.04-fips-앞|2|ub|linux-image-4.15.0-1157-fips|4.15.0-1157.169||4.15.0-1157-fips||
+표-u18.04-aws-fips-고침|0|ub|linux-image-4.15.0-2143-aws-fips|4.15.0-2143.149||4.15.0-2143-aws-fips||USN-9918-1 · Pro(공지대로)
+표-u18.04-aws-fips-앞|2|ub|linux-image-4.15.0-2139-aws-fips|4.15.0-2139.145||4.15.0-2139-aws-fips||
+표-u18.04-azure-fips-고침|0|ub|linux-image-4.15.0-2123-azure-fips|4.15.0-2123.129||4.15.0-2123-azure-fips||USN-9919-1 · Pro(공지대로)
+표-u18.04-azure-fips-앞|2|ub|linux-image-4.15.0-2120-azure-fips|4.15.0-2120.126||4.15.0-2120-azure-fips||
+표-u18.04-gcp-fips-고침|0|ub|linux-image-4.15.0-2106-gcp-fips|4.15.0-2106.112||4.15.0-2106-gcp-fips||USN-9917-1 · Pro(공지대로)
+표-u18.04-gcp-fips-앞|2|ub|linux-image-4.15.0-2103-gcp-fips|4.15.0-2103.109||4.15.0-2103-gcp-fips||
+표-u18.04-gcp-4.15-고침|0|ub|linux-image-4.15.0-1198-gcp|4.15.0-1198.215||4.15.0-1198-gcp||USN-9917-1 · Pro(공지대로)
+표-u18.04-gcp-4.15-앞|2|ub|linux-image-4.15.0-1195-gcp|4.15.0-1195.212||4.15.0-1195-gcp||
+표-u18.04-gcp-5.4-고침|0|ub|linux-image-5.4.0-1177-gcp|5.4.0-1177.187~18.04.1||5.4.0-1177-gcp||USN-9915-1 · Pro(공지대로)
+표-u18.04-gcp-5.4-앞|2|ub|linux-image-5.4.0-1174-gcp|5.4.0-1174.184~18.04.1||5.4.0-1174-gcp||
+표-u18.04-ibm-5.4-고침|0|ub|linux-image-5.4.0-1120-ibm|5.4.0-1120.125~18.04.1||5.4.0-1120-ibm||USN-9915-1 · Pro(공지대로)
+표-u18.04-ibm-5.4-앞|2|ub|linux-image-5.4.0-1117-ibm|5.4.0-1117.122~18.04.1||5.4.0-1117-ibm||
+표-u18.04-oracle-고침|0|ub|linux-image-4.15.0-1167-oracle|4.15.0-1167.179||4.15.0-1167-oracle||USN-9917-1 · Pro(공지대로)
+표-u18.04-oracle-앞|2|ub|linux-image-4.15.0-1164-oracle|4.15.0-1164.175||4.15.0-1164-oracle||
+표-u18.04-oracle-5.4-고침|0|ub|linux-image-5.4.0-1172-oracle|5.4.0-1172.182~18.04.1||5.4.0-1172-oracle||USN-9914-1 · Pro(공지대로)
+표-u18.04-oracle-5.4-앞|2|ub|linux-image-5.4.0-1169-oracle|5.4.0-1169.179~18.04.1||5.4.0-1169-oracle||
+표-u18.04-raspi-5.4-고침|0|ub|linux-image-5.4.0-1156-raspi|5.4.0-1156.169~18.04.1||5.4.0-1156-raspi||USN-9914-1 · Pro(공지대로)
+표-u18.04-raspi-5.4-앞|2|ub|linux-image-5.4.0-1153-raspi|5.4.0-1153.166~18.04.1||5.4.0-1153-raspi||
+ROWS
+tbl ubuntu16 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u16.04-고침|0|ub|linux-image-4.4.0-300-generic|4.4.0-300.334||4.4.0-300-generic||USN-9920-1 · Pro(공지대로)
+표-u16.04-앞|2|ub|linux-image-4.4.0-295-generic|4.4.0-295.329||4.4.0-295-generic||
+표-u16.04-hwe-고침|0|ub|linux-image-4.15.0-275-generic|4.15.0-275.287~16.04.2||4.15.0-275-generic||USN-9917-1 · Pro(공지대로)
+표-u16.04-hwe-앞|2|ub|linux-image-4.15.0-265-generic|4.15.0-265.277~16.04.1||4.15.0-265-generic||
+표-u16.04-kvm-고침|0|ub|linux-image-4.4.0-1170-kvm|4.4.0-1170.181||4.4.0-1170-kvm||USN-9920-1 · Pro(공지대로)
+표-u16.04-kvm-앞|2|ub|linux-image-4.4.0-1167-kvm|4.4.0-1167.178||4.4.0-1167-kvm||
+표-u16.04-aws-고침|0|ub|linux-image-4.4.0-1207-aws|4.4.0-1207.222||4.4.0-1207-aws||USN-9920-1 · Pro(공지대로)
+표-u16.04-aws-앞|6|ub|linux-image-4.4.0-1204-aws|4.4.0-1204.219||4.4.0-1204-aws|dpkg_backport !ubuntu_known|고치지 않은 버전이지만 14.04 aws 의 고친 버전(4.4.0-1169.175)과 이름 · 꼴이 같아 가르지 못한다
+표-u16.04-aws-hwe-고침|0|ub|linux-image-4.15.0-1203-aws|4.15.0-1203.216~16.04.1||4.15.0-1203-aws||USN-9917-1 · Pro(공지대로)
+표-u16.04-aws-hwe-앞|2|ub|linux-image-4.15.0-1202-aws|4.15.0-1202.215~16.04.1||4.15.0-1202-aws||
+표-u16.04-azure-고침|0|ub|linux-image-4.15.0-1216-azure|4.15.0-1216.231~16.04.1||4.15.0-1216-azure||USN-9917-1 · Pro(공지대로)
+표-u16.04-azure-앞|2|ub|linux-image-4.15.0-1212-azure|4.15.0-1212.227~16.04.1||4.15.0-1212-azure||
+표-u16.04-fips-고침|0|ub|linux-image-4.4.0-1139-fips|4.4.0-1139.146||4.4.0-1139-fips||USN-9920-1 · Pro(공지대로)
+표-u16.04-fips-앞|2|ub|linux-image-4.4.0-1136-fips|4.4.0-1136.143||4.4.0-1136-fips||
+표-u16.04-gcp-고침|0|ub|linux-image-4.15.0-1198-gcp|4.15.0-1198.215~16.04.1||4.15.0-1198-gcp||USN-9917-1 · Pro(공지대로)
+표-u16.04-gcp-앞|2|ub|linux-image-4.15.0-1195-gcp|4.15.0-1195.212~16.04.1||4.15.0-1195-gcp||
+표-u16.04-oracle-고침|0|ub|linux-image-4.15.0-1167-oracle|4.15.0-1167.179~16.04.1||4.15.0-1167-oracle||USN-9917-1 · Pro(공지대로)
+표-u16.04-oracle-앞|2|ub|linux-image-4.15.0-1164-oracle|4.15.0-1164.175~16.04.1||4.15.0-1164-oracle||
+표-u16.04-fips-서명|2|ub|linux-image-4.4.0-1010-fips|4.4.0-1010.13+signed2||4.4.0-1010-fips||서명 표시가 붙은 옛 버전의 꼴
+ROWS
+tbl ubuntu14 ubuntu2404-nfs ubuntu : <<'ROWS'
+표-u14.04-lts-xenial-고침|0|ub|linux-image-4.4.0-300-generic|4.4.0-300.334~14.04.1||4.4.0-300-generic||USN-9920-1 · Pro(공지대로)
+표-u14.04-lts-xenial-앞|2|ub|linux-image-4.4.0-295-generic|4.4.0-295.329~14.04.1||4.4.0-295-generic||
+표-u14.04-aws-고침|6|ub|linux-image-4.4.0-1169-aws|4.4.0-1169.175||4.4.0-1169-aws|dpkg_backport !ubuntu_known|고친 버전이지만 고치지 않은 16.04 aws(4.4.0-1204.219)와 이름 · 꼴이 같아 가르지 못한다
+표-u14.04-aws-앞|2|ub|linux-image-4.4.0-1166-aws|4.4.0-1166.172||4.4.0-1166-aws||
+표-u14.04-azure-고침|0|ub|linux-image-4.15.0-1215-azure|4.15.0-1215.230~14.04.1||4.15.0-1215-azure||USN-9919-1 · Pro(공지대로)
+표-u14.04-azure-앞|2|ub|linux-image-4.15.0-1212-azure|4.15.0-1212.227~14.04.1||4.15.0-1212-azure||
 ROWS
 tbl rhel alma9-nfs rhel : <<'ROWS'
 표-rhel10.3-고침|0|rpm|kernel-core|6.12.0-264.22.1.el10_3|Red Hat, Inc.|6.12.0-264.22.1.el10_3.x86_64||RHSA-2026:105695
@@ -1054,16 +1288,16 @@ if [ "$JUDGE" = 1 ]; then
     # 잇지 못함 줄만 서는 칸(SUSE · WSL · 직접 지은 커널)에도 완화 할 일이 화면에 남는다 — 모르는 갈래 줄(W1)이 서지 않는 칸이다.
     W2T='그 전에는 tcp/2049 를 믿는 기계에만 열어 두십시오'
     s2=""
-    for c in D12 U1 U8 C1 F4 D9a; do json_has "$c" "$W1" || s2="$s2 모르는갈래:$c"; done
+    for c in D12 표-u24.04-raspi U8 C1 F4 D9a; do json_has "$c" "$W1" || s2="$s2 모르는갈래:$c"; done
     for c in D7 K2 L6 L7 L8 가-D2 가-A1; do
         { json_has "$c" "$W2" && json_has "$c" "$W2T" && ! json_has "$c" "$W1"; } || s2="$s2 잇지못함:$c"
     done
     # 이은 칸에는 잇지 못함 까닭이 붙지 않는다(이음 셋에서 이름이 빠지면 이은 기계에 틀린 지시가 붙는다).
-    for c in D12 D9a U1 C1 L3a L3b B1 B3 B4; do json_has "$c" "$W2" && s2="$s2 잇지못함이붙음:$c"; done
+    for c in D12 D9a 표-u24.04-raspi C1 L3a L3b B1 B3 B4; do json_has "$c" "$W2" && s2="$s2 잇지못함이붙음:$c"; done
     for c in L3a L3b; do json_has "$c" "$W3" || s2="$s2 가르지못함:$c"; done
     for c in B1 B3 B4 가-TD1 가-TU2; do json_has "$c" "$W4" || s2="$s2 빌드:$c"; done
     check "S2 확인 필요 까닭 넷(결과 파일)" "$([ -z "$s2" ] && echo 1 || echo 0)" \
-        "모르는 갈래 D12 · U1 · U8 · C1 · F4 · D9a / 잇지 못함 D7 · K2 · L6 · L7 · L8 · 가-D2 · 가-A1(완화 문장까지) / 잇지 못함이 없음 D12 · D9a · U1 · C1 · L3a · L3b · B1 · B3 · B4 / 가르지 못함 L3a · L3b / 이은 판으로 돌지 않음 B1 · B3 · B4 · 가-TD1 · 가-TU2${s2:+ — 어긋난 곳:$s2}"
+        "모르는 갈래 D12 · 표-u24.04-raspi · U8 · C1 · F4 · D9a / 잇지 못함 D7 · K2 · L6 · L7 · L8 · 가-D2 · 가-A1(완화 문장까지) / 잇지 못함이 없음 D12 · D9a · 표-u24.04-raspi · C1 · L3a · L3b · B1 · B3 · B4 / 가르지 못함 L3a · L3b / 이은 판으로 돌지 않음 B1 · B3 · B4 · 가-TD1 · 가-TU2${s2:+ — 어긋난 곳:$s2}"
     # 대상이 있는 0 칸에는 '대상 없음' 안내가 나오지 않는다(화면이 있어야 잰다 — 없으면 실패).
     s3=1; s3n=""
     for c in 가-D6 가-R2 D1 D5 U2 F1 A1 표-sles15sp7-default-고침; do
