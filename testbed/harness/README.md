@@ -115,6 +115,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 <!-- harness:begin — `cargo xtask views --write` 가 하네스 머리의 '# 하네스 표:' 줄에서 만든다. 손으로 고치지 않는다 -->
 | 파일 | 실행 위치 | 역할 |
 |---|---|---|
+| `linux/catdv-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | CatDV Server 리눅스 점검의 판정 — 설치 폴더의 버전 경계 · 버전을 읽지 못한 꼴 · 복사본과 남은 폴더 · 다른 폴더의 서비스와 도는 서버 · 링크인 설치 폴더 |
 | `linux/clean-install.sh` | WSL · 러너 · docker(이미지를 지을 때만 망 · scan 은 네트워크 없는 컨테이너) | 정상 설치 표와 게이트 — systemd · cron · dbus 를 깐 리눅스 이미지 7 에서 룰마다 scan 종료 코드를 재고 기대값 표로 판정한다(K1 · K2) |
 | `linux/edk2-pxe-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | EDK II PXE 리눅스 점검의 판정 — 서버 펌웨어(DMI 주입 · Supermicro 표) · 가상 머신 펌웨어(OVMF) 패키지의 판 · 공급사 · RHEL EUS · Amazon Linux 갈래 |
 | `linux/leaderboardcoup-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) · 호스트 python3 | LeaderboardCoup 리눅스 탐지의 판정 — 악성 스킬의 해시 · 내용 · 가짜 패키지 이름 · 설치 기록 · 사용자 여럿(실검체 없음) |
@@ -126,6 +127,7 @@ remedy 의 감사 로그는 **무엇을 하려 했는가**를 말한다. `Captur
 | `linux/php2shell-verify.sh` | WSL · docker(경우마다 네트워크 없는 컨테이너) | php2shell 리눅스 점검의 판정 — 배포판 · RPM 공급사 줄의 경계 · 공식 빌드 해시 · 패키지 밖과 자리 밖의 PHP |
 | `linux/pqc-kex-verify.sh` | WSL · docker(이미지를 지을 때만 망 · 경우마다 네트워크 없는 컨테이너) | 양자 내성(PQC) 키 교환 점검의 판정 — 깐 그대로의 배포판 7 은 그 안에서 nginx 에 PQC 그룹만 제시한 연결과 sshd -T 로 잰 정답과 견주고, 시스템 암호 정책 · sshd 설정 · 라이브러리 판 갈래는 자리 채우기로 |
 | `host/Initialize-RunnerLab.ps1` | GitHub 호스팅 Windows 러너 | 러너를 랩으로 세운다 — 출시 전 필수 점검(`.github/workflows/checks.yml`)의 Windows 잡이 하네스 앞에 부른다 |
+| `host/Invoke-CatdvVerify.ps1` | Windows 랩(러너 · 랩 VM) | CatDV Server 점검 룰 — 제거 정보와 설치 폴더의 버전(같음 · 한쪽만 · 어긋남) · 폴더를 바꾼 설치 · 복사본과 남은 설치 정보 · 기본 폴더 밖의 서비스와 도는 서버 |
 | `host/Invoke-EvilaiVerify.ps1` | Windows 랩(러너 · 랩 VM) | EvilAI(Locust) 제거 룰 — 그 꾸러미의 서명된 룰로 시연 게이트(Invoke-DemoVerify.ps1)를 돈다: 감염을 세워 검사 · 치료 · 되돌리기 · 다시 치료와 대본이 인용한 문구 |
 | `host/Invoke-LeaderboardcoupVerify.ps1` | Windows 랩(러너 · 랩 VM) | LeaderboardCoup 점검(탐지만) — 정보 탈취 악성코드 · 백도어의 자리와 이름(숨김 · 시스템 특성 포함 · 로컬 계정과 Microsoft Entra ID 계정의 사용자 폴더) · 이름을 바꾼 사본의 내용 · 백도어의 예약 작업 넷과 그 파일을 실행하는 작업 · 레지스트리 값 · 백신 예외 · 실행 중인 프로세스 · 스킬 폴더의 로더 · 실행 뒤 남는 파일 · 가짜 패키지는 홀로 위협 · 출처가 밝힌 SHA-256 열넷은 실물 수집본에 넣어 evaluate 로 각각 위협 · 비슷한 정상 이름 · 차례가 뒤바뀐 정상 폴더 · 정상 스킬 패키지 · 설치 기록만은 0 · 작업 폴더에 깐 스킬은 보지 않는 꼴 0 |
 | `host/Invoke-LeaderboardcoupVerifyRemoval.ps1` | Windows 랩(러너 · 랩 VM) | LeaderboardCoup 제거 룰 둘 — 흔적을 모두 놓은 PC 에서 백도어의 예약 작업 · 파일 · 백신 예외와 사용자 폴더의 악성코드 · 악성 스킬 · 레지스트리 값을 치료 → 다시 검사 → 복원(같은 바이트 · 같은 작업 정의) → 다시 치료. 도는 백도어를 끝내지 않고 다시 시작할 때 지우도록 예약하는가 · 정상 작업 · 파일 · 값 · 백신 예외가 그대로인가 · 근거 하나씩을 넣은 수집본에서 세 룰의 판정이 맞는가 · `-Reboot` 을 준 랩 VM 에서만 재부팅 뒤 남은 것이 없는가까지 |

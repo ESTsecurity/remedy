@@ -9,6 +9,7 @@
 | Rule | What it does | Windows | Linux | Reference |
 |---|---|---|---|---|
 | Apache HTTP/2 check (CVE-2026-119618) | Finds only | `apache-http2-check-windows` 0.1.2 | `apache-http2-check-linux` 0.1.3 | [httpd.apache.org](https://httpd.apache.org/security/vulnerabilities_24.html) |
+| CatDV Server check (CVE-2026-156441, CVE-2026-156442) | Finds only | `catdv-check-windows` 0.1.0 | `catdv-check-linux` 0.1.0 | [www.quantum.com](https://www.quantum.com/en/service-support/security-bulletins/december-2026-zero-day-catdv-vulnerability) |
 | EvilAI (Locust) Removal | Finds and removes it (can be restored) | `evilai-locust` 0.2.1 | — | [www.virustotal.com](https://www.virustotal.com/gui/search/engines%3Ameadowlocust) |
 | Java4Shell check (CVE-2026-114938) | Finds only | `java4shell-check-windows` 0.3.1 | `java4shell-check-linux` 0.3.1 | [openjdk.org](https://openjdk.org/groups/vulnerability/advisories/2026-11-17) |
 | LeaderboardCoup check (detect only, malicious AI skills) | Finds only | `leaderboardcoup-1-check-windows` 0.1.2 | `leaderboardcoup-1-check-linux` 0.1.1 | [research.jfrog.com](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/) |
@@ -58,6 +59,7 @@
 | EDK II PXE — server · VM firmware | Linux | [Guide (Korean)](위협별-안내.md#edk2-pxe) |
 | Post-quantum cryptography (PQC) — TLS · SSH key exchange | Linux | [Guide (Korean)](위협별-안내.md#pqc-kex) |
 | NemesIIS - IIS and ASP.NET December security updates | Windows | [Guide (Korean)](위협별-안내.md#nemesiis) |
+| CatDV Server - December emergency security update | Windows · Linux | [Guide (Korean)](위협별-안내.md#catdv) |
 | Remote check — web server response headers | Windows · Linux | [Guide (Korean)](위협별-안내.md#url-check) |
 | Remote check — server key exchange (PQC) | Windows · Linux | [Guide (Korean)](위협별-안내.md#pqc-kex-remote) |
 | Image files · containers | Windows · Linux | [Guide (Korean)](위협별-안내.md#image-container) |
