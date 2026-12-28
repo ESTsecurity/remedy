@@ -6,7 +6,7 @@
 # 3.16 부터이고 고친 버전은 안정 갈래마다 5.10.275 · 5.15.226 · 6.1.193 · 6.6.163 · 6.12.117 · 6.18.61 · 7.3.2 · mainline
 # 7.4-rc1(35ff1a7a7e38)이다 — 7.2 는 고친 버전 없이 지원이 끝났다. **고치지 않는다** — 커널을 올리는 것은 공급사의 일이다.
 #
-# # 판정 (지금 도는 커널과 이은 패키지의 버전 — 1차 2026-11-26 · 2차 11-27 · 3차 11-28 · 4차 2026-12)
+# # 판정 (지금 도는 커널과 이은 패키지의 버전 — 1차 2026-11-26 · 2차 11-27 · 3차 11-28 · 4차 12-23 · 5차 12-28)
 #
 # | 무엇 | 결과 |
 # |---|---|
@@ -47,7 +47,7 @@
 #   dpkg 패키지도 이 줄이 받는다 — 아는 배포판에는 없는 꼴이고, 견줄 이름이 없어 빌드와 상관없이 6 이다
 # nfsd 를 실었는지 · NFSv4.1 · 4.2 를 켰는지 · 2049 를 듣는지는 판정에 넣지 않는다 — 끄는 법은 위협별 안내의 *꼭 할 일* 이다.
 #
-# # 배포판의 고친 버전 (4차 2026-12-23 확인 — 표와 공지 번호 · 소스 확인은 RELEASE.md)
+# # 배포판의 고친 버전 (4차 2026-12-23 확인 · Ubuntu 는 5차 12-28 — 표와 공지 번호 · 소스 확인은 RELEASE.md)
 #
 # 배포판은 번호를 그대로 두고 고친 코드를 넣는다(백포트). 그래서 **갈래마다 고친 첫 버전**과 견주고, 갈래는 패키지 이름의 꼬리 ·
 # 버전의 꼴 · 공급사로 가른다. 갈래마다 두 줄이 짝이다 — `*_vulnerable`(그 꼴 + 고친 버전보다 낮음) · `*_known`(그 꼴). `*_known`
@@ -57,7 +57,8 @@
 # - **Fedora · Alpine** — 상류 안정 버전 번호를 그대로 따른다 — Fedora 는 이은 패키지의 버전을, Alpine 은 지금 도는 커널의
 #   release 를 상류의 고친 버전과 견준다. Fedora rawhide 의 병합 창 빌드(`7.4.0-0.rc0.*`)는 번호가 7.4.0 이어도 고침(7.4-rc1)이
 #   들었는지 모른다(6)
-# - **Ubuntu** — 갈래(generic · aws · azure · gcp · oem …)마다 번호가 다르다. 공지(USN)나 추적기의 고친 버전이 있는 갈래만 견준다
+# - **Ubuntu** — 갈래(generic · aws · azure · gcp · oem …)마다 번호가 다르다. 공지(USN)나 추적기의 고친 버전이 있는 갈래만 견준다.
+#   20.04 이하와 FIPS · 실시간 커널은 Ubuntu Pro 로만 나오고 소스가 공개되지 않아 공지대로 본다
 # - **RHEL** — 부 버전(개정 끝의 `.el9_8`)마다 고친 버전이 다르다. 공급사가 `Red Hat, Inc.` 인 것만 본다
 # - **AlmaLinux · Rocky · Oracle** — RHEL 의 버전 문자열을 그대로 쓴다. Oracle 의 UEK 는 따로 번호를 매긴다
 # - **Amazon** — 상류 번호를 따라 올리기도 하고 개정만 올려 고치기도 한다. 갈래(6.1 · 6.12 · 6.18 · 4.14 · 5.4 · 5.10 · 5.15)마다 견준다
@@ -92,7 +93,7 @@
 # - NFS 서버 패키지 없이 도는 nfsd — 문이 닫힌 것으로 본다(1차 카드)
 schema_version: 1
 id: nfs2root-check
-version: 0.4.0
+version: 0.5.0
 min_core: "1.28.0"  # kernel subject 는 1.28.0 · added 는 1.25.0 · product 는 1.21.0 · label 은 1.13.0
 platforms: [linux]
 
@@ -356,6 +357,11 @@ detect:
   # 'ignored' 로 적었고, 25.04 · 25.10 의 커널은 추적기에 줄이 없지만 릴리스의 지원이 끝났다. 22.04 · 24.04 에서 추적기에 줄이 없는
   # 갈래(nvidia-6.14 · vmware-6.17 등)는 이름으로 뺀다(6). Ubuntu 가 낸 갈래의 이름만 받는다 — 다른 곳이 같은 번호 꼴로 지은
   # 커널(`6.5.0-10043-tuxedo` 등)은 Ubuntu 의 답을 따르지 않는다(6).
+  #
+  # 이름은 꼬리 앞의 번호까지 본다(`[0-9]-nvidia$`) — 없으면 `-azure-nvidia` 를 nvidia 의 번호로, `-raspi-realtime` 을 realtime 의
+  # 번호로 견준다. 이름이 같은 riscv 커널은 버전의 꼴로 가른다 — 24.04 는 숫자가 하나 더 있고(`6.8.0-60.63.1`) 22.04 는 번호가 네
+  # 자리다(`5.15.0-1028.32`). 14.04 와 16.04 의 aws(4.4)는 이름과 꼴이 같은데 고친 번호가 1169 와 1207 로 다르다 — 어느 릴리스여도 답이
+  # 같은 두 구간만 보고, 그 사이는 어느 줄도 서지 않아 6 이다.
   - id: ubuntu_eol
     subject: package
     where:
@@ -386,80 +392,492 @@ detect:
         - { field: name, op: matches, value: '^linux-image-[0-9]' }
         - any:
             - all:  # 26.04 linux
-                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-48.48" }
             - all:  # 26.04 aws
-                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1021.22" }
             - all:  # 26.04 azure
-                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-azure(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1024.25" }
             - all:  # 26.04 azure-fde
-                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1023.23" }
             - all:  # 26.04 gcp
-                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1021.23" }
             - all:  # 26.04 gke
-                - { field: name, op: matches, value: '-gke(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gke(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1014.15" }
             - all:  # 26.04 ibm
-                - { field: name, op: matches, value: '-ibm$' }
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1022.22" }
             - all:  # 26.04 oem-7.0
-                - { field: name, op: matches, value: '-oem$' }
+                - { field: name, op: matches, value: '[0-9]-oem$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1022.22" }
             - all:  # 26.04 oem-7.3
-                - { field: name, op: matches, value: '-oem$' }
+                - { field: name, op: matches, value: '[0-9]-oem$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.3.0-1007.7" }
             - all:  # 26.10 linux
-                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.3.0-15.15" }
             - all:  # 26.10 aws
-                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.3.0-1009.9" }
             - all:  # 26.10 azure
-                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-azure(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.3.0-1008.8" }
             - all:  # 26.10 oracle
-                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.3.0-1008.8" }
             - all:  # 26.10 gcp
-                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.3.0-1008.8" }
             - all:  # 24.04 aws-7.0
-                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1021.22~24.04.1" }
             - all:  # 24.04 azure-fde-7.0
-                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1023.23~24.04.1" }
             - all:  # 24.04 gcp-7.0
-                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1021.23~24.04.1" }
             - all:  # 24.04 oracle-7.0
-                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
                 - { field: version, op: pkg_version_lt, value: "7.0.0-1020.24~24.04.1" }
+            - all:  # 26.04 oracle
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1021.25" }
+            - all:  # 26.04 vmware
+                - { field: name, op: matches, value: '[0-9]-vmware$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1011.11" }
+            - all:  # 26.10 raspi
+                - { field: name, op: matches, value: '[0-9]-raspi(-realtime)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.3.0-1009.9" }
+            - all:  # 24.04 hwe-7.0
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-56.56~24.04.1" }
+            - all:  # 24.04 azure-7.0
+                - { field: name, op: matches, value: '[0-9]-azure(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "7.0.0-1027.28~24.04.1" }
+            - all:  # 24.04 linux
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-163.163" }
+            - all:  # 24.04 lowlatency
+                - { field: name, op: matches, value: '[0-9]-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-163.163.1" }
+            - all:  # 24.04 aws
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.82" }
+            - all:  # 24.04 azure
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1078.87" }
+            - all:  # 24.04 azure-fde
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.83" }
+            - all:  # 24.04 gcp
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1081.88" }
+            - all:  # 24.04 gke
+                - { field: name, op: matches, value: '[0-9]-gke(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1075.85" }
+            - all:  # 24.04 gkeop
+                - { field: name, op: matches, value: '[0-9]-gkeop$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1060.64" }
+            - all:  # 24.04 ibm
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.77" }
+            - all:  # 24.04 nvidia
+                - { field: name, op: matches, value: '[0-9]-nvidia(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1073.78" }
+            - all:  # 24.04 nvidia-lowlatency
+                - { field: name, op: matches, value: '[0-9]-nvidia-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1073.78.1" }
+            - all:  # 24.04 nvidia-tegra
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra(-rt)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1043.44" }
+            - all:  # 24.04 oracle
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1074.78" }
+            - all:  # 24.04 vmware
+                - { field: name, op: matches, value: '[0-9]-vmware$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1015.15" }
+            - all:  # 24.04 xilinx
+                - { field: name, op: matches, value: '[0-9]-xilinx$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1047.48" }
+            - all:  # 22.04 hwe-6.8
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-163.163~22.04.1" }
+            - all:  # 22.04 lowlatency-hwe-6.8
+                - { field: name, op: matches, value: '[0-9]-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-163.163.1~22.04.1" }
+            - all:  # 22.04 aws-6.8
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.82~22.04.1" }
+            - all:  # 22.04 azure-6.8
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1078.87~22.04.1" }
+            - all:  # 22.04 azure-fde-6.8
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.83~22.04.1" }
+            - all:  # 22.04 gcp-6.8
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1081.88~22.04.1" }
+            - all:  # 22.04 ibm-6.8
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.77~22.04.1" }
+            - all:  # 22.04 nvidia-6.8
+                - { field: name, op: matches, value: '[0-9]-nvidia(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1073.77~22.04.1" }
+            - all:  # 22.04 oracle-6.8
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1074.78~22.04.1" }
+            - all:  # 22.04 linux — riscv 의 네 자리 번호는 받지 않는다
+                - { field: name, op: matches, value: '[0-9]-generic(-64k|-lpae)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]{1,3}\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-217.227" }
+            - all:  # 22.04 azure
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1133.142" }
+            - all:  # 22.04 azure-fde
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\.[0-9]+)?(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1130.139" }
+            - all:  # 22.04 gcp
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1128.138" }
+            - all:  # 22.04 gke
+                - { field: name, op: matches, value: '[0-9]-gke$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1123.129" }
+            - all:  # 22.04 gkeop
+                - { field: name, op: matches, value: '[0-9]-gkeop$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1112.120" }
+            - all:  # 22.04 ibm
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1121.125" }
+            - all:  # 22.04 nvidia
+                - { field: name, op: matches, value: '[0-9]-nvidia(-lowlatency)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1121.122" }
+            - all:  # 22.04 nvidia-tegra
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra(-rt)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1079.81" }
+            - all:  # 22.04 nvidia-tegra-igx
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra-igx(-rt)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1067.67" }
+            - all:  # 22.04 oracle
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1126.132" }
+            - all:  # 22.04 xilinx-zynqmp
+                - { field: name, op: matches, value: '[0-9]-xilinx-zynqmp$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1087.91" }
+            - all:  # 24.04 fips — Pro
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-163.163+fips1" }
+            - all:  # 24.04 aws-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1076.82+fips1" }
+            - all:  # 24.04 azure-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-azure-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1078.87+fips1" }
+            - all:  # 24.04 gcp-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.0-1081.88+fips1" }
+            - all:  # 24.04 realtime — Pro
+                - { field: name, op: matches, value: '[0-9]-realtime$' }
+                - { field: version, op: matches, value: '^6\.8\.[01]-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.1-1069.70" }
+            - all:  # 22.04 realtime-6.8 — Pro
+                - { field: name, op: matches, value: '[0-9]-realtime$' }
+                - { field: version, op: matches, value: '^6\.8\.1-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "6.8.1-1069.70~22.04.1" }
+            - all:  # 22.04 fips — Pro
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-217.227+fips1" }
+            - all:  # 22.04 aws-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1127.134+fips1" }
+            - all:  # 22.04 azure-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-azure-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1133.142+fips1" }
+            - all:  # 22.04 gcp-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1128.138+fips1" }
+            - all:  # 22.04 realtime — Pro
+                - { field: name, op: matches, value: '[0-9]-realtime$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1125.134" }
+            - all:  # 22.04 intel-iot-realtime — Pro
+                - { field: name, op: matches, value: '[0-9]-intel-iot-realtime$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1117.121" }
+            - all:  # 20.04 linux — Pro
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]{1,3}\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-259.279" }
+            - all:  # 20.04 kvm — Pro
+                - { field: name, op: matches, value: '[0-9]-kvm$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1161.170" }
+            - all:  # 20.04 aws — Pro
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1174.185" }
+            - all:  # 20.04 azure — Pro
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1179.185" }
+            - all:  # 20.04 bluefield — Pro
+                - { field: name, op: matches, value: '[0-9]-bluefield$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1133.140" }
+            - all:  # 20.04 gcp — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1177.187" }
+            - all:  # 20.04 ibm — Pro
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1120.125" }
+            - all:  # 20.04 iot — Pro
+                - { field: name, op: matches, value: '[0-9]-iot$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1078.81" }
+            - all:  # 20.04 oracle — Pro
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1172.182" }
+            - all:  # 20.04 raspi — Pro
+                - { field: name, op: matches, value: '[0-9]-raspi$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1156.169" }
+            - all:  # 20.04 xilinx-zynqmp — Pro
+                - { field: name, op: matches, value: '[0-9]-xilinx-zynqmp$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1092.96" }
+            - all:  # 20.04 fips — Pro
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1147.157" }
+            - all:  # 20.04 aws-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+\+fips[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1174.185+fips1" }
+            - all:  # 20.04 gcp-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+\+fips[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1177.187+fips1" }
+            - all:  # 20.04 hwe-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-generic(-64k|-lpae)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]{1,3}\.[0-9]+~20\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-217.227~20.04.1" }
+            - all:  # 20.04 lowlatency-hwe-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-205.215~20.04.1" }
+            - all:  # 20.04 azure-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1133.142~20.04.1" }
+            - all:  # 20.04 azure-fde-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1130.139~20.04.1" }
+            - all:  # 20.04 gcp-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1128.138~20.04.1" }
+            - all:  # 20.04 ibm-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1121.125~20.04.1" }
+            - all:  # 20.04 oracle-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1126.132~20.04.1" }
+            - all:  # 20.04 nvidia-tegra-5.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra(-rt)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.15.0-1079.81~20.04.1" }
+            - all:  # 18.04 linux — Pro
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-275.287" }
+            - all:  # 18.04 kvm — Pro
+                - { field: name, op: matches, value: '[0-9]-kvm$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1187.193" }
+            - all:  # 18.04 aws — Pro
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1203.216" }
+            - all:  # 18.04 azure-4.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1216.231" }
+            - all:  # 18.04 gcp-4.15 — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1198.215" }
+            - all:  # 18.04 oracle — Pro
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1167.179" }
+            - all:  # 18.04 fips — Pro
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1161.173" }
+            - all:  # 18.04 aws-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-2143.149" }
+            - all:  # 18.04 azure-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-azure-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-2123.129" }
+            - all:  # 18.04 gcp-fips — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-2106.112" }
+            - all:  # 18.04 hwe-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-259.279~18.04.1" }
+            - all:  # 18.04 aws-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1174.185~18.04.1" }
+            - all:  # 18.04 azure-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1179.185~18.04.1" }
+            - all:  # 18.04 gcp-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1177.187~18.04.1" }
+            - all:  # 18.04 ibm-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1120.125~18.04.1" }
+            - all:  # 18.04 oracle-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1172.182~18.04.1" }
+            - all:  # 18.04 raspi-5.4 — Pro
+                - { field: name, op: matches, value: '[0-9]-raspi$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "5.4.0-1156.169~18.04.1" }
+            - all:  # 16.04 linux — Pro
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.4.0-300.334" }
+            - all:  # 16.04 kvm — Pro
+                - { field: name, op: matches, value: '[0-9]-kvm$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.4.0-1170.181" }
+            - all:  # 16.04 fips — Pro
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.4.0-1139.146" }
+            - all:  # 16.04 hwe — Pro
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-275.287~16.04.2" }
+            - all:  # 16.04 aws-hwe — Pro
+                - { field: name, op: matches, value: '[0-9]-aws(-hwe)?$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1203.216~16.04.1" }
+            - all:  # 16.04 azure — Pro
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1216.231~16.04.1" }
+            - all:  # 16.04 gcp — Pro
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1198.215~16.04.1" }
+            - all:  # 16.04 oracle — Pro
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1167.179~16.04.1" }
+            - all:  # 14.04 lts-xenial — Pro
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+~14\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.4.0-300.334~14.04.1" }
+            - all:  # 14.04 azure — Pro
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~14\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.15.0-1215.230~14.04.1" }
+            - all:  # 16.04 · 14.04 aws — Pro
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^4\.4\.0-([0-9]{1,3}|1(0[0-9]{2}|1[0-5][0-9]|16[0-8]|20[7-9]|2[1-9][0-9]|[3-9][0-9]{2}))\.[0-9]+(\+[0-9]+)?$' }
+                - { field: version, op: pkg_version_lt, value: "4.4.0-1207.222" }
     label:
-      ko: "지금 도는 Ubuntu 커널 — CVE-2026-99362 의 영향 버전이고 이 커널 갈래의 고친 버전보다 낮습니다(26.04 는 7.0.0-48.48 · 26.10 은 7.3.0-15.15 · 클라우드 · OEM 은 갈래마다 다릅니다)"
-      en: "the running Ubuntu kernel - affected by CVE-2026-99362 and below the fixed version of its kernel flavour (26.04 7.0.0-48.48, 26.10 7.3.0-15.15; cloud and OEM kernels each have their own)"
+      ko: "지금 도는 Ubuntu 커널 — CVE-2026-99362 의 영향 버전이고 이 커널 갈래의 고친 버전보다 낮습니다(기본 커널은 26.04 가 7.0.0-48.48 · 24.04 가 6.8.0-163.163 · 22.04 가 5.15.0-217.227 · HWE 와 클라우드 등은 갈래마다 다릅니다 · 20.04 이하의 고친 커널은 Ubuntu Pro 로 나옵니다)"
+      en: "the running Ubuntu kernel - affected by CVE-2026-99362 and below the fixed version of its kernel flavour (generic kernels: 26.04 7.0.0-48.48, 24.04 6.8.0-163.163, 22.04 5.15.0-217.227; HWE, cloud and other kernels each have their own; for 20.04 and earlier the fixed kernel comes with Ubuntu Pro)"
   - id: ubuntu_known
     subject: package
     where:
@@ -472,59 +890,368 @@ detect:
         - { field: name, op: matches, value: '^linux-image-[0-9]' }
         - any:
             - all:
-                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-azure(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-gke(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gke(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-ibm$' }
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-oem$' }
+                - { field: name, op: matches, value: '[0-9]-oem$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-oem$' }
+                - { field: name, op: matches, value: '[0-9]-oem$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-generic(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-azure(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-azure(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-aws(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-azure-fde$' }
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-gcp(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
             - all:
-                - { field: name, op: matches, value: '-oracle(-64k)?$' }
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
                 - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-vmware$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-raspi(-realtime)?$' }
+                - { field: version, op: matches, value: '^7\.3\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure(-64k)?$' }
+                - { field: version, op: matches, value: '^7\.0\.0-[0-9]+\.[0-9]+~24\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gke(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gkeop$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra(-rt)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-vmware$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-xilinx$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-generic(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle(-64k)?$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-generic(-64k|-lpae)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]{1,3}\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\.[0-9]+)?(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gke$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gkeop$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia(-lowlatency)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra(-rt)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra-igx(-rt)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-xilinx-zynqmp$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^6\.8\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-realtime$' }
+                - { field: version, op: matches, value: '^6\.8\.[01]-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-realtime$' }
+                - { field: version, op: matches, value: '^6\.8\.1-[0-9]+\.[0-9]+~22\.04\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+\+fips[0-9]+$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-realtime$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-intel-iot-realtime$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+(\+[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]{1,3}\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-kvm$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-bluefield$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-iot$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-raspi$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-xilinx-zynqmp$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+\+fips[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+\+fips[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-generic(-64k|-lpae)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]{1,3}\.[0-9]+~20\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-lowlatency(-64k)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fde$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-nvidia-tegra(-rt)?$' }
+                - { field: version, op: matches, value: '^5\.15\.0-[0-9]+\.[0-9]+~20\.04\.[0-9]+(\.[0-9]+)?(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-kvm$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp-fips$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-ibm$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-raspi$' }
+                - { field: version, op: matches, value: '^5\.4\.0-[0-9]+\.[0-9]+~18\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-kvm$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-fips$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws(-hwe)?$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-gcp$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-oracle$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~16\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-(generic(-lpae)?|lowlatency)$' }
+                - { field: version, op: matches, value: '^4\.4\.0-[0-9]+\.[0-9]+~14\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-azure$' }
+                - { field: version, op: matches, value: '^4\.15\.0-[0-9]+\.[0-9]+~14\.04\.[0-9]+(\+(signed)?[0-9]+)?$' }
+            - all:
+                - { field: name, op: matches, value: '[0-9]-aws$' }
+                - { field: version, op: matches, value: '^4\.4\.0-([0-9]{1,3}|1(0[0-9]{2}|1[0-5][0-9]|16[0-8]|20[7-9]|2[1-9][0-9]|[3-9][0-9]{2}))\.[0-9]+(\+[0-9]+)?$' }
     label:
       ko: "Ubuntu 커널 — CVE-2026-99362 를 고친 버전이 나온 갈래입니다"
       en: "a Ubuntu kernel - a branch with a version that fixes CVE-2026-99362"
