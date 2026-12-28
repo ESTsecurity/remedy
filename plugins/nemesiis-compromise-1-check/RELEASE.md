@@ -1,6 +1,6 @@
 # nemesiis-compromise-1-check — 릴리스 기록
 
-**버전 0.2.0** · 대상: NemesIIS(IIS · 클래식 ASP.NET 원격 코드 실행 CVE-2026-142748 · CVE-2026-105519)를 악용한 침입이 서버에
+**버전 0.2.1** · 대상: NemesIIS(IIS · 클래식 ASP.NET 원격 코드 실행 CVE-2026-142748 · CVE-2026-105519)를 악용한 침입이 서버에
 남기는 흔적 — 확산 웜(NemesIIS Autohunt)의 예약 작업 · 공격자가 놓은 웹셸 · 로더 · 채굴기 · 권한 상승 도구 · 랜섬웨어 · IIS
 임시 컴파일 캐시에 컴파일해 둔 로더의 빌드 기록 · Windows · **탐지만**(바꾸지 않는다). 패치 적용은 점검 룰 `nemesiis-check` 가 본다.
 
@@ -16,6 +16,30 @@
 | `C:\ProgramData\netsvc` 백신 예외만 | 되살리는 지속성이 아니다 — 흔적(Huntress 는 채굴기 폴더로 적었다) | `H26` |
 | `default.aspx` 의 정상 빌드 기록 · WinSxS 없이 `aspnet_webadmin` 만 담은 빌드 기록 | 정상 빌드 기록은 앱 안의 가상 경로와 해시만 담는다(랩에서 IIS 로 컴파일한 정상 빌드 기록 11개 — G9) — 로더 호출 · WinSxS 운반체 경로가 없으면 YARA 가 맞지 않는다. 본문을 담으려고 고르는 규칙(`x-default-build-record`)의 흔적으로만 선다 | `L4` · `L5` |
 | `default.aspx` 밖의 페이지의 빌드 기록(로더 호출을 담아도) | 공개된 표본 둘과 Huntress 의 운반체가 모두 WinSxS 의 `default.aspx` 다. 엔진이 본문을 담으려면 경로로 고르는 규칙이 있어야 하고 그 규칙이 정상 빌드 기록마다 흔적이 되어, 그 이름으로 좁혔다(2026-12-17 결정 카드) — *이 룰이 보지 않는 것* | `L6` |
+
+## 0.2.1 — 설명을 코어 1.40.0 에 맞춘다 (2026-12-28)
+
+찾는 조건 · 규칙 · 판정은 0.2.0 그대로다 — `plugin.yaml` 에서 바뀐 것은 `version` 과 주석 두 줄뿐이고 `rules/` 는 0줄이다. 코어가
+사용자 폴더를 보는 법이 바뀌어 낡은 설명을 고쳤다.
+
+| 무엇 | 코어 1.39.2 까지(0.2.0 을 낸 때) | 지금 |
+|---|---|---|
+| Entra ID 계정(`S-1-12-1-`)의 시작 폴더 | 보지 않는다 | 본다(1.39.3) |
+| 사람 계정이 64개를 넘는다 | 나머지를 보지 않고 0 | 나머지를 보지 않고, 찾은 것이 없으면 6(1.40.0) — 화면이 못 본 계정의 수를 적는다 |
+| 모르는 종류의 Windows 계정이 있다 | 보지 않고 0 | 찾은 것이 없으면 6(1.40.0) |
+
+폴더가 지워지고 목록에만 남은 계정과, 이미 보는 폴더를 가리키는 모르는 종류의 계정은 못 본 계정으로 세지 않는다(1.40.0).
+
+IIS 앱 풀 가상 계정(S-1-5-82)의 프로필은 지금도 보지 않는다 — 아래 *이 룰이 보지 않는 것* 그대로다.
+
+### 게이트 (0.2.1)
+
+- `remedy plugin lint` — 오류 0 · 경고 0.
+- 하네스 `testbed/harness/host/Invoke-NemesiisCompromiseVerify.ps1` — 랩 VM(Windows 10 22H2 · Defender 실시간 감시 켜짐) · 코어 1.40.0 개발 빌드로
+  57/57(2026-12-28 10:55 ~ 10:57). 칸과 기대는 0.2.0 과 같다.
+- G1(청정 코퍼스) — `cargo xtask g1` 이 판정 0 · 파괴 0(룰 31 · 스냅샷 30 · 짝 480).
+- G9 — 0.2.0 그대로다. `rules/` 의 바이트가 0.2.0 과 같다.
+- 룰 대조 — 주석을 뺀 `plugin.yaml` 이 0.2.0 과 `version` 한 줄만 다르다.
 
 ## 0.2.0 — 2차 (2026-12-17 · 위협의 3차)
 
@@ -104,7 +128,7 @@
 | 치료(지속성 지우기 · 파일 격리) | 탐지만(S3) · NCSC 는 Temporary ASP.NET Files · Windows\Temp 의 파일을 지우기 전에 보존하라고 적었다 | 치료 방식 결정 · 보존 길 · 랩의 재부팅 뒤 확인 |
 | DeviceHealth 단계(예약 작업 · ProgramData 의 무작위 폴더) | 폴더 이름이 무작위라 ProgramData 전체를 걸어야 한다 · 표지 파일 이름은 이번에 흔적으로 더했다 | 걷기 비용 · 정상 기계 측정 |
 | 흔적도 서지 않는 꼴(`KB<숫자>.tmp` · `<16진 8자>_svc.cmd` · EdgeComponentStaging · 비어 남은 netsvc 폴더) | 정상 파일 겹침 미측정 · 빈 폴더는 `dir` subject 로 받을 수 있다(코어 1.30.0) | 정상 기계의 `*.tmp` · 시작 폴더 측정 |
-| IIS 앱 풀 가상 계정의 프로필 | `%ALLUSERPROFILES%` 가 S-1-5-21 만 편다 | 앱 풀 프로필을 펴는 토큰(엔진) 또는 `C:\Users` 아래 고정 자리 |
+| IIS 앱 풀 가상 계정의 프로필 | `%ALLUSERPROFILES%` 가 사람 계정만 편다(S-1-5-21 · S-1-12-1) | 앱 풀 프로필을 펴는 토큰(엔진) 또는 `C:\Users` 아래 고정 자리 |
 
 ## 0.1.0 — 1차 (2026-12-16)
 
@@ -142,7 +166,7 @@
 - **자리는 출처가 밝힌 꼴만 본다** — Windows\Temp 바로 아래(실행 파일 · DLL · 스크립트 · 텍스트 · 설정 · 압축 파일) · ProgramData 바로
   아래(실행 파일 · DLL · 스크립트 · 설정 · 압축 파일 — 확장자 꼴마다의 글롭 뿌리 · 맨 `*` 는 린트가 막는다) · ProgramData\netsvc 와
   `C:\inetpub\wwwroot`(하위 폴더까지) · System32 의 `svchost.*.exe` · 시작 폴더(모든 사용자 · 사람 계정마다 — `%ALLUSERPROFILES%`
-  는 S-1-5-21 계정만 64개까지 편다 · 그래서 공격 코드가 도는 SYSTEM · NetworkService · LocalService 의 시작 폴더를 따로 적었다). Windows\Temp · System32 는 어느 기계에나
+  는 사람 계정만 64개까지 편다(S-1-5-21 · 코어 1.39.3 부터 Entra ID 의 S-1-12-1 도) · 그래서 공격 코드가 도는 SYSTEM · NetworkService · LocalService 의 시작 폴더를 따로 적었다). Windows\Temp · System32 는 어느 기계에나
   있어 깨끗한 기계가 '선언한 자리가 전부 없다'(6)로 끝나지 않고 0 이다(N1 · R1).
 - **정상 Windows 이름은 넣지 않았다** — 출처 목록의 `dllhost.exe` · `HOSTNAME.EXE` · `ROUTE.EXE` 는 공격이 악용한 정상 도구다.
 - **뺀 값** — 반박 검증에서 원문과 글자가 다른 것(NCSC 'Run/RunOnce' 의 대소문자 · ThreatDown virtualPath 전체 문자열의 따옴표와
@@ -166,7 +190,8 @@
   의 `KB<숫자>.tmp`(Huntress 블로그 — whoami 출력 · `*.tmp` 는 업데이트 설치 관리자의 임시 파일과 겹쳐 보지 않는다) · 시작 폴더의
   `<16진 8자>_svc.cmd`(Huntress 블로그 — 지속성) · 사용자 `%TEMP%\EdgeComponentStaging\`(Huntress 블로그 — Python 백도어) ·
   파일이 지워지고 비어 남은 `C:\ProgramData\netsvc` 폴더.
-- **IIS 앱 풀 가상 계정(S-1-5-82)의 프로필 · 64개를 넘는 사람 계정의 프로필** — 그 시작 폴더 · `%TEMP%` 는 보지 않는다.
+- **IIS 앱 풀 가상 계정(S-1-5-82)의 프로필 · 64개를 넘는 사람 계정의 프로필** — 그 시작 폴더 · `%TEMP%` 는 보지 않는다. 64개를 넘으면
+  코어 1.40.0 부터 0 이 아니라 6 이다.
 - **IIS 임시 컴파일 커시(Temporary ASP.NET Files)의 컴파일 로더** — 웹셸 파일 대신 메모리 · `.compiled` 로 도는 로더(ThreatDown ·
   NCSC). 다음 차수 후보다(YARA · G9 코퍼스).
 - **기본 웹 루트(`C:\inetpub\wwwroot`) 밖의 사이트 · Windows\Temp · ProgramData 의 하위 폴더** — 웜 · 로더의 설치 자리는 출처가
@@ -199,4 +224,4 @@
 | 치료(지속성 지우기 · 파일 격리) | 1차는 탐지만(S3) | 치료 방식 결정 · 랩의 재부팅 뒤 확인 |
 | DeviceHealth 단계(예약 작업 · ProgramData 의 무작위 폴더) | 폴더 이름이 무작위라 ProgramData 전체를 걸어야 한다 · 정상 작업 겹침 미측정 | 걷기 비용 · 정상 기계 측정 |
 | 흔적도 서지 않는 꼴(`KB<숫자>.tmp` · `<16진 8자>_svc.cmd` · EdgeComponentStaging · 비어 남은 netsvc 폴더) | 정상 파일 겹침 미측정 · 빈 폴더는 `dir` subject 로 받을 수 있다(코어 1.30.0) | 정상 기계의 `*.tmp` · 시작 폴더 측정 |
-| IIS 앱 풀 가상 계정의 프로필 | `%ALLUSERPROFILES%` 가 S-1-5-21 만 편다 | 앱 풀 프로필을 펴는 토큰(엔진) 또는 `C:\Users` 아래 고정 자리 |
+| IIS 앱 풀 가상 계정의 프로필 | `%ALLUSERPROFILES%` 가 사람 계정만 편다(S-1-5-21 · S-1-12-1) | 앱 풀 프로필을 펴는 토큰(엔진) 또는 `C:\Users` 아래 고정 자리 |
