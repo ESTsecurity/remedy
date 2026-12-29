@@ -138,8 +138,18 @@ pub fn recheck(actions: &[Action], cx: &Recheck) -> Vec<Violation> {
 fn check_action(a: &Action, cx: &Recheck) -> Vec<Violation> {
     let mut v = Vec::new();
     v.extend(check_because(a));
-    v.extend(check_ceiling(a, cx.scan_roots, cx.platform));
-    v.extend(check_protected(a, cx.protected));
+    match held_back(a, cx.protected) {
+        // 견줄 수 없는 대상에 상한 · 보호 목록을 대면 뜻 없는 사유가 덧붙는다.
+        Some(message) => v.push(Violation {
+            gate: "G6",
+            seq: Some(a.seq),
+            message,
+        }),
+        None => {
+            v.extend(check_ceiling(a, cx.scan_roots, cx.platform));
+            v.extend(check_protected(a, cx.protected));
+        }
+    }
     v.extend(check_protected_process(a, cx.protected));
     if let Some(roots) = cx.scan_roots {
         v.extend(check_not_a_scan_root(a, roots, cx.platform));
@@ -341,16 +351,52 @@ fn opens_a_file(op: Op) -> bool {
     }
 }
 
-/// 경로에 `.` · `..` 성분이 있는가. Windows 는 점과 빈칸만으로 된 성분도 본다 — Win32 가 성분 끝의 점 · 빈칸을 떼고
-/// 읽어(`.. ` → `..`) 같은 일이 난다. 리눅스는 그 둘만 본다 — `...` · `. ` 은 실제로 쓰이는 숨은 폴더 이름이다.
-fn dotted(target: &str, platform: Platform) -> bool {
-    if platform == Platform::Windows {
-        target
-            .split(['\\', '/'])
-            .any(|c| !c.is_empty() && c.contains('.') && c.chars().all(|ch| ch == '.' || ch == ' '))
-    } else {
-        target.split('/').any(|c| c == "." || c == "..")
+/// 이 파일 대상을 **지우지 않는 까닭** — 어느 룰 · 어느 상한으로도 달라지지 않는 셋이다.
+///
+/// | 무엇 | 왜 |
+/// |---|---|
+/// | 운영체제가 다른 자리로 풀 수 있는 표기 | 상한 · 보호 목록은 글자로 견주므로 판정한 자리와 여는 자리가 갈린다 |
+/// | 우리의 격리물 · 저널 · 열쇠 | 되돌리는 유일한 수단이다([`Protected::holds_our_records`]) |
+/// | 보호 디렉터리에 걸친 확장 폴더 | 폴더를 통째로 지우는 동작이다 — 재귀 삭제를 거기서 거절하는 것과 같다 |
+///
+/// **대상의 이름은 악성코드가 정한다.** 그래서 우리가 세우는 계획에서는 그 동작만 미루고 까닭을 남긴다
+/// (`derive::hold_back`) — 계획 전체를 거절하면 이름 하나로 치료를 통째로 막을 수 있다. 남이 만든 계획에서 같은 것을
+/// 만나면 받지 않는다([`check_action`]).
+pub(crate) fn held_back(a: &Action, protected: &Protected) -> Option<String> {
+    let target = a.target.as_deref()?;
+    if shape_of(target, protected.platform()) != Shape::Path {
+        return None;
     }
+    if protected.refuses_spelling(target) {
+        return Some(ko_en(
+            format!(
+                "'{target}' 의 표기는 운영체제가 다른 자리로 풀 수 있습니다('.' · '..' 성분, 이름 끝의 점, 겹친 구분자 등). \
+                 상한 · 보호 목록과 견줄 수 없는 대상은 지우지 않습니다"
+            ),
+            format!(
+                "the system may resolve '{target}' to another place as spelled (a '.' or '..' component, a \
+                 trailing dot, doubled separators and the like); a target that cannot be compared with the \
+                 ceiling and the protected list is not deleted"
+            ),
+        ));
+    }
+    if protected.holds_our_records(target) {
+        return Some(ko_en(
+            format!("'{target}' 은 remedy 의 치료 기록과 격리한 파일이 있는 자리입니다. 치료 전으로 되돌리는 데 필요하므로 지우지 않습니다"),
+            format!("'{target}' is where remedy keeps its cleanup records and quarantined files. They are needed to undo a cleanup, so they are not deleted"),
+        ));
+    }
+    if a.op == Op::BrowserExtRemove {
+        let why = protected
+            .check(target)
+            .map(|p| p.to_string())
+            .or_else(|| protected.contains_protected(target))?;
+        return Some(ko_en(
+            format!("확장 폴더 '{target}' 은 보호 대상에 걸칩니다({why}). 보호 대상에서는 폴더를 통째로 지우지 않습니다"),
+            format!("the extension folder '{target}' touches a protected place ({why}); a folder is not deleted as a whole there"),
+        ));
+    }
+    None
 }
 
 /// 이 동작이 읽기 상한(`scan_roots`)을 대야 하는가 — 대상이 파일 경로이고, 고정 자리에서 수집되는 Op 이
@@ -410,26 +456,6 @@ fn check_ceiling(a: &Action, roots: Option<&[String]>, platform: Platform) -> Op
         Shape::Path => {}
     }
 
-    // **`.` · `..` 성분은 받지 않는다** — 상한 · 보호 목록은 글자로 견주는데(`normalize::is_within`) 운영체제는 그
-    // 성분을 풀어 다른 자리를 연다(`<상한>\..\<밖>` 이 상한 '안' 으로 읽힌다). 고정 자리 Op 도 보호 목록을 같은
-    // 글자 대조로 지나므로 아래 갈림보다 앞에 둔다.
-    if dotted(target, platform) {
-        return Some(Violation {
-            gate: "G6",
-            seq: Some(a.seq),
-            message: ko_en(
-                format!(
-                    "'{target}' 에 '.' · '..' 성분이 있습니다. 운영체제가 그 성분을 풀어 다른 자리를 열 수 있어, \
-                     상한 · 보호 목록과 견줄 수 없는 대상은 지우지 않습니다"
-                ),
-                format!(
-                    "'{target}' has a '.' or '..' component. The system may resolve it to another place, \
-                     so a target that cannot be compared with the ceiling and the protected list is not deleted"
-                ),
-            ),
-        });
-    }
-
     // **고정 자리에서 오는 subject 는 `scan_roots` 가 상한이 아니다** (설계-09
     // P12 마감).
     //
@@ -445,8 +471,29 @@ fn check_ceiling(a: &Action, roots: Option<&[String]>, platform: Platform) -> Op
     // 모양 검사는 위에서 이미 끝났다. **모르는 모양은 여전히 막힌다** — 여기서
     // 비켜 가는 것은 `scan_roots` 대조 하나뿐이고, 보호 목록 대조와 `because`
     // 검사는 그대로 지난다.
+    //
+    // **대신 그 자리인지를 본다.** "계획에 들어와 있다" 는 것은 우리가 세운 계획에서만 관측의 증거다 — `apply --plan` 은
+    // 남이 만든 계획도 받으므로, 상한을 비켜 간 동작이 아무 파일이나 가리킬 수 있으면 상한이 없는 것과 같다. 수집기가
+    // 읽는 자리의 표(`remedy_sdk::places`)를 그대로 댄다.
     if collected_from_a_fixed_place(a.op) {
-        return None;
+        if remedy_sdk::places::is_fixed_place(a.op, target, platform) {
+            return None;
+        }
+        let op = a.op.info().id;
+        return Some(Violation {
+            gate: "G6",
+            seq: Some(a.seq),
+            message: ko_en(
+                format!(
+                    "'{target}' 은 이 동작({op})이 다루는 자리가 아닙니다. 자동 실행 · 서비스 · hosts 처럼 자리가 \
+                     정해진 동작은 그 자리에서만 합니다"
+                ),
+                format!(
+                    "'{target}' is not a place this action ({op}) works on; an action tied to a fixed place, \
+                     such as autostart entries, services or the hosts file, runs only there"
+                ),
+            ),
+        });
     }
     // 상한을 모르면 아무것도 허용하지 않는다. "상한이 없다" 가 아니라
     // "알 수 없다" 이고, 알 수 없으면 막는 편이 옳다. 상한을 세우지 못한
@@ -716,7 +763,7 @@ fn check_not_a_scan_root(a: &Action, roots: &[String], platform: Platform) -> Op
     let target = a.target.as_deref().unwrap_or_default();
     if roots
         .iter()
-        .any(|r| normalize::for_compare(r, platform) == normalize::for_compare(target, platform))
+        .any(|r| normalize::boundary_key(r, platform) == normalize::boundary_key(target, platform))
     {
         return Some(Violation {
             gate: "G6",
@@ -1009,6 +1056,7 @@ mod tests {
             s.replace("%SystemRoot%", "C:\\Windows")
                 .replace("%ProgramFiles(x86)%", "C:\\Program Files (x86)")
                 .replace("%ProgramFiles%", "C:\\Program Files")
+                .replace("%ProgramData%", "C:\\ProgramData")
         })
     }
 
@@ -2055,7 +2103,20 @@ mod tests {
     #[test]
     fn a_dotted_path_is_refused_whatever_the_ceiling() {
         // 상한 · 보호 목록은 글자로 견준다 — `<상한>\..\<밖>` 은 글자로는 상한 '안' 이다. 고정 자리 Op 도 막는다(보호
-        // 목록이 같은 글자 대조다).
+        // 목록이 같은 글자 대조다). 동작마다의 검사 전체로 잰다 — 두 단계가 함께 지나는 자리다.
+        let f = Fixture::new();
+        let linux = Protected::new(Platform::Linux, |s| s.to_string());
+        let check_on = |a: &Action, roots: &[String], protected: &Protected| {
+            check_action(
+                a,
+                &Recheck {
+                    limits: &f.limits,
+                    protected,
+                    platform: protected.platform(),
+                    scan_roots: Some(roots),
+                },
+            )
+        };
         let tree = [r"C:\lab\tree".to_string()];
         for target in [
             r"C:\lab\tree\..\outside\victim.evil",
@@ -2063,14 +2124,13 @@ mod tests {
             r"C:\lab\tree\.. \outside\victim.evil",
             r"C:\lab\tree\...\x.evil",
         ] {
-            let v = check_ceiling(
+            let v = check_on(
                 &action(1, Op::FileQuarantineOnly, target),
-                Some(&tree),
-                Platform::Windows,
+                &tree,
+                &f.protected,
             );
             assert!(
-                v.as_ref()
-                    .is_some_and(|x| x.gate == "G6" && x.message.contains("'..'")),
+                matches!(v.as_slice(), [x] if x.gate == "G6" && x.message.contains("'..'")),
                 "'{target}' 를 받았다: {v:?}"
             );
         }
@@ -2083,9 +2143,10 @@ mod tests {
                 "/etc/systemd/system/../../../home/alice/thesis",
             ),
         ] {
+            let v = check_on(&action(1, op, target), &srv, &linux);
             assert!(
-                check_ceiling(&action(1, op, target), Some(&srv), Platform::Linux).is_some(),
-                "{op:?} '{target}' 를 받았다"
+                matches!(v.as_slice(), [x] if x.message.contains("'..'")),
+                "{op:?} '{target}' 를 받았다: {v:?}"
             );
         }
         // 이름 안의 점은 성분이 아니다 — 리눅스의 숨은 폴더 이름(`...` · `. `)도 그대로 받는다.
@@ -2095,22 +2156,267 @@ mod tests {
             "/srv/lab/tree/. /x",
         ] {
             assert_eq!(
-                check_ceiling(
-                    &action(1, Op::FileQuarantineOnly, target),
-                    Some(&srv),
-                    Platform::Linux
-                ),
-                None,
+                check_on(&action(1, Op::FileQuarantineOnly, target), &srv, &linux),
+                [],
                 "'{target}'"
             );
         }
         assert_eq!(
-            check_ceiling(
+            check_on(
                 &action(1, Op::FileQuarantineOnly, r"C:\lab\tree\a..b.evil"),
-                Some(&tree),
-                Platform::Windows
+                &tree,
+                &f.protected
             ),
-            None
+            []
         );
+    }
+
+    /// **자리가 정해진 동작은 그 자리에서만 한다** — 상한을 비켜 가는 동작이 아무 파일이나 가리키면 상한이 없는 것과
+    /// 같다. 사유가 그 자리 이야기인지 함께 본다(보호 목록에 먼저 걸리는 대상으로는 이 검사를 재지 못한다).
+    #[test]
+    fn an_action_tied_to_a_fixed_place_runs_only_there() {
+        let f = Fixture::new();
+        let linux = Protected::new(Platform::Linux, |s| s.to_string());
+        let why = |protected: &Protected, op, target: &str| {
+            let cx = Recheck {
+                limits: &f.limits,
+                protected,
+                platform: protected.platform(),
+                scan_roots: None,
+            };
+            check_action(&action(1, op, target), &cx)
+        };
+        for (protected, op, target) in [
+            (&linux, Op::PersistenceDelete, "/home/alice/thesis.txt"),
+            (&linux, Op::PersistenceDisable, "/srv/app/data.db:3"),
+            (&linux, Op::ServiceDelete, "/srv/app/x.service"),
+            (&linux, Op::AutorunRemove, "/home/alice/.bashrc"),
+            (&linux, Op::CertStoreRemove, "/srv/app/tls.pem"),
+            (&linux, Op::HostsRestoreLine, "/srv/app/hosts"),
+            (&f.protected, Op::HostsRestoreLine, r"C:\a\hosts"),
+            (&f.protected, Op::PersistenceDelete, r"C:\a\notes.txt"),
+            (&f.protected, Op::AutorunRemove, r"C:\a\notes.txt"),
+        ] {
+            let v = why(protected, op, target);
+            assert!(
+                matches!(v.as_slice(), [x] if x.gate == "G6" && x.message.contains("fixed place")),
+                "{op:?} '{target}' 를 받았다: {v:?}"
+            );
+        }
+        for (protected, op, target) in [
+            (&linux, Op::PersistenceDelete, "/etc/cron.d/x:3"),
+            (&linux, Op::PersistenceDelete, "/var/spool/cron/root:1"),
+            (&linux, Op::ServiceStop, "/etc/systemd/system/x.service"),
+            (
+                &linux,
+                Op::AutorunRemove,
+                "/home/alice/.config/autostart/x.desktop",
+            ),
+            (&linux, Op::HostsRestoreLine, "/etc/hosts"),
+            (
+                &f.protected,
+                Op::HostsRestoreLine,
+                r"C:\Windows\System32\drivers\etc\hosts",
+            ),
+            (&f.protected, Op::PersistenceDelete, r"\Evil\Updater"),
+            (
+                &f.protected,
+                Op::AutorunRemove,
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Evil",
+            ),
+        ] {
+            assert_eq!(why(protected, op, target), [], "{op:?} '{target}'");
+        }
+    }
+
+    /// 확장 제거는 폴더를 통째로 지운다 — 보호 디렉터리에 걸친 자리에서는 하지 않는다. 사용자 프로필의 확장은 그대로
+    /// 지운다.
+    #[test]
+    fn an_extension_folder_touching_a_protected_place_is_refused() {
+        let f = Fixture::new();
+        let roots = [r"C:\".to_string()];
+        let cx = rx(&f, Some(&roots));
+        for target in [
+            r"C:\Windows\System32\Extensions\abcd",
+            r"C:\Windows\System32",
+            r"C:\Windows",
+            r"C:\Users\alice",
+        ] {
+            let v = check_action(&action(1, Op::BrowserExtRemove, target), &cx);
+            assert!(
+                matches!(v.as_slice(), [x] if x.message.contains("extension folder")),
+                "'{target}' 를 받았다: {v:?}"
+            );
+        }
+        let normal =
+            r"C:\Users\alice\AppData\Local\Google\Chrome\User Data\Default\Extensions\abcd";
+        assert_eq!(
+            check_action(&action(1, Op::BrowserExtRemove, normal), &cx),
+            []
+        );
+        // 보호 디렉터리 안의 파일 하나를 격리하는 것은 그대로다.
+        let file = action(1, Op::FileQuarantineOnly, r"C:\Windows\System32\evil.dll");
+        assert_eq!(check_action(&file, &cx), []);
+    }
+
+    /// **우리의 격리물 · 저널 · 열쇠는 어느 동작으로도 지우지 않는다** — 다른 보호 디렉터리와 달리 하위의 파일 하나도
+    /// 열지 않는다. 다르게 적은 것도 같다.
+    #[test]
+    fn our_own_records_are_never_a_target() {
+        let f = Fixture::new();
+        let linux = Protected::new(Platform::Linux, |s| s.to_string());
+        let (win_roots, linux_roots) = ([r"C:\".to_string()], ["/".to_string()]);
+        let refused = |op, target: &str| {
+            let (protected, roots) = if target.starts_with('/') {
+                (&linux, &linux_roots)
+            } else {
+                (&f.protected, &win_roots)
+            };
+            let cx = Recheck {
+                limits: &f.limits,
+                protected,
+                platform: protected.platform(),
+                scan_roots: Some(roots),
+            };
+            !check_action(&action(1, op, target), &cx).is_empty()
+        };
+        for op in [
+            Op::FileQuarantineOnly,
+            Op::FileDelete,
+            Op::FileDeleteOnReboot,
+            Op::TextConfigRemoveLine,
+            Op::StructuredConfigRemoveKey,
+        ] {
+            for target in [
+                r"C:\ProgramData\remedy\quarantine\r1.rq",
+                r"c:\programdata\REMEDY\journal\r1.jsonl",
+                r"C:\ProgramData\remedy\machine.key",
+                "/var/lib/remedy/quarantine/r1.rq",
+                "/var/lib/remedy/machine.key",
+            ] {
+                assert!(refused(op, target), "{op:?} '{target}' 를 받았다");
+            }
+            // 이름만 닮은 옆 폴더는 우리 것이 아니다.
+            for target in [r"C:\ProgramData\remedy-other\x", "/var/lib/remedy2/x"] {
+                assert!(!refused(op, target), "{op:?} '{target}'");
+            }
+        }
+    }
+
+    /// 재귀 삭제 대상이 상한 자체인지는 **접은 자리**로 견준다 — 상한이 겹쳐 있으면 안쪽 상한을 다르게 적은 대상이
+    /// 바깥 상한 '안' 으로 읽혀 상한 폴더를 통째로 지운다.
+    #[test]
+    fn the_ceiling_itself_is_recognized_however_it_is_spelled() {
+        let f = Fixture::new();
+        let roots = [r"C:\a".to_string(), r"C:\a\b".to_string()];
+        let whole = |target: &str| {
+            let a = Action {
+                max_children: Some(1),
+                max_depth: Some(1),
+                ..action(1, Op::DirDeleteRecursive, target)
+            };
+            check_action(&a, &rx(&f, Some(&roots)))
+        };
+        for target in [r"C:\a\b", r"C:\a\\b", r"c:\A\B\"] {
+            let v = whole(target);
+            assert!(
+                matches!(v.as_slice(), [x] if x.message.contains("ceiling itself")),
+                "'{target}' 를 받았다: {v:?}"
+            );
+        }
+        assert_eq!(whole(r"C:\a\\b\evil"), []);
+    }
+
+    /// 보호 대상을 다른 표기로 적어도 막는다 — 고정 자리 Op 과 재귀 삭제까지. 상한은 전부를 덮게 둔다: 막은 것이 상한이
+    /// 아니라 표기 · 보호 목록이어야 한다.
+    #[test]
+    fn a_protected_place_is_refused_however_it_is_spelled() {
+        let win = Protected::new(Platform::Windows, |s| {
+            s.replace("%SystemRoot%", r"C:\Windows")
+                .replace("%ProgramFiles(x86)%", r"C:\Program Files (x86)")
+                .replace("%ProgramFiles%", r"C:\Program Files")
+                .replace("%ProgramData%", r"C:\ProgramData")
+        });
+        let linux = Protected::new(Platform::Linux, |s| s.to_string());
+        let limits = Limits::default();
+        let refused = |protected: &Protected, roots: &[String], op, target: &str| {
+            let cx = Recheck {
+                limits: &limits,
+                protected,
+                platform: protected.platform(),
+                scan_roots: Some(roots),
+            };
+            let a = Action {
+                max_children: Some(1),
+                max_depth: Some(1),
+                ..action(1, op, target)
+            };
+            let v = super::recheck(&[a], &cx);
+            assert!(v.iter().all(|x| x.gate == "G6"), "{target}: {v:?}");
+            !v.is_empty()
+        };
+
+        let c = [r"C:\".to_string()];
+        for target in [
+            r"C:\ProgramData.\remedy",
+            r"C:\ProgramData\remedy.",
+            r"C:\ProgramData\remedy ",
+            r"C:\ProgramData\\remedy",
+            r"C:\ProgramData\x\..\remedy",
+            r"C:\ProgramData\remedy::$INDEX_ALLOCATION",
+            r"C:\\Windows",
+            r"C:\Windows.",
+        ] {
+            assert!(
+                refused(&win, &c, Op::DirDeleteRecursive, target),
+                "'{target}' 의 재귀 삭제를 받았다"
+            );
+        }
+        let all = ["/".to_string()];
+        for target in [
+            "//usr",
+            "/opt/..//usr",
+            "/opt/../usr",
+            "//var/lib",
+            "/var//lib/remedy",
+        ] {
+            assert!(
+                refused(&linux, &all, Op::DirDeleteRecursive, target),
+                "'{target}' 의 재귀 삭제를 받았다"
+            );
+        }
+        for op in [Op::FileDelete, Op::HostsRestoreLine, Op::PersistenceDelete] {
+            assert!(refused(&linux, &all, op, "//etc/x"), "{op:?}");
+            assert!(refused(&linux, &all, op, "/etc//x"), "{op:?}");
+        }
+
+        // **정상 치료는 그대로다.** 정규 표기의 보호 하위 파일, 보호 대상이 아닌 겹친 구분자, 이름 끝이 빈칸인 별도 폴더.
+        assert!(!refused(&linux, &all, Op::FileDelete, "/etc/x"));
+        assert!(!refused(
+            &linux,
+            &all,
+            Op::FileDelete,
+            "//.config/autostart/x"
+        ));
+        assert!(!refused(&linux, &all, Op::DirDeleteRecursive, "/opt//evil"));
+        assert!(!refused(
+            &win,
+            &c,
+            Op::FileDelete,
+            r"C:\Windows\System32\evil.dll"
+        ));
+        assert!(!refused(&win, &c, Op::FileDelete, r"C:\Temp\\evil.js"));
+        assert!(!refused(
+            &win,
+            &c,
+            Op::DirDeleteRecursive,
+            r"C:\Windows \System32"
+        ));
+        assert!(!refused(
+            &win,
+            &c,
+            Op::FileDeleteStream,
+            r"C:\Temp\a.exe:Zone.Identifier"
+        ));
     }
 }

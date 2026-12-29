@@ -2182,12 +2182,97 @@ pub const PROTECTED_REGISTRY_KEYS: [&str; 8] = [
 
 /// 이 키를 **통째로** 지우려는 시도가 보호에 걸리는가.
 ///
-/// 걸리면 그 이유가 될 보호 경로를 돌려준다. 하위 키는 걸리지 않는다.
+/// 걸리면 그 이유가 될 보호 경로를 돌려준다. 보호 키 자신과 **그것을 품은 상위 키**가 걸린다 — 상위 키를 지우면 보호 키도
+/// 함께 사라진다. 하위 키는 걸리지 않는다. 같은 키를 다르게 적은 것(긴 하이브 이름 · 겹친 구분자 · `HKU\<SID>` ·
+/// `ControlSet001`)도 같은 키로 본다([`registry_key_parts`]).
 pub fn protected_registry_key(target: &str) -> Option<&'static str> {
-    let t = target.trim_end_matches('\\').to_ascii_uppercase();
+    let t = registry_key_parts(target);
     PROTECTED_REGISTRY_KEYS
         .into_iter()
-        .find(|p| p.to_ascii_uppercase() == t)
+        .find(|p| registry_key_parts(p).starts_with(&t))
+}
+
+/// 레지스트리 키의 성분 — 같은 키를 가리키는 표기를 하나로 접는다. **막는 방향의 견줌에만 쓴다**: 접힌 결과로 키를 열거나
+/// 허락하지 않는다.
+///
+/// 하이브는 짧은 이름으로, 대소문자와 겹친 · 끝의 구분자는 없앤다. `HKU\<사용자>` 는 그 사용자의 `HKCU` 이고,
+/// `SYSTEM\ControlSet<번호>` 는 `CurrentControlSet` 이 가리키는 것이다.
+fn registry_key_parts(key: &str) -> Vec<String> {
+    let mut parts: Vec<String> = key
+        .split('\\')
+        .filter(|p| !p.is_empty())
+        .map(str::to_ascii_uppercase)
+        .collect();
+    let Some(hive) = parts.first_mut() else {
+        return parts;
+    };
+    match hive.as_str() {
+        "HKEY_LOCAL_MACHINE" => *hive = "HKLM".into(),
+        "HKEY_CURRENT_USER" => *hive = "HKCU".into(),
+        "HKU" | "HKEY_USERS" => {
+            *hive = "HKCU".into();
+            if parts.len() > 1 {
+                parts.remove(1);
+            }
+        }
+        _ => {}
+    }
+    if parts[0] == "HKLM" && parts.get(1).is_some_and(|p| p == "SYSTEM") {
+        if let Some(set) = parts.get_mut(2) {
+            let number = set.strip_prefix("CONTROLSET");
+            if number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+                *set = "CURRENTCONTROLSET".into();
+            }
+        }
+    }
+    parts
+}
+
+#[cfg(test)]
+mod protected_registry_key_tests {
+    use super::protected_registry_key;
+
+    /// 같은 키를 다르게 적은 것도, 보호 키를 품은 상위 키도 통째로 지우지 못한다.
+    #[test]
+    fn a_protected_key_is_recognized_however_it_is_spelled() {
+        for key in [
+            r"HKLM\SYSTEM\CurrentControlSet\Services",
+            r"hklm\system\currentcontrolset\services\",
+            r"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services",
+            r"HKLM\\SYSTEM\CurrentControlSet\\Services",
+            r"HKLM\SYSTEM\ControlSet001\Services",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+            r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run",
+            r"HKU\S-1-5-21-1-2-3-1001\Software\Microsoft\Windows\CurrentVersion\Run",
+            r"HKEY_USERS\.DEFAULT\Software\Microsoft\Windows\CurrentVersion\Run",
+            // 품은 상위 키.
+            r"HKLM\SOFTWARE",
+            r"HKLM\SYSTEM\CurrentControlSet",
+            r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            r"HKU\S-1-5-21-1-2-3-1001",
+            "HKLM",
+            "HKU",
+        ] {
+            assert!(protected_registry_key(key).is_some(), "'{key}'");
+        }
+    }
+
+    /// 하위의 개별 키와 이름만 닮은 옆 키는 지울 수 있다.
+    #[test]
+    fn a_key_below_or_beside_a_protected_one_is_not() {
+        for key in [
+            r"HKLM\SYSTEM\CurrentControlSet\Services\Evil",
+            r"HKLM\SYSTEM\ControlSet001\Services\Evil",
+            r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\evil.exe",
+            r"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\AB",
+            r"HKLM\SYSTEM\CurrentControlSet\ServicesEx",
+            r"HKLM\SYSTEM\ControlSetX\Services",
+            r"HKLM\SOFTWARE\Evil",
+            r"HKCU\Software\Evil",
+        ] {
+            assert_eq!(protected_registry_key(key), None, "'{key}'");
+        }
+    }
 }
 
 // ─────────────────────────────────────────────────────────── 연산자

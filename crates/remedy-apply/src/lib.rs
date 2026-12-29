@@ -2075,8 +2075,8 @@ impl<'a> Executor<'a> {
                 }
                 if let Some(p) = remedy_sdk::catalog::protected_registry_key(target) {
                     return Err(refused(
-                        format!("'{p}' 는 키 자체를 지울 수 없습니다. 그 아래 개별 키는 지울 수 있습니다"),
-                        format!("'{p}' itself cannot be deleted; individual keys below it can"),
+                        format!("'{p}' 와 그것을 품은 키는 지울 수 없습니다. 그 아래 개별 키는 지울 수 있습니다"),
+                        format!("'{p}' and any key that contains it cannot be deleted; individual keys below it can"),
                     ));
                 }
                 if !self.backend.registry_key_exists(target) {

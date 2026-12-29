@@ -986,11 +986,8 @@ fn restore_all(b: &Bench, run: &str, state: &Path, container: &Path) {
         run,
         b,
         &remedy_core::restore::Guards {
-            protected: &remedy_plan::Protected::new(
-                remedy_sdk::catalog::Platform::Windows,
-                remedy_plan::expand_env_for_protection,
-            ),
-            vouched: &remedy_core::restore::vouched(state, run),
+            protected: &remedy_core::restore::default_protected(),
+            vouched: &remedy_core::restore::vouched(state, run).expect("저널"),
         },
         &[],
         None,

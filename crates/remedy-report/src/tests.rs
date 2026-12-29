@@ -67,6 +67,7 @@ fn defer(op: Op, at: &str) -> DeferredItem {
         at: at.into(),
         op,
         arrives_in: "P15".into(),
+        because: Vec::new(),
         reason: "이 Op 은 아직 이 코어에 없다".into(),
     }
 }
@@ -81,6 +82,7 @@ fn held(op: Op, at: &str, reason: &str) -> DeferredItem {
         at: at.into(),
         op,
         arrives_in: "P6".into(),
+        because: Vec::new(),
         reason: reason.into(),
     }
 }
@@ -184,6 +186,7 @@ fn an_op_this_os_does_not_have_is_not_a_missing_treatment() {
         at: "remediate.remove[0]".into(),
         op: Op::ServiceClearRecovery,
         arrives_in: "linux 에는 개념이 없습니다".into(),
+        because: Vec::new(),
         reason: "subject 'service' 를 제거하는 데 필요한데 이 코어에 없습니다".into(),
     };
     let only_na = render_plan(
@@ -215,6 +218,7 @@ fn an_op_this_os_does_not_have_is_not_a_missing_treatment() {
                 at: "remediate.remove[1]".into(),
                 op: Op::DirDeleteRecursive,
                 arrives_in: "linux 에는 개념이 없습니다".into(),
+                because: Vec::new(),
                 reason: "이 Op 은 지금 수행할 수 없습니다".into(),
             }],
         ),

@@ -187,8 +187,13 @@ fn close_before_restoring(state_dir: &std::path::Path, run_id: &str) -> Result<(
             Ok(())
         }
         Ok(_) => Ok(()),
-        Err(e) => Err(Failure::new(e.reason(), e.detail(), e.to_string())),
+        Err(e) => Err(journal_failure(e)),
     }
+}
+
+/// 되돌릴 회차의 저널을 읽거나 닫지 못했다 — 원인은 그 오류가 안다(잠금 5 · 읽지 못함 · 입출력 4).
+fn journal_failure(e: remedy_core::restore::CloseError) -> Failure {
+    Failure::new(e.reason(), e.detail(), e.to_string())
 }
 
 /// `--events` 를 받지 않는 자리 — 이 복원이 읽거나 쓰는 파일 · 폴더(2026-12-15).
@@ -514,11 +519,15 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
     let protected = remedy_core::restore::default_protected();
     let backend = remedy_core::restore::default_backend();
     let extract_to = a.get("extract-to");
-    // **이 기계의 저널이 보호 경로 복원을 보증한다** (설계-03 §5).
+    // **이 기계의 저널이 제자리 복원을 보증한다** (설계-03 §5).
     //
-    // 넘겨받은 컨테이너에는 대응하는 저널이 없다 — 그때 보호 경로 항목은 막히고
-    // `--extract-to` 로만 꺼낼 수 있다.
-    let vouched = remedy_core::restore::vouched(&state_dir, &sealed.header.run_id);
+    // 넘겨받은 컨테이너에는 대응하는 저널이 없다 — 그때는 어느 항목도 제자리에 쓰지 않고 `--extract-to` 로만 꺼낸다.
+    // 꺼내기는 보증을 묻지 않으므로 저널을 읽지도 않는다 — 읽지 못하는 저널이 꺼내기를 막지 않게.
+    let vouched = match extract_to {
+        Some(_) => Default::default(),
+        None => remedy_core::restore::vouched(&state_dir, &sealed.header.run_id)
+            .map_err(journal_failure)?,
+    };
     let plan = remedy_core::restore::plan(
         &opened,
         &sealed.header.run_id,
@@ -666,8 +675,20 @@ pub(super) fn cmd_restore(raw: &[String]) -> Result<End, Failure> {
                 "  {} {}",
                 lang.t("주의:", "Note:"),
                 lang.t(
-                    "복원도 쓰기입니다. 보호 대상에는 쓰지 않습니다.",
-                    "restore is also a write; protected targets are left alone."
+                    "복원도 쓰기입니다. 보호 대상이나 이 컴퓨터에 치료 기록이 없는 자리에는 쓰지 않습니다.",
+                    "restore is also a write; it leaves alone protected targets and places this computer has no cleanup record of."
+                )
+            );
+        }
+        // 기록에 항목이 없는 까닭이 남의 격리물이 아니라 이 컴퓨터의 중단일 때 — 위의 안내(`--state-dir` · 꺼내기)로는 풀 것이
+        // 없다.
+        if remedy_core::restore::stopped_before_any_change(&state_dir, &sealed.header.run_id) {
+            errln!(
+                "  {} {}",
+                lang.t("주의:", "Note:"),
+                lang.t(
+                    "이 작업의 기록은 파일을 담는 단계에서 끝나 있습니다. 그때까지 이 컴퓨터에서 바뀐 것은 없습니다.",
+                    "the record of this run ends while it was still taking copies; up to then nothing had been changed on this computer."
                 )
             );
         }

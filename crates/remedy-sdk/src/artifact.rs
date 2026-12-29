@@ -1171,6 +1171,10 @@ pub struct DeferredItem {
     pub arrives_in: String,
     /// 사람에게 보여 줄 이유.
     pub reason: String,
+    /// 지울 수 없는 자리라 뺀 동작의 근거가 된 증거 — 대상이 그대로 남아 있다. 재평가(`verify --run`)가 이 증거를 다시 보면
+    /// 치료를 마친 것으로 세지 않는다. 그 밖의 까닭으로 미룬 항목에는 없다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub because: Vec<String>,
 }
 
 /// **참조가 남아 있지 않은 완전 구체화 형태.**

@@ -61,6 +61,34 @@ fn make_container(out: &Path, entries: Vec<(&str, &[u8], serde_json::Value)>, pa
     std::fs::write(out, b.seal(&ck).unwrap()).unwrap();
 }
 
+/// [`make_container`] 의 회차.
+const RUN: &str = "01JTEST0000000000000000A";
+
+/// 이 기계에서 끝난 회차 `run` 의 저널을 `state` 에 둔다 — 항목 `e0` · `e1` … 을 `dests` 에서 담았다. 제자리 복원은 이
+/// 기록이 있어야 한다.
+fn finished_journal(state: &Path, run: &str, dests: &[&str]) -> PathBuf {
+    let p = state.join("journal").join(format!("{run}.jsonl"));
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    let mut lines = vec![
+        serde_json::json!({"rec": "start", "run_id": run, "plugin_id": "p",
+        "plan_sha256": "a".repeat(64), "created": "2026-08-21T00:00:00Z"}),
+    ];
+    for (i, dest) in dests.iter().enumerate() {
+        let seq = i + 1;
+        lines.push(serde_json::json!({"rec": "intent", "seq": seq, "op": "file.quarantine_only", "target": dest}));
+        lines.push(serde_json::json!({"rec": "backup", "seq": seq, "entry_id": format!("e{i}")}));
+    }
+    lines.push(serde_json::json!({"rec": "end", "run_id": run, "at": "2026-08-21T00:00:01Z"}));
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(&p, text).unwrap();
+    p
+}
+
+/// [`make_container`] 의 격리물을 이 기계(`state`)에서 담은 것으로 둔다.
+fn ours(lab: &Lab, dests: &[&str]) -> PathBuf {
+    finished_journal(&lab.path("state"), RUN, dests)
+}
+
 fn run(args: &[&str]) -> (i32, String) {
     // 시험은 한국어 문구를 단정한다. 기본 언어는 영어다 (2026-09-06).
     run_in("ko", args)
@@ -103,6 +131,7 @@ fn plan_only_writes_nothing_and_exits_two() {
         vec![(dest.as_str(), b"original", serde_json::json!({}))],
         "열쇠말",
     );
+    ours(&lab, &[&dest]);
 
     let (code, out) = run(&[
         "restore",
@@ -130,6 +159,7 @@ fn the_rule_line_of_a_container_says_check_item() {
         vec![(dest.as_str(), b"original", serde_json::json!({}))],
         "열쇠말",
     );
+    ours(&lab, &[&dest]);
     for (lang, line, head) in [
         ("ko", "검사 항목  : it-fixture", "실행 번호  : "),
         ("en", "Check item : it-fixture", "Run id     : "),
@@ -169,6 +199,8 @@ fn yes_restores_the_exact_bytes_and_exits_zero() {
         vec![(dest.as_str(), &body, serde_json::json!({}))],
         "열쇠말",
     );
+    let journal = ours(&lab, &[&dest]);
+    let before = std::fs::read(&journal).unwrap();
 
     let (code, out) = run(&[
         "restore",
@@ -182,10 +214,11 @@ fn yes_restores_the_exact_bytes_and_exits_zero() {
     ]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(std::fs::read(&dest).unwrap(), body, "바이트가 달라졌다");
-    // 이 기계에 그 회차의 저널이 없다(넘겨받은 격리물) — 닫을 것이 없으니 저널도 잠금 파일도 만들지 않는다.
-    assert!(
-        !lab.path("state").join("journal").exists(),
-        "없는 저널을 만들었다"
+    // 이미 끝난 회차다 — 닫을 것이 없으니 저널에 덧붙이지도 잠금 파일을 만들지도 않는다.
+    assert_eq!(
+        std::fs::read(&journal).unwrap(),
+        before,
+        "끝난 저널에 덧붙였다"
     );
     assert!(
         !lab.path("state").join("remedy.lock").exists(),
@@ -193,19 +226,17 @@ fn yes_restores_the_exact_bytes_and_exits_zero() {
     );
 }
 
-/// [`make_container`] 의 회차 — 파괴를 적기 전에 멈춘 저널(Start · Intent · Backup)을 상태 폴더에 둔다.
-const STOPPED_RUN: &str = "01JTEST0000000000000000A";
-
+/// 파괴를 적기 전에 멈춘 저널(Start · Intent · Backup)을 상태 폴더에 둔다.
 fn stopped_journal(lab: &Lab, dest: &str) -> PathBuf {
     stopped_journal_in(&lab.path("state"), dest)
 }
 
 /// [`stopped_journal`] 을 상태 폴더 `state` 에 둔다.
 fn stopped_journal_in(state: &Path, dest: &str) -> PathBuf {
-    let p = state.join("journal").join(format!("{STOPPED_RUN}.jsonl"));
+    let p = state.join("journal").join(format!("{RUN}.jsonl"));
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     let lines = [
-        serde_json::json!({"rec": "start", "run_id": STOPPED_RUN, "plugin_id": "p",
+        serde_json::json!({"rec": "start", "run_id": RUN, "plugin_id": "p",
             "plan_sha256": "a".repeat(64), "created": "2026-08-21T00:00:00Z"}),
         serde_json::json!({"rec": "intent", "seq": 1, "op": "file.quarantine_only", "target": dest}),
         serde_json::json!({"rec": "backup", "seq": 1, "entry_id": "e0"}),
@@ -226,6 +257,22 @@ fn stopped_run(lab: &Lab) -> (String, PathBuf) {
     );
     let journal = stopped_journal(lab, &dest);
     (dest, journal)
+}
+
+/// 원래 자리에 쓰지 않고 `out` 폴더로 꺼낸다.
+fn extract(lab: &Lab) -> (i32, String) {
+    run(&[
+        "restore",
+        "--container",
+        &lab.s("c.rq"),
+        "--passphrase-file",
+        &lab.s("pass.txt"),
+        "--state-dir",
+        &lab.s("state"),
+        "--extract-to",
+        &lab.s("out"),
+        "--yes",
+    ])
 }
 
 fn restore_yes(lab: &Lab, lang: &str) -> (i32, String) {
@@ -283,9 +330,9 @@ fn restore_takes_the_unfinished_run_it_puts_back_out_of_resume() {
 
 #[test]
 fn restore_closes_the_run_in_the_state_folder_the_container_sits_in() {
-    // `--state-dir` 를 빠뜨리거나 다른 폴더를 주고 `--container <S>/quarantine/<회차>.rq` 로 되돌려도 그 상태 폴더 S 의
-    // 회차를 닫는다 — 닫지 않으면 S 의 메뉴 · `resume --state-dir <S>` 가 되돌린 대상을 다시 지운다. 적힌 꼴은 셋이다 —
-    // 그 폴더의 경로 · 맨 파일 이름(그 폴더 안에서 부름) · Windows 의 다른 대소문자.
+    // 같은 회차의 기록이 두 상태 폴더에 있을 때(폴더를 옮겨 둔 PC) `--container <S>/quarantine/<회차>.rq` 를 다른
+    // `--state-dir` 로 되돌려도 S 의 회차를 닫는다 — 닫지 않으면 S 의 메뉴 · `resume --state-dir <S>` 가 되돌린 대상을 다시
+    // 지운다. 적힌 꼴은 셋이다 — 그 폴더의 경로 · 맨 파일 이름(그 폴더 안에서 부름) · Windows 의 다른 대소문자.
     let mut ways = vec!["path", "bare"];
     if cfg!(windows) {
         ways.push("upper");
@@ -295,7 +342,7 @@ fn restore_closes_the_run_in_the_state_folder_the_container_sits_in() {
         let dest = lab.s("payload.bin");
         std::fs::write(lab.path("pass.txt"), "열쇠말").unwrap();
         let home = lab.path("home");
-        let file = format!("{STOPPED_RUN}.rq");
+        let file = format!("{RUN}.rq");
         let container = home.join("quarantine").join(&file);
         std::fs::create_dir_all(container.parent().unwrap()).unwrap();
         make_container(
@@ -304,6 +351,8 @@ fn restore_closes_the_run_in_the_state_folder_the_container_sits_in() {
             "열쇠말",
         );
         let journal = stopped_journal_in(&home, &dest);
+        let given_journal = ours(&lab, &[&dest]);
+        let given_before = std::fs::read(&given_journal).unwrap();
         let given = match way {
             "path" => container.to_string_lossy().to_string(),
             "bare" => file.clone(),
@@ -340,9 +389,66 @@ fn restore_closes_the_run_in_the_state_folder_the_container_sits_in() {
             last.contains(r#""rec":"end""#) && last.contains(r#""by":"restore""#),
             "{way}: 격리물이 놓인 상태 폴더의 회차를 닫지 않았다\n{text}\n{out}"
         );
-        // 준 상태 폴더에는 그 회차가 없다 — 저널을 만들지 않는다.
-        assert!(!lab.path("state").join("journal").exists(), "{way}: {out}");
+        // 준 상태 폴더의 회차는 이미 끝났다 — 덧붙이지 않는다.
+        assert_eq!(
+            std::fs::read(&given_journal).unwrap(),
+            given_before,
+            "{way}: {out}"
+        );
     }
+}
+
+/// 제자리 복원은 **준 상태 폴더의 기록**으로만 한다 — 격리물 옆에 놓인 기록은 격리물과 함께 넘어올 수 있어 읽지 않는다.
+/// 막은 까닭은 두 길(치료할 때의 `--state-dir` · `--extract-to`)을 함께 말한다.
+#[test]
+fn a_container_without_a_record_in_the_given_state_folder_is_held_back() {
+    let lab = Lab::new("other-state");
+    let dest = lab.s("payload.bin");
+    std::fs::write(lab.path("pass.txt"), "열쇠말").unwrap();
+    let home = lab.path("home");
+    let container = home.join("quarantine").join(format!("{RUN}.rq"));
+    std::fs::create_dir_all(container.parent().unwrap()).unwrap();
+    make_container(
+        &container,
+        vec![(dest.as_str(), b"original", serde_json::json!({}))],
+        "열쇠말",
+    );
+    finished_journal(&home, RUN, &[&dest]);
+    let with = |lang: &str, state: &Path| {
+        run_in(
+            lang,
+            &[
+                "restore",
+                "--container",
+                &container.to_string_lossy(),
+                "--passphrase-file",
+                &lab.s("pass.txt"),
+                "--state-dir",
+                &state.to_string_lossy(),
+                "--yes",
+            ],
+        )
+    };
+
+    let (code, out) = with("ko", &lab.path("state"));
+    assert_eq!(code, 5, "{out}");
+    assert!(!Path::new(&dest).exists(), "기록 없이 썼다\n{out}");
+    for want in [
+        "치료 기록(저널)",
+        "--state-dir",
+        "--extract-to",
+        HELD_END_LINE,
+    ] {
+        assert!(out.contains(want), "'{want}' 가 없다\n{out}");
+    }
+    let (code, en) = with("en", &lab.path("state"));
+    assert_eq!(code, 5, "{en}");
+    assert!(en.contains("does not list this item"), "{en}");
+    assert_english(&en, &lab);
+
+    let (code, out) = with("ko", &home);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(std::fs::read(&dest).unwrap(), b"original");
 }
 
 #[test]
@@ -404,6 +510,83 @@ fn restore_stops_with_four_and_restores_nothing_on_a_journal_line_it_cannot_read
     }
 }
 
+/// 기록을 **읽지 못한 것**은 기록이 없는 것이 아니다 — 가드 차단(5)이 아니라 입출력 · 입력 오류(4)로 멈추고 원인 줄이
+/// 그 파일을 가리킨다. 원래 자리에 쓰지 않는 `--extract-to` 는 기록을 보지 않으므로 그때도 꺼낸다.
+#[test]
+fn a_journal_that_cannot_be_read_is_four_and_does_not_stop_extracting() {
+    let lab = Lab::new("journal-io");
+    let (dest, journal) = stopped_run(&lab);
+
+    // (1) 그 자리에 파일이 아닌 것이 있다.
+    std::fs::remove_file(&journal).unwrap();
+    std::fs::create_dir(&journal).unwrap();
+    for lang in ["ko", "en"] {
+        let (code, out) = restore_yes(&lab, lang);
+        assert_eq!(code, 4, "{lang}: {out}");
+        assert!(
+            out.contains(&*journal.to_string_lossy()),
+            "{lang}: 어느 파일인지 말하지 않는다\n{out}"
+        );
+        assert!(!Path::new(&dest).exists(), "{lang}: {out}");
+    }
+    let (code, out) = extract(&lab);
+    assert_eq!(code, 0, "{out}");
+    std::fs::remove_dir_all(lab.path("out")).unwrap();
+
+    // (2) 담은 기록 앞에 읽히지 않는 줄이 있다 — 그 항목이 기록에 있는지 모른다. `--yes` 없는 미리 보기도 같다.
+    std::fs::remove_dir(&journal).unwrap();
+    stopped_journal(&lab, &dest);
+    let text = std::fs::read_to_string(&journal).unwrap();
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.insert(2, r#"{"rec":"from_a_newer_engine","seq":1}"#);
+    std::fs::write(&journal, format!("{}\n", lines.join("\n"))).unwrap();
+    let (code, out) = restore_yes(&lab, "ko");
+    assert_eq!(code, 4, "{out}");
+    let (code, out) = run(&[
+        "restore",
+        "--container",
+        &lab.s("c.rq"),
+        "--passphrase-file",
+        &lab.s("pass.txt"),
+        "--state-dir",
+        &lab.s("state"),
+    ]);
+    assert_eq!(code, 4, "{out}");
+    assert!(!Path::new(&dest).exists(), "{out}");
+    let (code, out) = extract(&lab);
+    assert_eq!(code, 0, "{out}");
+}
+
+/// 담는 도중에 멈춘 회차는 바뀐 것이 없다 — 막은 까닭(기록에 없는 항목)만 말하면 남의 격리물로 읽히므로 그 사실을 함께
+/// 말한다. 담기를 마친 회차에는 이 줄이 없다.
+#[test]
+fn a_run_that_stopped_while_taking_copies_says_nothing_was_changed() {
+    let lab = Lab::new("stopped-taking");
+    let (dest, journal) = stopped_run(&lab);
+    let text = std::fs::read_to_string(&journal).unwrap();
+    let kept: Vec<&str> = text.lines().filter(|l| !l.contains("entry_id")).collect();
+    assert_eq!(kept.len(), 2, "{text}");
+    std::fs::write(&journal, format!("{}\n", kept.join("\n"))).unwrap();
+    for (lang, want) in [
+        ("ko", "그때까지 이 컴퓨터에서 바뀐 것은 없습니다"),
+        ("en", "up to then nothing had been changed on this computer"),
+    ] {
+        let (code, out) = restore_yes(&lab, lang);
+        assert_eq!(code, 5, "{lang}: {out}");
+        assert!(out.contains(want), "{lang}: {out}");
+        assert!(!Path::new(&dest).exists(), "{lang}: {out}");
+        if lang == "en" {
+            assert_english(&out, &lab);
+        }
+    }
+
+    // 남의 격리물(기록이 없다)에는 그렇게 말하지 않는다 — 이 컴퓨터에서 무슨 일이 있었는지 모른다.
+    std::fs::remove_file(&journal).unwrap();
+    let (code, out) = restore_yes(&lab, "ko");
+    assert_eq!(code, 5, "{out}");
+    assert!(!out.contains("바뀐 것은 없습니다"), "{out}");
+}
+
 #[test]
 fn a_protected_destination_stops_the_whole_restore_with_five() {
     // **복원도 쓰기다.** 하나라도 보호 대상을 가리키면 전부 멈춘다 — 남은 것만
@@ -429,6 +612,7 @@ fn a_protected_destination_stops_the_whole_restore_with_five() {
         ],
         "열쇠말",
     );
+    ours(&lab, &[&safe]);
 
     let (code, out) = run(&[
         "restore",
@@ -520,6 +704,7 @@ fn restore_and_take_the_after_part(
 ) -> (i32, String) {
     std::fs::write(lab.path("pass.txt"), "열쇠말").unwrap();
     make_container(&lab.path("c.rq"), vec![(dest, b"x", meta)], "열쇠말");
+    ours(lab, &[dest]);
     let (code, out) = run(&[
         "restore",
         "--container",
@@ -615,6 +800,7 @@ fn a_user_link_on_the_way_stops_the_restore_with_five_and_writes_nothing() {
         )],
         "열쇠말",
     );
+    ours(&lab, &[&tool]);
     let (code, out) = run(&[
         "restore",
         "--container",
@@ -628,7 +814,7 @@ fn a_user_link_on_the_way_stops_the_restore_with_five_and_writes_nothing() {
     assert_eq!(code, 5, "가드 중단은 5 여야 한다\n{out}");
     assert!(out.contains("링크를 따라 쓰지 않습니다"), "{out}");
     // 끝 줄은 막은 까닭을 따른다 — 링크 가드만 막았으면 보호 대상의 줄이 아니다.
-    assert!(!out.contains("보호 대상에는 쓰지 않습니다"), "{out}");
+    assert!(!out.contains(HELD_END_LINE), "{out}");
     assert!(out.contains(LINK_END_LINE), "{out}");
     assert!(
         std::fs::read_dir(&place).unwrap().next().is_none(),
@@ -639,6 +825,10 @@ fn a_user_link_on_the_way_stops_the_restore_with_five_and_writes_nothing() {
         .file_type()
         .is_symlink());
 }
+
+/// 보호 대상이거나 이 기계의 기록이 없어 막은 항목의 끝 줄.
+const HELD_END_LINE: &str =
+    "주의: 복원도 쓰기입니다. 보호 대상이나 이 컴퓨터에 치료 기록이 없는 자리에는 쓰지 않습니다.";
 
 /// 링크 가드가 막은 항목의 끝 줄.
 #[cfg(unix)]
@@ -668,6 +858,7 @@ fn a_link_hold_and_a_protected_hold_each_get_their_end_line() {
         ],
         "열쇠말",
     );
+    ours(&lab, &[&tool]);
     let (code, out) = run(&[
         "restore",
         "--container",
@@ -679,10 +870,7 @@ fn a_link_hold_and_a_protected_hold_each_get_their_end_line() {
         "--yes",
     ]);
     assert_eq!(code, 5, "{out}");
-    assert!(
-        out.contains("주의: 복원도 쓰기입니다. 보호 대상에는 쓰지 않습니다."),
-        "{out}"
-    );
+    assert!(out.contains(HELD_END_LINE), "{out}");
     assert!(out.contains(LINK_END_LINE), "{out}");
     assert!(!Path::new(bait).exists(), "보호 경로에 썼다");
     assert!(std::fs::read_dir(&place).unwrap().next().is_none());
@@ -806,6 +994,11 @@ fn a_local_only_container_warns_that_a_reinstall_loses_it() {
         content: b"x".to_vec(),
     });
     std::fs::write(lab.path("c.rq"), b.seal(&ck).unwrap()).unwrap();
+    finished_journal(
+        &lab.path("state"),
+        "01JTEST0000000000000000B",
+        &[&lab.s("x.bin")],
+    );
 
     let (code, out) = run(&[
         "restore",

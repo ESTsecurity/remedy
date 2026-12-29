@@ -23,10 +23,8 @@
 
 use std::collections::BTreeMap;
 
-/// SysV · OpenRC 스크립트가 사는 자리.
-pub(crate) const INIT_D: &str = "/etc/init.d";
-/// Upstart 작업 정의가 사는 자리. `*.conf` 만 작업이다.
-pub(crate) const UPSTART: &str = "/etc/init";
+// 스크립트가 사는 자리는 계획 가드와 함께 쓰는 표다. Upstart 는 `*.conf` 만 작업이다.
+pub(crate) use remedy_sdk::places::{INIT_SCRIPT_DIR as INIT_D, UPSTART_DIR as UPSTART};
 
 /// 실행 파일 자리로 읽는 변수 이름. 끝이 `_BIN` 인 이름도 센다([`is_program_var`]).
 const PROGRAM_VARS: [&str; 3] = ["DAEMON", "EXEC", "command"];

@@ -412,7 +412,7 @@ impl<P: FsRead + EnvRead> Collector<P> {
         // 사용자마다 자기 유닛을 둔다. **여기를 빠뜨리면 사용자 권한만으로
         // 심어진 지속성이 통째로 안 보인다** — 그리고 그것이 가장 흔한 자리다.
         for (owner, home) in self.homes_for(scope, &mut h) {
-            let dir = format!("{home}/.config/systemd/user");
+            let dir = format!("{home}/{}", systemd::HOME_UNIT_DIR);
             for (path, u, enabled) in self.units_in(&dir, scope, ".timer", &mut h) {
                 h.records
                     .push(systemd::to_record(u, &path, true, Some(&owner), enabled));
@@ -486,7 +486,7 @@ impl<P: FsRead + EnvRead> Collector<P> {
             .map(|d| (d.to_string(), "system"))
             .collect();
         for (_, home) in self.homes_for(scope, &mut h) {
-            dirs.push((format!("{home}/.config/autostart"), "user"));
+            dirs.push((format!("{home}/{}", desktop::HOME_AUTOSTART_DIR), "user"));
         }
         for (dir, scope_name) in dirs {
             for e in self.list_files(&dir, scope, &mut h) {
@@ -642,7 +642,7 @@ impl<P: FsRead + EnvRead> Collector<P> {
             .map(|d| d.to_string())
             .collect();
         for (_, home) in self.homes_for(scope, &mut h) {
-            dirs.push(format!("{home}/.config/systemd/user"));
+            dirs.push(format!("{home}/{}", systemd::HOME_UNIT_DIR));
         }
         for d in dirs {
             for (path, u, enabled) in self.units_in(&d, scope, ".service", &mut h) {

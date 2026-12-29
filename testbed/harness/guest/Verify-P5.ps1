@@ -19,6 +19,10 @@
 .PARAMETER Container
     호스트에서 만들어 온 격리 컨테이너.
 
+.PARAMETER Journal
+    그 컨테이너의 치료 기록(저널) — 복원될 항목 e0 ~ e5 만 들어 있다. 기록이 없는 항목은 제자리로
+    되돌리지 않으므로(1.41.0 부터), 없는 채로 한 번 재고 그다음에 둔다.
+
 .PARAMETER OutDir
     결과 JSON 을 쓸 곳.
 #>
@@ -28,6 +32,7 @@ param(
     [Parameter(Mandatory = $true)][string] $Container,
     [Parameter(Mandatory = $true)][string] $PassphraseFile,
     [Parameter(Mandatory = $true)][string] $OrgKeyFile,
+    [Parameter(Mandatory = $true)][string] $Journal,
     [Parameter(Mandatory = $true)][string] $OutDir,
     [string] $DestPrefix = "C:\remedy-lab\p5",
     [string] $StateDir   = "C:\remedy-lab\p5-state"
@@ -121,8 +126,22 @@ $rejected = ($localOnly.exit -ne 0) -and ($localOnly.text -match "개봉 실패|
 Add-Check "다른 머신의 로컬 키로는 안 열린다" $rejected "exit=$($localOnly.exit)"
 Add-Check "그때 아무것도 쓰지 않았다" (-not (Test-Path $DestPrefix)) "$DestPrefix 없음"
 
+# ── 2b. 이 컴퓨터에 치료 기록이 없으면 제자리로 되돌리지 않는다 ──
+# 보호 경로가 아닌 자리(e0 ~ e5)인데도 막혀야 한다. 다른 컴퓨터에서 온 격리물은 꺼내기(6)로 연다.
+$noRecord = @("restore", "--container", $Container, "--passphrase-file", $PassphraseFile,
+              "--state-dir", $StateDir, "--yes")
+foreach ($e in $safeEntries) { $noRecord += @("--entry", $e) }
+$held = Invoke-Remedy $noRecord
+Add-Check "치료 기록이 없으면 제자리 복원을 안 한다(5)" ($held.exit -eq 5) "exit=$($held.exit)"
+Add-Check "그때도 아무것도 쓰지 않았다" (-not (Test-Path $DestPrefix)) "$DestPrefix 없음"
+Add-Check "꺼내는 길을 알려 준다" ($held.text -match "--extract-to") "안내 문구"
+
+# 여기부터는 이 컴퓨터에서 치료한 것으로 둔다. 파일 이름은 실행 번호다.
+New-Item -ItemType Directory -Path "$StateDir\journal" -Force | Out-Null
+Copy-Item $Journal -Destination "$StateDir\journal\01JP5VMFIXTURE0000000000.jsonl" -Force
+
 # ── 3. 계획만 — 가드가 보호 경로를 막는다 ─────────────────────
-$plan = Invoke-Remedy @("restore", "--container", $Container, "--passphrase-file", $PassphraseFile,
+$plan =Invoke-Remedy @("restore", "--container", $Container, "--passphrase-file", $PassphraseFile,
                         "--state-dir", $StateDir)
 Add-Check "보호 경로 항목이 있으면 가드 중단(5)" ($plan.exit -eq 5) "exit=$($plan.exit)"
 Add-Check "System32 에 쓰지 않았다" (-not (Test-Path $guardBait)) $guardBait
@@ -238,7 +257,8 @@ function Test-Tamper {
     [System.IO.File]::WriteAllBytes($p, $raw)
     $r = Invoke-Remedy @("restore", "--container", $p, "--passphrase-file", $PassphraseFile,
                          "--state-dir", $StateDir, "--entry", "e0", "--yes")
-    Add-Check $Name ($r.exit -ne 0) "offset=$Offset exit=$($r.exit)"
+    # 5 는 가드(기록 없음 · 보호 경로)다 — 변조를 알아본 것이 아니므로 통과로 세지 않는다.
+    Add-Check $Name ($r.exit -notin @(0, 5)) "offset=$Offset exit=$($r.exit)"
 }
 
 $len = (Get-Item $Container).Length

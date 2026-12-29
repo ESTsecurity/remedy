@@ -758,7 +758,8 @@ pub fn protected_for(host: &HostInfo) -> remedy_plan::Protected {
         Platform::Windows => s
             .replace("%SystemRoot%", "C:\\Windows")
             .replace("%ProgramFiles(x86)%", "C:\\Program Files (x86)")
-            .replace("%ProgramFiles%", "C:\\Program Files"),
+            .replace("%ProgramFiles%", "C:\\Program Files")
+            .replace("%ProgramData%", "C:\\ProgramData"),
         _ => remedy_plan::expand_env_for_protection(s),
     })
 }
@@ -1362,6 +1363,10 @@ mod tests {
         );
         assert!(p.check("C:\\Windows\\WinSxS\\x").is_some());
         assert!(p.check("C:\\Users\\a\\Downloads\\x.exe").is_none());
+        assert!(
+            p.holds_our_records("C:\\ProgramData\\remedy\\quarantine\\r.rq"),
+            "Windows 스냅샷인데 그 기계의 치료 기록 자리를 모른다"
+        );
 
         let lin = HostInfo {
             os: "linux".into(),
