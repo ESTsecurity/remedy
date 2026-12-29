@@ -171,7 +171,7 @@ pub fn plan_with(
     // Op 가 붙는 시점까지 미루면 가드가 파괴 경로 위에서 처음 도는 것이 되고,
     // 그때 드러나는 결함은 이미 늦다.
     let derived = manifest
-        .map(|m| derive::derive(scan, m, mode, allow))
+        .map(|m| derive::derive(scan, m, mode, allow, protected))
         .unwrap_or(derive::Derived {
             actions: Vec::new(),
             deferred: Vec::new(),

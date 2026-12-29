@@ -81,6 +81,174 @@ pub fn for_compare(p: &str, platform: Platform) -> String {
     }
 }
 
+/// **경계 비교 전용** 정규화 — 보호 목록과 견줄 때만 쓴다.
+///
+/// # 왜 [`for_compare`] 로는 모자라는가
+///
+/// `for_compare` 는 **저장되는 글자**를 다듬는다(구분자 통일 · 끝 구분자 제거 · Windows 대소문자). 그래서 같은 자리를
+/// 가리키는 다른 표기가 다른 글자로 남는다 — 겹친 구분자, `.` · `..` 성분, Windows 이름 끝의 점이 그렇다. 보호 판정이
+/// 그 글자를 그대로 접두 비교하면 **운영체제가 여는 자리와 우리가 견준 자리가 갈린다.** 이 함수는 표기를 운영체제가 푸는
+/// 대로 접는다.
+///
+/// # 막는 방향에만 쓴다
+///
+/// 접은 값으로 "안이다 → 허용한다" 를 정하지 않는다. 읽기 상한([`is_within`])은 글자 그대로 견주므로, 상한 아래에서 시작해
+/// 되짚는 표기를 **안으로** 읽는다 — 그래서 쓰고 지우는 쪽은 그런 대상을 견주기 앞에서 거절한다([`resolves_elsewhere`]).
+/// 저장 · 표시에도 쓰지 않는다([`for_record`]).
+///
+/// # Windows 의 규칙 (`GetFullPathNameW` 로 잰 것 · 2026-12-29)
+///
+/// - 가운데 성분은 끝의 점 **하나만** 떨어지고, 그 앞도 점이면 그대로다. 끝의 빈칸은 **남는다** — `C:\Windows \x` 는
+///   `C:\Windows\x` 가 아니라 따로 있는 폴더다(악성코드가 실제로 만든다). 접으면 그 안의 파일을 보호 대상으로 읽어
+///   치료하지 못한다.
+/// - 마지막 성분은 끝의 점 · 빈칸이 모두 떨어진다.
+/// - `<이름>:<스트림>` 은 그 이름의 자리로 본다 — 폴더에 붙는 스트림 표기는 그 폴더 자체를 연다.
+///
+/// **디스크를 읽지 않는다.** 링크처럼 그 기계의 파일 시스템을 물어야 아는 별칭은 풀지 못한다(설계-02 §4 — *"링크를
+/// 해석하지 않는다"*).
+pub fn boundary_key(path: &str, platform: Platform) -> String {
+    if platform != Platform::Windows {
+        let s = nfc(path);
+        let root = if s.starts_with('/') { "/" } else { "" };
+        let parts = resolve_dots(s.split('/'), root.is_empty(), 0);
+        return format!("{root}{}", parts.join("/"));
+    }
+    let s = fold_case(&nfc(path).replace('/', "\\"));
+    let s = match s.strip_prefix("\\\\?\\") {
+        Some(rest) => match rest.strip_prefix("unc\\") {
+            Some(unc) => format!("\\\\{unc}"),
+            None => rest.to_string(),
+        },
+        None => s,
+    };
+    // 뿌리와 그 아래를 가른다. `floor` 는 `..` 로도 넘어설 수 없는 성분 수다 — UNC 는 `\\서버\공유` 둘이 뿌리다.
+    let (root, rest, floor) = if let Some(unc) = s.strip_prefix("\\\\") {
+        ("\\\\".to_string(), unc, 2)
+    } else if s.as_bytes().get(1) == Some(&b':') {
+        let (drive, rest) = s.split_at(2);
+        // `C:` 는 [`for_compare`] 와 같이 그 드라이브의 뿌리로 읽는다. `C:x` 는 지금 폴더 기준이라 뿌리를 붙이지 않는다.
+        if rest.is_empty() || rest.starts_with('\\') {
+            (format!("{drive}\\"), rest, 0)
+        } else {
+            (drive.to_string(), rest, 0)
+        }
+    } else if s.starts_with('\\') {
+        ("\\".to_string(), s.as_str(), 0)
+    } else {
+        (String::new(), s.as_str(), 0)
+    };
+    let names: Vec<&str> = rest.split('\\').filter(|p| !p.is_empty()).collect();
+    let last = names.len().saturating_sub(1);
+    let opened = names
+        .iter()
+        .enumerate()
+        .map(|(i, p)| win32_component(p, i == last))
+        // 스트림 표기는 그 이름의 자리다.
+        .map(|p| p.split(':').next().unwrap_or(p));
+    let parts = resolve_dots(opened, root.is_empty(), floor);
+    format!("{root}{}", parts.join("\\"))
+}
+
+/// `.` 과 빈 성분을 버리고 `..` 을 푼다. 뿌리(와 `floor` 개의 성분) 위로는 올라가지 않는다 — 상대 경로일 때만 되짚기가
+/// 글자로 남는다.
+fn resolve_dots<'a>(
+    names: impl Iterator<Item = &'a str>,
+    relative: bool,
+    floor: usize,
+) -> Vec<&'a str> {
+    let mut out: Vec<&str> = Vec::new();
+    for name in names {
+        match name {
+            "" | "." => {}
+            ".." if out.len() > floor && out.last() != Some(&"..") => {
+                out.pop();
+            }
+            ".." if relative => out.push(name),
+            ".." => {}
+            _ => out.push(name),
+        }
+    }
+    out
+}
+
+/// Win32 가 성분 하나를 여는 이름 — 규칙은 [`boundary_key`] 에 있다. `.` · `..` 은 그대로 돌려준다.
+fn win32_component(name: &str, last: bool) -> &str {
+    if name == "." || name == ".." {
+        return name;
+    }
+    if last {
+        return name.trim_end_matches(['.', ' ']);
+    }
+    match name.strip_suffix('.') {
+        Some(cut) if !cut.is_empty() && !cut.ends_with('.') => cut,
+        _ => name,
+    }
+}
+
+/// 이 표기를 운영체제가 **적힌 글자와 다른 자리로 푸는가** — 그러면 쓰기 · 삭제 대상으로 받지 않는다.
+///
+/// [`boundary_key`] 가 접어 주는 꼴도 받지 않는다. 접는 것은 판정을 맞추고, 받지 않는 것은 판정한 글자와 여는 글자 사이에
+/// 틈이 남지 않게 한다. 파일 시스템 경로만 묻는다 — 레지스트리 값 이름과 작업 등록 경로에는 이 규칙이 없다.
+///
+/// - 어디서나: `.` · `..` 성분
+/// - Windows: 이름 끝이 떨어지는 성분([`win32_component`]) · 점과 빈칸만으로 된 성분 · 가운데 성분의 `:` 과 끝 성분의
+///   `$INDEX_ALLOCATION`(폴더의 스트림 표기) · 드라이브나 공유로 시작하지 않는 장치 경로 · 드라이브 글자 뒤가 비지 않은
+///   상대 경로(`C:x`)
+///
+/// **겹친 구분자는 여기서 받는다** — 운영체제도 [`boundary_key`] 도 하나로 읽어 갈리지 않고, 끝이 구분자인 환경 변수 ·
+/// 홈이 `/` 인 계정에서 우리가 편 경로도 그 꼴이다. 보호 대상을 가리키면 그때 막는다([`doubled_separator`]).
+pub fn resolves_elsewhere(path: &str, platform: Platform) -> bool {
+    if platform != Platform::Windows {
+        return path.split('/').any(|p| p == "." || p == "..");
+    }
+    let s = fold_case(&path.replace('/', "\\"));
+    let rest = match s.strip_prefix("\\\\?\\") {
+        // `\\?\C:\` 와 `\\?\UNC\` 만 보통 경로와 같은 자리다. 볼륨 번호 · 장치 이름은 견줄 수 없다.
+        Some(r) => match r.strip_prefix("unc\\") {
+            Some(unc) => unc,
+            None if starts_with_drive(r) => &r[2..],
+            None => return true,
+        },
+        None if s.starts_with("\\\\.\\") || s.starts_with("\\??\\") || s.starts_with("\\\\\\") => {
+            return true
+        }
+        None => match s.strip_prefix("\\\\") {
+            Some(unc) => unc,
+            None if s.as_bytes().get(1) == Some(&b':') => {
+                let r = &s[2..];
+                if !r.is_empty() && !r.starts_with('\\') {
+                    return true;
+                }
+                r
+            }
+            None => s.as_str(),
+        },
+    };
+    let names: Vec<&str> = rest.split('\\').filter(|p| !p.is_empty()).collect();
+    let last = names.len().saturating_sub(1);
+    names.iter().enumerate().any(|(i, p)| {
+        (p.contains('.') && p.chars().all(|c| c == '.' || c == ' '))
+            || win32_component(p, i == last) != *p
+            || (i != last && p.contains(':'))
+            || p.contains(":$index_allocation")
+    })
+}
+
+/// 드라이브 글자와 뿌리로 시작하는가(`c:\`).
+fn starts_with_drive(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
+}
+
+/// 구분자가 겹쳐 있는가. Windows 의 UNC 머리(`\\서버`)와 `\\?\` 는 세지 않는다.
+pub fn doubled_separator(path: &str, platform: Platform) -> bool {
+    if platform != Platform::Windows {
+        return path.contains("//");
+    }
+    let s = path.replace('/', "\\");
+    s.strip_prefix("\\\\").unwrap_or(&s).contains("\\\\")
+}
+
 fn trim_trailing_separators(s: &str, platform: Platform) -> String {
     let sep = if platform == Platform::Windows {
         '\\'
@@ -401,5 +569,138 @@ mod tests {
         for same in ["E:", "/tmp", "/", "/opt/a:"] {
             assert_eq!(glob_dir_to_open(same, l), same, "{same}");
         }
+    }
+
+    /// 우리가 저장하는 표기(정규 표기)에서는 [`boundary_key`] 가 [`for_compare`] 와 같다 — 보호 판정을 그쪽으로 옮겨도
+    /// 정상 경로의 판정은 그대로다.
+    #[test]
+    fn a_boundary_key_of_a_plain_path_is_what_for_compare_gives() {
+        let w = Platform::Windows;
+        for p in [
+            r"C:\",
+            "C:",
+            r"C:\Windows\System32",
+            r"C:\Windows\System32\",
+            r"c:/Users/Alice/App Data/a..b.exe",
+            r"\\srv\share\dir\f.txt",
+            r"\\?\C:\x\y",
+            r"\\?\UNC\srv\share\f",
+            r"C:\Windows \System32\x.dll",
+            r"C:\사용자\문서",
+        ] {
+            assert_eq!(boundary_key(p, w), for_compare(p, w), "{p}");
+            assert!(!resolves_elsewhere(p, w), "{p}");
+            assert!(!doubled_separator(p, w), "{p}");
+        }
+        let l = Platform::Linux;
+        for p in [
+            "/",
+            "/etc",
+            "/etc/",
+            "/home/a/.../x",
+            "/home/a/. /x",
+            "/A/b",
+        ] {
+            assert_eq!(boundary_key(p, l), for_compare(p, l), "{p}");
+            assert!(!resolves_elsewhere(p, l), "{p}");
+            assert!(!doubled_separator(p, l), "{p}");
+        }
+    }
+
+    /// Windows 의 풀이는 `GetFullPathNameW` 가 낸 답과 같다. 왼쪽이 적힌 표기, 오른쪽이 그 함수가 낸 자리다.
+    #[test]
+    fn windows_names_fold_the_way_win32_opens_them() {
+        let w = Platform::Windows;
+        for (written, opened) in [
+            (r"C:\a.\b", r"C:\a\b"),
+            (r"C:\a .\b", r"C:\a \b"),
+            (r"C:\a\..\b", r"C:\b"),
+            (r"C:\a\b.", r"C:\a\b"),
+            (r"C:\a\b..", r"C:\a\b"),
+            (r"C:\a\b ", r"C:\a\b"),
+            (r"C:\a\b. ", r"C:\a\b"),
+            (r"C:\a\b .", r"C:\a\b"),
+            (r"C:\a\...", r"C:\a"),
+            (r"C:\a\.. ", r"C:\a"),
+            (r"\\srv\share\..\x", r"\\srv\share\x"),
+            (r"\\srv\share\a\..\..\x", r"\\srv\share\x"),
+        ] {
+            assert_eq!(
+                boundary_key(written, w),
+                for_compare(opened, w),
+                "{written}"
+            );
+            assert!(resolves_elsewhere(written, w), "{written}");
+        }
+        // 떨어지지 않는 것은 접지도 거부하지도 않는다 — 따로 있는 이름이다.
+        for own in [
+            r"C:\a..\b",
+            r"C:\a...\b",
+            r"C:\a \b",
+            r"C:\a. \b",
+            r"C:\a\ \b",
+        ] {
+            assert_eq!(boundary_key(own, w), for_compare(own, w), "{own}");
+            assert!(!resolves_elsewhere(own, w), "{own}");
+        }
+        // 겹친 구분자는 하나로 읽는다 — 표기만으로 거부하지는 않는다.
+        for doubled in [r"C:\a\\b", "C:/a//b", r"C:\\a\b"] {
+            assert_eq!(boundary_key(doubled, w), r"c:\a\b", "{doubled}");
+            assert!(doubled_separator(doubled, w), "{doubled}");
+            assert!(!resolves_elsewhere(doubled, w), "{doubled}");
+        }
+    }
+
+    /// 폴더의 스트림 표기는 그 폴더를 연다. 파일의 스트림(`file.delete_stream` 의 대상)은 그대로 받고 그 파일의 자리로
+    /// 본다.
+    #[test]
+    fn a_stream_is_judged_by_the_place_it_hangs_on() {
+        let w = Platform::Windows;
+        for folder in [
+            r"C:\a::$INDEX_ALLOCATION\b",
+            r"C:\a:$I30:$INDEX_ALLOCATION\b",
+            r"C:\a\b::$index_allocation",
+        ] {
+            assert_eq!(boundary_key(folder, w), r"c:\a\b", "{folder}");
+            assert!(resolves_elsewhere(folder, w), "{folder}");
+        }
+        for file in [r"C:\a\b.exe:Zone.Identifier", r"C:\a\b.exe:s:$DATA"] {
+            assert_eq!(boundary_key(file, w), r"c:\a\b.exe", "{file}");
+            assert!(!resolves_elsewhere(file, w), "{file}");
+        }
+    }
+
+    /// 견줄 수 없는 자리 — 장치 · 볼륨 번호 · 드라이브의 지금 폴더 — 는 받지 않는다.
+    #[test]
+    fn a_place_that_cannot_be_compared_is_not_accepted() {
+        let w = Platform::Windows;
+        for p in [
+            r"\\.\C:\x",
+            r"\??\C:\x",
+            r"\\?\GLOBALROOT\Device\HarddiskVolume1\x",
+            r"\\?\Volume{0}\x",
+            r"\\\srv\share\x",
+            r"C:x\y",
+        ] {
+            assert!(resolves_elsewhere(p, w), "{p}");
+        }
+    }
+
+    #[test]
+    fn linux_folds_dots_and_doubled_separators_only() {
+        let l = Platform::Linux;
+        for (written, opened, refused) in [
+            ("/a/../b", "/b", true),
+            ("/../../b", "/b", true),
+            ("/a/./b", "/a/b", true),
+            ("//a/b", "/a/b", false),
+            ("/a//b", "/a/b", false),
+        ] {
+            assert_eq!(boundary_key(written, l), opened, "{written}");
+            assert_eq!(resolves_elsewhere(written, l), refused, "{written}");
+            assert_eq!(doubled_separator(written, l), written.contains("//"));
+        }
+        // 뿌리가 없는 경로의 되짚기는 글자로 남는다 — 보호 목록의 절대 경로와 같아지지 않는다.
+        assert_eq!(boundary_key("../../etc", l), "../../etc");
     }
 }

@@ -70,10 +70,11 @@ try {
         --out (Join-Path $stage "p5.rq") `
         --dest-prefix "$LabRoot\p5" `
         --passphrase-out (Join-Path $stage "pass.txt") `
-        --org-secret-out (Join-Path $stage "org.key")
+        --org-secret-out (Join-Path $stage "org.key") `
+        --journal-out (Join-Path $stage "p5.jsonl")
     if ($LASTEXITCODE -ne 0) { throw "픽스처 생성 실패" }
 } finally { Pop-Location }
-Write-Ok "p5.rq · pass.txt · org.key"
+Write-Ok "p5.rq · pass.txt · org.key · p5.jsonl"
 
 # ---------------------------------------------------------------- 연결
 
@@ -102,10 +103,10 @@ $guestDir = Join-Path (Split-Path -Parent $PSScriptRoot) "guest"
 Copy-GuestFile -Session $session -Source (Join-Path $guestDir "Verify-P5.ps1") `
                -Destination "$LabRoot\scripts\Verify-P5.ps1"
 Copy-Item $binPath -Destination "$LabRoot\bin\remedy.exe" -ToSession $session -Force
-foreach ($f in @("p5.rq", "pass.txt", "org.key")) {
+foreach ($f in @("p5.rq", "pass.txt", "org.key", "p5.jsonl")) {
     Copy-Item (Join-Path $stage $f) -Destination "$LabRoot\p5-in\$f" -ToSession $session -Force
 }
-Write-Ok "remedy.exe · 픽스처 3종"
+Write-Ok "remedy.exe · 픽스처 4종"
 
 # 전송된 것이 같은 것인지 확인한다. 다르면 이후 결과는 무엇에 대한 결과인지 모른다.
 $remote = Invoke-Command -Session $session -ScriptBlock {
@@ -133,6 +134,7 @@ $exit = Invoke-GuestScript -Session $session -Root $LabRoot -ScriptName "Verify-
     "-Container", "$LabRoot\p5-in\p5.rq",
     "-PassphraseFile", "$LabRoot\p5-in\pass.txt",
     "-OrgKeyFile", "$LabRoot\p5-in\org.key",
+    "-Journal", "$LabRoot\p5-in\p5.jsonl",
     "-OutDir", $vmOut,
     "-DestPrefix", "$LabRoot\p5",
     "-StateDir", "$LabRoot\p5-state"

@@ -265,14 +265,9 @@ fn render_time(tag: u8, v: &[u8]) -> Option<String> {
 /// **그래서 rpm 기계에서는 배포판 루트가 관측되지 않는다.** 그것이 이
 /// 결정의 대가이고, 겨누는 것(심어진 CA)은 anchors 자리에 오므로 목적은
 /// 달성된다 — 다만 "이 기계의 신뢰 루트 전부" 를 묻는 데는 쓸 수 없다.
-pub(crate) const CERT_DIRS: [(&str, &str); 4] = [
-    // 손으로 더한 CA. **악성 루트 CA 가 들어오는 자리**다.
-    ("local", "/usr/local/share/ca-certificates"),
-    ("system", "/usr/share/ca-certificates"),
-    // rpm 계열의 같은 두 자리.
-    ("local", "/etc/pki/ca-trust/source/anchors"),
-    ("system", "/usr/share/pki/ca-trust-source/anchors"),
-];
+///
+/// 표는 계획 가드와 함께 쓴다 — 두 곳에 적으면 갈라진다.
+pub(crate) use remedy_sdk::places::CERT_DIRS;
 
 /// PEM 한 덩이에서 DER 을 꺼낸다. PEM 이 아니면 DER 로 본다.
 ///

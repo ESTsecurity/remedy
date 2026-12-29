@@ -144,7 +144,8 @@ fn what_remedy_quarantines_remedy_can_restore() {
         &FsRestore,
         &remedy_core::restore::Guards {
             protected: &remedy_core::restore::default_protected(),
-            vouched: &Default::default(),
+            vouched: &remedy_core::restore::vouched(&lab.state(), &sealed.header.run_id)
+                .expect("저널"),
         },
         &[],
         None,
@@ -198,7 +199,8 @@ fn a_restore_puts_it_back_where_it_was_not_somewhere_else() {
         &FsRestore,
         &remedy_core::restore::Guards {
             protected: &remedy_core::restore::default_protected(),
-            vouched: &Default::default(),
+            vouched: &remedy_core::restore::vouched(&lab.state(), &sealed.header.run_id)
+                .expect("저널"),
         },
         &[],
         None,

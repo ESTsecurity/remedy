@@ -326,7 +326,7 @@ fn the_definition_that_was_captured_is_the_one_that_comes_back() {
                 remedy_sdk::catalog::Platform::Windows,
                 remedy_plan::expand_env_for_protection,
             ),
-            vouched: &remedy_core::restore::vouched(&dir, "roundtrip"),
+            vouched: &remedy_core::restore::vouched(&dir, "roundtrip").expect("저널"),
         },
         &[],
         None,
@@ -584,6 +584,10 @@ fn a_cron_line_with_decomposed_hangul_is_treated_and_comes_back() {
     c.restore_twice(&live, &rep);
 }
 
+/// root 의 crontab 자리 — 계획을 세울 때만 쓰고 시험이 그 파일에 쓰지 않는다.
+#[cfg(target_os = "linux")]
+const CRONTAB: &str = "/var/spool/cron/crontabs/root";
+
 /// 한 crontab 과 그 나쁜 줄들의 계획. 폴더는 떨어질 때 지운다.
 #[cfg(target_os = "linux")]
 struct CronCase {
@@ -643,7 +647,7 @@ impl CronCase {
         std::fs::write(&file, &body).expect("crontab");
 
         let mut targets: Vec<(String, usize)> =
-            bad.iter().map(|&i| (format!("{file}:{i}"), i)).collect();
+            bad.iter().map(|&i| (format!("{CRONTAB}:{i}"), i)).collect();
         targets.sort();
         let mut evidence: Vec<Evidence> = Vec::new();
         for rule in rules {
@@ -655,7 +659,7 @@ impl CronCase {
                     score: None,
                     target: serde_json::json!({
                         "id": id,
-                        "source": file,
+                        "source": CRONTAB,
                         "linux": { "cron": {
                             "line_no": i,
                             "line": remedy_sdk::normalize::nfc(line(*i).trim())
@@ -724,7 +728,12 @@ impl CronCase {
                 "remediate": {"remove": remove}
             }))
             .expect("매니페스트");
-        let plan = remedy_plan::plan(&scan, Some(&manifest)).expect("계획");
+        let mut plan = remedy_plan::plan(&scan, Some(&manifest)).expect("계획");
+        // cron 줄은 cron 의 자리에만 계획된다. 계획은 그 자리로 세우고, 수행은 시험 파일에 한다.
+        for a in &mut plan.body.actions {
+            let line = a.target.as_deref().and_then(|t| t.strip_prefix(CRONTAB));
+            a.target = Some(format!("{file}{}", line.expect("cron 줄의 대상")));
+        }
         Self {
             name: name.to_string(),
             root,
@@ -780,7 +789,8 @@ impl CronCase {
                     remedy_sdk::catalog::Platform::Linux,
                     remedy_plan::expand_env_for_protection,
                 ),
-                vouched: &remedy_core::restore::vouched(&self.state_dir(), &self.plan.run_id),
+                vouched: &remedy_core::restore::vouched(&self.state_dir(), &self.plan.run_id)
+                    .expect("저널"),
             },
             &[],
             None,

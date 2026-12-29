@@ -116,12 +116,7 @@ pub fn hosts_entries<P: FsRead + EnvRead>(
     scope: &Scope,
 ) -> Result<Harvest<HostsEntryRecord>, CollectError> {
     let mut h = Harvest::default();
-    let path = match scope.platform {
-        remedy_sdk::catalog::Platform::Windows => {
-            fs.expand("%SystemRoot%\\System32\\drivers\\etc\\hosts")
-        }
-        _ => "/etc/hosts".to_string(),
-    };
+    let path = fs.expand(remedy_sdk::places::hosts_file(scope.platform));
     if !fs.exists(&path) {
         // 이 파일은 어느 기계에나 있다. 없으면 못 읽은 것이다.
         h.deny(&path);

@@ -515,6 +515,61 @@ fn homes_after_a_quota_file_in_home_are_still_read() {
     }
 }
 
+/// **수집기가 내는 자리는 계획 가드가 모두 받는다**(`remedy_sdk::places`) — 하나라도 어긋나면 볼 수는 있는데 치료하려는
+/// 순간 계획 전체가 거절된다. 자리마다 하나씩 두고, 나온 대상을 그 치료 동작의 자리 검사에 그대로 댄다.
+#[test]
+fn every_place_it_reads_is_one_the_plan_guard_accepts() {
+    use remedy_sdk::{catalog::Op, places::is_fixed_place};
+    let fs = || {
+        Fs::new()
+            .file("/etc/crontab", "* * * * * root /opt/a\n")
+            .file("/etc/cron.d/x", "* * * * * root /opt/a\n")
+            .file("/var/spool/cron/crontabs/root", "* * * * * /opt/a\n")
+            .file("/var/spool/cron/alice", "* * * * * /opt/a\n")
+            .file("/etc/cron.daily/x", "#!/bin/sh\n")
+            .file("/etc/systemd/system/x.timer", TIMER)
+            .file("/etc/systemd/user/x.timer", TIMER)
+            .file("/root/.config/systemd/user/x.timer", TIMER)
+            .file("/usr/lib/systemd/system/x.service", UNIT)
+            .file("/run/systemd/user/x.service", UNIT)
+            .file("/home/alice/.config/systemd/user/x.service", UNIT)
+            .file("/etc/init.d/x", "#!/bin/sh\nDAEMON=/usr/bin/x\n")
+            .file("/etc/init/x.conf", "exec /usr/bin/x\n")
+            .file("/etc/xdg/autostart/x.desktop", DESKTOP)
+            .file("/usr/share/gnome/autostart/x.desktop", DESKTOP)
+            .file("/home/alice/.config/autostart/x.desktop", DESKTOP)
+            .file("/etc/profile.d/x.sh", "true\n")
+            .file("/usr/local/share/ca-certificates/x.crt", "x")
+            .file("/etc/pki/ca-trust/source/anchors/x.pem", "x")
+    };
+    let (p, v, a) = three(fs, 10_000);
+    let certs = remedy_collect::certstore::cert_stores_linux(&fs(), &linux_scope()).expect("수집");
+    let mut seen: Vec<(Op, String)> = Vec::new();
+    seen.extend(
+        p.records
+            .iter()
+            .map(|r| (Op::PersistenceDelete, r.id.clone())),
+    );
+    seen.extend(v.records.iter().map(|r| (Op::ServiceDelete, r.id.clone())));
+    seen.extend(a.records.iter().map(|r| (Op::AutorunRemove, r.id.clone())));
+    seen.extend(certs.records.iter().map(|r| {
+        let path = r.linux.as_ref().expect("리눅스 자리").path.clone();
+        (Op::CertStoreRemove, path)
+    }));
+    // 자리마다 하나 — `/var/spool/cron` 은 그 아래의 `crontabs` 를 한 번 더 걷는다.
+    let places: std::collections::BTreeSet<&str> = seen
+        .iter()
+        .map(|(_, t)| t.rsplit_once(':').map_or(t.as_str(), |(f, _)| f))
+        .collect();
+    assert_eq!(places.len(), 19, "{places:?}");
+    for (op, target) in &seen {
+        assert!(
+            is_fixed_place(*op, target, Platform::Linux),
+            "수집한 '{target}' 을 {op:?} 의 자리로 받지 않는다"
+        );
+    }
+}
+
 /// **홈 안의 폴더는 홈이 아니다.** 첫 홈의 이름 차례 맨 앞이 폴더(`~/.aaa` · 흔히 `~/.aws`)이면 그 폴더가
 /// `.aaa` 라는 사용자의 홈으로 담겨, 그 아래의 유닛이 그 이름을 주체로 수집됐다.
 #[test]

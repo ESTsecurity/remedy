@@ -27,6 +27,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut pass_out = None;
     let mut org_out = None;
     let mut org_pub_out = None;
+    let mut journal_out = None;
     let mut dest_prefix = None;
     let mut i = 0;
     while i + 1 < args.len() {
@@ -39,6 +40,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
             // 잴 수 없다 — 지금까지 org wrap 이 붙은 컨테이너는 전부 이
             // 명령이 만든 것이었다.
             "--org-public-out" => org_pub_out = Some(args[i + 1].clone()),
+            // 제자리 복원은 그 컴퓨터의 치료 기록(저널)이 있는 항목만 한다(1.41.0 부터) — VM 에서 담은 것으로 두는 기록이다.
+            "--journal-out" => journal_out = Some(args[i + 1].clone()),
             "--dest-prefix" => dest_prefix = Some(args[i + 1].clone()),
             other => return Err(format!("알 수 없는 인자: {other}")),
         }
@@ -73,6 +76,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let p = |name: &str| format!("{}{}{}", dest_prefix.trim_end_matches(sep), sep, name);
 
+    let run_id = header.run_id.clone();
+    // 기록에 드는 것은 복원될 항목(e0 ~ e5)뿐이다 — 보호 경로를 가리키는 e6 은 넣지 않는다.
+    let recorded = [
+        "updater.exe",
+        "설정 파일.dat",
+        "empty.bin",
+        "readonly.txt",
+        "acl.txt",
+        "mtime.txt",
+    ]
+    .map(&p);
     let mut b = Builder::new(header, "vm-fixture").threat("Locust");
     // 1. 평범한 파일. 바이트가 그대로 나와야 한다.
     b.add(Entry {
@@ -152,6 +166,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
         std::fs::write(&p, org_pk).map_err(|e| format!("{p}: {e}"))?;
         println!("  조직 공개키 -> {p}");
     }
+    if let Some(p) = journal_out {
+        std::fs::write(&p, finished_journal(&run_id, &recorded))
+            .map_err(|e| format!("{p}: {e}"))?;
+        println!("  치료 기록 -> {p}  (항목 {})", recorded.len());
+    }
 
     println!(
         "픽스처 컨테이너 -> {out}  ({} 바이트 · 엔트리 7)",
@@ -160,4 +179,21 @@ pub fn run(args: &[String]) -> Result<(), String> {
     println!("  복원 대상 접두: {dest_prefix}");
     println!("  wrap: local(호스트 키 — VM 에서 열리면 안 된다) · pass · org");
     Ok(())
+}
+
+/// 끝난 회차의 치료 기록(저널) — `targets` 의 차례가 곧 엔트리 번호(`e0` …)다.
+fn finished_journal(run_id: &str, targets: &[String]) -> String {
+    let mut lines = vec![serde_json::json!({
+        "rec": "start", "run_id": run_id, "plugin_id": "vm-fixture",
+        "plan_sha256": "0".repeat(64), "created": "2026-08-21T00:00:00Z",
+    })];
+    for (i, target) in targets.iter().enumerate() {
+        let seq = i + 1;
+        lines.push(serde_json::json!({
+            "rec": "intent", "seq": seq, "op": "file.quarantine_only", "target": target,
+        }));
+        lines.push(serde_json::json!({ "rec": "backup", "seq": seq, "entry_id": format!("e{i}") }));
+    }
+    lines.push(serde_json::json!({ "rec": "end", "run_id": run_id, "at": "2026-08-21T00:00:01Z" }));
+    lines.iter().map(|l| format!("{l}\n")).collect()
 }

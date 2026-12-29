@@ -90,11 +90,10 @@ fn verify_once(raw: &[String]) -> Result<End, Failure> {
             let plan: remedy_sdk::artifact::PlanEnvelope = serde_json::from_str(&text)
                 .map_err(|e| format!("{}: {e}", p.display()))
                 .because(Reason::RunNotFound, "saved_plan_corrupt")?;
-            plan.body
-                .actions
-                .iter()
-                .flat_map(|x| x.because.iter().cloned())
-                .collect::<Vec<_>>()
+            // 지울 수 없는 자리라 뺀 동작의 증거도 치료 전의 것이다 — 빼면 그 대상이 남아 있어도 '치료 성공' 으로 읽힌다.
+            let done = plan.body.actions.iter().flat_map(|x| &x.because);
+            let held = plan.body.deferred.iter().flat_map(|x| &x.because);
+            done.chain(held).cloned().collect::<Vec<_>>()
         }
         None => Vec::new(),
     };

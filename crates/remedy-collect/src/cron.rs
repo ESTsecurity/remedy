@@ -25,22 +25,10 @@
 use remedy_artifacts::record::{CronLine, LinuxPersistence};
 use remedy_artifacts::PersistenceRecord;
 
-/// 사용자 칸이 있는 시스템 crontab.
-pub(crate) const SYSTEM_FILES: [&str; 1] = ["/etc/crontab"];
-/// 사용자 칸이 있는 시스템 crontab 조각들이 사는 폴더.
-pub(crate) const SYSTEM_DIRS: [&str; 1] = ["/etc/cron.d"];
-/// 사용자 칸이 없는 개인 crontab 이 사는 폴더. 파일 이름이 곧 사용자다.
-pub(crate) const SPOOL_DIRS: [&str; 2] = ["/var/spool/cron/crontabs", "/var/spool/cron"];
-/// `run-parts` 가 도는 폴더.
-///
-/// **일정은 폴더 이름이 정한다.** 그래서 따로 들고 다니지 않는다 — `source` 에
-/// 그대로 남고, 룰은 `source starts_with "/etc/cron.daily/"` 로 묻는다.
-pub(crate) const RUN_PARTS: [&str; 4] = [
-    "/etc/cron.hourly",
-    "/etc/cron.daily",
-    "/etc/cron.weekly",
-    "/etc/cron.monthly",
-];
+// 읽는 자리는 계획 가드와 함께 쓰는 표다 — 두 곳에 적으면 갈라진다.
+pub(crate) use remedy_sdk::places::{
+    CRON_DIRS as SYSTEM_DIRS, CRON_FILES as SYSTEM_FILES, CRON_SPOOLS as SPOOL_DIRS, RUN_PARTS,
+};
 
 /// 한 줄에서 읽어 낸 것.
 #[derive(Debug, PartialEq, Eq)]

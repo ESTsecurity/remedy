@@ -18,7 +18,7 @@
 //! 관측이 불완전할 수 있듯 계획도 불완전할 수 있고, 둘 다 말하지 않으면 완전한
 //! 것으로 읽힌다. 이것을 빠뜨리면 "치료했다" 가 절반만 참인 채로 보고된다.
 
-use crate::{Allowed, Mode};
+use crate::{Allowed, Mode, Protected};
 use remedy_sdk::artifact::{
     Action, BackupRef, DeferredItem, Evidence, ScanEnvelope, UserImpact, UserImpactKind,
 };
@@ -716,6 +716,7 @@ fn gate_needs_a_human(out: &mut Derived, scan: &ScanEnvelope, mode: Mode) {
                         at: format!("target: {}", a.target.as_deref().unwrap_or("")),
                         op: a.op,
                         arrives_in: a.op.info().implemented_in.as_str().to_string(),
+                        because: Vec::new(),
                         reason: crate::guard::ko_en(
                             "신뢰 루트를 건드립니다. 무인 모드에는 인증서를 \
                              확인할 사람이 없어 계획하지 않습니다"
@@ -756,6 +757,7 @@ fn gate_needs_a_human(out: &mut Derived, scan: &ScanEnvelope, mode: Mode) {
                 at: format!("target: {}", a.target.as_deref().unwrap_or("")),
                 op: a.op,
                 arrives_in: a.op.info().implemented_in.as_str().to_string(),
+                because: Vec::new(),
                 reason: crate::guard::ko_en(
                     format!(
                         "이동식 매체('{root}') 위의 대상입니다. \
@@ -784,6 +786,27 @@ fn gate_needs_a_human(out: &mut Derived, scan: &ScanEnvelope, mode: Mode) {
                 });
                 kept.push(a);
             }
+        }
+    }
+    out.actions = kept;
+}
+
+/// 지울 수 없는 대상의 동작을 까닭과 함께 `deferred` 로 옮긴다([`crate::guard::held_back`]).
+///
+/// 대상의 이름은 악성코드가 정한다 — 끝에 점이 붙은 이름 하나로 계획 전체가 거절되면 나머지 위협이 그대로 남는다. 그
+/// 동작만 빼고 나머지는 치료하며, 빠졌다는 사실은 화면과 기록에 남는다.
+fn hold_back(out: &mut Derived, protected: &Protected) {
+    let mut kept = Vec::with_capacity(out.actions.len());
+    for a in std::mem::take(&mut out.actions) {
+        match crate::guard::held_back(&a, protected) {
+            Some(reason) => out.deferred.push(DeferredItem {
+                at: format!("target: {}", a.target.as_deref().unwrap_or("")),
+                op: a.op,
+                arrives_in: a.op.info().implemented_in.as_str().to_string(),
+                reason,
+                because: a.because,
+            }),
+            None => kept.push(a),
         }
     }
     out.actions = kept;
@@ -906,6 +929,7 @@ fn defer(at: String, op: Op, platform: Platform, reason: &str) -> DeferredItem {
                 )
             }
         },
+        because: Vec::new(),
         reason: reason.to_string(),
     }
 }
@@ -939,6 +963,7 @@ fn user_unit_stop_deferred(at: String) -> DeferredItem {
             "사용자 유닛에는 없습니다".to_string(),
             "not for user units".to_string(),
         ),
+        because: Vec::new(),
         reason: crate::guard::ko_en(
             "사용자 유닛을 멈추려면 그 사용자의 세션 버스가 필요한데 root 로 도는 이 \
              도구에는 없습니다 — 끄고 지우기만 합니다"
@@ -975,6 +1000,7 @@ pub fn derive(
     manifest: &PluginManifest,
     mode: Mode,
     allow: &Allowed,
+    protected: &Protected,
 ) -> Derived {
     // 스냅샷이 어느 플랫폼에서 떴는지. **Op 가용성이 여기에 달렸다** —
     // 같은 매니페스트가 Windows 에서는 계획을 내고 Linux 에서는 미룰 수 있다.
@@ -1343,6 +1369,7 @@ pub fn derive(
     // **정렬보다 먼저 거른다.** 무인 모드에서 빠질 Action 이 자리를 차지한 채
     // 번호를 받으면 `seq` 가 듬성듬성해지고, 그것이 곧 "계획에 없는 번호" 로
     // 읽힌다.
+    hold_back(&mut out, protected);
     gate_needs_a_human(&mut out, scan, mode);
 
     // 순서는 코어가 정한다. 같은 단계 안에서는 들어온 순서를 지켜 **같은 입력이

@@ -21,15 +21,13 @@
 
 use remedy_artifacts::{AutorunRecord, ShortcutRecord};
 
-/// XDG 자동실행 자리. `%HOME%` 아래는 호출자가 사용자마다 붙인다.
-pub(crate) const AUTOSTART_DIRS: [&str; 2] = ["/etc/xdg/autostart", "/usr/share/gnome/autostart"];
-
-/// 로그온마다 실행되는 셸 조각.
-///
-/// `~/.bashrc` 같은 **줄 단위** 자동실행은 여기 없다. 그것은 셸 코드라 "명령
-/// 하나" 로 환원되지 않고, 잘못 환원하면 레코드가 거짓을 말한다. 그 자리는
-/// `text_config` 가 줄로 담아야 하고 아직 그 확장자 목록에 없다.
-pub(crate) const PROFILE_DIRS: [&str; 1] = ["/etc/profile.d"];
+// 자동실행 자리(XDG 폴더 · 로그온마다 실행되는 셸 조각)는 계획 가드와 함께 쓰는 표다 — 두 곳에 적으면 갈라진다. 홈
+// 아래는 호출자가 사용자마다 붙인다.
+//
+// `~/.bashrc` 같은 **줄 단위** 자동실행은 여기 없다. 그것은 셸 코드라 "명령
+// 하나" 로 환원되지 않고, 잘못 환원하면 레코드가 거짓을 말한다. 그 자리는
+// `text_config` 가 줄로 담아야 하고 아직 그 확장자 목록에 없다.
+pub(crate) use remedy_sdk::places::{AUTOSTART_DIRS, HOME_AUTOSTART_DIR, PROFILE_DIRS};
 
 /// `.desktop` 파일에서 읽어 낸 것.
 #[derive(Debug, Default, PartialEq, Eq)]

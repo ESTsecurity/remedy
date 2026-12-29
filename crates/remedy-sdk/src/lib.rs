@@ -20,6 +20,7 @@ pub mod lint;
 pub mod manifest;
 pub mod normalize;
 pub mod pkgver;
+pub mod places;
 pub mod quarantine;
 pub mod rules_version;
 pub mod sid;

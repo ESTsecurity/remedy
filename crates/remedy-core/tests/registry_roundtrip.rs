@@ -184,7 +184,8 @@ fn round_trip(
                 remedy_sdk::catalog::Platform::Windows,
                 remedy_plan::expand_env_for_protection,
             ),
-            vouched: &Default::default(),
+            // 실행기가 방금 쓴 저널이 보증한다 — 치료한 것이 되돌려지는지를 실제 기록으로 잰다.
+            vouched: &remedy_core::restore::vouched(&dir, name).expect("저널"),
         },
         &[],
         None,
@@ -347,7 +348,7 @@ fn a_backup_without_a_value_type_is_refused_not_guessed() {
                 remedy_sdk::catalog::Platform::Windows,
                 remedy_plan::expand_env_for_protection,
             ),
-            vouched: &Default::default(),
+            vouched: &BTreeMap::from([("e0".to_string(), RUN_KEY.to_string())]),
         },
         &[],
         None,

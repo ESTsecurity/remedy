@@ -2010,6 +2010,24 @@ impl Lab {
         std::fs::write(self.path("pass.txt"), "contract").expect("열쇠말 파일");
         (self.s("handed.rq"), self.s("pass.txt"))
     }
+
+    /// [`Lab::seal_handed_as`] 의 회차에서 항목 `e0` · `e1` … 을 이 기계가 `targets` 에서 담았다고 적은 저널 — 제자리 복원은
+    /// 이 기록이 있어야 한다.
+    fn vouch_handed(&self, targets: &[&str]) {
+        let dir = Path::new(&self.state()).join("journal");
+        std::fs::create_dir_all(&dir).expect("저널 폴더");
+        let mut text = String::new();
+        for (i, target) in targets.iter().enumerate() {
+            let seq = i + 1;
+            for line in [
+                serde_json::json!({"rec": "intent", "seq": seq, "op": "file.quarantine_only", "target": target}),
+                serde_json::json!({"rec": "backup", "seq": seq, "entry_id": format!("e{i}")}),
+            ] {
+                text.push_str(&format!("{line}\n"));
+            }
+        }
+        std::fs::write(dir.join("run-handed-over.jsonl"), text).expect("저널");
+    }
 }
 
 #[test]
@@ -2443,8 +2461,10 @@ fn restore_events_inside_the_state_folder_is_four_and_touches_nothing() {
     // 아직 없는 하위 폴더 아래 — 있는 폴더와 같은 꼴로 펴야 상태 폴더 안으로 읽힌다(Windows 의 `\\?\` 꼴).
     let deeper = state.join("newsub").join("ev.ndjson");
     let journal_before = std::fs::read(&journal).expect("저널");
-    // 다른 상태 폴더(`elsewhere`)의 격리소에 놓인 넘겨받은 격리물 — `--state-dir` 은 이 시험의 상태 폴더다.
+    // 다른 상태 폴더(`elsewhere`)의 격리소에 놓인 격리물 — `--state-dir` 은 이 시험의 상태 폴더이고 그 회차의 기록도
+    // 거기 있다.
     let (handed, pass) = lab.seal_handed(&[(&lab.s("put/x.bin"), b"x")]);
+    lab.vouch_handed(&[&lab.s("put/x.bin")]);
     let elsewhere = lab.path("elsewhere");
     std::fs::create_dir_all(elsewhere.join("quarantine")).expect("다른 상태 폴더");
     std::fs::create_dir_all(elsewhere.join("journal")).expect("다른 상태 폴더의 저널 폴더");
@@ -2541,6 +2561,7 @@ fn restore_events_on_a_file_it_reads_or_writes_is_four_and_touches_nothing() {
         (remedy_sdk::EntryKind::Cron, &cron_at, b"* * * * * back"),
         (remedy_sdk::EntryKind::FileStream, &stream_at, b"stream"),
     ]);
+    lab.vouch_handed(&[&put.to_string_lossy(), &cron_at, &stream_at]);
     let org = lab.path("org.sk");
     std::fs::write(&org, [7u8; 32]).expect("조직 키 파일");
     let org_s = org.to_string_lossy().to_string();
@@ -2595,6 +2616,64 @@ fn restore_events_on_a_file_it_reads_or_writes_is_four_and_touches_nothing() {
         );
         assert!(!put.exists(), "4 로 멈출 restore 가 되돌렸다\n{}", o.text);
     }
+}
+
+/// **넘겨받은 격리물은 어느 종류도 제자리에 쓰지 않는다**(5) — 이 기계의 저널에 그 회차의 기록이 없으면 보호 경로가 아닌
+/// 보통 파일도, cron 줄도, 파일 스트림도 막는다. 같은 항목을 `--extract-to` 로는 꺼낼 수 있다.
+#[test]
+fn restore_without_a_record_on_this_machine_is_held_back_for_every_kind() {
+    let lab = Lab::new("restore_without_a_record_on_this_machine_is_held_back_for_every_kind");
+    std::fs::create_dir_all(lab.path("put")).expect("되돌릴 폴더");
+    let put = lab.path("put").join("x.bin");
+    let crontab = lab.path("put").join("tab");
+    let host = lab.path("put").join("host.txt");
+    let kept: [(&Path, &[u8]); 2] = [(&crontab, b"* * * * * keep\n"), (&host, b"host body\n")];
+    for (path, body) in kept {
+        std::fs::write(path, body).expect("있던 파일");
+    }
+    let cron_at = format!("{}:2", crontab.to_string_lossy());
+    let stream_at = format!("{}:s", host.to_string_lossy());
+    let (handed, pass) = lab.seal_handed_as(&[
+        (remedy_sdk::EntryKind::File, &put.to_string_lossy(), b"x"),
+        (remedy_sdk::EntryKind::Cron, &cron_at, b"* * * * * back"),
+        (remedy_sdk::EntryKind::FileStream, &stream_at, b"stream"),
+    ]);
+    let out = lab.s("out");
+    let with = |extra: &[&str]| {
+        let (st, state) = (lab.st(), lab.state());
+        let mut args = vec![
+            "--status-file",
+            &st,
+            "restore",
+            "--container",
+            &handed,
+            "--passphrase-file",
+            &pass,
+            "--yes",
+            "--state-dir",
+            &state,
+        ];
+        args.extend(extra);
+        remedy("ko", &args)
+    };
+    for entry in ["e0", "e1", "e2"] {
+        let o = with(&["--entry", entry]);
+        assert_ended(&o, &lab.status(), "restore_blocked", Some("protected"));
+        assert!(!put.exists(), "{entry}: 제자리에 썼다\n{}", o.text);
+        for (path, body) in kept {
+            assert_eq!(
+                std::fs::read(path).ok().as_deref(),
+                Some(body),
+                "{entry}: {} 를 건드렸다\n{}",
+                path.display(),
+                o.text
+            );
+        }
+    }
+    let o = with(&["--entry", "e0", "--extract-to", &out]);
+    assert_eq!(o.code, 0, "{}", o.text);
+    assert_eq!(std::fs::read_dir(&out).expect("꺼낸 폴더").count(), 1);
+    assert!(!put.exists(), "꺼내기가 제자리에 썼다\n{}", o.text);
 }
 
 #[test]
@@ -2730,6 +2809,7 @@ fn failed_restore_entry_is_three_and_counted_in_events() {
         .to_string_lossy()
         .to_string();
     let (container, pass) = lab.seal_handed(&[(ok.as_str(), b"ok"), (bad.as_str(), b"bad")]);
+    lab.vouch_handed(&[&ok, &bad]);
     let events = lab.path("restore.ndjson");
     let o = remedy(
         "ko",
@@ -3459,10 +3539,17 @@ fn resume_takes_the_saved_plan_ceiling_before_the_rule() {
     assert!(!payload.exists(), "이었는데 대상이 남았다\n{}", o.text);
 }
 
+/// 신뢰 루트 자리의 **없는** 인증서 — 손 계획의 대상이다. `cert_store.remove` 는 그 자리의 것만 지우므로 다른 곳을 가리키는
+/// 계획은 무인 가드에 닿기 전에 G6 로 끝난다. 없는 것이라 이 기계의 신뢰 저장소에서 지워질 것이 없다.
+#[cfg(windows)]
+const ABSENT_ROOT_CERTIFICATE: &str = r"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\0000000000000000000000000000000000000000";
+#[cfg(not(windows))]
+const ABSENT_ROOT_CERTIFICATE: &str = "/usr/local/share/ca-certificates/remedy-contract-absent.crt";
+
 #[test]
 fn unattended_certificate_removal_is_five_and_changes_nothing() {
     // 손 계획 — 신뢰 루트 인증서 제거(`cert_store.remove`) 하나이고, 사람이 볼 메모(`user_impact`)는 없다(Op 으로 가르므로
-    // 고친 계획도 걸린다). 대상은 이 폴더 안의 없는 파일이다 — 이 기계의 신뢰 저장소를 건드리지 않는다. 고치기 전 엔진도
+    // 고친 계획도 걸린다). 대상은 신뢰 루트 자리의 없는 인증서다([`ABSENT_ROOT_CERTIFICATE`]). 고치기 전 엔진도
     // 없는 대상의 백업이 실패해 5 로 끝날 수 있으므로, 이벤트 파일을 열기 전에 멈췄는지(이벤트 파일 · 저널 · 저장 계획 ·
     // 봉인 키 · 격리소 없음)를 함께 본다.
     let lab = Lab::new("unattended_certificate_removal_is_five_and_changes_nothing");
@@ -3472,7 +3559,7 @@ fn unattended_certificate_removal_is_five_and_changes_nothing() {
         "host": { "hostname": "h", "os": std::env::consts::OS, "version": "1", "arch": "amd64" },
         "core": { "version": VERSION, "build": "contract" }, "plugins": [],
         "actions": [{
-            "seq": 1, "op": "cert_store.remove", "target": lab.s("absent.crt"),
+            "seq": 1, "op": "cert_store.remove", "target": ABSENT_ROOT_CERTIFICATE,
             "because": ["cert#0"], "reversible": true, "risk": "high"
         }],
         "verdicts": ["cert"]
@@ -5050,7 +5137,7 @@ fn reason_recheck_refused() {
 #[test]
 fn reason_unattended_refused() {
     // 5 — `--yes` 로 받은 계획에 신뢰 루트 인증서 제거가 들었다(`root_certificate` — 사람이 있는 자리에서 `--yes` 없이
-    // 부른다). 손 계획의 대상은 이 폴더 안의 없는 파일이라 이 기계의 신뢰 저장소에 닿지 않는다. 회차는 그 계획의 것이다.
+    // 부른다). 손 계획의 대상은 신뢰 루트 자리의 없는 인증서다([`ABSENT_ROOT_CERTIFICATE`]). 회차는 그 계획의 것이다.
     // 이동식 매체 갈래(`removable_media`)는 계획기가 그 드라이브를 보고 다는 표지라 단위 시험
     // (`unattended_refusals_name_what_needs_a_person`)이 잰다.
     let lab = Lab::new("reason_unattended_refused");
@@ -5060,7 +5147,7 @@ fn reason_unattended_refused() {
         "host": { "hostname": "h", "os": std::env::consts::OS, "version": "1", "arch": "amd64" },
         "core": { "version": VERSION, "build": "contract" }, "plugins": [],
         "actions": [{
-            "seq": 1, "op": "cert_store.remove", "target": lab.s("absent.crt"),
+            "seq": 1, "op": "cert_store.remove", "target": ABSENT_ROOT_CERTIFICATE,
             "because": ["cert#0"], "reversible": true, "risk": "high"
         }],
         "verdicts": ["cert"]
@@ -5244,7 +5331,7 @@ fn reason_backup_failed() {
 
 #[test]
 fn reason_restore_blocked() {
-    // 5 — 복원 가드가 막았다(`protected` — 보호 대상에는 쓰지 않는다). 넘겨받은 격리물(이 기계의 저널에 그 회차의 기록이
+    // 5 — 복원 가드가 막았다(`protected` — 보호 대상이나 이 기계의 기록이 없는 자리에는 쓰지 않는다). 넘겨받은 격리물(이 기계의 저널에 그 회차의 기록이
     // 없다)의 항목이 보호 경로로 되돌아갈 자리를 가리킨다(`tests/restore.rs` 와 같은 꼴 · 열쇠말로 연다). `--yes` 없이
     // 부른다 — 가드는 목록을 보이기 전에 멈추므로 원인은 같고, 무엇이 어긋나도 아무것도 쓰지 않는다. 회차는 그 격리물에
     // 적힌 것이다.

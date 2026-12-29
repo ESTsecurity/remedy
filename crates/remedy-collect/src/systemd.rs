@@ -16,20 +16,10 @@
 
 use remedy_artifacts::{PersistenceRecord, ServiceRecord};
 
-/// 시스템 유닛이 사는 자리. 뒤로 갈수록 우선순위가 높다.
-pub(crate) const SYSTEM_DIRS: [&str; 4] = [
-    "/usr/lib/systemd/system",
-    "/lib/systemd/system",
-    "/run/systemd/system",
-    "/etc/systemd/system",
-];
-
-/// 사용자 유닛이 사는 자리. `%HOME%` 아래는 호출자가 사용자마다 붙인다.
-pub(crate) const USER_DIRS: [&str; 3] = [
-    "/usr/lib/systemd/user",
-    "/etc/systemd/user",
-    "/run/systemd/user",
-];
+// 유닛이 사는 자리는 계획 가드와 함께 쓰는 표다 — 두 곳에 적으면 갈라진다. 홈 아래는 호출자가 사용자마다 붙인다.
+pub(crate) use remedy_sdk::places::{
+    HOME_UNIT_DIR, SYSTEM_UNIT_DIRS as SYSTEM_DIRS, USER_UNIT_DIRS as USER_DIRS,
+};
 
 /// 유닛 파일에서 읽어 낸 것.
 #[derive(Debug, Default, PartialEq, Eq)]

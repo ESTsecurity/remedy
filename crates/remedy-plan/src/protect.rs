@@ -33,8 +33,9 @@ const WINDOWS_DIRS: [&str; 7] = [
     r"%ProgramFiles%\Windows Defender",
     r"%ProgramFiles(x86)%\Windows Defender",
     // **코어의 작업 디렉터리** (설계-01 D7). 격리 컨테이너와 저널이 여기 있다.
-    r"%ProgramData%\remedy",
+    WINDOWS_WORK_DIR,
 ];
+const WINDOWS_WORK_DIR: &str = r"%ProgramData%\remedy";
 
 /// 코어의 작업 디렉터리를 여기 넣는 이유 (설계-01 D7).
 ///
@@ -47,7 +48,8 @@ const WINDOWS_DIRS: [&str; 7] = [
 ///
 /// `--state-dir` 로 다른 곳을 지정하면 그 경로는 이 목록에 없다. **그것은
 /// 사용자가 의식적으로 고른 자리**이고, 기본 위치를 지키는 것이 이 항목의 몫이다.
-///
+const LINUX_WORK_DIR: &str = "/var/lib/remedy";
+
 /// Linux 보호 경로.
 const LINUX_DIRS: [&str; 11] = [
     "/bin",
@@ -61,7 +63,7 @@ const LINUX_DIRS: [&str; 11] = [
     "/dev",
     "/etc",
     // 코어의 작업 디렉터리 (설계-01 D7).
-    "/var/lib/remedy",
+    LINUX_WORK_DIR,
 ];
 
 /// 종료하면 즉시 시스템이 멈추는 프로세스 — 목록과 판정은 SDK 가 들고 있다
@@ -75,6 +77,8 @@ pub struct Protected {
     platform: Platform,
     /// 정규화·대소문자 접힘까지 끝난 비교용 경로.
     dirs: Vec<String>,
+    /// 그 가운데 코어의 작업 디렉터리 — 하위 파일 하나도 지울 수 없는 곳이다.
+    work_dir: String,
     /// 임계 프로세스의 진짜 실행 파일 자리 — 정확히 여기서 돌아야 진짜다.
     critical_paths: Vec<String>,
 }
@@ -122,14 +126,13 @@ impl Protected {
     /// `expand` 는 `%NAME%` 를 전개한다. 전개하지 못한 항목은 **버리지 않고 그대로
     /// 둔다** — 조용히 사라지면 그 경로가 보호받지 못한다는 사실이 보이지 않는다.
     pub fn new(platform: Platform, expand: impl Fn(&str) -> String) -> Self {
-        let raw: &[&str] = match platform {
-            Platform::Windows => &WINDOWS_DIRS,
-            _ => &LINUX_DIRS,
+        let (raw, work_dir): (&[&str], &str) = match platform {
+            Platform::Windows => (&WINDOWS_DIRS, WINDOWS_WORK_DIR),
+            _ => (&LINUX_DIRS, LINUX_WORK_DIR),
         };
-        let dirs: Vec<String> = raw
-            .iter()
-            .map(|d| normalize::for_compare(&expand(d), platform))
-            .collect();
+        let key = |d: &str| normalize::boundary_key(&expand(d), platform);
+        let dirs: Vec<String> = raw.iter().map(|d| key(d)).collect();
+        let work_dir = key(work_dir);
         // 실행기와 같은 자리 — 뿌리만 전개한 `%SystemRoot%` 다.
         let critical_paths =
             remedy_sdk::catalog::critical_process_paths(platform, &expand("%SystemRoot%"))
@@ -139,13 +142,22 @@ impl Protected {
         Self {
             platform,
             dirs,
+            work_dir,
             critical_paths,
         }
     }
 
+    /// 이 목록의 경로 비교 규칙.
+    pub fn platform(&self) -> Platform {
+        self.platform
+    }
+
     /// 이 경로가 보호받는가. 받지 않으면 `None`.
+    ///
+    /// **운영체제가 여는 자리로 접어서 견준다**([`normalize::boundary_key`]) — 저장된 글자로 견주면 같은 자리를 가리키는
+    /// 다른 표기가 목록을 비켜 간다.
     pub fn check(&self, path: &str) -> Option<Protection> {
-        let p = normalize::for_compare(path, self.platform);
+        let p = normalize::boundary_key(path, self.platform);
         if p.is_empty() {
             return None;
         }
@@ -166,12 +178,21 @@ impl Protected {
         None
     }
 
+    /// **우리의 격리물 · 저널 · 열쇠가 있는 자리인가** — 작업 디렉터리 자신과 그 아래 전부.
+    ///
+    /// 다른 보호 디렉터리는 하위의 파일 하나를 지울 수 있게 열어 둔다(악성코드가 거기에 놓인다). 여기는 열지 않는다 —
+    /// 치료 전으로 되돌리는 유일한 수단과 무엇을 했는지의 유일한 기록이고, 그것을 지우는 치료는 없다.
+    pub fn holds_our_records(&self, path: &str) -> bool {
+        let p = normalize::boundary_key(path, self.platform);
+        !p.is_empty() && normalize::is_within(&p, &self.work_dir, self.platform)
+    }
+
     /// 이 경로를 통째로 지우면 보호 디렉터리가 함께 사라지는가.
     ///
     /// 재귀 삭제는 대상 **자체**가 목록에 없어도 그 안의 보호 디렉터리를
     /// 파괴할 수 있다. "안에 있는가" 만 보면 이 방향을 통째로 놓친다.
     pub fn contains_protected(&self, path: &str) -> Option<String> {
-        let p = normalize::for_compare(path, self.platform);
+        let p = normalize::boundary_key(path, self.platform);
         if p.is_empty() {
             return None;
         }
@@ -179,6 +200,17 @@ impl Protected {
             .iter()
             .find(|d| *d != &p && normalize::is_within(d, &p, self.platform))
             .cloned()
+    }
+
+    /// 이 파일 경로의 **표기**를 쓰기 · 삭제 대상으로 받으면 안 되는가.
+    ///
+    /// 운영체제가 적힌 글자와 다른 자리로 푸는 표기([`normalize::resolves_elsewhere`])는 어디를 가리키든 받지 않는다. 겹친
+    /// 구분자는 접은 자리가 보호 대상이거나 보호 디렉터리를 품을 때만 받지 않는다 — 그 밖에서는 우리가 편 경로도 그 꼴일
+    /// 수 있다([`normalize::doubled_separator`]).
+    pub fn refuses_spelling(&self, path: &str) -> bool {
+        normalize::resolves_elsewhere(path, self.platform)
+            || (normalize::doubled_separator(path, self.platform)
+                && (self.check(path).is_some() || self.contains_protected(path).is_some()))
     }
 
     /// `C:\Users\<사람>` 또는 `/home/<사람>` **자체**. 그 하위는 보호하지 않는다.
@@ -268,9 +300,13 @@ mod tests {
                 ),
                 "{inside} 이 보호되지 않는다"
             );
+            assert!(p.holds_our_records(inside), "{inside}");
         }
+        // 견줄 때는 접은 자리로 본다 — 앞의 표기 검사에 기대지 않는다.
+        assert!(p.holds_our_records(r"C:\ProgramData\remedy.\machine.key"));
         // 옆 이름은 우리 것이 아니다 — 성분 경계로 봐야 한다.
         assert!(p.check(r"C:\ProgramData\remedy-other\x").is_none());
+        assert!(!p.holds_our_records(r"C:\ProgramData\remedy-other\x"));
     }
 
     #[test]

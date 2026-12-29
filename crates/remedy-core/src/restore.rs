@@ -28,7 +28,8 @@
 use remedy_platform::write::{
     ExtractDirHit, FileMeta, LastLink, LinkHit, LostItem, PlatformWrite, RestoreReport,
 };
-use remedy_quarantine::{ContentKey, Opened, QuarantineError, Sealed};
+use remedy_quarantine::{ContentKey, ManifestEntry, Opened, QuarantineError, Sealed};
+use remedy_sdk::catalog::Platform;
 use remedy_sdk::EntryKind;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -227,16 +228,17 @@ fn is_registry_target(target: &str) -> bool {
     known && target.matches('\\').count() >= 2
 }
 
-fn is_absolute(path: &str) -> bool {
-    let b = path.as_bytes();
-    // Windows: `C:\...` 또는 UNC `\\server\share`.
-    if b.len() >= 3 && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/') {
-        return true;
+/// 이 기계에서 파일 시스템의 절대 경로인가 — Windows 는 드라이브(`C:\...`)나 공유(`\\server\share`), 그 밖은 `/`.
+///
+/// Windows 에서 `/x` 는 절대 경로가 아니다 — 지금 드라이브의 뿌리에서 풀려, 어느 드라이브인지 컨테이너가 말하지 않는다.
+fn is_absolute(path: &str, platform: Platform) -> bool {
+    if platform != Platform::Windows {
+        return path.starts_with('/');
     }
-    if path.starts_with("\\\\") {
-        return true;
-    }
-    path.starts_with('/')
+    let p = path.replace('/', "\\");
+    let b = p.as_bytes();
+    p.starts_with("\\\\")
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\')
 }
 
 /// 복원 계획을 만든다. **아무것도 쓰지 않는다.**
@@ -279,11 +281,11 @@ pub struct Guards<'a> {
 /// `Intent.target` 과 컨테이너의 `origin` 이 **같아야** 한다 — 그래야 "우리가
 /// 지운 그 경로" 라는 뜻이 된다.
 ///
-/// 저널이 없거나 읽히지 않으면 빈 지도다. **없는 것을 보증으로 읽지 않는다.**
-pub fn vouched(state_dir: &Path, run_id: &str) -> BTreeMap<String, String> {
-    let path = remedy_journal::journal_path(state_dir, run_id);
-    let Ok(reading) = remedy_journal::Journal::read(&path) else {
-        return BTreeMap::new();
+/// 저널이 없으면 빈 지도다 — 없는 것을 보증으로 읽지 않는다. **읽지 못한 것은 없는 것과 다르다**: 더 새 엔진의 줄이나
+/// 입출력 오류를 '기록 없음' 으로 접으면 이 기계에서 치료한 것을 남의 격리물이라고 말하게 된다([`CloseError`]).
+pub fn vouched(state_dir: &Path, run_id: &str) -> Result<BTreeMap<String, String>, CloseError> {
+    let Some(reading) = journal_of(state_dir, run_id)? else {
+        return Ok(BTreeMap::new());
     };
     let mut target_of_seq: BTreeMap<u32, String> = BTreeMap::new();
     let mut out = BTreeMap::new();
@@ -300,7 +302,25 @@ pub fn vouched(state_dir: &Path, run_id: &str) -> BTreeMap<String, String> {
             _ => {}
         }
     }
-    out
+    Ok(out)
+}
+
+/// 이 기계의 그 회차가 **백업을 마치기 전에 멈췄는가** — 담았어야 할 동작 가운데 담지 못한 것이 있고 결과가 하나도 없다.
+/// 실행기는 백업을 모두 적은 뒤에야 첫 파괴를 하므로(`remedy_apply::Resume::Restart`) 바뀐 것이 없고, 되돌릴 것도 없다.
+///
+/// 담지 않는 동작(프로세스 종료 · 서비스 정지)은 세지 않는다 — 백업 줄이 없는 것이 보통이라, 세면 이미 바뀐 회차를 바뀐
+/// 것이 없다고 말한다.
+pub fn stopped_before_any_change(state_dir: &Path, run_id: &str) -> bool {
+    use remedy_journal::Record;
+    let Ok(Some(r)) = journal_of(state_dir, run_id) else {
+        return false;
+    };
+    let backed_up = r.backed_up();
+    let missing = r.records.iter().any(|rec| {
+        matches!(rec, Record::Intent { seq, op, .. }
+            if !op.backup_kinds().is_empty() && !backed_up.contains(seq))
+    });
+    missing && r.decided().is_empty()
 }
 
 /// [`close_unfinished`] 가 한 일.
@@ -314,7 +334,7 @@ pub enum Closing {
     NoJournal,
 }
 
-/// 되돌린 회차를 **닫지 못했다.** 부르는 쪽은 아무것도 되돌리지 않고 멈춘다 — 닫지 못한 채 되돌리면 다음
+/// 되돌릴 회차의 저널을 **읽거나 닫지 못했다.** 부르는 쪽은 아무것도 되돌리지 않고 멈춘다 — 닫지 못한 채 되돌리면 다음
 /// `resume` 이 되돌린 대상을 다시 지운다.
 #[derive(Debug)]
 pub enum CloseError {
@@ -354,9 +374,9 @@ impl std::fmt::Display for CloseError {
             ),
             CloseError::Io(journal, e) => lang.pick(
                 format!(
-                    "이 작업의 기록을 닫지 못해 아무것도 복원하지 않았습니다 ({journal}): {e}"
+                    "이 작업의 기록을 읽거나 닫지 못해 아무것도 복원하지 않았습니다 ({journal}): {e}"
                 ),
-                format!("could not close the journal of this run, so nothing was restored ({journal}): {e}"),
+                format!("could not read or close the journal of this run, so nothing was restored ({journal}): {e}"),
             ),
         };
         f.write_str(&text)
@@ -407,16 +427,18 @@ impl CloseError {
 ///   자르면 감사 로그를 지우므로 닫지도 않는다(`Unreadable`).
 ///
 /// `run_id` 는 격리물 머리의 값이다(`vouched` 와 같다) — 이름을 바꾼 격리물로 엉뚱한 저널을 닫지 않는다.
-/// 계획기가 만들 수 없는 모양이면 이 기계에 그 저널이 있을 수 없으므로 경로로 쓰지 않는다.
 ///
 /// 닫는 쓰기는 상태 폴더 잠금(기다리지 않음) 안에서 한다 — 같은 폴더에서 도는 실행과 저널 줄이 섞이지 않게.
 pub fn close_unfinished(state_dir: &Path, run_id: &str) -> Result<Closing, CloseError> {
-    if crate::admit::run_id_problem(run_id).is_some() {
-        return Ok(Closing::NoJournal);
-    }
-    let path = remedy_journal::journal_path(state_dir, run_id);
+    let to_close = || {
+        journal_of(state_dir, run_id).map(|r| match r {
+            None => Err(Closing::NoJournal),
+            Some(r) if r.finished() => Err(Closing::AlreadyEnded),
+            Some(r) => Ok(r),
+        })
+    };
     // 잠그기 전에 한 번 본다 — 닫을 것이 없으면 잠금 파일도 만들지 않는다.
-    if let Unfinished::No(c) = unfinished_journal(&path)? {
+    if let Err(c) = to_close()? {
         return Ok(c);
     }
     let _lock = crate::lock::RunLock::acquire(state_dir).map_err(|e| match e {
@@ -424,10 +446,11 @@ pub fn close_unfinished(state_dir: &Path, run_id: &str) -> Result<Closing, Close
         crate::lock::LockError::Io { path, source } => CloseError::Io(path, source),
     })?;
     // 잠근 뒤 다시 읽는다 — 그 사이에 다른 실행이 이 회차를 끝냈을 수 있다.
-    let reading = match unfinished_journal(&path)? {
-        Unfinished::No(c) => return Ok(c),
-        Unfinished::Yes(r) => r,
+    let reading = match to_close()? {
+        Err(c) => return Ok(c),
+        Ok(r) => r,
     };
+    let path = remedy_journal::journal_path(state_dir, run_id);
     let io = |e| CloseError::Io(path.display().to_string(), e);
     remedy_journal::Journal::resume(&path, &reading)
         .and_then(|mut j| {
@@ -441,27 +464,32 @@ pub fn close_unfinished(state_dir: &Path, run_id: &str) -> Result<Closing, Close
     Ok(Closing::Closed)
 }
 
-enum Unfinished {
-    No(Closing),
-    Yes(remedy_journal::Reading),
-}
-
-/// 닫을 저널인가. 꼬리가 개행으로 끝난 온전한 줄이면(읽히지 않는 줄) 멈춘다.
-fn unfinished_journal(path: &Path) -> Result<Unfinished, CloseError> {
+/// 이 상태 폴더의 그 회차 저널 — 없거나 0바이트면 `None` 이다.
+///
+/// 끝나지 않은 저널의 꼬리가 개행으로 끝난 온전한 줄이면(읽히지 않는 줄) 멈춘다 — 그 뒤에 무엇이 적혔는지 모른다.
+///
+/// `run_id` 는 격리물 머리의 값이다 — 넘겨받은 격리물이면 남이 적은 글자다. 계획기가 만들 수 없는 모양이면 이 기계에 그
+/// 저널이 있을 수 없으므로 **경로로 쓰지 않는다**.
+fn journal_of(
+    state_dir: &Path,
+    run_id: &str,
+) -> Result<Option<remedy_journal::Reading>, CloseError> {
+    if crate::admit::run_id_problem(run_id).is_some() {
+        return Ok(None);
+    }
+    let path = remedy_journal::journal_path(state_dir, run_id);
     let io = |e| CloseError::Io(path.display().to_string(), e);
-    let bytes = match std::fs::read(path) {
+    let bytes = match std::fs::read(&path) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Unfinished::No(Closing::NoJournal))
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(io(e)),
     };
     if bytes.is_empty() {
-        return Ok(Unfinished::No(Closing::NoJournal));
+        return Ok(None);
     }
-    let reading = remedy_journal::Journal::read(path).map_err(io)?;
+    let reading = remedy_journal::Journal::read(&path).map_err(io)?;
     if reading.finished() {
-        return Ok(Unfinished::No(Closing::AlreadyEnded));
+        return Ok(Some(reading));
     }
     let tail = usize::try_from(reading.complete_bytes)
         .ok()
@@ -470,7 +498,7 @@ fn unfinished_journal(path: &Path) -> Result<Unfinished, CloseError> {
     if tail.contains(&b'\n') {
         return Err(CloseError::Unreadable(path.display().to_string()));
     }
-    Ok(Unfinished::Yes(reading))
+    Ok(Some(reading))
 }
 
 /// 이 자리에 **되돌려도 되는가**. 안 되면 그 사유.
@@ -497,17 +525,22 @@ fn unfinished_journal(path: &Path) -> Result<Unfinished, CloseError> {
 ///
 /// 경로는 컨테이너의 매니페스트에서 온다. 헤더 AAD 가 변조를 잡지만
 /// **탐지에만 기대지 않는다** — 그래서 이 함수가 남는다.
-fn protected_for_restore(
-    origin: &str,
-    kind: EntryKind,
-    entry_id: &str,
-    guards: &Guards<'_>,
-) -> Option<String> {
+fn protected_for_restore(me: &ManifestEntry, guards: &Guards<'_>) -> Option<String> {
     use remedy_plan::protect::Protection;
     // `{p}` 는 `Protection` 의 `Display` 이고 그쪽은 이미 두 언어다 — 여기서
     // 감싸는 **틀만** 고른다.
     let lang = remedy_sdk::i18n::current();
-    let p = guards.protected.check(origin)?;
+    // 나무를 되돌리면 그 안의 보호 디렉터리에도 쓴다 — 대상 자체가 목록에 없어도 막는다. 계획기의 재귀 삭제와 같은
+    // 방향이다(`guard.rs` 의 `check_protected`).
+    if me.kind == EntryKind::Directory {
+        if let Some(held) = guards.protected.contains_protected(&me.origin) {
+            return Some(lang.pick(
+                format!("보호 대상입니다 — 통째로 되돌리면 보호 디렉터리 '{held}' 안에도 쓸 수 있습니다"),
+                format!("protected target — restoring it as a whole could also write inside the protected directory '{held}'"),
+            ));
+        }
+    }
+    let p = guards.protected.check(&me.origin)?;
     let Protection::InsideProtectedDirectory(_) = p else {
         // 보호 디렉터리 자체 · 루트 · 홈은 무엇으로도 되돌리지 않는다.
         return Some(lang.pick(
@@ -515,7 +548,7 @@ fn protected_for_restore(
             format!("protected target — {p}"),
         ));
     };
-    if kind == EntryKind::Directory {
+    if me.kind == EntryKind::Directory {
         // 나무를 되돌리면 그 아래 무엇이 생기는지 매니페스트가 정한다. 계획기가
         // 그 자리에서 재귀 삭제를 거부하므로 그런 엔트리는 애초에 만들어지지
         // 않고, 그래도 있다면 그것이야말로 막아야 할 것이다.
@@ -524,20 +557,100 @@ fn protected_for_restore(
             format!("protected target — {p}. A subdirectory is not restored as a whole"),
         ));
     }
-    if guards.vouched.get(entry_id).map(String::as_str) == Some(origin) {
-        return None;
+    // 하위의 파일 하나다 — 우리가 담았던 그 자리인지는 모든 항목이 함께 지나는 물음이 가른다([`in_place_problem`]).
+    None
+}
+
+/// 이 기계의 저널이 *"그 회차에서 이 항목으로 이 대상을 담았다"* 고 말하는가([`vouched`]).
+fn is_vouched(me: &ManifestEntry, guards: &Guards<'_>) -> bool {
+    let Some(target) = guards.vouched.get(&me.id) else {
+        return false;
+    };
+    // 예외 목록은 전체를 담아 자리 칸이 늘 같다(`AV_EXCLUSIONS_ORIGIN`). 어느 대상 때문에 담았는지는 `because` 에 있다.
+    if me.kind == EntryKind::AvExclusion {
+        return me.meta.get("because").and_then(|v| v.as_str()) == Some(target);
     }
-    Some(lang.pick(
-        format!(
-            "보호 대상입니다 — {p}. 이 기계의 저널에 우리가 그 자리에서 담았다는 기록이 \
-             없습니다 — 넘겨받은 격리물이라면 --extract-to 로 꺼내십시오"
-        ),
-        format!(
-            "protected target — {p}. This machine's journal has no record that we backed \
-             it up from that place — if this quarantine came from elsewhere, take it out \
-             with --extract-to"
-        ),
+    *target == me.origin
+}
+
+/// 종류에 맞는 자리 모양인가 — 아니면 그 사유. 모양만 보고 종류를 보지 않으면 파일 항목이 레지스트리 모양의 자리를 적어
+/// 지금 폴더의 상대 경로에 쓴다.
+fn shape_problem(me: &ManifestEntry, platform: Platform) -> Option<String> {
+    let lang = remedy_sdk::i18n::current();
+    let origin = me.origin.as_str();
+    let fits = match me.kind {
+        // 목록 전체가 대상이라 경로가 없다. 되돌릴 자리는 코어가 알고, 컨테이너가 지시하지 않는다.
+        EntryKind::AvExclusion => true,
+        // 작업의 자리는 등록 경로다. 그 모양이 완전한가는 플랫폼이 안다 — 여기서 다시 적으면 갈라진다.
+        EntryKind::Task => {
+            return remedy_platform::write::task_id_problem(origin).map(|why| {
+                lang.pick(
+                    format!("작업 등록 경로: {why} — '{origin}'"),
+                    format!("task registration path: {why} — '{origin}'"),
+                )
+            })
+        }
+        EntryKind::RegistryValue
+        | EntryKind::RegistryKey
+        | EntryKind::Service
+        | EntryKind::BootConfig => is_registry_target(origin),
+        EntryKind::CertStore => is_registry_target(origin) || is_absolute(origin, platform),
+        EntryKind::File
+        | EntryKind::FileStream
+        | EntryKind::Directory
+        | EntryKind::Cron
+        | EntryKind::Unit
+        | EntryKind::TextLine
+        | EntryKind::StructuredConfig => is_absolute(origin, platform),
+    };
+    (!fits).then(|| {
+        lang.pick(
+            format!("완전히 지정된 대상이 아닙니다 (절대 경로도 레지스트리 값도 아닙니다) — '{origin}'"),
+            format!("not a fully specified target (neither an absolute path nor a registry value) — '{origin}'"),
+        )
+    })
+}
+
+/// 이 항목이 쓰는 파일 시스템 자리 가운데 **표기 때문에 받지 않는 것** — 있으면 그 사유. 보호 목록 · 링크 가드는 적힌
+/// 글자로 묻고 운영체제는 그 글자를 풀어 연다. 둘이 갈리는 표기를 받지 않는다([`remedy_plan::Protected::refuses_spelling`]).
+fn spelling_problem(me: &ManifestEntry, guards: &Guards<'_>) -> Option<String> {
+    let place = fs_places(me.kind, &me.origin, &me.meta)
+        .into_iter()
+        .find(|p| guards.protected.refuses_spelling(p))?;
+    Some(remedy_sdk::i18n::current().pick(
+        format!("되돌릴 자리의 표기를 운영체제가 다른 자리로 풀 수 있습니다('.' · '..' 성분, 이름 끝의 점, 겹친 구분자 등) — '{place}'. 쓰지 않습니다"),
+        format!("the system may resolve the restore place to another place as spelled (a '.' or '..' component, a trailing dot, doubled separators and the like) — '{place}'; not writing"),
     ))
+}
+
+/// 이 항목을 **적힌 그 자리에** 되돌리면 안 되는 사유 — 됐으면 `None`. 꺼내기는 그 자리에 쓰지 않으므로 묻지 않는다.
+fn in_place_problem(me: &ManifestEntry, guards: &Guards<'_>) -> Option<String> {
+    let lang = remedy_sdk::i18n::current();
+    if let Some(why) = unexpanded_token(&me.origin) {
+        return Some(lang.pick(
+            format!("불변식 R: {why} — '{}'", me.origin),
+            format!("invariant R: {why} — '{}'", me.origin),
+        ));
+    }
+    if let Some(why) = shape_problem(me, guards.protected.platform()) {
+        return Some(why);
+    }
+    if !fs_places(me.kind, &me.origin, &me.meta).is_empty() {
+        if let Some(why) =
+            spelling_problem(me, guards).or_else(|| protected_for_restore(me, guards))
+        {
+            return Some(why);
+        }
+    }
+    // **종류와 상관없이 묻는다.** 보호 목록은 막을 자리를 적은 것이라 거기 없는 자리가 안전하다는 뜻이 아니다. 우리가 담은
+    // 것만 제자리에 되돌리면 자리를 하나씩 세지 않아도 된다.
+    if !is_vouched(me, guards) {
+        return Some(lang.pick(
+            "이 컴퓨터의 치료 기록(저널)에 이 항목이 없습니다 — 치료할 때 --state-dir 를 주셨으면 같은 폴더를 주시고, 다른 컴퓨터에서 온 격리 파일이면 --extract-to 로 꺼내십시오".to_string(),
+            "this computer's cleanup record (journal) does not list this item — if you ran the cleanup with --state-dir, give the same folder; if this quarantine came from another computer, take it out with --extract-to".to_string(),
+        ));
+    }
+    None
 }
 
 pub fn plan(
@@ -589,43 +702,7 @@ pub fn plan(
         // 대신 컨테이너가 지시하는 경로를 **쓰지 않는다는 사실 자체**가 방어다.
         let (dest, mut blocked) = match extract_to {
             Some(dir) => (extract_path(dir, &me.origin), None),
-            None => {
-                let mut blocked = None;
-                if let Some(why) = unexpanded_token(&me.origin) {
-                    blocked = Some(lang.pick(
-                        format!("불변식 R: {why} — '{}'", me.origin),
-                        format!("invariant R: {why} — '{}'", me.origin),
-                    ));
-                } else if me.kind == EntryKind::AvExclusion {
-                    // 목록 전체가 대상이라 경로가 없다. 되돌릴 자리는 코어가
-                    // 알고, 컨테이너가 지시하지 않는다 — 그래서 오히려 안전하다.
-                } else if me.kind == EntryKind::Task {
-                    // 작업의 자리는 등록 경로다. 그 모양이 완전한가는
-                    // 플랫폼이 안다 — 여기서 다시 적으면 갈라진다.
-                    if let Some(why) = remedy_platform::write::task_id_problem(&me.origin) {
-                        blocked = Some(lang.pick(
-                            format!("작업 등록 경로: {why} — '{}'", me.origin),
-                            format!("task registration path: {why} — '{}'", me.origin),
-                        ));
-                    }
-                } else if !is_absolute(&me.origin) && !is_registry_target(&me.origin) {
-                    blocked = Some(lang.pick(
-                        format!(
-                            "완전히 지정된 대상이 아닙니다 (절대 경로도 레지스트리 값도 아닙니다) — '{}'",
-                            me.origin
-                        ),
-                        format!(
-                            "not a fully specified target (neither an absolute path nor a \
-                             registry value) — '{}'",
-                            me.origin
-                        ),
-                    ));
-                } else if let Some(why) = protected_for_restore(&me.origin, me.kind, &me.id, guards)
-                {
-                    blocked = Some(why);
-                }
-                (me.origin.clone(), blocked)
-            }
+            None => (me.origin.clone(), in_place_problem(me, guards)),
         };
 
         // **사용자의 링크를 따라 root 로 쓰지 않는다**(이슈 #172 ①). 복원은 root 로 돈다 — 사용자가 자기 폴더를
@@ -787,20 +864,25 @@ pub fn written_places(plan: &Plan, opened: &Opened<'_>) -> Vec<String> {
             .iter()
             .find(|m| m.id == item.id)
             .map_or(&none, |m| &m.meta);
-        out.extend(
-            write_places(item.kind, &item.dest, meta)
-                .into_iter()
-                .map(|(p, _)| p),
-        );
+        out.extend(fs_places(item.kind, &item.dest, meta));
         if item.kind == EntryKind::FileStream {
             out.extend(stream_host(&item.dest).map(str::to_string));
         }
-        // 유닛의 활성화 링크 — [`write_places`] 는 링크 가드를 위해 그 폴더만 싣지만, 복원은 그 자리에 링크를 단다.
-        if item.kind == EntryKind::Unit {
-            let index: remedy_platform::write::PersistenceIndex =
-                serde_json::from_value(meta.clone()).unwrap_or_default();
-            out.extend(index.links);
-        }
+    }
+    out
+}
+
+/// 제자리 복원이 이 항목에서 쓰는 파일 시스템 자리 전부 — [`write_places`] 에 유닛의 활성화 링크를 더한다(그쪽은 링크
+/// 가드를 위해 그 폴더만 싣지만, 복원은 그 자리에 링크를 단다). 파일 시스템에 쓰지 않는 종류는 비어 있다.
+fn fs_places(kind: EntryKind, dest: &str, meta: &serde_json::Value) -> Vec<String> {
+    let mut out: Vec<String> = write_places(kind, dest, meta)
+        .into_iter()
+        .map(|(p, _)| p)
+        .collect();
+    if kind == EntryKind::Unit {
+        let index: remedy_platform::write::PersistenceIndex =
+            serde_json::from_value(meta.clone()).unwrap_or_default();
+        out.extend(index.links);
     }
     out
 }
@@ -1693,6 +1775,21 @@ mod tests {
         (b.seal(&ck).unwrap(), ck)
     }
 
+    /// 리눅스 기계의 보호 목록 — `/` 로 시작하는 자리를 쓰는 시험의 것이다. 어느 OS 에서 돌아도 같다.
+    fn protected_linux() -> remedy_plan::Protected {
+        remedy_plan::Protected::new(Platform::Linux, |s| s.to_string())
+    }
+
+    /// 이 격리물의 항목을 **모두 이 기계가 담았다**고 말하는 보증 — 보증이 아니라 그 뒤를 재는 시험이 쓴다.
+    fn ours(opened: &Opened<'_>) -> BTreeMap<String, String> {
+        opened
+            .manifest
+            .entries
+            .iter()
+            .map(|e| (e.id.clone(), e.origin.clone()))
+            .collect()
+    }
+
     /// **저널이 아무것도 보증하지 않는 상태.** 넘겨받은 컨테이너가 이렇다.
     fn nothing_vouched() -> BTreeMap<String, String> {
         BTreeMap::new()
@@ -1837,12 +1934,51 @@ mod tests {
         ];
         std::fs::write(&path, lines.join("\n") + "\n").unwrap();
 
-        let v = vouched(&dir, "r7");
+        let v = vouched(&dir, "r7").unwrap();
         assert_eq!(v.get("e0").map(String::as_str), Some(r"C:\x\a.dll"));
         assert_eq!(v.len(), 1, "담지 않은 것까지 보증했다: {v:?}");
 
         // 없는 run 은 빈 지도다. **없는 것을 보증으로 읽지 않는다.**
-        assert!(vouched(&dir, "없는run").is_empty());
+        assert!(vouched(&dir, "none").unwrap().is_empty());
+
+        // 회차 이름은 격리물 머리의 글자다 — 경로 조각이면 상태 폴더 밖의 파일을 보증으로 읽게 된다. 파일이 정말 있어도
+        // 읽지 않는다.
+        let outside = dir.join("outside.jsonl");
+        std::fs::copy(&path, &outside).unwrap();
+        let whole = dir.join("outside").to_string_lossy().to_string();
+        for name in ["../outside", whole.as_str(), ""] {
+            assert!(
+                vouched(&dir, name).unwrap().is_empty(),
+                "'{name}' 를 읽었다"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nothing_changed_is_said_only_while_a_copy_is_missing() {
+        let dir = std::env::temp_dir().join("remedy-core-before-change");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("journal")).unwrap();
+        let path = remedy_journal::journal_path(&dir, "r8");
+        let stop = r#"{"rec":"intent","seq":1,"op":"process.kill","target":"C:\\x\\a.exe"}"#;
+        let file = r#"{"rec":"intent","seq":2,"op":"file.delete","target":"C:\\x\\a.exe"}"#;
+        let copy = r#"{"rec":"backup","seq":2,"entry_id":"e0"}"#;
+        let done = r#"{"rec":"outcome","seq":1,"outcome":"done"}"#;
+        let end = r#"{"rec":"end","run_id":"r8","at":"2026-12-29T00:00:00Z"}"#;
+        for (lines, want) in [
+            (vec![stop, file], true),
+            // 담을 것을 다 담았다 — 프로세스는 이미 끝났을 수 있다. 그 동작에 백업 줄이 없는 것은 덜 담은 것이 아니다.
+            (vec![stop, file, copy], false),
+            (vec![stop, file, done], false),
+            // 이어받아 다시 담다가 실패해 끝난 회차다 — 끝났어도 바뀐 것은 없다.
+            (vec![stop, file, end], true),
+            (vec![stop, file, copy, end], false),
+        ] {
+            std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+            assert_eq!(stopped_before_any_change(&dir, "r8"), want, "{lines:?}");
+        }
+        assert!(!stopped_before_any_change(&dir, "none"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1865,13 +2001,16 @@ mod tests {
             &FsRestore,
             &Guards {
                 protected: &protected(),
-                vouched: &nothing_vouched(),
+                // 기록이 있어도 막는다 — 기록이 없어 막힌 것과 섞이지 않게 보증을 준다.
+                vouched: &vouch_for("C:\\Windows\\System32\\evil"),
             },
             &[],
             None,
         )
         .unwrap();
-        assert_eq!(p.blocked().count(), 1);
+        let why: Vec<_> = p.blocked().filter_map(|i| i.blocked.as_deref()).collect();
+        assert_eq!(why.len(), 1);
+        assert!(why[0].contains("protected target"), "{why:?}");
     }
 
     #[test]
@@ -2005,7 +2144,7 @@ mod tests {
             &FsRestore,
             &Guards {
                 protected: &protected(),
-                vouched: &nothing_vouched(),
+                vouched: &ours(&opened),
             },
             &["e1".to_string()],
             None,
@@ -2028,8 +2167,8 @@ mod tests {
             "r1",
             &FsRestore,
             &Guards {
-                protected: &protected(),
-                vouched: &nothing_vouched(),
+                protected: &default_protected(),
+                vouched: &ours(&opened),
             },
             &[],
             None,
@@ -2076,8 +2215,8 @@ mod tests {
         let sealed = peek(&bytes).unwrap();
         let opened = sealed.unlock(&ck).unwrap();
         let guards = Guards {
-            protected: &protected(),
-            vouched: &nothing_vouched(),
+            protected: &default_protected(),
+            vouched: &ours(&opened),
         };
         let backend = Order::default();
         let p = plan(&opened, "r1", &backend, &guards, &[], None).unwrap();
@@ -2126,8 +2265,8 @@ mod tests {
             "r1",
             &backend,
             &Guards {
-                protected: &protected(),
-                vouched: &nothing_vouched(),
+                protected: &default_protected(),
+                vouched: &ours(&opened),
             },
             &[],
             None,
@@ -2166,8 +2305,8 @@ mod tests {
             "r1",
             &FsRestore,
             &Guards {
-                protected: &protected(),
-                vouched: &nothing_vouched(),
+                protected: &default_protected(),
+                vouched: &ours(&opened),
             },
             &[],
             None,
@@ -2290,7 +2429,7 @@ mod tests {
         let sealed = peek(&bytes).unwrap();
         let opened = sealed.unlock(&ck).unwrap();
         let guards = Guards {
-            protected: &protected(),
+            protected: &default_protected(),
             vouched: &nothing_vouched(),
         };
         let p = plan(&opened, "r1", &FsRestore, &guards, &[], Some(&out)).unwrap();
@@ -2361,8 +2500,8 @@ mod tests {
         let sealed = peek(&bytes).unwrap();
         let opened = sealed.unlock(&ck).unwrap();
         let guards = Guards {
-            protected: &protected(),
-            vouched: &nothing_vouched(),
+            protected: &default_protected(),
+            vouched: &ours(&opened),
         };
         let kept = (Some(4242), Some(4242));
         for (extract, mode, owner) in [
@@ -2502,7 +2641,7 @@ mod tests {
         vec![
             reg(EntryKind::Service, SVC),
             reg(EntryKind::RegistryValue, &format!(r"{SVC}\Start")),
-            entry("/srv/x.bin"),
+            entry(r"C:\srv\x.bin"),
         ]
     }
 
@@ -2512,7 +2651,7 @@ mod tests {
         let opened = sealed.unlock(&ck).unwrap();
         let guards = Guards {
             protected: &protected(),
-            vouched: &nothing_vouched(),
+            vouched: &ours(&opened),
         };
         plan(&opened, "r1", backend, &guards, &[], extract_to).unwrap()
     }
@@ -2531,7 +2670,11 @@ mod tests {
             blocked.iter().all(|i| i.restart_first && !i.by_link),
             "{blocked:?}"
         );
-        assert!(p.allowed().all(|i| i.dest == "/srv/x.bin"), "{:?}", p.items);
+        assert!(
+            p.allowed().all(|i| i.dest == r"C:\srv\x.bin"),
+            "{:?}",
+            p.items
+        );
         assert_eq!(
             *b.asked.borrow(),
             [SVC.to_string(), format!(r"{SVC}\Start")]
@@ -2591,8 +2734,8 @@ mod tests {
             "r1",
             &backend,
             &Guards {
-                protected: &protected(),
-                vouched: &nothing_vouched(),
+                protected: &protected_linux(),
+                vouched: &ours(&opened),
             },
             &[],
             None,
@@ -2631,8 +2774,8 @@ mod tests {
         let opened = sealed.unlock(&ck).unwrap();
         let backend = Order::default();
         let guards = Guards {
-            protected: &protected(),
-            vouched: &nothing_vouched(),
+            protected: &protected_linux(),
+            vouched: &ours(&opened),
         };
         let p = plan(&opened, "r1", &backend, &guards, &[], None).unwrap();
         let out = apply(&p, &opened, &ck, &backend).unwrap();
@@ -2666,8 +2809,8 @@ mod tests {
         let sealed = peek(&bytes).unwrap();
         let opened = sealed.unlock(&ck).unwrap();
         let guards = Guards {
-            protected: &protected(),
-            vouched: &nothing_vouched(),
+            protected: &protected_linux(),
+            vouched: &ours(&opened),
         };
         let backend = Order::default();
         let p = plan(&opened, "r1", &backend, &guards, &[], None).unwrap();
@@ -2793,8 +2936,8 @@ mod tests {
             let sealed = peek(&bytes).unwrap();
             let opened = sealed.unlock(&ck).unwrap();
             let guards = Guards {
-                protected: &protected(),
-                vouched: &nothing_vouched(),
+                protected: &protected_linux(),
+                vouched: &ours(&opened),
             };
             plan(&opened, "r1", backend, &guards, &[], extract_to).unwrap()
         };
@@ -3047,8 +3190,8 @@ mod tests {
         opened.manifest.entries[0].meta = serde_json::json!({ "links": [] });
         let b = Links::default();
         let guards = Guards {
-            protected: &protected(),
-            vouched: &nothing_vouched(),
+            protected: &protected_linux(),
+            vouched: &ours(&opened),
         };
         let p = plan(&opened, "r1", &b, &guards, &[], None).unwrap();
         assert_eq!(p.allowed().count(), 1, "{:?}", p.items);
@@ -3866,5 +4009,275 @@ mod tests {
             );
             assert_eq!(e.reason().code(), ExitCode::GuardStop);
         }
+    }
+
+    /// 항목 하나의 제자리 복원이 막히는가 — 막힌 사유. 링크 · 서비스 물음은 가짜 백엔드가 늘 '없다' 로 답한다.
+    fn why_blocked(
+        kind: EntryKind,
+        origin: &str,
+        meta: serde_json::Value,
+        guards: &Guards<'_>,
+    ) -> Option<String> {
+        let (bytes, ck) = build(vec![Entry {
+            kind,
+            origin: origin.into(),
+            meta,
+            content: b"x".to_vec(),
+        }]);
+        let sealed = peek(&bytes).unwrap();
+        let opened = sealed.unlock(&ck).unwrap();
+        let p = plan(&opened, "r1", &Order::default(), guards, &[], None).unwrap();
+        p.items[0].blocked.clone()
+    }
+
+    fn vouch_for(target: &str) -> BTreeMap<String, String> {
+        BTreeMap::from([("e0".to_string(), target.to_string())])
+    }
+
+    /// **넘겨받은 격리물은 보호 대상을 어떻게 적어도 제자리에 쓰지 못한다.** 저널이 그 글자를 보증해도 다른 자리로 풀리는
+    /// 표기는 받지 않는다 — 우리가 만드는 계획에는 그 표기가 없다.
+    #[test]
+    fn a_restore_place_the_system_resolves_elsewhere_is_refused() {
+        let (win, linux) = (protected(), protected_linux());
+        let cases: [(&remedy_plan::Protected, &[&str]); 2] = [
+            (
+                &win,
+                &[
+                    r"C:\Windows.\System32\x.dll",
+                    r"C:\Windows\\System32\x.dll",
+                    r"C:\Temp\..\Windows\System32\x.dll",
+                    r"C:\Windows::$INDEX_ALLOCATION\System32\x.dll",
+                    r"\\.\C:\Windows\System32\x.dll",
+                    r"\\?\GLOBALROOT\Device\HarddiskVolume1\x.dll",
+                    r"C:\Temp\x.dll.",
+                    "/Windows/System32/x.dll",
+                    r"C:x.dll",
+                ],
+            ),
+            (
+                &linux,
+                &[
+                    "/tmp/../etc/x",
+                    "//etc/x",
+                    "/etc//x",
+                    "/etc/./x",
+                    "/opt/../opt/x",
+                ],
+            ),
+        ];
+        for (protected, origins) in cases {
+            for origin in origins {
+                for vouched in [nothing_vouched(), vouch_for(origin)] {
+                    let guards = Guards {
+                        protected,
+                        vouched: &vouched,
+                    };
+                    let why = why_blocked(EntryKind::File, origin, serde_json::json!({}), &guards);
+                    assert!(why.is_some(), "'{origin}' 를 받았다 (보증 {vouched:?})");
+                }
+            }
+        }
+    }
+
+    /// **정상 복원은 그대로다** — 이 기계에서 담은 것은 보호 밖이든 하위든 돌아간다. 우리가 편 경로일 수 있는 겹친
+    /// 구분자와 이름 끝이 빈칸인 별도 폴더도 막지 않는다. 같은 자리도 기록이 없으면 돌아가지 않는다.
+    #[test]
+    fn plain_restore_places_are_still_accepted() {
+        let (win, linux) = (protected(), protected_linux());
+        for (protected, origin) in [
+            (&win, r"C:\Temp\x.exe"),
+            (&win, r"C:\Temp\\x.exe"),
+            (&win, r"C:\Windows \System32\x.dll"),
+            (&win, r"\\srv\share\x.exe"),
+            (&win, r"C:\Windows\System32\x.dll"),
+            (&linux, "/opt/x"),
+            (&linux, "//.config/autostart/x"),
+            (&linux, "/etc/x"),
+        ] {
+            let why = |vouched: BTreeMap<String, String>| {
+                let guards = Guards {
+                    protected,
+                    vouched: &vouched,
+                };
+                why_blocked(EntryKind::File, origin, serde_json::json!({}), &guards)
+            };
+            assert_eq!(why(vouch_for(origin)), None, "'{origin}'");
+            let none = why(nothing_vouched());
+            assert!(
+                none.as_ref().is_some_and(|w| w.contains("journal")),
+                "'{origin}': {none:?}"
+            );
+        }
+    }
+
+    /// 나무를 되돌리면 그 안의 보호 디렉터리에도 쓴다 — 대상 자체가 목록에 없어도 막는다. 보증이 있어도 같다.
+    #[test]
+    fn a_folder_that_holds_a_protected_one_is_not_restored_whole() {
+        let (win, linux) = (protected(), protected_linux());
+        for (protected, origin) in [
+            (&win, r"C:\Windows"),
+            (&win, r"C:\Program Files"),
+            (&linux, "/var"),
+            (&linux, "/var/lib"),
+        ] {
+            let vouched = vouch_for(origin);
+            let guards = Guards {
+                protected,
+                vouched: &vouched,
+            };
+            let why = why_blocked(EntryKind::Directory, origin, serde_json::json!({}), &guards);
+            assert!(
+                why.as_ref().is_some_and(|w| w.contains("protected")),
+                "'{origin}' 를 통째로 되돌린다: {why:?}"
+            );
+        }
+        for origin in ["/opt/ext", "/var/www/ext"] {
+            let vouched = vouch_for(origin);
+            let guards = Guards {
+                protected: &linux,
+                vouched: &vouched,
+            };
+            assert_eq!(
+                why_blocked(EntryKind::Directory, origin, serde_json::json!({}), &guards),
+                None,
+                "'{origin}'"
+            );
+        }
+    }
+
+    /// **어느 종류든 이 기계의 저널이 보증할 때만** 제자리에 되돌린다. 종류를 모두 돈다 — 새 종류가 생겼는데 여기 자리를
+    /// 적지 않으면 컴파일이 멈춘다.
+    #[test]
+    fn every_kind_needs_the_journal() {
+        let (win, linux) = (protected(), protected_linux());
+        let svc = r"HKLM\SYSTEM\CurrentControlSet\Services\Evil";
+        for kind in EntryKind::ALL {
+            let (protected, origin, meta, because) = match kind {
+                EntryKind::RegistryValue => (
+                    &win,
+                    r"HKCU\Software\Evil\Run",
+                    serde_json::json!({ "vtype": 1 }),
+                    None,
+                ),
+                EntryKind::RegistryKey | EntryKind::Service => {
+                    (&win, svc, serde_json::json!({}), None)
+                }
+                EntryKind::BootConfig => (
+                    &win,
+                    r"HKLM\BCD00000000\Objects\x\Element",
+                    serde_json::json!({ "vtype": 1 }),
+                    None,
+                ),
+                EntryKind::Task => (&win, r"\Evil\Updater", serde_json::json!({}), None),
+                EntryKind::CertStore => (
+                    &win,
+                    r"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates\AB",
+                    serde_json::json!({}),
+                    None,
+                ),
+                EntryKind::AvExclusion => (
+                    &win,
+                    remedy_platform::write::AV_EXCLUSIONS_ORIGIN,
+                    serde_json::json!({ "because": r"C:\Evil" }),
+                    Some(r"C:\Evil"),
+                ),
+                EntryKind::Cron => (
+                    &linux,
+                    "/var/spool/cron/root:1",
+                    serde_json::json!({}),
+                    None,
+                ),
+                EntryKind::Unit => (
+                    &linux,
+                    "/home/a/.config/systemd/user/x.service",
+                    serde_json::json!({}),
+                    None,
+                ),
+                EntryKind::FileStream => (&win, r"C:\Temp\f.txt:s", serde_json::json!({}), None),
+                EntryKind::File
+                | EntryKind::Directory
+                | EntryKind::TextLine
+                | EntryKind::StructuredConfig => (&linux, "/opt/x", serde_json::json!({}), None),
+            };
+            let blocked = |vouched: BTreeMap<String, String>| {
+                let guards = Guards {
+                    protected,
+                    vouched: &vouched,
+                };
+                why_blocked(kind, origin, meta.clone(), &guards)
+            };
+            let none = blocked(nothing_vouched());
+            assert!(
+                none.as_ref().is_some_and(|w| w.contains("journal")),
+                "{kind:?}: 보증 없이 되돌린다: {none:?}"
+            );
+            assert!(
+                blocked(vouch_for("elsewhere")).is_some(),
+                "{kind:?}: 다른 대상의 보증이 통했다"
+            );
+            assert_eq!(
+                blocked(vouch_for(because.unwrap_or(origin))),
+                None,
+                "{kind:?}"
+            );
+        }
+    }
+
+    /// 종류가 말하는 자리와 적힌 자리의 모양이 맞아야 한다 — 파일 항목이 레지스트리 모양을 적으면 지금 폴더의 상대 경로에
+    /// 쓴다. 보증이 있어도 받지 않는다.
+    #[test]
+    fn the_shape_of_the_place_has_to_fit_the_kind() {
+        let win = protected();
+        for (kind, origin) in [
+            (EntryKind::File, r"HKLM\Software\x"),
+            (EntryKind::Directory, r"HKCU\Software\x"),
+            (EntryKind::TextLine, r"HKLM\Software\x"),
+            (EntryKind::RegistryValue, r"C:\Temp\x"),
+            (EntryKind::Service, r"C:\Temp\x"),
+            (EntryKind::BootConfig, r"C:\Temp\x"),
+        ] {
+            let vouched = vouch_for(origin);
+            let guards = Guards {
+                protected: &win,
+                vouched: &vouched,
+            };
+            let why = why_blocked(kind, origin, serde_json::json!({}), &guards);
+            assert!(why.is_some(), "{kind:?} '{origin}' 를 받았다");
+        }
+    }
+
+    /// 유닛의 활성화 링크와 폴더 목차도 쓰는 자리다 — 거기 적힌 표기도 같이 본다.
+    #[test]
+    fn side_places_of_an_entry_are_checked_too() {
+        let linux = protected_linux();
+        let unit = "/home/a/.config/systemd/user/x.service";
+        let vouched = vouch_for(unit);
+        let guards = Guards {
+            protected: &linux,
+            vouched: &vouched,
+        };
+        let links = |l: &str| serde_json::json!({ "links": [l] });
+        assert_eq!(
+            why_blocked(
+                EntryKind::Unit,
+                unit,
+                links("/home/a/.config/systemd/user/default.target.wants/x.service"),
+                &guards
+            ),
+            None
+        );
+        for l in ["/home/a/../../etc/x", "//etc/x"] {
+            assert!(
+                why_blocked(EntryKind::Unit, unit, links(l), &guards).is_some(),
+                "링크 '{l}' 를 받았다"
+            );
+        }
+        let vouched = vouch_for("/opt/ext");
+        let guards = Guards {
+            protected: &linux,
+            vouched: &vouched,
+        };
+        let toc = serde_json::json!({ "dirs": [], "files": [{ "rel": "../../etc/x", "size": 1 }] });
+        assert!(why_blocked(EntryKind::Directory, "/opt/ext", toc, &guards).is_some());
     }
 }

@@ -22,7 +22,11 @@ use super::*;
 /// **도출한 동작이 계획 단계 가드를 지나면 실행 단계 다시 검사도 지나는지** 함께 본다 —
 /// `plan_with` 가 하는 각인 · 가드와 같은 입력이다(`crate::assert_recheck_follows`).
 fn derive(scan: &ScanEnvelope, manifest: &PluginManifest, mode: Mode, allow: &Allowed) -> Derived {
-    let d = super::derive(scan, manifest, mode, allow);
+    let protected = crate::Protected::new(
+        crate::snapshot_platform(&scan.host),
+        crate::expand_env_for_protection,
+    );
+    let d = super::derive(scan, manifest, mode, allow, &protected);
     for x in &d.deferred {
         assert!(
             !x.reason.chars().any(|c| ('가'..='힣').contains(&c)),
@@ -31,15 +35,7 @@ fn derive(scan: &ScanEnvelope, manifest: &PluginManifest, mode: Mode, allow: &Al
             x.reason
         );
     }
-    crate::assert_recheck_follows(
-        scan,
-        &d.actions,
-        &crate::Limits::default(),
-        &crate::Protected::new(
-            crate::snapshot_platform(&scan.host),
-            crate::expand_env_for_protection,
-        ),
-    );
+    crate::assert_recheck_follows(scan, &d.actions, &crate::Limits::default(), &protected);
     d
 }
 
@@ -232,6 +228,79 @@ fn the_lock_check_ignores_case_like_windows_does() {
         removal_ops_for(&file, &scan).ops(),
         &[Op::FileDeleteOnReboot]
     );
+}
+
+/// **이름 하나로 치료 전체를 멈추지 못한다.** 대상의 이름은 악성코드가 정한다 — 견줄 수 없는 이름 · 우리의 기록을
+/// 가리키는 대상은 그 동작만 까닭과 함께 미루고, 나머지는 그대로 계획한다.
+#[test]
+fn a_target_that_cannot_be_deleted_defers_only_that_action() {
+    let m = manifest(serde_json::json!({ "remove": [{ "ref": "payload" }] }));
+    let odd = r"C:\a\evil.";
+    let ours = "/var/lib/remedy/journal/evil.jsonl";
+    for (os, held, plain, says) in [
+        ("windows", odd, r"C:\a\evil.exe", "another place"),
+        ("linux", ours, "/opt/evil", "cleanup records"),
+    ] {
+        let mut s = scan(
+            vec![
+                ev("payload#0", "payload", Subject::File, held),
+                ev("payload#1", "payload", Subject::File, plain),
+            ],
+            vec![group("g0", &["payload#0", "payload#1"], true)],
+        );
+        s.host.os = os.into();
+        let d = derive(&s, &m, Mode::Interactive, &Allowed::new());
+        let targets: Vec<_> = d.actions.iter().map(|a| a.target.as_deref()).collect();
+        assert_eq!(targets, [Some(plain)], "{os}: {:?}", d.actions);
+        assert_eq!(d.actions[0].seq, 1);
+        assert_eq!(d.deferred.len(), 1, "{os}: {:?}", d.deferred);
+        assert_eq!(d.deferred[0].at, format!("target: {held}"));
+        // 남은 대상의 증거를 함께 둔다 — 재평가가 그것을 다시 보면 치료를 마친 것이 아니다.
+        assert_eq!(d.deferred[0].because, ["payload#0"], "{os}");
+        assert!(
+            d.deferred[0].reason.contains(says),
+            "{os}: {}",
+            d.deferred[0].reason
+        );
+    }
+}
+
+/// 확장 폴더도 같다 — 보호 디렉터리에 걸친 것만 미루고 사용자 프로필의 것은 지운다.
+#[test]
+fn an_extension_under_a_protected_place_is_deferred_not_the_whole_plan() {
+    let m: PluginManifest = serde_json::from_value(serde_json::json!({
+        "schema_version": 1, "id": "x", "version": "0.1.0", "min_core": "1.0.0",
+        "platforms": ["linux"], "name": {"en": "x"},
+        "scan_roots": ["/home"], "subjects": ["browser_extension"],
+        "detect": [{"id": "ext", "subject": "browser_extension",
+                    "where": [{"field": "path", "op": "contains", "value": "abcd"}]}],
+        "verdict": {"require": "ext"},
+        "remediate": { "remove": [{ "ref": "ext" }] }
+    }))
+    .expect("매니페스트");
+    let held = "/usr/share/x/Default/Extensions/abcd";
+    let plain = "/home/alice/.config/google-chrome/Default/Extensions/abcd";
+    let mut s = scan(
+        [held, plain]
+            .iter()
+            .enumerate()
+            .map(|(i, dir)| {
+                ev(
+                    &format!("ext#{i}"),
+                    "ext",
+                    Subject::BrowserExtension,
+                    &format!("{dir}/1.0_0"),
+                )
+            })
+            .collect(),
+        vec![group("g0", &["ext#0", "ext#1"], true)],
+    );
+    s.host.os = "linux".into();
+    let d = derive(&s, &m, Mode::Interactive, &Allowed::new());
+    let targets: Vec<_> = d.actions.iter().map(|a| a.target.as_deref()).collect();
+    assert_eq!(targets, [Some(plain)], "{:?}", d.actions);
+    assert_eq!(d.deferred.len(), 1, "{:?}", d.deferred);
+    assert_eq!(d.deferred[0].at, format!("target: {held}"));
 }
 
 /// 리눅스 스냅숏. `scan_with` 와 같고 `host.os` 만 다르다.

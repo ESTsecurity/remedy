@@ -10,6 +10,12 @@ use remedy_sdk::artifact::{Action, CoreInfo, Envelope, HostInfo, PlanBody, PlanE
 use remedy_sdk::catalog::{Op, Risk};
 use std::path::PathBuf;
 
+/// 이 OS 의 hosts 파일 — 계획을 세울 때만 쓰고 시험이 그 파일에 쓰지 않는다.
+#[cfg(windows)]
+const HOSTS_FILE: &str = r"C:\Windows\System32\drivers\etc\hosts";
+#[cfg(not(windows))]
+const HOSTS_FILE: &str = "/etc/hosts";
+
 struct Lab {
     dir: PathBuf,
 }
@@ -133,11 +139,8 @@ fn restore(lab: &Lab, name: &str, container: &std::path::Path) {
         name,
         &b,
         &remedy_core::restore::Guards {
-            protected: &remedy_plan::Protected::new(
-                remedy_sdk::catalog::Platform::Windows,
-                remedy_plan::expand_env_for_protection,
-            ),
-            vouched: &remedy_core::restore::vouched(&lab.state(), name),
+            protected: &remedy_core::restore::default_protected(),
+            vouched: &remedy_core::restore::vouched(&lab.state(), name).expect("저널"),
         },
         &[],
         None,
@@ -291,7 +294,7 @@ fn lines_in_one_file_go_and_come_back_byte_for_byte() {
     let text = |n: u32, line: &str| serde_json::json!({ "path": conf, "line_no": n, "line": line, "key": "evil", "value": "x" });
     let entry = |n: u32, name: &str| {
         serde_json::json!({
-            "ip": "10.20.30.40", "hostnames": [name], "line_no": n, "source": hosts,
+            "ip": "10.20.30.40", "hostnames": [name], "line_no": n, "source": HOSTS_FILE,
             "line": format!("10.20.30.40 {name}")
         })
     };
@@ -352,7 +355,14 @@ fn lines_in_one_file_go_and_come_back_byte_for_byte() {
             "remediate": {"remove": [{"ref": "conf"}], "restore": ["hosts"]}
         }))
         .expect("매니페스트");
-    let plan = remedy_plan::plan(&scan, Some(&manifest)).expect("계획");
+    let mut plan = remedy_plan::plan(&scan, Some(&manifest)).expect("계획");
+    // hosts 되돌리기는 그 OS 의 hosts 파일에만 계획된다. 계획은 그 자리로 세우고, 수행은 시험 파일에 한다.
+    for a in &mut plan.body.actions {
+        if a.op == Op::HostsRestoreLine {
+            assert_eq!(a.target.as_deref(), Some(HOSTS_FILE));
+            a.target = Some(hosts.clone());
+        }
+    }
 
     let b = backend();
     let rep = Executor::new(&b, lab.state())

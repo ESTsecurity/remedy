@@ -441,6 +441,52 @@ fn a_recurrence_on_an_incomplete_re_evaluation_still_says_what_was_not_seen() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// 지울 수 없는 자리라 계획이 **뺀** 대상도 치료 전의 증거다. 그 대상이 그대로 있으면 판정이 서지 않아도 '치료 성공'(0)이
+/// 아니라 부분 치료(3)다. 근거를 적지 않은 미룸(예전 엔진 · 다른 까닭)은 전과 같다.
+#[test]
+fn a_target_the_plan_left_out_keeps_the_re_evaluation_partial() {
+    let d = lab("held");
+    let state = d.join("state");
+    std::fs::write(d.join("left.txt"), "nothing to see\n").expect("무해한 파일");
+    let pl = plugin(&d);
+    let yaml = std::fs::read_to_string(&pl)
+        .expect("플러그인")
+        .replace(
+            "verdict:",
+            "  - id: left\n    subject: file\n    where:\n      - { field: path, op: ends_with, value: \"left.txt\" }\nverdict:",
+        )
+        .replace("require: \"never\"", "require: \"never and left\"");
+    std::fs::write(&pl, yaml).expect("플러그인");
+    for (run_id, because, code, outcome) in [
+        ("run-held", r#","because":["left#0"]"#, 3, "partial"),
+        ("run-plain", "", 0, "clean"),
+    ] {
+        plant_plan(&state, run_id);
+        let p = state.join("plan").join(format!("{run_id}.json"));
+        let deferred = format!(
+            r#""deferred":[{{"at":"target: x","op":"file.quarantine_only","arrives_in":"P2","reason":"r"{because}}}]"#
+        );
+        let text = std::fs::read_to_string(&p)
+            .expect("계획")
+            .replace(r#""deferred":[]"#, &deferred);
+        assert!(text.contains(&deferred), "{text}");
+        std::fs::write(&p, text).expect("계획");
+        let (got, text) = run(&[
+            "verify",
+            "--run",
+            run_id,
+            "--plugin",
+            pl.to_str().unwrap(),
+            "--state-dir",
+            state.to_str().unwrap(),
+        ]);
+        assert_eq!(got, code, "{run_id}\n{text}");
+        let (v, line) = record(&state, run_id);
+        assert_eq!(v["outcome"], outcome, "{run_id}: {line}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn a_second_verify_appends_instead_of_replacing() {
     // 예약된 것 한 번, 사람이 한 번. 뒤엣것이 앞엣것을 지우면

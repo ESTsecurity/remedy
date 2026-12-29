@@ -169,11 +169,8 @@ fn restore(lab: &Lab, name: &str, container: &Path) {
         name,
         &b,
         &remedy_core::restore::Guards {
-            protected: &remedy_plan::Protected::new(
-                remedy_sdk::catalog::Platform::Windows,
-                remedy_plan::expand_env_for_protection,
-            ),
-            vouched: &Default::default(),
+            protected: &remedy_core::restore::default_protected(),
+            vouched: &remedy_core::restore::vouched(&lab.state(), name).expect("저널"),
         },
         &[],
         None,
